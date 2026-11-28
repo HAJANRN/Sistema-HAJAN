@@ -53,7 +53,7 @@ function ErroSessao({ mensagem, onRetry }: { mensagem: string; onRetry: () => vo
 }
 
 function LoginFirebase({ erroSessao, onAuthenticated, onRetry }: Omit<Props, 'senhaDefinida' | 'acesso'>) {
-  const [email, setEmail] = useState('');
+  const [usuario, setUsuario] = useState('');
   const [senha, setSenha] = useState('');
   const [erro, setErro] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -64,7 +64,7 @@ function LoginFirebase({ erroSessao, onAuthenticated, onRetry }: Omit<Props, 'se
     setBusy(true);
     setErro(null);
     try {
-      await entrarFirebase(email, senha);
+      await entrarFirebase(usuario, senha);
       onAuthenticated();
     } catch (cause) {
       setErro(cause instanceof Error ? cause.message : 'Não foi possível validar o acesso.');
@@ -82,13 +82,16 @@ function LoginFirebase({ erroSessao, onAuthenticated, onRetry }: Omit<Props, 'se
         ) : (
           <form className="login-form" onSubmit={enviar}>
             <label>
-              <span>E-mail</span>
+              <span>Usuário</span>
               <input
-                type="email"
-                name="email"
+                type="text"
+                name="username"
                 autoComplete="username"
-                value={email}
-                onChange={(event) => setEmail(event.target.value)}
+                autoCapitalize="none"
+                autoCorrect="off"
+                spellCheck={false}
+                value={usuario}
+                onChange={(event) => setUsuario(event.target.value)}
                 required
               />
             </label>
@@ -103,13 +106,13 @@ function LoginFirebase({ erroSessao, onAuthenticated, onRetry }: Omit<Props, 'se
                 required
               />
             </label>
-            <button type="submit" className="btn login-submit" disabled={!email || !senha || busy}>
+            <button type="submit" className="btn login-submit" disabled={!usuario || !senha || busy}>
               {busy ? 'Validando…' : 'Entrar'}
             </button>
             {erro && <p className="login-error" role="alert">{erro}</p>}
           </form>
         )}
-        <p className="login-footnote">Use o e-mail e a senha da sua conta no sistema.</p>
+        <p className="login-footnote">Use o seu usuário e a sua senha do sistema.</p>
       </section>
     </main>
   );
