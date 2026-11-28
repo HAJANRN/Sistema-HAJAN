@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {
   ADMIN_HORAS,
+  AUTH_MODO,
   SENHA_AMBIENTE,
   SENHA_ARQUIVO,
   USUARIO_AMBIENTE,
@@ -12,6 +13,12 @@ import {
 
 export const COOKIE_ACESSO = 'expedicao_acesso';
 export const COOKIE_ADMIN = 'expedicao_admin';
+/**
+ * Sessão do modo Firebase. Precisa se chamar `__session`: atrás do Firebase Hosting é o único
+ * cookie que chega ao servidor.
+ */
+export const COOKIE_SESSAO = '__session';
+export const modoFirebase = () => AUTH_MODO === 'firebase';
 
 const assinar = (conteudo) =>
   createHmac('sha256', VISITA_TOKEN).update(conteudo).digest('base64url');
@@ -29,7 +36,13 @@ const cookie = (nome, prefixo, segundos) => {
 
 export const headerCookieAcesso = () => cookie(COOKIE_ACESSO, 'acesso', VISITA_DIAS * 86_400);
 export const headerCookieAdmin = () => cookie(COOKIE_ADMIN, 'admin', ADMIN_HORAS * 3600);
-export const headerCookieSair = () => `${COOKIE_ADMIN}=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax`;
+export const headerCookieSair = () =>
+  modoFirebase()
+    ? `${COOKIE_SESSAO}=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax`
+    : `${COOKIE_ADMIN}=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax`;
+/** Cookie da sessão do modo Firebase, com o papel conferido no token; dura o mesmo que o de admin. */
+export const headerCookieSessao = (papelConferido) =>
+  cookie(COOKIE_SESSAO, papelConferido, ADMIN_HORAS * 3600);
 
 function temCookieValido(req, nome, prefixo) {
   const bruto = String(req.headers.cookie ?? '')
@@ -63,7 +76,8 @@ const hashGuardado = () => {
   return hashCache;
 };
 
-export const senhaDefinida = () => Boolean(hashGuardado() || SENHA_AMBIENTE);
+/** No modo Firebase quem guarda as senhas é o Firebase: o acesso está sempre configurado. */
+export const senhaDefinida = () => modoFirebase() || Boolean(hashGuardado() || SENHA_AMBIENTE);
 
 export function conferirSenha(candidata) {
   const guardado = hashGuardado();
@@ -103,6 +117,11 @@ const noTunel = (endereco) =>
  * fica no nível de trabalho — a administração fica só na rede local.
  */
 export function decidir(req) {
+  // Modo Firebase: vale só o cookie de sessão emitido depois de conferir o token; IP não conta.
+  if (modoFirebase()) {
+    if (temCookieValido(req, COOKIE_SESSAO, 'administracao')) return 'administracao';
+    return 'operacao';
+  }
   if (noTunel(req.socket?.localAddress) || noTunel(req.socket?.remoteAddress)) {
     if (!temCookieValido(req, COOKIE_ACESSO, 'acesso')) return 'negar';
     if (!senhaDefinida()) return 'operacao';

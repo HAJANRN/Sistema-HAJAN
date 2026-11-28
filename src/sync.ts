@@ -450,7 +450,18 @@ export async function entrar(senha: string, usuario = 'admin') {
   emit({ role, senhaDefinida: true });
 }
 
+/** Modo Firebase: entra no Firebase Authentication e troca o token pelo cookie de sessão do servidor. */
+export async function entrarFirebase(email: string, senha: string) {
+  const { tokenDoFirebase } = await import('./firebaseAuth');
+  const idToken = await tokenDoFirebase(email, senha);
+  const { role } = await api.entrarFirebase(idToken);
+  await db.meta.put({ key: 'role', value: role });
+  emit({ role, senhaDefinida: true });
+}
+
 export async function sair() {
+  const { sairDoFirebase } = await import('./firebaseAuth');
+  await sairDoFirebase().catch(() => {});
   const { role } = await api.sair();
   await db.meta.put({ key: 'role', value: role });
   emit({ role });
