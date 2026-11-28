@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import chokidar from 'chokidar';
 import { PDF_DIRS, POLL_INTERVAL, XLSX_DIRS } from './config.js';
+import { vigiarPasta } from './vigia.js';
 import { isChqFileName, isSpgFileName, orderIdFromName, parseOrderXlsx } from './parsers/orderXlsx.js';
 import { parseOrderPdf } from './parsers/orderPdf.js';
 import {
@@ -269,25 +269,12 @@ export function startWatch() {
   ];
   for (const { dir, kind } of dirs) {
     if (watchers.has(dir) || !fs.existsSync(dir)) continue;
-    const root = path.resolve(dir);
-    const interval = kind === 'pdf' ? PDF_POLL_MS : POLL_INTERVAL;
-    const watcher = chokidar.watch(dir, {
-      depth: 0,
-      ignoreInitial: true,
-      usePolling: true,
-      interval,
-      binaryInterval: interval,
-      awaitWriteFinish: { stabilityThreshold: 4000, pollInterval: 1500 },
-      ignored: (candidate) => {
-        const resolved = path.resolve(candidate);
-        if (resolved === root) return false;
-        return !isOrderFileName(path.basename(resolved), kind);
-      },
+    const watcher = vigiarPasta(dir, {
+      intervalo: kind === 'pdf' ? PDF_POLL_MS : POLL_INTERVAL,
+      filtro: (name) => isOrderFileName(name, kind),
+      aoMudar: (file) => scheduleIngest(file, kind),
+      aoSumir: (file) => forgetFile(file),
     });
-    watcher.on('add', (file) => scheduleIngest(file, kind));
-    watcher.on('change', (file) => scheduleIngest(file, kind));
-    watcher.on('unlink', (file) => forgetFile(file));
-    watcher.on('error', () => {});
     watchers.set(dir, watcher);
   }
 }
