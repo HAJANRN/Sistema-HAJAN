@@ -77,8 +77,9 @@ export default function App() {
     carregada: boolean;
     autenticada: boolean;
     senhaDefinida: boolean;
+    acesso: 'senha' | 'firebase';
     erro: string | null;
-  }>({ carregada: false, autenticada: false, senhaDefinida: false, erro: null });
+  }>({ carregada: false, autenticada: false, senhaDefinida: false, acesso: 'senha', erro: null });
   const [erroSaida, setErroSaida] = useState<string | null>(null);
   const sync = useSyncExternalStore(subscribeSync, syncSnapshot);
 
@@ -90,6 +91,7 @@ export default function App() {
         carregada: true,
         autenticada: resultado.senhaDefinida && resultado.role === 'administracao',
         senhaDefinida: resultado.senhaDefinida,
+        acesso: resultado.acesso === 'firebase' ? 'firebase' : 'senha',
         erro: null,
       });
     } catch (cause) {
@@ -170,6 +172,7 @@ export default function App() {
     return (
       <LoginScreen
         senhaDefinida={sessao.senhaDefinida}
+        acesso={sessao.acesso}
         erroSessao={sessao.erro}
         onAuthenticated={() => {
           setSessao((atual) => ({ ...atual, autenticada: true, senhaDefinida: true }));

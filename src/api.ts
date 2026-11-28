@@ -143,7 +143,15 @@ export const api = {
       { method: 'PATCH', body: JSON.stringify(patch) },
     ),
   status: () => request<ImportStatus>('/api/status'),
-  session: () => request<{ role: Papel; senhaDefinida: boolean; revision: number }>('/api/sessao'),
+  session: () =>
+    request<{ role: Papel; senhaDefinida: boolean; acesso?: 'senha' | 'firebase'; revision: number }>(
+      '/api/sessao',
+    ),
+  entrarFirebase: (idToken: string) =>
+    request<{ role: Papel }>('/api/entrada-firebase', {
+      method: 'POST',
+      body: JSON.stringify({ idToken }),
+    }),
   entrar: (usuario: string, senha: string) =>
     request<{ role: Papel }>('/api/entrada', {
       method: 'POST',

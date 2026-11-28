@@ -110,6 +110,14 @@ export const SENHA_AMBIENTE = process.env.FRIBOI_SENHA ?? '';
 export const USUARIO_AMBIENTE = process.env.FRIBOI_USUARIO ?? 'admin';
 export const ADMIN_HORAS = Number(process.env.FRIBOI_SESSAO_ADMIN_HORAS ?? 12);
 
+/**
+ * Como as pessoas entram: 'senha' (senha única do escritório, o padrão) ou 'firebase' (uma conta
+ * por pessoa no Firebase Authentication, com o papel numa custom claim `papel`).
+ */
+export const AUTH_MODO = process.env.FRIBOI_AUTH === 'firebase' ? 'firebase' : 'senha';
+/** Projeto do Firebase cujos tokens o servidor aceita (no emulador, um id "demo-…"). */
+export const FIREBASE_PROJETO = process.env.FRIBOI_FIREBASE_PROJETO ?? 'sistema-hajan';
+
 /** Endereço que as outras máquinas da rede usam para chegar neste servidor. */
 const rangePrivada = (ip) =>
   /^10\./.test(ip) || /^192\.168\./.test(ip) || /^172\.(1[6-9]|2\d|3[01])\./.test(ip);

@@ -1,14 +1,121 @@
 import { useState } from 'react';
-import { entrar, trocarSenha } from '../sync';
+import { entrar, entrarFirebase, trocarSenha } from '../sync';
 
 interface Props {
   senhaDefinida: boolean;
+  /** 'firebase': cada pessoa entra com o próprio e-mail; 'senha': senha única do escritório. */
+  acesso?: 'senha' | 'firebase';
   erroSessao: string | null;
   onAuthenticated: () => void;
   onRetry: () => void;
 }
 
-export function LoginScreen({ senhaDefinida, erroSessao, onAuthenticated, onRetry }: Props) {
+export function LoginScreen({ senhaDefinida, acesso = 'senha', erroSessao, onAuthenticated, onRetry }: Props) {
+  if (acesso === 'firebase') {
+    return <LoginFirebase erroSessao={erroSessao} onAuthenticated={onAuthenticated} onRetry={onRetry} />;
+  }
+  return (
+    <LoginSenha
+      senhaDefinida={senhaDefinida}
+      erroSessao={erroSessao}
+      onAuthenticated={onAuthenticated}
+      onRetry={onRetry}
+    />
+  );
+}
+
+function Cabecalho() {
+  return (
+    <>
+      <div className="login-brand">
+        <span className="brand-tile">
+          <img className="brand-mark" src="/images/hajan-mark.png" alt="HAJAN" />
+        </span>
+        <span className="eyebrow">Acesso seguro</span>
+      </div>
+      <h1>Sistemas HAJAN</h1>
+      <p className="login-description">
+        Entre para acessar o acompanhamento de entregas e a emissão de pedidos.
+      </p>
+    </>
+  );
+}
+
+function ErroSessao({ mensagem, onRetry }: { mensagem: string; onRetry: () => void }) {
+  return (
+    <div className="login-error" role="alert">
+      <p>{mensagem}</p>
+      <button type="button" className="btn ghost" onClick={onRetry}>
+        Tentar novamente
+      </button>
+    </div>
+  );
+}
+
+function LoginFirebase({ erroSessao, onAuthenticated, onRetry }: Omit<Props, 'senhaDefinida' | 'acesso'>) {
+  const [email, setEmail] = useState('');
+  const [senha, setSenha] = useState('');
+  const [erro, setErro] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const enviar = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (busy) return;
+    setBusy(true);
+    setErro(null);
+    try {
+      await entrarFirebase(email, senha);
+      onAuthenticated();
+    } catch (cause) {
+      setErro(cause instanceof Error ? cause.message : 'Não foi possível validar o acesso.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <main className="login-screen">
+      <section className="login-card">
+        <Cabecalho />
+        {erroSessao ? (
+          <ErroSessao mensagem={erroSessao} onRetry={onRetry} />
+        ) : (
+          <form className="login-form" onSubmit={enviar}>
+            <label>
+              <span>E-mail</span>
+              <input
+                type="email"
+                name="email"
+                autoComplete="username"
+                value={email}
+                onChange={(event) => setEmail(event.target.value)}
+                required
+              />
+            </label>
+            <label>
+              <span>Senha</span>
+              <input
+                type="password"
+                name="password"
+                autoComplete="current-password"
+                value={senha}
+                onChange={(event) => setSenha(event.target.value)}
+                required
+              />
+            </label>
+            <button type="submit" className="btn login-submit" disabled={!email || !senha || busy}>
+              {busy ? 'Validando…' : 'Entrar'}
+            </button>
+            {erro && <p className="login-error" role="alert">{erro}</p>}
+          </form>
+        )}
+        <p className="login-footnote">Use o e-mail e a senha da sua conta no sistema.</p>
+      </section>
+    </main>
+  );
+}
+
+function LoginSenha({ senhaDefinida, erroSessao, onAuthenticated, onRetry }: Omit<Props, 'acesso'>) {
   const [usuario, setUsuario] = useState('admin');
   const [senha, setSenha] = useState('');
   const [confirmacao, setConfirmacao] = useState('');
@@ -39,24 +146,10 @@ export function LoginScreen({ senhaDefinida, erroSessao, onAuthenticated, onRetr
   return (
     <main className="login-screen">
       <section className="login-card">
-        <div className="login-brand">
-          <span className="brand-tile">
-            <img className="brand-mark" src="/images/hajan-mark.png" alt="HAJAN" />
-          </span>
-          <span className="eyebrow">Acesso seguro</span>
-        </div>
-        <h1>Sistemas HAJAN</h1>
-        <p className="login-description">
-          Entre para acessar o acompanhamento de entregas e a emissão de pedidos.
-        </p>
+        <Cabecalho />
 
         {erroSessao ? (
-          <div className="login-error" role="alert">
-            <p>{erroSessao}</p>
-            <button type="button" className="btn ghost" onClick={onRetry}>
-              Tentar novamente
-            </button>
-          </div>
+          <ErroSessao mensagem={erroSessao} onRetry={onRetry} />
         ) : (
           <form className="login-form" onSubmit={enviar}>
             <label>

@@ -10,8 +10,10 @@ import {
   lanUrl,
   tunnelUrl,
   ANEXO_MAX_BYTES,
+  AUTH_MODO,
   VISITA_TOKEN,
 } from './config.js';
+import { papelDoToken } from './firebaseAuth.js';
 import {
   bloqueado,
   conferirCredenciais,
@@ -20,7 +22,9 @@ import {
   headerCookieAcesso,
   headerCookieAdmin,
   headerCookieSair,
+  headerCookieSessao,
   limparFaltas,
+  modoFirebase,
   papel,
   registrarFalta,
   senhaDefinida,
@@ -143,7 +147,7 @@ app.use('/api', (req, res, next) => {
       error: 'link de acompanhamento expirado — peça um novo ao escritório',
     });
   }
-  const rotasPublicas = new Set(['/health', '/sessao', '/entrada', '/saida']);
+  const rotasPublicas = new Set(['/health', '/sessao', '/entrada', '/entrada-firebase', '/saida']);
   if (!rotasPublicas.has(req.path)) {
     if (!senhaDefinida() && req.path === '/senha' && req.method === 'POST') return next();
     if (!senhaDefinida() || decisao !== 'administracao') {
@@ -158,11 +162,45 @@ app.use('/api', (req, res, next) => {
 });
 
 app.get('/api/sessao', (req, res) =>
-  res.json({ role: papel(req), senhaDefinida: senhaDefinida(), revision: revisionNow() }),
+  res.json({
+    role: papel(req),
+    senhaDefinida: senhaDefinida(),
+    acesso: AUTH_MODO,
+    revision: revisionNow(),
+  }),
 );
+
+/**
+ * Login do modo Firebase: o app entra no Firebase Authentication e manda o ID token. Conferido o
+ * token, o servidor devolve o cookie `__session` com o papel da conta. Só a administração entra,
+ * a mesma regra do login por senha (todas as telas pedem o acesso do escritório).
+ */
+app.post('/api/entrada-firebase', async (req, res) => {
+  if (!modoFirebase()) {
+    return res.status(400).json({ error: 'o login pelo Firebase não está ligado neste servidor' });
+  }
+  const ip = req.socket.remoteAddress ?? 'desconhecido';
+  if (bloqueado(ip)) {
+    return res.status(429).json({ error: 'muitas tentativas — espere 15 minutos' });
+  }
+  const conta = await papelDoToken(req.body?.idToken);
+  if (!conta) {
+    registrarFalta(ip);
+    return res.status(403).json({ error: 'não foi possível confirmar o login — entre de novo' });
+  }
+  if (conta.papel !== 'administracao') {
+    return res.status(403).json({ error: 'esta conta ainda não tem acesso ao sistema — fale com o escritório' });
+  }
+  limparFaltas(ip);
+  res.set('Set-Cookie', headerCookieSessao(conta.papel));
+  res.json({ role: conta.papel });
+});
 
 /** Login da área administrativa: acerta a senha e recebe um cookie válido por ADMIN_HORAS. */
 app.post('/api/entrada', (req, res) => {
+  if (modoFirebase()) {
+    return res.status(400).json({ error: 'este servidor usa login pelo Firebase' });
+  }
   const ip = req.socket.remoteAddress ?? 'desconhecido';
   if (bloqueado(ip)) {
     return res.status(429).json({ error: 'muitas tentativas — espere 15 minutos' });
@@ -192,6 +230,9 @@ app.use('/api/emissor', emissorImportarRouter);
 
 /** Primeira vez define; depois disso só quem já está dentro troca a senha. */
 app.post('/api/senha', (req, res) => {
+  if (modoFirebase()) {
+    return res.status(400).json({ error: 'as senhas ficam no Firebase neste servidor' });
+  }
   if (!senhaDefinida() && !usuarioOk(req.body?.usuario)) {
     return res.status(403).json({ error: 'usuário incorreto' });
   }
