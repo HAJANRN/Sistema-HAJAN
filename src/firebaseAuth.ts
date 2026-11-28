@@ -1,4 +1,5 @@
 import type { Auth } from 'firebase/auth';
+import { emailDoUsuario } from './usuario';
 
 /**
  * Login pelo Firebase Authentication (modo de acesso 'firebase' do servidor).
@@ -32,19 +33,27 @@ function obterAuth(): Promise<Auth> {
 }
 
 const MENSAGENS: Record<string, string> = {
-  'auth/invalid-credential': 'E-mail ou senha incorretos.',
-  'auth/invalid-email': 'E-mail inválido.',
+  // mesma mensagem nos três: não revela se o usuário existe
+  'auth/invalid-credential': 'Usuário ou senha incorretos.',
+  'auth/wrong-password': 'Usuário ou senha incorretos.',
+  'auth/user-not-found': 'Usuário ou senha incorretos.',
+  'auth/invalid-email': 'Usuário inválido.',
   'auth/user-disabled': 'Esta conta foi desativada.',
   'auth/too-many-requests': 'Muitas tentativas — espere alguns minutos.',
   'auth/network-request-failed': 'Sem conexão com o serviço de login.',
 };
 
-/** Entra no Firebase e devolve o ID token, que o servidor troca pelo cookie de sessão. */
-export async function tokenDoFirebase(email: string, senha: string): Promise<string> {
+/**
+ * Entra no Firebase com o usuário (ou e-mail) e a senha e devolve o ID token, que o servidor
+ * troca pelo cookie de sessão.
+ */
+export async function tokenDoFirebase(usuario: string, senha: string): Promise<string> {
+  const conta = emailDoUsuario(usuario);
+  if (!conta.ok) throw new Error(conta.erro);
   const auth = await obterAuth();
   const { signInWithEmailAndPassword } = await import('firebase/auth');
   try {
-    const credencial = await signInWithEmailAndPassword(auth, email.trim(), senha);
+    const credencial = await signInWithEmailAndPassword(auth, conta.email, senha);
     return await credencial.user.getIdToken();
   } catch (cause) {
     const codigo = (cause as { code?: string })?.code ?? '';
