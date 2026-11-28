@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import chokidar from 'chokidar';
 import { FATURAMENTO_DIRS, POLL_INTERVAL } from './config.js';
+import { vigiarPasta } from './vigia.js';
 import { isFaturamentoFileName, parseFaturamentoFile } from './parsers/faturamento.js';
 import {
   applyBilling,
@@ -217,24 +217,12 @@ const watchers = new Map();
 export function startBillingWatch() {
   for (const dir of FATURAMENTO_DIRS) {
     if (watchers.has(dir) || !fs.existsSync(dir)) continue;
-    const root = path.resolve(dir);
-    const watcher = chokidar.watch(dir, {
-      depth: 0,
-      ignoreInitial: true,
-      usePolling: true,
-      interval: POLL_INTERVAL,
-      binaryInterval: POLL_INTERVAL,
-      awaitWriteFinish: { stabilityThreshold: 4000, pollInterval: 1500 },
-      ignored: (candidate) => {
-        const resolved = path.resolve(candidate);
-        if (resolved === root) return false;
-        return !isFaturamentoFileName(path.basename(resolved));
-      },
+    const watcher = vigiarPasta(dir, {
+      intervalo: POLL_INTERVAL,
+      filtro: isFaturamentoFileName,
+      aoMudar: () => scheduleSync(),
+      aoSumir: () => scheduleSync(),
     });
-    watcher.on('add', () => scheduleSync());
-    watcher.on('change', () => scheduleSync());
-    watcher.on('unlink', () => scheduleSync());
-    watcher.on('error', () => {});
     watchers.set(dir, watcher);
   }
 }
