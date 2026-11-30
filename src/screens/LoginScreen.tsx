@@ -198,11 +198,13 @@ function LoginSenha({ senhaDefinida, erroSessao, onAuthenticated, onRetry }: Omi
             {erro && <p className="login-error" role="alert">{erro}</p>}
           </form>
         )}
-        <p className="login-footnote">
-          {senhaDefinida
-            ? 'Use o usuário admin e a senha compartilhada do escritório.'
-            : 'Primeiro acesso: crie a senha do escritório. Ela será compartilhada com o Emissor.'}
-        </p>
+        {!erroSessao && (
+          <p className="login-footnote">
+            {senhaDefinida
+              ? 'Use o usuário admin e a senha compartilhada do escritório.'
+              : 'Primeiro acesso: crie a senha do escritório. Ela será compartilhada com o Emissor.'}
+          </p>
+        )}
       </section>
     </main>
   );
