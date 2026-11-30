@@ -54,13 +54,19 @@ export const FATURAMENTO_DIRS = splitDirs(process.env.FRIBOI_FATURAMENTO_DIRS) ?
 ];
 
 /**
+ * Pasta dos dados que o sistema grava (banco, fila de anexos, backups, chave e senha). No PC é
+ * <projeto>/data; no container aponta para o disco persistente (ex.: /data no Render).
+ */
+export const DATA_DIR = process.env.FRIBOI_DATA_DIR ?? path.join(ROOT, 'data');
+
+/**
  * Banco único do sistema (Acompanhamento + Emissor). Enquanto a unificação não é
  * aplicada na máquina, cai no banco antigo do Acompanhamento.
  */
-const bancoUnificado = path.join(ROOT, 'data', 'hajan.db');
+const bancoUnificado = path.join(DATA_DIR, 'hajan.db');
 const bancoPadrao = fs.existsSync(bancoUnificado)
   ? bancoUnificado
-  : path.join(ROOT, 'data', 'expedicao.db');
+  : path.join(DATA_DIR, 'expedicao.db');
 
 export const DB_FILE = process.env.FRIBOI_DB ?? bancoPadrao;
 export const DIST_DIR = path.join(ROOT, 'dist');
@@ -70,18 +76,18 @@ export const POLL_INTERVAL = Number(process.env.FRIBOI_POLL_MS ?? 15000);
 
 /** Pasta de relatórios onde as anomalias são arquivadas (criamos arquivos novos, nunca editamos os existentes). */
 export const ANEXO_ROOT = process.env.FRIBOI_ANEXO_ROOT ?? 'S:\\FRIBOI\\infos relatorios';
-export const SPOOL_DIR = path.join(ROOT, 'data', 'anexos-fila');
+export const SPOOL_DIR = path.join(DATA_DIR, 'anexos-fila');
 export const ANEXO_MAX_BYTES = Number(process.env.FRIBOI_ANEXO_MAX ?? 25 * 1024 * 1024);
 
 /** Snapshots do banco antes de cada importação (mantém os 10 mais recentes). */
-export const BACKUP_DIR = process.env.FRIBOI_BACKUP_DIR ?? path.join(ROOT, 'data', 'backups');
+export const BACKUP_DIR = process.env.FRIBOI_BACKUP_DIR ?? path.join(DATA_DIR, 'backups');
 
 /**
  * Chave do acesso de fora (rede privada). Pode vir da variável de ambiente; sem ela geramos uma
  * na primeira execução e guardamos em data/chave-visita.txt, para o link continuar válido depois de
  * reiniciar o servidor.
  */
-export const VISITA_CHAVE_ARQUIVO = path.join(ROOT, 'data', 'chave-visita.txt');
+export const VISITA_CHAVE_ARQUIVO = path.join(DATA_DIR, 'chave-visita.txt');
 
 function chaveVisita() {
   if (process.env.FRIBOI_TOKEN_VISITA) return process.env.FRIBOI_TOKEN_VISITA;
@@ -104,8 +110,12 @@ function chaveVisita() {
 export const VISITA_TOKEN = chaveVisita();
 export const VISITA_DIAS = Number(process.env.FRIBOI_VISITA_DIAS ?? 30);
 
-/** Senha da área administrativa (importação, ajustes, servidor). Guardamos só o hash. */
-export const SENHA_ARQUIVO = path.join(ROOT, 'data', 'senha-admin.txt');
+/**
+ * Senha da área administrativa (importação, ajustes, servidor). Guardamos só o hash (scrypt$…).
+ * FRIBOI_SENHA_ARQUIVO aponta para um arquivo montado de fora (ex.: Secret File do Render).
+ */
+export const SENHA_ARQUIVO =
+  process.env.FRIBOI_SENHA_ARQUIVO ?? path.join(DATA_DIR, 'senha-admin.txt');
 export const SENHA_AMBIENTE = process.env.FRIBOI_SENHA ?? '';
 export const USUARIO_AMBIENTE = process.env.FRIBOI_USUARIO ?? 'admin';
 export const ADMIN_HORAS = Number(process.env.FRIBOI_SESSAO_ADMIN_HORAS ?? 12);
