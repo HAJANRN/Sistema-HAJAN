@@ -102,7 +102,7 @@ export function ImportarPlanilhasScreen() {
         </div>
         <div className="emissor-acoes" style={{ marginTop: 12 }}>
           <button type="button" className="btn" onClick={() => void enviar()} disabled={busy}>
-            {busy ? 'Importando…' : 'Importar'}
+            {busy ? 'Importando dados…' : 'Importar dados'}
           </button>
         </div>
         {erro && (
