@@ -31,6 +31,9 @@ import {
   todayISO,
   weekdayShort,
 } from '../utils';
+import { mesDe, mesesComPedidos, rotuloMes } from '../filtros';
+import { FiltroMes } from './FiltroMes';
+import { FiltroPesquisavel } from './FiltroPesquisavel';
 
 type Filter = 'all' | 'CXS' | 'PCS' | 'CHQ' | 'SPG';
 type SituationFilter = 'aberto' | 'finalizado';
@@ -64,6 +67,8 @@ export function Dashboard({ date, onDateChange, onOpenOrder, onShowImport, offli
   const [query, setQuery] = useState('');
   const [client, setClient] = useState<string | null>(null);
   const [product, setProduct] = useState<string | null>(null);
+  /** Mês escolhido (AAAA-MM): mostra todos os pedidos com entrega naquele mês. */
+  const [mes, setMes] = useState<string | null>(null);
   const stripRef = useRef<HTMLDivElement | null>(null);
   const activeChip = useRef<HTMLButtonElement | null>(null);
 
@@ -112,8 +117,30 @@ export function Dashboard({ date, onDateChange, onOpenOrder, onShowImport, offli
 
   const sourceOrders = view === 'day' ? dayOrders : view === 'week' ? weekOrders : allOrders;
 
+  /** Pedidos do período da tela, já recortados pelo mês escolhido. */
+  const periodOrders = useMemo(
+    () =>
+      mes && sourceOrders
+        ? sourceOrders.filter((order) => mesDe(order.deliveryDate) === mes)
+        : sourceOrders,
+    [sourceOrders, mes],
+  );
+
+  /** Meses que têm pedidos, para o filtro de mês. */
+  const meses = useMemo(() => mesesComPedidos(allOrders ?? []), [allOrders]);
+
+  /** Escolher um mês mostra o mês inteiro (visão "Tudo"); Semana e Dia limpam o mês. */
+  const escolherMes = (novo: string | null) => {
+    setMes(novo);
+    if (novo) setView('all');
+  };
+  const escolherVisao = (nova: View) => {
+    setView(nova);
+    if (nova !== 'all') setMes(null);
+  };
+
   const orders = useMemo(() => {
-    const list = (sourceOrders ?? []).slice().sort((a, b) => {
+    const list = (periodOrders ?? []).slice().sort((a, b) => {
       if (view === 'all' && a.deliveryDate !== b.deliveryDate) {
         return (a.deliveryDate ?? '').localeCompare(b.deliveryDate ?? '');
       }
@@ -150,12 +177,12 @@ export function Dashboard({ date, onDateChange, onOpenOrder, onShowImport, offli
         .toLowerCase();
       return haystack.includes(term);
     });
-  }, [sourceOrders, filter, situation, query, view, product]);
+  }, [periodOrders, filter, situation, query, view, product]);
 
   /** O seletor lista os clientes das entregas do período que está na tela. */
   const clientNames = useMemo(() => {
     const counts = new Map<string, number>();
-    for (const order of sourceOrders ?? []) {
+    for (const order of periodOrders ?? []) {
       for (const delivery of order.deliveries) {
         const name = delivery.name.trim();
         if (!name) continue;
@@ -163,12 +190,12 @@ export function Dashboard({ date, onDateChange, onOpenOrder, onShowImport, offli
       }
     }
     return counts;
-  }, [sourceOrders]);
+  }, [periodOrders]);
 
   /** Produtos das entregas do período; a contagem é de entregas que levam o produto. */
   const productOptions = useMemo(() => {
     const map = new Map<string, { label: string; count: number }>();
-    for (const order of sourceOrders ?? []) {
+    for (const order of periodOrders ?? []) {
       for (const delivery of order.deliveries) {
         for (const item of delivery.products ?? []) {
           const key = productKey(item);
@@ -181,7 +208,7 @@ export function Dashboard({ date, onDateChange, onOpenOrder, onShowImport, offli
     return [...map.entries()]
       .map(([key, entry]) => ({ key, ...entry }))
       .sort((a, b) => a.label.localeCompare(b.label, 'pt-BR'));
-  }, [sourceOrders]);
+  }, [periodOrders]);
 
   /** Mantém o rótulo do produto escolhido mesmo quando ele não aparece no período. */
   const selectedProduct = useMemo(() => {
@@ -224,6 +251,7 @@ export function Dashboard({ date, onDateChange, onOpenOrder, onShowImport, offli
     const rows: { order: Order; delivery: Delivery }[] = [];
     for (const order of clientOrderList ?? []) {
       if (!order.deliveryDate) continue;
+      if (mes && mesDe(order.deliveryDate) !== mes) continue;
       if (filter !== 'all' && order.type !== filter) continue;
       for (const delivery of order.deliveries) {
         if (delivery.name.trim() !== client) continue;
@@ -262,7 +290,7 @@ export function Dashboard({ date, onDateChange, onOpenOrder, onShowImport, offli
         list: group.list,
       };
     });
-  }, [client, clientOrderList, filter, situation, query, product]);
+  }, [client, clientOrderList, filter, situation, query, product, mes]);
 
   const clientOptions = useMemo(() => {
     const names = [...clientNames.keys()];
@@ -275,7 +303,8 @@ export function Dashboard({ date, onDateChange, onOpenOrder, onShowImport, offli
     situation !== null ||
     query.trim() !== '' ||
     client !== null ||
-    product !== null;
+    product !== null ||
+    mes !== null;
 
   const productName = selectedProduct ? selectedProduct.label.replace(/^[^·]*·\s*/, '') : null;
 
@@ -385,7 +414,9 @@ export function Dashboard({ date, onDateChange, onOpenOrder, onShowImport, offli
             <span className="eyebrow">
               {agenda
                 ? 'Agenda do cliente'
-                : view === 'all'
+                : mes
+                  ? 'Pedidos do mês'
+                  : view === 'all'
                   ? 'Todos os pedidos'
                   : view === 'week'
                     ? `Semana ${weekLabel}`
@@ -396,6 +427,8 @@ export function Dashboard({ date, onDateChange, onOpenOrder, onShowImport, offli
             <h2 className={agenda ? 'client-title' : undefined}>
               {agenda ? (
                 client
+              ) : mes ? (
+                rotuloMes(mes)
               ) : view === 'all' ? (
                 'Histórico importado'
               ) : view === 'week' ? (
@@ -436,7 +469,7 @@ export function Dashboard({ date, onDateChange, onOpenOrder, onShowImport, offli
                   key={option}
                   type="button"
                   className={view === option ? 'active' : ''}
-                  onClick={() => setView(option)}
+                  onClick={() => escolherVisao(option)}
                 >
                   {option === 'all' ? 'Tudo' : option === 'week' ? 'Semana' : 'Dia'}
                 </button>
@@ -589,36 +622,33 @@ export function Dashboard({ date, onDateChange, onOpenOrder, onShowImport, offli
             </button>
           ))}
         </div>
-        <label className="client-jump">
-          <span>Cliente</span>
-          <select
-            aria-label="Filtrar por cliente"
-            value={client ?? ''}
-            onChange={(event) => setClient(event.target.value || null)}
-          >
-            <option value="">Todos os clientes</option>
-            {clientOptions.map((name) => (
-              <option key={name} value={name}>
-                {name} · {clientNames.get(name) ?? 0}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="product-jump">
-          <span>Produto</span>
-          <select
-            aria-label="Filtrar por produto"
-            value={product ?? ''}
-            onChange={(event) => setProduct(event.target.value || null)}
-          >
-            <option value="">Todos os produtos</option>
-            {productList.map((option) => (
-              <option key={option.key} value={option.key}>
-                {option.label} · {option.count}
-              </option>
-            ))}
-          </select>
-        </label>
+        <FiltroMes meses={meses} valor={mes} onChange={escolherMes} />
+        <FiltroPesquisavel
+          className="client-jump"
+          rotulo="Cliente"
+          todos="Todos os clientes"
+          ariaLabel="Filtrar por cliente"
+          valor={client}
+          onChange={setClient}
+          opcoes={clientOptions.map((name) => ({
+            valor: name,
+            texto: name,
+            contagem: clientNames.get(name) ?? 0,
+          }))}
+        />
+        <FiltroPesquisavel
+          className="product-jump"
+          rotulo="Produto"
+          todos="Todos os produtos"
+          ariaLabel="Filtrar por produto"
+          valor={product}
+          onChange={setProduct}
+          opcoes={productList.map((option) => ({
+            valor: option.key,
+            texto: option.label,
+            contagem: option.count,
+          }))}
+        />
         <input
           type="search"
           className="search"
