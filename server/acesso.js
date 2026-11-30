@@ -5,6 +5,7 @@ import {
   ADMIN_HORAS,
   AUTH_MODO,
   SENHA_AMBIENTE,
+  TUNEL_TAILSCALE,
   SENHA_ARQUIVO,
   USUARIO_AMBIENTE,
   VISITA_DIAS,
@@ -122,7 +123,7 @@ export function decidir(req) {
     if (temCookieValido(req, COOKIE_SESSAO, 'administracao')) return 'administracao';
     return 'operacao';
   }
-  if (noTunel(req.socket?.localAddress) || noTunel(req.socket?.remoteAddress)) {
+  if (TUNEL_TAILSCALE && (noTunel(req.socket?.localAddress) || noTunel(req.socket?.remoteAddress))) {
     if (!temCookieValido(req, COOKIE_ACESSO, 'acesso')) return 'negar';
     if (!senhaDefinida()) return 'operacao';
   }

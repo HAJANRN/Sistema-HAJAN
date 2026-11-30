@@ -16,6 +16,7 @@ COPY . .
 RUN npm run build && npm prune --omit=dev
 
 ENV NODE_ENV=production \
+    FRIBOI_TUNEL_TAILSCALE=off \
     FRIBOI_DATA_DIR=/data \
     FRIBOI_DB=/data/hajan.db \
     FRIBOI_ANEXO_ROOT=/data/relatorios \
