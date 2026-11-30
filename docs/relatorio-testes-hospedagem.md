@@ -11,7 +11,7 @@ documento registra o que foi testado, o que funcionou e o que falta em cada opç
 | **PC do escritório + túnel Cloudflare** | Ponta a ponta, pela internet | ✅ **Funcionou**: tela, API e login com a senha do escritório | Endereço fixo; apontar para o servidor real atualizado; o PC precisa ficar ligado |
 | **Render** (serviço `Sistema-HAJAN`) | Build e partida do container | ✅ Build ok; ⏸ para de propósito sem banco (plano grátis não tem disco) | Plano pago + disco em `/data`; senha (Secret File); copiar o banco |
 | **Firebase Hosting** (`sistema-hajan.web.app`) | Tela publicada; repassador do `/api` testado no emulador | ✅ Tela no ar com aviso claro; ✅ repassador ok no emulador | Plano Blaze; publicar o repassador; túnel até o PC (ou migração completa) |
-| **Railway** (serviço `Sistema-HAJAN`) | Build, volume, carga do banco e da senha, partida | ✅ Build, volume e carga ok; ✅ sistema abriu; ⏸ login bloqueado (403), correção no PR #12 | Juntar o PR #12 e refazer o teste (depois do reset do crédito de teste); plano pago para uso contínuo |
+| **Railway** (serviço `Sistema-HAJAN`) | Ponta a ponta, pela internet | ✅ **Funcionou**: build, volume, carga do banco e da senha, tela, API e login com a senha do escritório | Assinar um plano (Hobby) antes do fim do período de teste; dados do `S:` não chegam |
 
 O ponto que pesa em todas as opções: o servidor **lê as planilhas e PDFs do `S:`** e grava num banco
 SQLite (`hajan.db`). Nenhuma hospedagem na nuvem enxerga o `S:`. Por isso, ou o servidor continua no
@@ -134,16 +134,25 @@ de teste (crédito de teste com limite de valor e de dias, mostrado no painel). 
 | Envio da senha e do banco com o código certo | ✅ aceitos e validados; o servidor do sistema abriu |
 | Tela pelo domínio público | ✅ abre |
 | `/api/health` | ✅ responde |
-| Login, pedidos e emissor | ❌ **403** — ver abaixo |
+| Login, pedidos e emissor (1ª tentativa) | ❌ **403** — ver abaixo |
+| Depois do PR #12: `/api/sessao` | ✅ 200 |
+| Pedidos, emissor e status sem login | ✅ 401 (pedem login) |
+| Senha errada | ✅ recusada |
+| Login com a senha do escritório | ✅ **entrou** (confirmado pelo usuário) |
 
-**Bloqueio encontrado.** O servidor trata conexões da faixa `100.64.0.0/10` como o túnel Tailscale
-do escritório e exige o link de visita, senão nega. A rede interna do Railway usa essa mesma faixa,
-então todo acesso era negado. Correção no **PR #12**: `FRIBOI_TUNEL_TAILSCALE=off` no `Dockerfile`
-desliga essa regra no container (vale só o login); no PC nada muda. Testada localmente (98/98).
+**Bloqueio encontrado e resolvido.** O servidor trata conexões da faixa `100.64.0.0/10` como o túnel
+Tailscale do escritório e exige o link de visita, senão nega. A rede interna do Railway usa essa
+mesma faixa, então todo acesso era negado. Correção no **PR #12**: `FRIBOI_TUNEL_TAILSCALE=off` no
+`Dockerfile` desliga essa regra no container (vale só o login); no PC nada muda.
 
-**Pendente:** juntar o PR #12 e refazer o teste de login **depois do reset do crédito de teste** do
-Railway. O banco e a senha já estão no volume e não precisam ser reenviados. Depois do teste, apagar
-`FRIBOI_TOKEN_CARGA` das variáveis do serviço.
+**Configuração final (depois do reset do crédito de teste):** PR #12 juntado; o banco e a senha
+continuaram no volume, sem reenvio; `FRIBOI_TOKEN_CARGA` apagado (o endereço de carga passou a
+responder 404); health check em `/api/health`. O serviço constrói o branch `acompanhamento` e cada
+merge gera uma versão nova, mantendo o banco do volume.
+
+**Limites:** a conta está no período de teste (o serviço para quando o crédito acaba); o banco é a
+cópia enviada — as planilhas do `S:` não chegam, então pedidos e faturamento do ERP não atualizam
+sozinhos; o login é a senha única do escritório.
 
 ## Comparação para a decisão
 
@@ -153,22 +162,33 @@ Railway. O banco e a senha já estão no volume e não precisam ser reenviados. 
 | Funciona com o PC desligado | ❌ | ✅ | ✅ | ❌ | ✅ |
 | Disco para o banco | O do PC | Só no plano pago | Volume já no período de teste | O do PC | A definir (Cloud Run) |
 | Exige cartão / plano pago | Não (túnel rápido); domínio para endereço fixo | Sim (disco) | Sim, para uso contínuo (o teste tem crédito limitado) | Sim (Blaze) | Sim (Blaze) |
-| Até onde o teste chegou | ✅ login e uso pela internet | Build e partida (sem disco) | Sistema aberto com o banco; login bloqueado até o PR #12 | Tela + repassador no emulador | — |
-| Mudança no código | Nenhuma | Pronta (PRs #8 e #9) | Pronta (PRs #8, #9, #11; #12 pendente) | Repassador pronto, não publicado | Grande (fases 2 a 5 do plano) |
+| Até onde o teste chegou | ✅ login e uso pela internet | Build e partida (sem disco) | ✅ login e uso pela internet, com o banco no volume | Tela + repassador no emulador | — |
+| Mudança no código | Nenhuma | Pronta (PRs #8 e #9) | Pronta (PRs #8, #9, #11 e #12) | Repassador pronto, não publicado | Grande (fases 2 a 5 do plano) |
 | Região | Escritório | Oregon (EUA) | US East (Virginia) | — | São Paulo (planejado) |
 | Endereço | Temporário (teste) | `*.onrender.com` | `*.up.railway.app` | `sistema-hajan.web.app` | `sistema-hajan.web.app` |
 
 Render e Railway rodam o mesmo container e têm os mesmos limites (o `S:` não chega). Entre os dois, a
-diferença está no preço, no painel e no disco: o Railway deixou criar o volume e completar a carga
-ainda no período de teste.
+diferença está no preço, no painel e no disco: o Railway deixou criar o volume e completar o teste
+inteiro ainda no período de teste.
+
+**Planos avaliados (preços das páginas em 30/11/2026, sujeitos a mudança):**
+- **Railway Hobby:** US$ 5/mês de mínimo, já com US$ 5 de uso incluídos; acima disso, cobra o uso
+  excedente; até 5 GB de armazenamento. O Pro (US$ 20/mês) só faz sentido com várias pessoas
+  administrando o painel ou exigência de suporte e logs mais longos.
+- **Render:** workspace Hobby (US$ 0) + instância "Less than 1 CPU" (0,5 CPU, 512 MB, US$ 7/mês) +
+  disco a US$ 0,25 por GB/mês (≈ US$ 7,25/mês com 1 GB). A instância grátis não aceita disco.
+
+**Recomendação para hospedagem na nuvem:** Railway Hobby (mínimo menor e teste completo), conferindo a
+aba Usage na primeira semana; o Render fica como alternativa de preço fixo. Se o escritório depende
+da atualização automática das planilhas do `S:`, nenhuma das duas resolve sozinha — nesse caso, o
+servidor no PC com túnel.
 
 Os custos de cada opção não foram levantados neste teste; os preços mudam e precisam ser conferidos
 nos sites antes da decisão.
 
 ## Pendências
 
-1. Railway: juntar o PR #12, refazer o teste de login depois do reset do crédito de teste e apagar
-   `FRIBOI_TOKEN_CARGA`.
+1. Railway: assinar o plano Hobby antes do fim do período de teste e acompanhar a aba Usage.
 2. Escolher a hospedagem.
 3. Atualizar o servidor do escritório (8787) para o código do branch `acompanhamento` antes de
    expô-lo de qualquer forma.
