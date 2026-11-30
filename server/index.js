@@ -116,7 +116,8 @@ try {
 const app = express();
 app.use(express.json({ limit: '64kb' }));
 app.use('/api', (req, res, next) => {
-  res.set('Cache-Control', 'no-store');
+  // "private": atrás do Firebase Hosting, resposta sem "private" perde o Set-Cookie (o login)
+  res.set('Cache-Control', 'private, no-store');
   next();
 });
 

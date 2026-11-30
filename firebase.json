@@ -6,6 +6,10 @@
     "trailingSlash": false,
     "rewrites": [
       {
+        "source": "/api/**",
+        "function": { "functionId": "api", "region": "southamerica-east1" }
+      },
+      {
         "source": "**",
         "destination": "/index.html"
       }
@@ -21,8 +25,17 @@
       }
     ]
   },
+  "functions": [
+    {
+      "source": "functions",
+      "codebase": "default",
+      "runtime": "nodejs22",
+      "ignore": ["node_modules", ".env.local", "*.log"]
+    }
+  ],
   "emulators": {
     "singleProjectMode": true,
+    "functions": { "host": "127.0.0.1", "port": 5001 },
     "auth": { "host": "127.0.0.1", "port": 9099 },
     "hosting": { "host": "127.0.0.1", "port": 5005 },
     "ui": { "enabled": true, "host": "127.0.0.1", "port": 4000 }
