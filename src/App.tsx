@@ -33,7 +33,7 @@ const MENU: { grupo: string; itens: { rota: Rota; label: string }[] }[] = [
     grupo: 'Digitação de pedidos',
     itens: [
       { rota: 'novo-pedido', label: 'Novo pedido' },
-      { rota: 'importar-planilhas', label: 'Importar planilhas' },
+      { rota: 'importar-planilhas', label: 'Importar dados' },
       { rota: 'pedidos-emitidos', label: 'Pedidos emitidos' },
     ],
   },
