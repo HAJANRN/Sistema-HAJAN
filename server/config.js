@@ -108,6 +108,13 @@ function chaveVisita() {
 }
 
 export const VISITA_TOKEN = chaveVisita();
+
+/**
+ * Regra do túnel Tailscale do escritório (endereços 100.64/10 exigem o link de visita). Em container
+ * (Render, Railway) a rede interna da plataforma usa essa mesma faixa, e todo acesso seria negado:
+ * lá a regra fica desligada com FRIBOI_TUNEL_TAILSCALE=off e vale só o login.
+ */
+export const TUNEL_TAILSCALE = process.env.FRIBOI_TUNEL_TAILSCALE !== 'off';
 export const VISITA_DIAS = Number(process.env.FRIBOI_VISITA_DIAS ?? 30);
 
 /**
