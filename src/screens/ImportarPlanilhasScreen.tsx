@@ -76,7 +76,7 @@ export function ImportarPlanilhasScreen() {
       <header className="emissor-cabecalho">
         <div>
           <span className="eyebrow">Digitação de pedidos</span>
-          <h1>Importar planilhas</h1>
+          <h1>Importar dados</h1>
         </div>
       </header>
 
