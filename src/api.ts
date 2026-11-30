@@ -103,17 +103,33 @@ export type PedidoEnvio = Omit<PedidoForm, 'entregas'> & {
   >;
 };
 
+/**
+ * Mensagem quando o endereço responde, mas não é o servidor do sistema: por exemplo a página
+ * publicada no Firebase Hosting sem a API ligada, que devolve o próprio HTML no lugar dos dados.
+ */
+export const SEM_SERVIDOR =
+  'O servidor do sistema não está disponível por este endereço. Use o endereço do escritório.';
+
+const ehJson = (response: Response) =>
+  (response.headers.get('content-type') ?? '').toLowerCase().includes('application/json');
+
+/** Lê a resposta da API; HTML ou outro conteúdo no lugar do JSON vira a mensagem acima. */
+async function lerResposta<T>(response: Response): Promise<T> {
+  if (!ehJson(response)) throw new Error(SEM_SERVIDOR);
+  if (!response.ok) {
+    const body = await response.json().catch(() => null);
+    throw new Error(body?.error ?? `falha na comunicação (${response.status})`);
+  }
+  return (await response.json()) as T;
+}
+
 async function requestForm<T>(path: string, form: FormData): Promise<T> {
   const response = await fetch(path, {
     method: 'POST',
     body: form,
     signal: AbortSignal.timeout(UPLOAD_TIMEOUT_MS),
   });
-  if (!response.ok) {
-    const body = await response.json().catch(() => null);
-    throw new Error(body?.error ?? `falha na comunicação (${response.status})`);
-  }
-  return (await response.json()) as T;
+  return lerResposta<T>(response);
 }
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
@@ -124,11 +140,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
     signal: init?.signal ? AbortSignal.any([init.signal, limite]) : limite,
     headers: { 'Content-Type': 'application/json', ...(init?.headers ?? {}) },
   });
-  if (!response.ok) {
-    const body = await response.json().catch(() => null);
-    throw new Error(body?.error ?? `falha na comunicação (${response.status})`);
-  }
-  return (await response.json()) as T;
+  return lerResposta<T>(response);
 }
 
 export const api = {
