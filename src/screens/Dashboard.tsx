@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
+import { CalendarDays, ChevronRight, MapPin, Truck, Weight } from 'lucide-react';
 import { db } from '../db';
 import {
   FINAL_STATUSES,
@@ -903,26 +904,39 @@ function OrderCard({
 
   return (
     <article className={`order-card ${TYPE_CLASS[order.type]}`}>
-      <span className="order-rail" aria-hidden="true">
-        {order.route}
-      </span>
-      <header>
+      <header className="order-head">
         <div className="order-title">
           <span className={`type-pill ${TYPE_CLASS[order.type]}`}>
             {TYPE_SOURCE[order.type]}
           </span>
           <strong>{order.number}</strong>
           <span className="rev">{order.revision}</span>
+          {order.pendingSync && <span className="sync-dot" title="Alterações aguardando envio" />}
         </div>
-        {order.pendingSync && <span className="sync-dot" title="Alterações aguardando envio" />}
+        {order.route && (
+          <span className="order-route" title={`Unidade de carregamento ${order.route}`}>
+            <MapPin size={13} aria-hidden="true" />
+            {order.route}
+          </span>
+        )}
       </header>
 
-      <div className="order-meta">
-        <span>{total} entregas</span>
-        <span className="dot-sep" aria-hidden="true">
-          •
+      <div className="order-stats">
+        <span>
+          <Truck size={14} aria-hidden="true" />
+          {total} entrega{total === 1 ? '' : 's'}
         </span>
-        <span>{order.totalKg != null ? fmtKg(order.totalKg) : 'sem peso'}</span>
+        <span>
+          <Weight size={14} aria-hidden="true" />
+          {order.totalKg != null ? fmtKg(order.totalKg) : 'sem peso'}
+        </span>
+        <span title={`Embarque em ${fmtDate(order.shipDate)}`}>
+          <CalendarDays size={14} aria-hidden="true" />
+          emb. {fmtDate(order.shipDate)}
+        </span>
+      </div>
+
+      <div className="order-flags">
         {billing && (
           <span
             className="billing-flag"
@@ -983,15 +997,30 @@ function OrderCard({
         </p>
       )}
 
-      <div className="progress" aria-hidden="true">
-        <div className="progress-fill" style={{ width: `${percent}%` }} />
-      </div>
-      <div className="progress-caption">
-        <span>
-          {entregues}/{controlaveis.length} entregues
-        </span>
-        <span>{percent}%</span>
-      </div>
+      {controlaveis.length > 0 && (
+        <div className="order-progress">
+          <div className="order-progress-head">
+            <span>
+              <strong>{entregues}</strong>/{controlaveis.length} entregues
+            </span>
+            <span className={`order-percent ${percent === 100 ? 'completo' : ''}`}>{percent}%</span>
+          </div>
+          {/* Um segmento por entrega controlada, na cor da situação dela. */}
+          <div
+            className="order-segments"
+            role="img"
+            aria-label={`${finalizadas} de ${controlaveis.length} entregas finalizadas`}
+          >
+            {controlaveis.map((delivery) => (
+              <i
+                key={delivery.seq}
+                className={delivery.status}
+                title={`${delivery.name} · ${STATUS_LABEL[delivery.status]}`}
+              />
+            ))}
+          </div>
+        </div>
+      )}
 
       <ul className="mini-deliveries">
         {order.deliveries.map((delivery) => {
@@ -1001,6 +1030,7 @@ function OrderCard({
             <li
               key={delivery.seq}
               className={isEscDelivery(order, delivery.name) ? 'sem-controle' : ''}
+              title={[delivery.name, delivery.city, STATUS_LABEL[delivery.status]].filter(Boolean).join(' · ')}
             >
               <span className={`dot ${delivery.status}`} aria-hidden="true" />
               <span className="mini-client">
@@ -1060,9 +1090,9 @@ function OrderCard({
       </ul>
 
       <footer>
-        <span className="footer-date">embarque {fmtDate(order.shipDate)}</span>
-        <button type="button" className="btn" onClick={onOpen}>
+        <button type="button" className="order-open" onClick={onOpen}>
           Ver entregas
+          <ChevronRight size={16} aria-hidden="true" />
         </button>
       </footer>
     </article>
