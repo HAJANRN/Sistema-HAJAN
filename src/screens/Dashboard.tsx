@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { CalendarDays, ChevronRight, MapPin, Truck, Weight } from 'lucide-react';
+import { CalendarDays, ChevronRight, MapPin, Search, SlidersHorizontal, Truck, Weight, X } from 'lucide-react';
 import { db } from '../db';
 import {
   FINAL_STATUSES,
@@ -131,6 +131,9 @@ export function Dashboard({ date, onDateChange, onOpenOrder, onShowImport, offli
   const meses = useMemo(() => mesesComPedidos(allOrders ?? []), [allOrders]);
 
   /** Escolher um mês mostra o mês inteiro (visão "Tudo"); Semana e Dia limpam o mês. */
+  /** Quantos filtros estão ligados (tipo, situação, mês, cliente, produto, pesquisa). */
+  const filtrosAtivos = [filter !== 'all', situation !== null, mes !== null, client !== null, product !== null, query.trim() !== ''].filter(Boolean).length;
+
   const escolherMes = (novo: string | null) => {
     setMes(novo);
     if (novo) setView('all');
@@ -598,65 +601,94 @@ export function Dashboard({ date, onDateChange, onOpenOrder, onShowImport, offli
       </section>
 
       <section className="toolbar">
-        <div className="segmented" role="group" aria-label="Filtrar tipo de carne">
-          {(['all', 'PCS', 'CXS', 'CHQ', 'SPG'] as Filter[]).map((option) => (
-            <button
-              key={option}
-              type="button"
-              className={filter === option ? 'active' : ''}
-              onClick={() => setFilter(option)}
-            >
-              {option === 'all' ? 'Todos' : TYPE_LABEL[option]}
-            </button>
-          ))}
+        <div className="toolbar-linha">
+          <div className="segmented" role="group" aria-label="Filtrar tipo de carne">
+            {(['all', 'PCS', 'CXS', 'CHQ', 'SPG'] as Filter[]).map((option) => (
+              <button
+                key={option}
+                type="button"
+                className={filter === option ? 'active' : ''}
+                onClick={() => setFilter(option)}
+              >
+                {option === 'all' ? 'Todos' : TYPE_LABEL[option]}
+              </button>
+            ))}
+          </div>
+          <div className="segmented" role="group" aria-label="Filtrar situação do pedido">
+            {(['aberto', 'finalizado'] as SituationFilter[]).map((option) => (
+              <button
+                key={option}
+                type="button"
+                className={situation === option ? 'active' : ''}
+                aria-pressed={situation === option}
+                onClick={() => setSituation(situation === option ? null : option)}
+              >
+                {option === 'aberto' ? 'Em aberto' : 'Finalizados'}
+              </button>
+            ))}
+          </div>
+          <label className="search-campo">
+            <Search size={16} aria-hidden="true" />
+            <input
+              type="search"
+              className="search"
+              aria-label="Pesquisar pedidos"
+              placeholder="Pedido, placa, rota, cliente, cidade ou produto"
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+            />
+          </label>
         </div>
-        <div className="segmented" role="group" aria-label="Filtrar situação do pedido">
-          {(['aberto', 'finalizado'] as SituationFilter[]).map((option) => (
+        <div className="toolbar-linha toolbar-filtros">
+          <span className="toolbar-rotulo">
+            <SlidersHorizontal size={15} aria-hidden="true" />
+            Filtros
+          </span>
+          <FiltroMes meses={meses} valor={mes} onChange={escolherMes} />
+          <FiltroPesquisavel
+            className="client-jump"
+            rotulo="Cliente"
+            todos="Todos os clientes"
+            ariaLabel="Filtrar por cliente"
+            valor={client}
+            onChange={setClient}
+            opcoes={clientOptions.map((name) => ({
+              valor: name,
+              texto: name,
+              contagem: clientNames.get(name) ?? 0,
+            }))}
+          />
+          <FiltroPesquisavel
+            className="product-jump"
+            rotulo="Produto"
+            todos="Todos os produtos"
+            ariaLabel="Filtrar por produto"
+            valor={product}
+            onChange={setProduct}
+            opcoes={productList.map((option) => ({
+              valor: option.key,
+              texto: option.label,
+              contagem: option.count,
+            }))}
+          />
+          {filtrosAtivos > 0 && (
             <button
-              key={option}
               type="button"
-              className={situation === option ? 'active' : ''}
-              aria-pressed={situation === option}
-              onClick={() => setSituation(situation === option ? null : option)}
+              className="limpar-filtros"
+              onClick={() => {
+                setFilter('all');
+                setSituation(null);
+                setMes(null);
+                setClient(null);
+                setProduct(null);
+                setQuery('');
+              }}
             >
-              {option === 'aberto' ? 'Em aberto' : 'Finalizados'}
+              <X size={14} aria-hidden="true" />
+              Limpar filtros ({filtrosAtivos})
             </button>
-          ))}
+          )}
         </div>
-        <FiltroMes meses={meses} valor={mes} onChange={escolherMes} />
-        <FiltroPesquisavel
-          className="client-jump"
-          rotulo="Cliente"
-          todos="Todos os clientes"
-          ariaLabel="Filtrar por cliente"
-          valor={client}
-          onChange={setClient}
-          opcoes={clientOptions.map((name) => ({
-            valor: name,
-            texto: name,
-            contagem: clientNames.get(name) ?? 0,
-          }))}
-        />
-        <FiltroPesquisavel
-          className="product-jump"
-          rotulo="Produto"
-          todos="Todos os produtos"
-          ariaLabel="Filtrar por produto"
-          valor={product}
-          onChange={setProduct}
-          opcoes={productList.map((option) => ({
-            valor: option.key,
-            texto: option.label,
-            contagem: option.count,
-          }))}
-        />
-        <input
-          type="search"
-          className="search"
-          placeholder="Pedido, placa, rota, cliente, cidade ou produto"
-          value={query}
-          onChange={(event) => setQuery(event.target.value)}
-        />
       </section>
 
       {loading ? (
