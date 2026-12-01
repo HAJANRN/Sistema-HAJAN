@@ -34,6 +34,7 @@ import {
 import { router as emissorRouter } from './emissor.js';
 import { router as emissorPedidosRouter } from './emissorPedidos.js';
 import { router as emissorImportarRouter } from './emissorImportar.js';
+import { router as emissorJbsRouter } from './emissorJbs.js';
 import { getScanState, scanAll, startWatch } from './importer.js';
 import { getBillingState, startBillingWatch, syncBilling } from './billing.js';
 import {
@@ -228,6 +229,9 @@ app.use('/api/emissor', emissorPedidosRouter);
 
 /** Importação das planilhas da base (backup + transação única); passa pelo gate de administração acima. */
 app.use('/api/emissor', emissorImportarRouter);
+
+/** Importação de pedidos JBS (relatório e instruções em PDF) para o formulário do Novo pedido. */
+app.use('/api/emissor', emissorJbsRouter);
 
 /** Primeira vez define; depois disso só quem já está dentro troca a senha. */
 app.post('/api/senha', (req, res) => {

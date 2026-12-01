@@ -326,3 +326,64 @@
 @media (max-width: 900px) {
   .side-toggle { display: none; }
 }
+
+/* ---- Novo pedido: importação de pedidos JBS (PDF) ---- */
+.emissor-jbs { display: flex; flex-direction: column; gap: 14px; }
+.jbs-topo { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.jbs-topo h2 { margin: 0; font-family: var(--font-display); font-size: 17px; letter-spacing: -0.01em; }
+.jbs-etapa { display: flex; flex-direction: column; gap: 12px; }
+.jbs-etapa > .hint { margin: 0; }
+.jbs-arquivo {
+  position: relative; display: flex; align-items: center; justify-content: center; gap: 10px;
+  padding: 18px 16px; border: 1.5px dashed var(--line-strong); border-radius: 14px;
+  background: var(--surface-2); color: var(--ink-2); font-weight: 600; font-size: 13.5px; cursor: pointer;
+  transition: border-color 0.18s var(--ease), background 0.18s var(--ease), color 0.18s var(--ease);
+}
+.jbs-arquivo:hover, .jbs-arquivo:focus-within { border-color: var(--blue); background: var(--blue-soft); color: var(--ink); }
+.jbs-arquivo.ocupado { cursor: progress; opacity: 0.75; }
+.jbs-arquivo input { position: absolute; inset: 0; opacity: 0; cursor: inherit; }
+.jbs-resumo { margin: 0; font-size: 13px; color: var(--muted); }
+.jbs-resumo strong { color: var(--ink); font-family: var(--font-mono); font-weight: 500; }
+.jbs-campo { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--muted); }
+.jbs-campo select { padding: 9px 11px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); color: var(--ink); font-size: 13.5px; }
+.jbs-contagem { display: flex; gap: 6px; flex-wrap: wrap; }
+.jbs-selo {
+  display: inline-flex; align-items: center; padding: 3px 10px; border-radius: 999px; white-space: nowrap;
+  font-size: 11.5px; font-weight: 650; border: 1px solid transparent;
+}
+.jbs-selo.gerado { color: #145c33; background: var(--ok-soft); border-color: #b9e2c8; }
+.jbs-selo.provavel { color: #8a5309; background: var(--warn-soft); border-color: #ecd4a6; }
+.jbs-selo.pendente { color: #0b4f83; background: var(--blue-soft); border-color: #b9d4e8; }
+.jbs-faixa {
+  display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 12px 14px;
+  border-radius: 12px; border: 1px solid var(--line); border-left-width: 4px;
+}
+.jbs-faixa div { display: flex; flex-direction: column; gap: 2px; }
+.jbs-faixa strong { font-size: 13.5px; }
+.jbs-faixa small { font-size: 12px; color: var(--muted); }
+.jbs-faixa.gerado { background: var(--ok-soft); border-left-color: #2f9e5f; }
+.jbs-faixa.provavel { background: var(--warn-soft); border-left-color: #d99a2b; }
+.jbs-faixa.pendente { background: var(--blue-soft); border-left-color: var(--blue); }
+.jbs-tabela-wrap { overflow-x: auto; border: 1px solid var(--line); border-radius: 12px; }
+.jbs-tabela { font-size: 12.5px; }
+.jbs-tabela th, .jbs-tabela td { padding: 8px 10px; }
+.jbs-tabela .num { text-align: right; white-space: nowrap; }
+.jbs-tabela .codigo { font-family: var(--font-mono); font-size: 12px; }
+.jbs-tabela .jbs-itens { min-width: 220px; }
+.jbs-tabela .jbs-cliente { min-width: 180px; }
+.jbs-avisos { margin: 0; padding: 10px 14px 10px 30px; border-radius: 10px; font-size: 12.5px; color: #8a5a12; background: var(--warn-soft); }
+.jbs-avisos li + li { margin-top: 3px; }
+.jbs-botoes { display: flex; gap: 8px; flex-wrap: wrap; }
+.jbs-detalhes { border: 1px solid var(--line); border-radius: 12px; padding: 10px 14px; background: var(--surface); }
+.jbs-detalhes summary { cursor: pointer; font-weight: 600; font-size: 13px; }
+.jbs-detalhes[open] summary { margin-bottom: 10px; }
+.jbs-detalhes > * + * { margin-top: 10px; }
+.jbs-instrucao { display: flex; flex-direction: column; gap: 10px; padding: 14px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface-2); }
+.jbs-instrucao-topo { display: flex; flex-direction: column; gap: 2px; }
+.jbs-instrucao-topo span { font-size: 12.5px; color: var(--muted); }
+.jbs-instrucao-topo .codigo { font-family: var(--font-mono); font-size: 11.5px; }
+.jbs-carregado { margin: 0; padding: 10px 14px; border-radius: 10px; font-size: 13px; color: #145c33; background: var(--ok-soft); border: 1px solid #b9e2c8; }
+@media (max-width: 640px) {
+  .jbs-faixa { flex-direction: column; align-items: flex-start; }
+  .jbs-botoes .btn { flex: 1 1 100%; }
+}

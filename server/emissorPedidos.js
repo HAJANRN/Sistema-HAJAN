@@ -150,6 +150,23 @@ const NOME_PDF = /^[^<>:"/\\|?*\u0000-\u001f]{1,180}\.pdf$/;
 
 const erro400 = (mensagem) => Object.assign(new Error(mensagem), { status: 400 });
 
+/**
+ * Dados que vieram do PDF da JBS (importação do Novo pedido). Vão para o clone no mesmo
+ * formato do Emissor Local: é por `pedido_jbs` e `inst_filial` que a importação reconhece
+ * os grupos/instruções que já têm pedido HAJAN.
+ */
+const CAMPOS_JBS = ['pedido_jbs', 'inst_filial', 'transportadora', 'placa', 'motorista', 'cliente_jbs', 'cidade', 'uf'];
+
+function camposJbs(entrega) {
+  const origem = entrega?.jbs && typeof entrega.jbs === 'object' ? entrega.jbs : {};
+  const campos = {};
+  for (const campo of CAMPOS_JBS) {
+    const valor = String(origem[campo] ?? '').trim().slice(0, 200);
+    if (valor) campos[campo] = valor;
+  }
+  return campos;
+}
+
 function siglaDaUnidade(unidade) {
   return String(unidade ?? '').trim().split(/\s*-\s*/)[0].slice(0, 12) || 'SEM';
 }
@@ -225,6 +242,7 @@ router.post('/pedidos', async (req, res) => {
           peso: pesoManual,
           prazo: dadosCliente?.prazo_padrao ?? '',
           produtos: [],
+          jbs: camposJbs(entrega),
         };
       }
 
@@ -263,6 +281,7 @@ router.post('/pedidos', async (req, res) => {
         peso,
         prazo: dadosCliente?.prazo_padrao ?? '',
         produtos,
+        jbs: camposJbs(entrega),
       };
     });
 
@@ -327,6 +346,7 @@ router.post('/pedidos', async (req, res) => {
         destino: e.destino,
         operacao: e.operacao,
         ...(e.pesoManual != null ? { peso_manual: e.pesoManual } : {}),
+        ...e.jbs,
         produtos: e.produtos.map((p) => ({
           codigo: p.codigo,
           descricao: p.descricao,

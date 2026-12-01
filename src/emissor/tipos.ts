@@ -51,6 +51,18 @@ export interface ProdutoForm {
   categoria: string;
 }
 
+/** Dados que vieram do PDF da JBS; vão para o clone do pedido (mesmo formato do Emissor Local). */
+export interface InfoJbs {
+  pedido_jbs?: string;
+  inst_filial?: string;
+  transportadora?: string;
+  placa?: string;
+  motorista?: string;
+  cliente_jbs?: string;
+  cidade?: string;
+  uf?: string;
+}
+
 export interface EntregaForm {
   id: string;
   cliente: string;
@@ -58,6 +70,8 @@ export interface EntregaForm {
   destino: string;
   pesoManual: number | null;
   produtos: ProdutoForm[];
+  /** Só nas entregas importadas do PDF da JBS. */
+  jbs?: InfoJbs;
 }
 
 export interface PedidoForm {
@@ -110,4 +124,89 @@ export interface ResumoPedido {
   veiculo: 'Bi-truck' | 'Carreta';
   entregas: number;
   nfsRemessa: number;
+}
+
+// ---- Importação de pedidos JBS (PDF) ----
+
+export interface StatusJbs {
+  /** gerado: ligado pelo nº do pedido JBS ou Inst. Filial; provavel: mesma unidade e datas. */
+  tipo: 'gerado' | 'provavel' | 'pendente';
+  numeros: string[];
+}
+
+export interface LinhaJbs {
+  entrega: string;
+  escala: string;
+  pedidoJbs: string;
+  operacao: number | null;
+  representante: string;
+  cliente: string;
+  destino: string;
+  itens: string;
+  peso: number;
+  valor: number;
+  situacao: string;
+}
+
+export interface EntregaJbs extends InfoJbs {
+  cliente: string;
+  destino: string;
+  operacao: number;
+  produtos: CloneProduto[];
+  peso_manual?: number | null;
+}
+
+/** Pedido montado a partir do PDF, pronto para carregar no formulário. */
+export interface PedidoJbs {
+  /** Próximo nº da série (CXS/PÇS/SPG); vazio quando não deu para calcular. */
+  numero: string;
+  unidade: string;
+  sigla: string;
+  instFilial: string;
+  categoria: string;
+  data_embarque: string;
+  data_entrega: string;
+  observacao: string;
+  entregas: EntregaJbs[];
+  avisos: string[];
+  linhas: LinhaJbs[];
+  status: StatusJbs;
+}
+
+export interface GrupoJbs extends PedidoJbs {
+  rotulo: string;
+}
+
+export interface InstrucaoJbs {
+  unidade: string;
+  instFilial: string;
+  instrucao: string;
+  dtInstrucao: string;
+  embarque: string;
+  entrega: string;
+  pedidosJbs: string[];
+  pedidosTexto: string;
+  status: StatusJbs;
+}
+
+export interface IgnoradoJbs {
+  pedidoJbs: string;
+  operacao: number | null;
+  terceiro: string;
+  motivo: string;
+}
+
+export interface RelatorioJbs {
+  total: number;
+  grupos: GrupoJbs[];
+  instrucoes: InstrucaoJbs[];
+  ignorados: IgnoradoJbs[];
+  salvas: number;
+  avisos: string[];
+}
+
+export interface InstrucaoMontadaJbs extends PedidoJbs {
+  encontrado: true;
+  instrucao: string;
+  naLista: boolean;
 }

@@ -3,7 +3,9 @@ import type {
   BaseEmissor,
   ClonePayload,
   EntregaForm,
+  InfoJbs,
   PedidoForm,
+  PedidoJbs,
   ProdutoBase,
   ProdutoForm,
 } from './tipos';
@@ -42,6 +44,7 @@ export type Acao =
   | { tipo: 'limparProduto'; entregaId: string; produtoId: string }
   | { tipo: 'removerProduto'; entregaId: string; produtoId: string }
   | { tipo: 'aplicarClone'; payload: ClonePayload; base: BaseEmissor }
+  | { tipo: 'aplicarJbs'; pedido: PedidoJbs; comNumero: boolean; base: BaseEmissor }
   | { tipo: 'aviso'; texto: string }
   | { tipo: 'limparAvisos' };
 
@@ -213,6 +216,70 @@ export function aplicarClone(estadoAtual: Estado, payload: ClonePayload, base: B
   };
 }
 
+const CAMPOS_JBS: (keyof InfoJbs)[] = [
+  'pedido_jbs',
+  'inst_filial',
+  'transportadora',
+  'placa',
+  'motorista',
+  'cliente_jbs',
+  'cidade',
+  'uf',
+];
+
+/** ISO → dd/mm/aaaa (o formato que o payload de clone usa). */
+function isoParaBr(iso: string): string {
+  const achado = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso);
+  return achado ? `${achado[3]}/${achado[2]}/${achado[1]}` : '';
+}
+
+/**
+ * Carrega no formulário o pedido montado do PDF da JBS (relatório ou instrução fechada).
+ * Entregas, datas, unidade e observação sempre mudam. `comNumero` é o "carregar para gerar"
+ * do Emissor Local: também põe o próximo nº da série, A/C Kassius e local Natal; sem ele
+ * ("só carregar") nº, A/C e local do pedido atual ficam como estão.
+ */
+export function aplicarJbs(
+  estadoAtual: Estado,
+  pedido: PedidoJbs,
+  comNumero: boolean,
+  base: BaseEmissor,
+): Estado {
+  const atual = estadoAtual.dados;
+  const payload: ClonePayload = {
+    numero: comNumero && pedido.numero ? pedido.numero : atual.numero,
+    atencao: comNumero ? 'Kassius' : atual.atencao,
+    local: comNumero ? 'Natal' : atual.local,
+    // Unidade fora do cadastro: fica a atual e o aviso pede para escolher.
+    unidade: pedido.unidade || atual.unidade,
+    observacao: pedido.observacao ?? '',
+    data_pedido: isoParaBr(atual.dataEmissao),
+    data_embarque: pedido.data_embarque || isoParaBr(atual.dataEmbarque),
+    data_entrega: pedido.data_entrega || isoParaBr(atual.dataEntrega),
+    entregas: pedido.entregas.map((entrega) => ({
+      cliente: entrega.cliente,
+      destino: entrega.destino,
+      operacao: entrega.operacao,
+      peso_manual: entrega.peso_manual ?? null,
+      produtos: entrega.produtos,
+    })),
+  };
+  const carregado = aplicarClone(estadoAtual, payload, base);
+  return {
+    ...carregado,
+    entregas: carregado.entregas.map((entrega, indice) => {
+      const origem = pedido.entregas[indice];
+      if (!origem) return entrega;
+      const jbs: InfoJbs = {};
+      for (const campo of CAMPOS_JBS) {
+        const valor = String(origem[campo] ?? '').trim();
+        if (valor) jbs[campo] = valor;
+      }
+      return Object.keys(jbs).length ? { ...entrega, jbs } : entrega;
+    }),
+  };
+}
+
 /** Aplica um campo do formulário convertendo o valor para o tipo da coluna. */
 function produtoComCampo(
   produto: ProdutoForm,
@@ -370,6 +437,8 @@ export function reduzir(estado: Estado, acao: Acao): Estado {
       };
     case 'aplicarClone':
       return aplicarClone(estado, acao.payload, acao.base);
+    case 'aplicarJbs':
+      return aplicarJbs(estado, acao.pedido, acao.comNumero, acao.base);
     case 'aviso':
       return { ...estado, avisos: [...estado.avisos, acao.texto] };
     case 'limparAvisos':
@@ -404,6 +473,7 @@ export function paraPayloadApi(pedido: PedidoForm) {
       operacao: e.operacao,
       destino: e.destino,
       pesoManual: e.pesoManual,
+      ...(e.jbs && Object.keys(e.jbs).length ? { jbs: e.jbs } : {}),
       produtos: e.produtos.map((p) => ({
         codigo: p.codigo,
         descricao: p.descricao,

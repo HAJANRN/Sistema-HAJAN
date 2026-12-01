@@ -10,7 +10,16 @@ import type {
   OrderPatch,
   Papel,
 } from './types';
-import type { BaseEmissor, ClonePayload, EntregaForm, PedidoForm, ProdutoForm } from './emissor/tipos';
+import type {
+  BaseEmissor,
+  ClonePayload,
+  EntregaForm,
+  InstrucaoJbs,
+  InstrucaoMontadaJbs,
+  PedidoForm,
+  ProdutoForm,
+  RelatorioJbs,
+} from './emissor/tipos';
 
 /** O servidor pode demorar ao gravar a anomalia no S:; 20 s evita marcar como offline sem motivo. */
 const TIMEOUT_MS = 20_000;
@@ -127,6 +136,17 @@ async function requestForm<T>(path: string, form: FormData): Promise<T> {
   const response = await fetch(path, {
     method: 'POST',
     body: form,
+    signal: AbortSignal.timeout(UPLOAD_TIMEOUT_MS),
+  });
+  return lerResposta<T>(response);
+}
+
+/** PDF no corpo da requisição (sem multipart): o servidor lê o arquivo inteiro. */
+async function requestPdf<T>(path: string, arquivo: File): Promise<T> {
+  const response = await fetch(path, {
+    method: 'POST',
+    body: arquivo,
+    headers: { 'Content-Type': 'application/pdf' },
     signal: AbortSignal.timeout(UPLOAD_TIMEOUT_MS),
   });
   return lerResposta<T>(response);
@@ -252,6 +272,10 @@ export const api = {
       method: 'POST',
       body: JSON.stringify(corpo),
     }),
+  emissorJbsRelatorio: (arquivo: File) => requestPdf<RelatorioJbs>('/api/emissor/jbs/relatorio', arquivo),
+  emissorJbsInstrucao: (arquivo: File) =>
+    requestPdf<InstrucaoMontadaJbs | { encontrado: false }>('/api/emissor/jbs/instrucao', arquivo),
+  emissorJbsInstrucoes: () => request<{ instrucoes: InstrucaoJbs[] }>('/api/emissor/jbs/instrucoes'),
   importarPlanilhas: (arquivos: Partial<Record<TipoImportacao, File>>) => {
     const form = new FormData();
     for (const [tipo, arquivo] of Object.entries(arquivos)) {
