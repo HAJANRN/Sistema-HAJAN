@@ -16,6 +16,12 @@ export default defineConfig({
             urlPattern: /\/api\//,
             handler: 'NetworkOnly',
           },
+          {
+            // fontes (Inter, JetBrains Mono): baixadas uma vez e guardadas para uso offline
+            urlPattern: /\.woff2$/,
+            handler: 'CacheFirst',
+            options: { cacheName: 'fontes', expiration: { maxEntries: 24 } },
+          },
         ],
       },
       manifest: {
@@ -23,8 +29,8 @@ export default defineConfig({
         short_name: 'Sistemas HAJAN',
         description: 'Acompanhamento de entregas e emissão de pedidos HAJAN · Friboi',
         lang: 'pt-BR',
-        theme_color: '#0d211a',
-        background_color: '#ebeeea',
+        theme_color: '#0b1a14',
+        background_color: '#f4f5f2',
         display: 'standalone',
         icons: [
           {
