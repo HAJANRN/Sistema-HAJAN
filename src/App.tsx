@@ -6,6 +6,8 @@ import {
   FileText,
   LayoutDashboard,
   LogOut,
+  PanelLeftClose,
+  PanelLeftOpen,
   RefreshCw,
   TriangleAlert,
   Truck,
@@ -41,6 +43,7 @@ type Rota =
   | 'financeiro-dashboard';
 
 const ROTA_KEY = 'hajan-rota';
+const MENU_RECOLHIDO_KEY = 'hajan-menu-recolhido';
 
 const MENU: { grupo: string; itens: { rota: Rota; label: string; icone: LucideIcon }[] }[] = [
   {
@@ -85,6 +88,9 @@ const lerRota = (): Rota => {
 export default function App() {
   const [date, setDate] = useState(todayISO());
   const [rota, setRota] = useState<Rota>(lerRota);
+  const [menuRecolhido, setMenuRecolhido] = useState(
+    () => localStorage.getItem(MENU_RECOLHIDO_KEY) === '1',
+  );
   const [openOrderId, setOpenOrderId] = useState<string | null>(null);
   const [showImport, setShowImport] = useState(false);
   const [sessao, setSessao] = useState<{
@@ -128,6 +134,10 @@ export default function App() {
   useEffect(() => {
     localStorage.setItem(ROTA_KEY, rota);
   }, [rota]);
+
+  useEffect(() => {
+    localStorage.setItem(MENU_RECOLHIDO_KEY, menuRecolhido ? '1' : '0');
+  }, [menuRecolhido]);
 
   /** Abrir um pedido ou trocar de tela deixa o painel guardado, com filtros e rolagem. */
   const painelRolado = useRef(0);
@@ -199,7 +209,7 @@ export default function App() {
 
   return (
     <div className="app app-shell">
-      <aside className="sidebar">
+      <aside className={`sidebar ${menuRecolhido ? 'recolhido' : ''}`} id="menu-lateral">
         <div className="side-brand">
           <span className="brand-tile">
             <img className="brand-mark" src="/images/hajan-mark.png" alt="HAJAN" />
@@ -210,6 +220,21 @@ export default function App() {
             </strong>
             <small>Entregas · Pedidos · Financeiro</small>
           </div>
+          <button
+            type="button"
+            className="side-toggle"
+            aria-controls="menu-lateral"
+            aria-expanded={!menuRecolhido}
+            aria-label={menuRecolhido ? 'Expandir menu' : 'Recolher menu'}
+            data-dica={menuRecolhido ? 'Expandir menu' : undefined}
+            onClick={() => setMenuRecolhido((atual) => !atual)}
+          >
+            {menuRecolhido ? (
+              <PanelLeftOpen size={17} aria-hidden="true" />
+            ) : (
+              <PanelLeftClose size={17} aria-hidden="true" />
+            )}
+          </button>
         </div>
 
         <nav className="side-nav" aria-label="Menu do sistema">
@@ -222,10 +247,11 @@ export default function App() {
                   type="button"
                   className={`side-item ${rota === item.rota ? 'active' : ''}`}
                   aria-current={rota === item.rota ? 'page' : undefined}
+                  data-dica={menuRecolhido ? `${grupo.grupo} · ${item.label}` : undefined}
                   onClick={() => navegar(item.rota)}
                 >
                   <item.icone className="side-icon" size={17} strokeWidth={2} aria-hidden="true" />
-                  <span>{item.label}</span>
+                  <span className="side-label">{item.label}</span>
                 </button>
               ))}
             </div>
@@ -234,15 +260,31 @@ export default function App() {
 
         <div className="sidebar-foot">
           {logistica && (
-            <span className={`conn-badge ${sync.online ? 'online' : 'offline'}`}>
+            <span
+              className={`conn-badge ${sync.online ? 'online' : 'offline'}`}
+              data-dica={menuRecolhido ? connectionLabel : undefined}
+            >
               <i aria-hidden="true" />
-              {connectionLabel}
+              <span className="side-label">{connectionLabel}</span>
             </span>
           )}
-          {sync.pending > 0 && <span className="pending-badge">{sync.pending} a enviar</span>}
-          <button type="button" className="btn ghost" onClick={() => void sairDoSistema()}>
+          {sync.pending > 0 && (
+            <span
+              className="pending-badge"
+              data-dica={menuRecolhido ? `${sync.pending} a enviar` : undefined}
+            >
+              {sync.pending}
+              <span className="side-label"> a enviar</span>
+            </span>
+          )}
+          <button
+            type="button"
+            className="btn ghost"
+            data-dica={menuRecolhido ? 'Sair' : undefined}
+            onClick={() => void sairDoSistema()}
+          >
             <LogOut size={15} aria-hidden="true" />
-            Sair
+            <span className="side-label">Sair</span>
           </button>
         </div>
       </aside>
