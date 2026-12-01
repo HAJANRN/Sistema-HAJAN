@@ -1,3 +1,17 @@
+import {
+  ChartColumn,
+  CircleArrowDown,
+  CircleArrowUp,
+  FilePlus2,
+  FileText,
+  LayoutDashboard,
+  LogOut,
+  RefreshCw,
+  TriangleAlert,
+  Truck,
+  Upload,
+  type LucideIcon,
+} from 'lucide-react';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { Dashboard } from './screens/Dashboard';
 import { OrderDetail } from './screens/OrderDetail';
@@ -28,29 +42,29 @@ type Rota =
 
 const ROTA_KEY = 'hajan-rota';
 
-const MENU: { grupo: string; itens: { rota: Rota; label: string }[] }[] = [
+const MENU: { grupo: string; itens: { rota: Rota; label: string; icone: LucideIcon }[] }[] = [
   {
     grupo: 'Digitação de pedidos',
     itens: [
-      { rota: 'novo-pedido', label: 'Novo pedido' },
-      { rota: 'importar-planilhas', label: 'Importar dados' },
-      { rota: 'pedidos-emitidos', label: 'Pedidos emitidos' },
+      { rota: 'novo-pedido', label: 'Novo pedido', icone: FilePlus2 },
+      { rota: 'importar-planilhas', label: 'Importar dados', icone: Upload },
+      { rota: 'pedidos-emitidos', label: 'Pedidos emitidos', icone: FileText },
     ],
   },
   {
     grupo: 'Logística',
     itens: [
-      { rota: 'cargas', label: 'Cargas' },
-      { rota: 'anomalias', label: 'Anomalias' },
-      { rota: 'logistica-dashboard', label: 'Dashboard' },
+      { rota: 'cargas', label: 'Cargas', icone: Truck },
+      { rota: 'anomalias', label: 'Anomalias', icone: TriangleAlert },
+      { rota: 'logistica-dashboard', label: 'Dashboard', icone: LayoutDashboard },
     ],
   },
   {
     grupo: 'Financeiro',
     itens: [
-      { rota: 'contas-pagar', label: 'Contas a pagar' },
-      { rota: 'contas-receber', label: 'Contas a receber' },
-      { rota: 'financeiro-dashboard', label: 'Dashboard' },
+      { rota: 'contas-pagar', label: 'Contas a pagar', icone: CircleArrowUp },
+      { rota: 'contas-receber', label: 'Contas a receber', icone: CircleArrowDown },
+      { rota: 'financeiro-dashboard', label: 'Dashboard', icone: ChartColumn },
     ],
   },
 ];
@@ -210,7 +224,8 @@ export default function App() {
                   aria-current={rota === item.rota ? 'page' : undefined}
                   onClick={() => navegar(item.rota)}
                 >
-                  {item.label}
+                  <item.icone className="side-icon" size={17} strokeWidth={2} aria-hidden="true" />
+                  <span>{item.label}</span>
                 </button>
               ))}
             </div>
@@ -226,6 +241,7 @@ export default function App() {
           )}
           {sync.pending > 0 && <span className="pending-badge">{sync.pending} a enviar</span>}
           <button type="button" className="btn ghost" onClick={() => void sairDoSistema()}>
+            <LogOut size={15} aria-hidden="true" />
             Sair
           </button>
         </div>
@@ -246,9 +262,11 @@ export default function App() {
                   onClick={() => void syncNow()}
                   disabled={sync.syncing}
                 >
+                  <RefreshCw size={15} className={sync.syncing ? 'girando' : undefined} aria-hidden="true" />
                   Atualizar
                 </button>
                 <button type="button" className="btn" onClick={() => setShowImport(true)}>
+                  <Upload size={15} aria-hidden="true" />
                   Importação
                 </button>
               </>

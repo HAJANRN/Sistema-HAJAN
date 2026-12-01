@@ -5,59 +5,69 @@
    ========================================================================== */
 
 :root {
-  --paper: #ebeeea;
-  --paper-deep: #dfe4de;
+  --paper: #f4f5f2;
+  --paper-deep: #eaece7;
   --surface: #ffffff;
-  --surface-2: #f4f6f3;
-  --surface-3: #e9ede8;
-  --ink: #111a16;
-  --ink-2: #35443c;
-  --muted: #647269;
-  --line: #dbe1db;
-  --line-strong: #c2ccc4;
-  --pine: #0d211a;
-  --pine-2: #173328;
+  --surface-2: #f6f7f5;
+  --surface-3: #eceeea;
+  --ink: #0f1713;
+  --ink-2: #2e3a33;
+  --muted: #5f6b64;
+  --line: #e3e6e1;
+  --line-strong: #cfd5ce;
+  --pine: #0b1a14;
+  --pine-2: #15291f;
   --blue: #0b63a8;
   --blue-deep: #084b80;
-  --blue-soft: #e4eff7;
-  --osso: #8a5a1e;
-  --osso-soft: #f7ecdb;
-  --caixaria: #14655a;
-  --caixaria-soft: #dff0eb;
-  --charque: #7c2f2a;
-  --charque-soft: #f6e5e3;
-  --spg: #43387a;
-  --spg-soft: #eae6f6;
-  --ok: #1f7a4d;
-  --ok-soft: #e3f3e9;
-  --warn: #b8720f;
-  --warn-soft: #fbf0da;
-  --bad: #a53226;
-  --bad-soft: #fbe7e5;
-  --radius: 14px;
-  --radius-lg: 18px;
-  --shadow: 0 1px 1px rgba(17, 26, 22, 0.04), 0 14px 30px -26px rgba(17, 26, 22, 0.55);
-  --shadow-lift: 0 2px 3px rgba(17, 26, 22, 0.05), 0 22px 40px -28px rgba(17, 26, 22, 0.5);
-  --font-ui: 'Segoe UI Variable Text', 'Segoe UI', system-ui, -apple-system, sans-serif;
-  --font-display: 'Segoe UI Variable Display', 'Segoe UI', system-ui, -apple-system, sans-serif;
-  --font-data: 'Cascadia Mono', 'Consolas', ui-monospace, 'SF Mono', monospace;
+  --blue-soft: #e8f1f9;
+  --blue-ring: rgba(11, 99, 168, 0.18);
+  --osso: #94601f;
+  --osso-soft: #f8eedf;
+  --caixaria: #13695d;
+  --caixaria-soft: #e0f1ec;
+  --charque: #84322c;
+  --charque-soft: #f7e7e5;
+  --spg: #4a3e86;
+  --spg-soft: #ece8f7;
+  --ok: #1d7a4b;
+  --ok-soft: #e4f4ea;
+  --warn: #b56d0c;
+  --warn-soft: #fcf1dc;
+  --bad: #b2382b;
+  --bad-soft: #fceae7;
+  --radius: 16px;
+  --radius-lg: 20px;
+  --radius-sm: 10px;
+  --shadow: 0 1px 2px rgba(15, 23, 19, 0.04), 0 4px 14px -4px rgba(15, 23, 19, 0.07);
+  --shadow-lift: 0 2px 4px rgba(15, 23, 19, 0.05), 0 18px 36px -10px rgba(15, 23, 19, 0.16);
+  --shadow-pop: 0 4px 10px rgba(15, 23, 19, 0.06), 0 28px 56px -16px rgba(15, 23, 19, 0.24);
+  --ease: cubic-bezier(0.2, 0.7, 0.2, 1);
+  --font-ui: 'Inter Variable', 'Segoe UI Variable Text', 'Segoe UI', system-ui, -apple-system, sans-serif;
+  --font-display: 'Inter Variable', 'Segoe UI Variable Display', 'Segoe UI', system-ui, -apple-system, sans-serif;
+  /* números e rótulos: Inter com algarismos tabulares; códigos (placa, NF, arquivo) usam --font-mono */
+  --font-data: 'Inter Variable', 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif;
+  --font-mono: 'JetBrains Mono Variable', 'Cascadia Mono', 'Consolas', ui-monospace, monospace;
   color-scheme: light;
 }
 
 * { box-sizing: border-box; }
 html, body, #root { min-height: 100%; }
+html { scroll-behavior: smooth; }
 body {
   margin: 0;
   background-color: var(--paper);
   background-image:
-    linear-gradient(rgba(17, 26, 22, 0.032) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(17, 26, 22, 0.032) 1px, transparent 1px);
-  background-size: 44px 44px;
+    radial-gradient(900px 480px at 100% -10%, rgba(11, 99, 168, 0.07), transparent 70%),
+    radial-gradient(700px 420px at 10% -12%, rgba(19, 105, 93, 0.06), transparent 70%);
+  background-attachment: fixed;
   color: var(--ink);
   font-family: var(--font-ui);
-  font-size: 15px;
+  font-size: 14.5px;
   line-height: 1.5;
+  font-feature-settings: 'cv11', 'ss01';
   -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
 }
 button, input, select, textarea { font: inherit; color: inherit; }
 button { cursor: pointer; }
