@@ -35,6 +35,8 @@ import { router as emissorRouter } from './emissor.js';
 import { router as emissorPedidosRouter } from './emissorPedidos.js';
 import { router as emissorImportarRouter } from './emissorImportar.js';
 import { router as emissorJbsRouter } from './emissorJbs.js';
+import { router as notasRouter } from './notasRoutes.js';
+import { iniciarNotasDrive } from './driveNotas.js';
 import { getScanState, scanAll, startWatch } from './importer.js';
 import { getBillingState, startBillingWatch, syncBilling } from './billing.js';
 import {
@@ -232,6 +234,9 @@ app.use('/api/emissor', emissorImportarRouter);
 
 /** Importação de pedidos JBS (relatório e instruções em PDF) para o formulário do Novo pedido. */
 app.use('/api/emissor', emissorJbsRouter);
+
+/** Notas fiscais (XML e DANFE) da pasta do Google Drive, ligadas aos pedidos. */
+app.use('/api/notas', notasRouter);
 
 /** Primeira vez define; depois disso só quem já está dentro troca a senha. */
 app.post('/api/senha', (req, res) => {
@@ -611,6 +616,7 @@ const server = app.listen(PORT, HOST, () => {
   if (!tunel) console.log('  (instale o Tailscale neste computador para o link funcionar)');
   startWatch();
   startBillingWatch();
+  iniciarNotasDrive();
   runScan().then((result) => {
     console.log(
       `Leitura inicial: ${result.lastScan.imported} importados, ${result.lastScan.skipped} inalterados, ${result.lastScan.errors} com erro (${result.lastScanMs} ms)`,
