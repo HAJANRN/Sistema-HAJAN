@@ -1,0 +1,522 @@
+/**
+ * Montagem do pedido HAJAN a partir dos pedidos JBS lidos do PDF (porte da parte do
+ * `app.py` do Emissor Local: importação do relatório "Pedido Comercial" e instruções
+ * fechadas). Funções puras: o cadastro e os pedidos já emitidos chegam por parâmetro.
+ *
+ * cadastro = { clientes: [{codigo, nome, prazo}], produtos: [{codigo, descricao, unidade,
+ * peso, categoria}], unidades: [{sigla, nome, rotulo}] }
+ */
+import { agruparPedidos, ordemEscala, prazoTexto } from './parsers/pedidoJbs.js';
+
+export const REPRESENTANTE_HAJAN = '1677169';
+export const ESC_PADRAO = 'ESC JBS - Kassius (0)';
+
+// Unidade do PDF JBS -> unidade do cadastro de produtos.
+const UNIDADES_JBS = { KG: 'kg', PC: 'pç', PCS: 'pç', CX: 'cx', CXS: 'cx' };
+const SERIES = ['CXS', 'PÇS', 'CHQ', 'SPG'];
+
+/** Como o normalizar_busca do Python: sem acento, espaços simples, minúsculo. */
+export function normalizarBusca(valor) {
+  return String(valor ?? '')
+    .normalize('NFKD')
+    .replace(/\p{M}/gu, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .toLowerCase();
+}
+
+/** round() do Python (empate vai para o par). */
+function arredondarPar(valor) {
+  const piso = Math.floor(valor);
+  const resto = valor - piso;
+  if (Math.abs(resto - 0.5) < 1e-9) return piso % 2 === 0 ? piso : piso + 1;
+  return Math.round(valor);
+}
+
+const unicos = (lista) => [...new Set(lista)];
+
+export function clienteJbs(cadastro, codigo, nome) {
+  const alvo = String(codigo ?? '').trim();
+  if (alvo) {
+    const achado = cadastro.clientes.find((c) => String(c.codigo) === alvo);
+    if (achado) return { cliente: achado.nome, achou: true };
+  }
+  return { cliente: alvo ? `${nome} (${alvo})` : nome, achou: false };
+}
+
+/** Produto do catálogo pelo código e unidade (PC usa o código negativo). */
+export function produtoJbs(cadastro, codigo, unidadeJbs) {
+  const alvo = String(codigo ?? '').trim();
+  const unidade = UNIDADES_JBS[String(unidadeJbs ?? '').toUpperCase()] ?? '';
+  const candidatos = cadastro.produtos.filter((p) => p.codigo === alvo || p.codigo === `-${alvo}`);
+  const mesmaUnidade = candidatos.find((p) => normalizarBusca(p.unidade) === normalizarBusca(unidade));
+  if (mesmaUnidade) return mesmaUnidade;
+  const positivos = candidatos.filter((p) => p.codigo === alvo);
+  return (positivos.length ? positivos : candidatos)[0] ?? null;
+}
+
+const prazoDoCliente = (cadastro, nome) => cadastro.clientes.find((c) => c.nome === nome)?.prazo ?? '';
+
+/** Pedido JBS (só os itens da carga, quando dada) → entrega do formulário + avisos. */
+export function entregaDePedidoJbs(cadastro, pedido, carga = null) {
+  const numero = pedido.numero;
+  const avisos = [];
+  const { cliente, achou } = clienteJbs(cadastro, pedido.terceiro_codigo, pedido.terceiro_nome);
+  if (!achou) avisos.push(`${numero}: cliente ${cliente} não está no cadastro.`);
+  let destino = '';
+  if (pedido.operacao === 3) {
+    const achado = clienteJbs(cadastro, pedido.logistica_codigo, pedido.logistica_nome);
+    destino = achado.cliente;
+    if (!achado.achou) avisos.push(`${numero}: destino ${destino} não está no cadastro.`);
+  }
+  if (normalizarBusca(pedido.situacao).includes('bloq')) {
+    avisos.push(`${numero}: situação na JBS = ${pedido.situacao}.`);
+  }
+
+  const prazo = prazoTexto(pedido.prazo_dias) || prazoDoCliente(cadastro, cliente);
+  const produtos = [];
+  const itens = carga && Array.isArray(carga.itens) ? carga.itens : pedido.itens;
+  for (const item of itens ?? []) {
+    const doCatalogo = produtoJbs(cadastro, item.codigo, item.un);
+    if (!doCatalogo) {
+      avisos.push(`${numero}: produto ${item.codigo} - ${item.descricao} não está no cadastro.`);
+      continue;
+    }
+    // Preço como veio da JBS: por kg nos itens em kg/peça e por caixa nos itens SPG (cx).
+    const unidadeItem = UNIDADES_JBS[item.un] ?? item.un;
+    if (normalizarBusca(doCatalogo.unidade) !== normalizarBusca(unidadeItem)) {
+      avisos.push(
+        `${numero}: produto ${item.codigo} veio em ${item.un} e o cadastro usa ${doCatalogo.unidade}; confira a quantidade.`,
+      );
+    }
+    produtos.push({
+      codigo: doCatalogo.codigo,
+      descricao: doCatalogo.descricao,
+      qtd: arredondarPar(Number(item.qtde) || 0),
+      unidade: doCatalogo.unidade || 'kg',
+      peso: Number(doCatalogo.peso) || 1,
+      preco: Number(item.preco) || 0,
+      prazo,
+    });
+  }
+  if (!produtos.length) avisos.push(`${numero}: nenhum item foi reconhecido.`);
+
+  const primeiraCarga = carga ?? pedido.cargas?.[0] ?? {};
+  return {
+    entrega: {
+      cliente,
+      destino,
+      operacao: pedido.operacao === 3 ? 3 : 9,
+      produtos,
+      pedido_jbs: numero,
+      inst_filial: primeiraCarga.inst_filial ?? '',
+      transportadora: pedido.transportadora ?? '',
+      placa: pedido.placa ?? '',
+      motorista: pedido.motorista ?? '',
+    },
+    avisos,
+  };
+}
+
+/** Rótulo da unidade de carregamento ("SIGLA - NOME") pela sigla do PDF. */
+export function unidadeJbs(cadastro, sigla) {
+  const alvo = String(sigla ?? '').trim().toUpperCase();
+  return cadastro.unidades.find((u) => String(u.sigla ?? '').trim().toUpperCase() === alvo)?.rotulo ?? '';
+}
+
+const categoriaDe = (cadastro, codigo) =>
+  String(cadastro.produtos.find((p) => p.codigo === codigo)?.categoria ?? '')
+    .trim()
+    .toUpperCase();
+
+/** "CXS", "CXS-PÇS"... (sem produto conhecido: PÇS), como o rotulo_categorias do Python. */
+export function rotuloCategorias(cadastro, entregas) {
+  const presentes = new Set(
+    entregas.flatMap((entrega) => (entrega.produtos ?? []).map((p) => categoriaDe(cadastro, p.codigo))),
+  );
+  return SERIES.filter((s) => presentes.has(s)).join('-') || 'PÇS';
+}
+
+/** Categorias do catálogo (CXS, PÇS, SPG...) dos itens de um pedido JBS. */
+export function categoriasPedidoJbs(cadastro, pedido, carga = null) {
+  const itens = carga && Array.isArray(carga.itens) ? carga.itens : pedido.itens;
+  const categorias = new Set();
+  for (const item of itens ?? []) {
+    const produto = produtoJbs(cadastro, item.codigo, item.un);
+    if (produto) categorias.add(String(produto.categoria ?? '').trim().toUpperCase());
+  }
+  return categorias;
+}
+
+/** Observações dos pedidos sem o nome do cliente (a JBS repete o nome como observação). */
+function observacoesDe(pedidos) {
+  const observacoes = [];
+  for (const pedido of pedidos) {
+    const nomes = new Set(
+      ['razao_social', 'terceiro_nome', 'logistica_nome'].map((c) => normalizarBusca(pedido[c])),
+    );
+    for (const obs of pedido.observacoes ?? []) if (!nomes.has(normalizarBusca(obs))) observacoes.push(obs);
+  }
+  return unicos(observacoes.filter((o) => o.trim())).join('\n');
+}
+
+// --------------------------------------------------------------------------
+// Situação do pedido HAJAN (já gerado?) para um grupo/instrução
+// --------------------------------------------------------------------------
+
+/**
+ * emitidos = [{numero, sigla, embarque, entrega, pedidosJbs: Set, instFiliais: Set}]
+ * tipo: "gerado" (ligado pelo pedido JBS ou Inst. Filial), "provavel" (mesma unidade e
+ * datas, sem ligação direta) ou "pendente".
+ */
+export function statusPedidoHajan(instrucao, emitidos) {
+  const numerosJbs = new Set((instrucao.pedidosJbs ?? []).filter(Boolean).map(String));
+  const instFilial = String(instrucao.instFilial ?? '');
+  const ligados = unicos(
+    emitidos
+      .filter(
+        (e) =>
+          [...e.pedidosJbs].some((n) => numerosJbs.has(n)) || (instFilial && e.instFiliais?.has(instFilial)),
+      )
+      .map((e) => e.numero),
+  ).sort();
+  if (ligados.length) return { tipo: 'gerado', numeros: ligados };
+  const provaveis = unicos(
+    emitidos
+      .filter(
+        (e) => e.sigla === instrucao.unidade && e.embarque === instrucao.embarque && e.entrega === instrucao.entrega,
+      )
+      .map((e) => e.numero),
+  ).sort();
+  if (provaveis.length) return { tipo: 'provavel', numeros: provaveis };
+  return { tipo: 'pendente', numeros: [] };
+}
+
+/** Lê um payload de clone (deste sistema ou do Emissor Local) como pedido emitido. */
+export function emitidoDoPayload(numero, payload) {
+  const entregas = Array.isArray(payload?.entregas) ? payload.entregas : [];
+  return {
+    numero: String(payload?.numero || numero),
+    sigla: String(payload?.unidade ?? '').split(' - ')[0].trim().toUpperCase(),
+    embarque: String(payload?.data_embarque ?? ''),
+    entrega: String(payload?.data_entrega ?? ''),
+    pedidosJbs: new Set(entregas.map((e) => e?.pedido_jbs).filter(Boolean).map(String)),
+    instFiliais: new Set(entregas.map((e) => e?.inst_filial).filter(Boolean).map(String)),
+  };
+}
+
+/** Próximo nº livre da série (CXS 3000–9999, PÇS 2000–2999, SPG < 1000). */
+export function proximoNumeroSerie(serie, numeros) {
+  const faixa = {
+    CXS: (n) => n >= 3000 && n < 10000,
+    PÇS: (n) => n >= 2000 && n < 3000,
+    SPG: (n) => n < 1000,
+  }[serie];
+  const validos = numeros.filter((n) => Number.isInteger(n) && (!faixa || faixa(n)));
+  if (!validos.length) return '';
+  const proximo = Math.max(...validos) + 1;
+  return serie === 'SPG' ? String(proximo).padStart(3, '0') : String(proximo);
+}
+
+// --------------------------------------------------------------------------
+// Prévia (tabela da tela)
+// --------------------------------------------------------------------------
+
+function pesoDaEntrega(entrega) {
+  if (entrega.peso_manual != null) return Number(entrega.peso_manual) || 0;
+  return entrega.produtos.reduce((soma, p) => soma + p.qtd * p.peso, 0);
+}
+
+function linhaPrevia(posicao, pedido, carga, entrega) {
+  return {
+    entrega: String(posicao).padStart(2, '0'),
+    escala: carga?.escala || '',
+    pedidoJbs: pedido.numero,
+    operacao: pedido.operacao,
+    representante: pedido.representante_nome || '',
+    cliente: entrega.cliente,
+    destino: entrega.destino || '',
+    itens:
+      entrega.peso_manual != null
+        ? 'peso bruto'
+        : entrega.produtos.map((p) => `${p.qtd} ${p.unidade} ${p.descricao}`).join(', '),
+    peso: pesoDaEntrega(entrega),
+    valor: entrega.produtos.reduce((soma, p) => soma + p.qtd * p.peso * p.preco, 0),
+    situacao: pedido.situacao || '',
+  };
+}
+
+// --------------------------------------------------------------------------
+// 1ª forma: relatório "Pedido Comercial" agrupado por embarque/entrega/unidade/Inst. Filial
+// --------------------------------------------------------------------------
+
+export function montarGrupoJbs(cadastro, grupo) {
+  const entregas = [];
+  const avisos = [];
+  const cargas = grupo.cargas ?? grupo.pedidos.map(() => null);
+  grupo.pedidos.forEach((pedido, indice) => {
+    const { entrega, avisos: avisosPedido } = entregaDePedidoJbs(cadastro, pedido, cargas[indice]);
+    entregas.push(entrega);
+    avisos.push(...avisosPedido);
+  });
+  const unidade = unidadeJbs(cadastro, grupo.unidade);
+  if (!unidade) {
+    avisos.push(`Unidade ${grupo.unidade} não está no cadastro; escolha a unidade de carregamento manualmente.`);
+  }
+  return {
+    unidade,
+    sigla: grupo.unidade,
+    instFilial: grupo.inst_filial,
+    data_embarque: grupo.data_embarque,
+    data_entrega: grupo.data_entrega,
+    observacao: observacoesDe(grupo.pedidos),
+    categoria: rotuloCategorias(cadastro, entregas),
+    entregas,
+    avisos: unicos(avisos),
+    linhas: grupo.pedidos.map((pedido, i) => linhaPrevia(i + 1, pedido, cargas[i], entregas[i])),
+  };
+}
+
+/** Instruções (Inst. Filial + Instrução + unidade) do relatório; só a categoria pedida. */
+export function instrucoesDoRelatorio(
+  cadastro,
+  pedidos,
+  { categoria = 'CXS', operacoes = [3, 9], ignorarUnidades = ['MTZ'] } = {},
+) {
+  const instrucoes = new Map();
+  for (const pedido of pedidos) {
+    if (!operacoes.includes(pedido.operacao)) continue;
+    for (const carga of pedido.cargas ?? []) {
+      if (!(carga.instrucao || carga.inst_filial)) continue;
+      if (ignorarUnidades.includes(carga.unidade)) continue;
+      const categorias = categoriasPedidoJbs(cadastro, pedido, carga);
+      // Sem nenhum item no cadastro não dá para saber a categoria: entra marcado para
+      // conferência em vez de sumir da lista.
+      if (categorias.size && !categorias.has(categoria)) continue;
+      const chave = JSON.stringify([
+        carga.unidade,
+        carga.inst_filial,
+        carga.instrucao,
+        carga.dt_instrucao,
+        carga.dt_embarque,
+        carga.dt_entrega,
+      ]);
+      if (!instrucoes.has(chave)) instrucoes.set(chave, []);
+      instrucoes.get(chave).push([pedido, carga]);
+    }
+  }
+  const comparar = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
+  return [...instrucoes.entries()]
+    .map(([chave, lista]) => [JSON.parse(chave), lista])
+    .sort(([a], [b]) => comparar(a[0], b[0]) || comparar(a[1], b[1]))
+    .map(([[unidade, instFilial, instrucao, dtInstrucao, embarque, entrega], lista]) => ({
+      unidade,
+      instFilial,
+      instrucao,
+      dtInstrucao,
+      embarque,
+      entrega,
+      pedidosJbs: lista.map(([p]) => p.numero),
+      pedidosTexto: lista
+        .map(
+          ([p, c]) =>
+            `${p.numero} (${p.operacao})${categoriasPedidoJbs(cadastro, p, c).size ? '' : ' (item fora do cadastro)'}`,
+        )
+        .join(', '),
+    }));
+}
+
+/** Lê o relatório inteiro: grupos montados, instruções CXS e pedidos ignorados. */
+export function analisarRelatorio(cadastro, pedidos, emitidos) {
+  const { grupos, ignorados } = agruparPedidos(pedidos);
+  return {
+    total: pedidos.length,
+    grupos: grupos.map((grupo) => {
+      const montado = montarGrupoJbs(cadastro, grupo);
+      return {
+        ...montado,
+        rotulo:
+          `Embarque ${grupo.data_embarque} → entrega ${grupo.data_entrega} · ${grupo.unidade || '?'} · ` +
+          `Inst. Filial ${grupo.inst_filial || 'sem inst.'} · ${grupo.pedidos.length} pedido(s)`,
+        status: statusPedidoHajan(
+          {
+            pedidosJbs: grupo.pedidos.map((p) => p.numero),
+            instFilial: grupo.inst_filial,
+            unidade: grupo.unidade,
+            embarque: grupo.data_embarque,
+            entrega: grupo.data_entrega,
+          },
+          emitidos,
+        ),
+      };
+    }),
+    instrucoes: instrucoesDoRelatorio(cadastro, pedidos).map((inst) => ({
+      ...inst,
+      status: statusPedidoHajan(inst, emitidos),
+    })),
+    ignorados: ignorados.map(([pedido, motivo]) => ({
+      pedidoJbs: pedido.numero,
+      operacao: pedido.operacao,
+      terceiro: `${pedido.terceiro_codigo} ${pedido.terceiro_nome}`.trim(),
+      motivo,
+    })),
+  };
+}
+
+// --------------------------------------------------------------------------
+// 2ª forma: PDF de uma instrução fechada vira o pedido (ordem da Escala)
+// --------------------------------------------------------------------------
+
+/** Nome e código do cliente na JBS (Terceiro Logística, senão Terceiro). */
+function nomeClienteJbs(pedido) {
+  const nome = String(pedido.logistica_nome || pedido.terceiro_nome || pedido.razao_social || '')
+    .replace(/\s+/g, ' ')
+    .trim();
+  const codigo = pedido.logistica_codigo || pedido.terceiro_codigo || '';
+  return nome && codigo ? `${nome} (${codigo})` : nome;
+}
+
+/** Cliente ESC do cadastro para um representante de fora (ex.: "ESC JBS Natal - Rep Fulano"). */
+export function clienteEscDoRepresentante(cadastro, nomeRepresentante) {
+  const palavrasRep = new Set(normalizarBusca(nomeRepresentante).split(' ').filter(Boolean));
+  let melhor = null;
+  for (const { nome: opcao } of cadastro.clientes) {
+    if (!opcao.toUpperCase().startsWith('ESC ')) continue;
+    const nome = opcao.replace(/\s*\(\d+\)\s*$/, '');
+    const achado = /\bRep\.?\s+(.+)$/i.exec(nome);
+    if (!achado) continue;
+    const palavrasEsc = normalizarBusca(achado[1]).split(' ').filter(Boolean);
+    if (palavrasEsc.length && palavrasEsc.every((p) => palavrasRep.has(p))) {
+      // Mais palavras em comum = correspondência mais específica.
+      const tamanho = new Set(palavrasEsc).size;
+      if (!melhor || tamanho > melhor[0]) melhor = [tamanho, opcao];
+    }
+  }
+  return melhor ? melhor[1] : null;
+}
+
+/**
+ * Monta o pedido HAJAN a partir dos pedidos do PDF de uma instrução fechada.
+ * Entregas na ordem da Escala; pedidos de outros representantes viram entregas ESC só com
+ * o peso bruto, como nos pedidos já emitidos. Sem instrução no PDF devolve null.
+ */
+export function montarPedidoInstrucao(cadastro, pedidos) {
+  const avisos = [];
+  const contagem = new Map();
+  for (const pedido of pedidos) {
+    for (const carga of pedido.cargas ?? []) {
+      if (!carga.instrucao) continue;
+      const chave = JSON.stringify([carga.instrucao, carga.inst_filial]);
+      contagem.set(chave, (contagem.get(chave) ?? 0) + 1);
+    }
+  }
+  if (!contagem.size) return null;
+  let escolhida = null;
+  for (const [chave, quantidade] of contagem) if (!escolhida || quantidade > escolhida[1]) escolhida = [chave, quantidade];
+  const [instrucao, instFilial] = JSON.parse(escolhida[0]);
+  if (contagem.size > 1) {
+    avisos.push(`O PDF tem mais de uma instrução; usei a ${instrucao} (Inst. Filial ${instFilial}).`);
+  }
+
+  const daInstrucao = [];
+  for (const pedido of pedidos) {
+    const carga = (pedido.cargas ?? []).find((c) => c.instrucao === instrucao && c.inst_filial === instFilial);
+    if (!carga) {
+      avisos.push(`Pedido JBS ${pedido.numero} não é desta instrução e ficou de fora.`);
+      continue;
+    }
+    daInstrucao.push([pedido, carga]);
+  }
+  // Só a Escala ordena aqui (o sort do Python é estável: empate mantém a ordem do PDF).
+  daInstrucao.sort(([, a], [, b]) => {
+    const chave = (c) => {
+      const valor = String(c.escala ?? '').trim();
+      return /^\d+$/.test(valor) ? [0, Number(valor)] : [1, 0];
+    };
+    const [x, y] = [chave(a), chave(b)];
+    return x[0] - y[0] || x[1] - y[1];
+  });
+  const escalas = daInstrucao.map(([, c]) => String(c.escala ?? '')).filter((e) => /^\d+$/.test(e)).map(Number);
+  if (escalas.length) {
+    const presentes = new Set(escalas);
+    const faltando = [];
+    for (let n = 1; n <= Math.max(...escalas); n += 1) if (!presentes.has(n)) faltando.push(n);
+    if (faltando.length) {
+      avisos.push(`Escala(s) ${faltando.join(', ')} não estão no PDF; confira se falta alguma entrega.`);
+    }
+  }
+
+  const cargaBase = daInstrucao[0][1];
+  const entregas = [];
+  for (const [pedido, carga] of daInstrucao) {
+    const transporte = {
+      inst_filial: instFilial,
+      transportadora: pedido.transportadora ?? '',
+      placa: pedido.placa ?? '',
+      motorista: pedido.motorista ?? '',
+    };
+    const nosso = pedido.representante_codigo === REPRESENTANTE_HAJAN;
+    if (nosso && (pedido.operacao === 3 || pedido.operacao === 9)) {
+      const { entrega, avisos: avisosPedido } = entregaDePedidoJbs(cadastro, pedido, carga);
+      Object.assign(entrega, transporte);
+      avisos.push(...avisosPedido);
+      entregas.push(entrega);
+      continue;
+    }
+    if (nosso) {
+      avisos.push(
+        `Pedido JBS ${pedido.numero} é nosso mas é Operação ${pedido.operacao}; entrou como ESC só com o peso.`,
+      );
+    }
+    let esc = clienteEscDoRepresentante(cadastro, pedido.representante_nome);
+    if (!esc) {
+      esc = ESC_PADRAO;
+      avisos.push(
+        `Sem ESC no cadastro para o representante ${pedido.representante_nome || '?'} ` +
+          `(pedido ${pedido.numero}); usei ${ESC_PADRAO}.`,
+      );
+    }
+    // Peso bruto só da carga desta instrução (o pedido pode ter outras).
+    const peso = carga.peso_bruto || carga.peso_liquido || pedido.peso_bruto || pedido.peso_liquido || 0;
+    entregas.push({
+      cliente: esc,
+      destino: '',
+      operacao: 9,
+      produtos: [],
+      peso_manual: Number(peso),
+      pedido_jbs: pedido.numero,
+      // Cliente real do outro representante (quem recebe a carga).
+      cliente_jbs: nomeClienteJbs(pedido),
+      // O cadastro do ESC só tem "CIDADE"; a cidade real vem da JBS.
+      cidade: pedido.cidade ?? '',
+      uf: pedido.uf ?? '',
+      ...transporte,
+    });
+  }
+
+  const unidade = unidadeJbs(cadastro, cargaBase.unidade);
+  if (!unidade) {
+    avisos.push(`Unidade ${cargaBase.unidade} não está no cadastro; escolha a unidade de carregamento manualmente.`);
+  }
+  const nossos = daInstrucao.map(([p]) => p).filter((p) => p.representante_codigo === REPRESENTANTE_HAJAN);
+  return {
+    instrucao,
+    instFilial,
+    unidade,
+    sigla: cargaBase.unidade,
+    data_embarque: cargaBase.dt_embarque,
+    data_entrega: cargaBase.dt_entrega,
+    observacao: observacoesDe(nossos),
+    categoria: rotuloCategorias(cadastro, entregas),
+    entregas,
+    avisos: unicos(avisos),
+    linhas: daInstrucao.map(([pedido, carga], i) => linhaPrevia(i + 1, pedido, carga, entregas[i])),
+  };
+}
+
+/** Série usada na numeração (CXS, SPG ou PÇS; o resto cai em CXS). */
+export function serieDoPedido(categoria) {
+  return ['CXS', 'SPG', 'PÇS'].includes(categoria) ? categoria : 'CXS';
+}
+
+export { ordemEscala };

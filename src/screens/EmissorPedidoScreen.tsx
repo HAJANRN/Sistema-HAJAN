@@ -6,6 +6,7 @@ import { Clonagem } from './emissor/Clonagem';
 import { DadosGerais } from './emissor/DadosGerais';
 import { EntregaCard } from './emissor/EntregaCard';
 import { GerarPedido } from './emissor/GerarPedido';
+import { ImportarJbs } from './emissor/ImportarJbs';
 import { PainelCredito } from './emissor/PainelCredito';
 import { ResumoCarga } from './emissor/ResumoCarga';
 
@@ -109,6 +110,7 @@ function Formulario({
       </datalist>
 
       <Clonagem dispatch={dispatch} base={base} />
+      <ImportarJbs dispatch={dispatch} base={base} />
       <DadosGerais estado={estado} dispatch={dispatch} base={base} />
 
       <div className="emissor-entregas">

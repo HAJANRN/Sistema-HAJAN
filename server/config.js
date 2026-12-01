@@ -41,6 +41,20 @@ export const PDF_DIRS = splitDirs(process.env.FRIBOI_PDF_DIRS) ?? [
 /** Pasta onde o ERP exporta "CARTEIRA DE TERCEIRO*.xlsx". */
 export const CARTEIRA_DIR = process.env.FRIBOI_CARTEIRA_DIR ?? 'S:\\FRIBOI\\financeiro\\carteira clientes';
 
+/**
+ * Importação JBS no Novo pedido: pastas olhadas para achar o próximo nº da série (as mesmas do
+ * Emissor Local) e a das planilhas de anotações CXS, que contam como pedido já gerado.
+ */
+export const ANOTACOES_CXS_DIR =
+  process.env.FRIBOI_ANOTACOES_CXS_DIR ?? path.join(NET_ROOT, '@ Acompanhamento Pedido CXS');
+export const NUMERACAO_DIRS = splitDirs(process.env.FRIBOI_NUMERACAO_DIRS) ?? [
+  ...PDF_DIRS,
+  ANOTACOES_CXS_DIR,
+  path.join(NET_ROOT, '@@ ResumoSemanal PÇS'),
+  path.join(NET_ROOT, 'Texto Dados Faturamento'),
+  path.join(PEDIDOS_ROOT, 'CHQ'),
+];
+
 /** Clone em JSON ao lado dos PDFs, para quando o banco não tiver o pedido. */
 export const CLONES_DIR = process.env.FRIBOI_CLONES_DIR ?? path.join(NET_ROOT, 'Pedidos Ped+', '_clone_data');
 
