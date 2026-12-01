@@ -469,3 +469,71 @@
   .order-card { padding: 18px 16px 14px; border-radius: 18px; }
   .order-card .mini-city { max-width: 110px; }
 }
+
+/* ---- Cargas: barra de filtros em duas linhas ---- */
+.toolbar { flex-direction: column; flex-wrap: nowrap; align-items: stretch; gap: 10px; padding: 12px; border-radius: 18px; }
+.toolbar-linha { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.toolbar-filtros { padding-top: 10px; border-top: 1px solid var(--line); }
+.toolbar .segmented { height: 40px; align-items: stretch; border-radius: 12px; }
+.toolbar .segmented button { display: inline-flex; align-items: center; border-radius: 9px; padding: 0 14px; }
+
+.search-campo { position: relative; flex: 1 1 260px; display: flex; align-items: center; min-width: 0; }
+.search-campo svg { position: absolute; left: 14px; color: var(--muted); pointer-events: none; transition: color 0.16s var(--ease); }
+.search-campo .search {
+  flex: 1; max-width: none; margin: 0; height: 40px; padding: 0 14px 0 40px;
+  border-radius: 12px; background-image: none; background-color: var(--surface-2);
+}
+.search-campo:focus-within svg { color: var(--blue); }
+
+.toolbar-rotulo {
+  display: inline-flex; align-items: center; gap: 6px; margin-right: 2px;
+  font-size: 12.5px; font-weight: 650; color: var(--muted);
+}
+/* Mês, Cliente e Produto: o rótulo fica dentro do campo, todos na mesma altura */
+.toolbar .filtro-mes-botao,
+.toolbar .filtro-pesquisa {
+  height: 40px; border: 1px solid var(--line-strong); border-radius: 12px; background: var(--surface);
+  transition: border-color 0.16s var(--ease), box-shadow 0.16s var(--ease), background 0.16s var(--ease);
+}
+.toolbar .filtro-mes-botao { padding: 0 12px; gap: 8px; }
+.toolbar .filtro-pesquisa { display: inline-flex; align-items: center; gap: 0; padding-left: 12px; letter-spacing: normal; }
+.toolbar .filtro-mes-botao:hover, .toolbar .filtro-pesquisa:hover { border-color: #b4bcb3; }
+.toolbar .filtro-pesquisa:focus-within { border-color: var(--blue); box-shadow: 0 0 0 4px var(--blue-ring); }
+.toolbar .filtro-pesquisa-rotulo, .toolbar .filtro-mes-rotulo {
+  font-family: var(--font-ui); font-size: 10.5px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted);
+}
+.toolbar .filtro-pesquisa-campo input,
+.toolbar .filtro-pesquisa-campo input:hover,
+.toolbar .filtro-pesquisa-campo input:focus {
+  width: 200px; height: 38px; border: 0; box-shadow: none; outline: none; background: transparent; padding: 0 30px 0 10px;
+}
+.toolbar .filtro-pesquisa-limpar { right: 6px; border-radius: 999px; }
+/* Filtro ligado: o campo inteiro fica azul claro */
+.toolbar .filtro-mes-botao.ativo,
+.toolbar .filtro-pesquisa:has(.com-valor) { border-color: rgba(11, 99, 168, 0.45); background: var(--blue-soft); }
+.toolbar .filtro-pesquisa:has(.com-valor) .filtro-pesquisa-rotulo,
+.toolbar .filtro-mes-botao.ativo .filtro-mes-rotulo { color: var(--blue); }
+.toolbar .filtro-pesquisa-campo.com-valor input { color: var(--blue-deep); font-weight: 600; background: transparent; }
+.toolbar .filtro-pesquisa-lista { top: calc(100% + 6px); left: -1px; }
+
+.limpar-filtros {
+  display: inline-flex; align-items: center; gap: 5px; margin-left: auto; height: 34px; padding: 0 12px;
+  border: 0; border-radius: 999px; background: transparent; color: var(--muted); font-size: 12.5px; font-weight: 600; cursor: pointer;
+  transition: background 0.16s var(--ease), color 0.16s var(--ease);
+}
+.limpar-filtros:hover { background: var(--bad-soft); color: var(--bad); }
+
+@media (max-width: 900px) {
+  .toolbar .filtro-pesquisa, .toolbar .filtro-mes { flex: 1 1 100%; }
+  .toolbar .filtro-pesquisa-campo { flex: 1; }
+  .toolbar .filtro-pesquisa-campo input { width: 100%; }
+  .toolbar .filtro-mes-botao { width: 100%; }
+  .search-campo { flex-basis: 100%; }
+  .limpar-filtros { margin-left: 0; }
+}
+@media (max-width: 640px) {
+  .toolbar .segmented { flex: 1 1 100%; max-width: 100%; overflow-x: auto; scrollbar-width: none; }
+  .toolbar .segmented::-webkit-scrollbar { display: none; }
+  .toolbar .segmented button { flex: 1 0 auto; white-space: nowrap; padding: 0 11px; font-size: 12.5px; }
+  .toolbar-rotulo { flex: 1 1 100%; }
+}
