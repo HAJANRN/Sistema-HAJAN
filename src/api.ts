@@ -91,6 +91,28 @@ export interface EmissaoResultado {
 /** Planilhas que a importação aceita — cada uma é uma tabela da base. */
 export type TipoImportacao = 'clientes' | 'produtos' | 'limites' | 'unidades';
 
+/** Nota fiscal guardada a partir da pasta do Google Drive (GET /api/notas). */
+export interface NotaDrive {
+  chave: string;
+  numero: string;
+  serie: string;
+  casamento: string | null;
+  instFilial: string | null;
+  emissao: string | null;
+  natureza: string | null;
+  destinatario: string | null;
+  documento: string | null;
+  cidade: string | null;
+  uf: string | null;
+  valor: number | null;
+  pesoLiquido: number | null;
+  pesoBruto: number | null;
+  placa: string | null;
+  situacao: string | null;
+  temXml: boolean;
+  temPdf: boolean;
+}
+
 export interface ImportacaoResultado {
   backup: string;
   contagens: Record<TipoImportacao, number>;
@@ -276,6 +298,11 @@ export const api = {
   emissorJbsInstrucao: (arquivo: File) =>
     requestPdf<InstrucaoMontadaJbs | { encontrado: false }>('/api/emissor/jbs/instrucao', arquivo),
   emissorJbsInstrucoes: () => request<{ instrucoes: InstrucaoJbs[] }>('/api/emissor/jbs/instrucoes'),
+  notasDoPedido: (casamentos: string[], instFiliais: string[], signal?: AbortSignal) =>
+    request<{ configurado: boolean; notas: NotaDrive[] }>(
+      `/api/notas?nf=${encodeURIComponent(casamentos.join(","))}&inst=${encodeURIComponent(instFiliais.join(","))}`,
+      { signal },
+    ),
   importarPlanilhas: (arquivos: Partial<Record<TipoImportacao, File>>) => {
     const form = new FormData();
     for (const [tipo, arquivo] of Object.entries(arquivos)) {

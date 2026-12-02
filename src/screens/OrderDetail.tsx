@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, useSyncExternalStore, type ChangeEvent } f
 import { useLiveQuery } from 'dexie-react-hooks';
 import { attachmentUrl } from '../api';
 import { db } from '../db';
+import { NotasDrive } from './NotasDrive';
 import {
   deleteAnomalyFile,
   patchDelivery,
@@ -127,6 +128,8 @@ export function OrderDetail({ orderId, onBack }: Props) {
         <OrderFields order={order} />
 
         {order.billing && <BillingSummary billing={order.billing} />}
+
+        <NotasDrive order={order} />
 
         <div className="detail-progress">
           <div className="progress" aria-hidden="true">
