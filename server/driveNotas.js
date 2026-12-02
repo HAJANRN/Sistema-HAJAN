@@ -143,6 +143,23 @@ export function criarCliente(credenciais, { buscar = fetch, agora = () => Date.n
     return resposta;
   }
 
+  async function* listar(filtro, campos) {
+    let pagina;
+    do {
+      const resposta = await chamar('/files', {
+        q: filtro,
+        fields: `nextPageToken,${campos}`,
+        pageSize: 1000,
+        includeItemsFromAllDrives: true,
+        supportsAllDrives: true,
+        ...(pagina ? { pageToken: pagina } : {}),
+      });
+      const dados = await resposta.json();
+      yield* dados.files ?? [];
+      pagina = dados.nextPageToken;
+    } while (pagina);
+  }
+
   return {
     async pasta(id) {
       const resposta = await chamar(`/files/${encodeURIComponent(id)}`, {
@@ -151,30 +168,25 @@ export function criarCliente(credenciais, { buscar = fetch, agora = () => Date.n
       });
       return resposta.json();
     },
-    /** Arquivos XML/PDF alterados depois de `desde` (ISO), página a página. */
-    async *alterados(desde) {
-      let pagina;
-      do {
-        const filtro = [
-          'trashed = false',
-          "(mimeType = 'text/xml' or mimeType = 'application/xml' or mimeType = 'application/pdf')",
-          desde ? `modifiedTime > '${desde}'` : null,
-        ]
-          .filter(Boolean)
-          .join(' and ');
-        const resposta = await chamar('/files', {
-          q: filtro,
-          fields: 'nextPageToken,files(id,name,mimeType,parents,modifiedTime,size)',
-          orderBy: 'modifiedTime',
-          pageSize: 1000,
-          includeItemsFromAllDrives: true,
-          supportsAllDrives: true,
-          ...(pagina ? { pageToken: pagina } : {}),
-        });
-        const dados = await resposta.json();
-        yield* dados.files ?? [];
-        pagina = dados.nextPageToken;
-      } while (pagina);
+    /** Subpastas diretas da pasta (uma por Inst. Filial), todas as páginas. */
+    async *subpastas(id) {
+      yield* listar(`'${id}' in parents and trashed = false and mimeType = 'application/vnd.google-apps.folder'`, 'files(id,name)');
+    },
+    /**
+     * Arquivos XML/PDF dentro destas pastas, criados ou alterados depois de `desde` (ISO).
+     * A busca é por pasta porque a busca geral do Drive não devolve tudo o que a conta enxerga
+     * só por herança do compartilhamento da pasta de cima.
+     */
+    async *arquivosEm(ids, desde) {
+      const filtro = [
+        `(${ids.map((id) => `'${id}' in parents`).join(' or ')})`,
+        'trashed = false',
+        "(mimeType = 'text/xml' or mimeType = 'application/xml' or mimeType = 'application/pdf')",
+        desde ? `(modifiedTime > '${desde}' or createdTime > '${desde}')` : null,
+      ]
+        .filter(Boolean)
+        .join(' and ');
+      yield* listar(filtro, 'files(id,name,mimeType,parents,modifiedTime,createdTime,size)');
     },
     async baixar(id) {
       const resposta = await chamar(`/files/${encodeURIComponent(id)}`, { alt: 'media', supportsAllDrives: true });
@@ -201,23 +213,21 @@ async function emParalelo(itens, limite, tarefa) {
  */
 export async function sincronizarNotas(cliente, pastaRaiz, { db = banco(), log = () => {} } = {}) {
   const desde = lerMeta(db, META_DESDE);
-  const pastas = new Map(); // id → { nome, dentro }
-  const pastaDe = async (id) => {
-    if (!pastas.has(id)) {
-      if (id === pastaRaiz) pastas.set(id, { nome: '', dentro: true });
-      else {
-        const info = await cliente.pasta(id);
-        pastas.set(id, { nome: info.name ?? '', dentro: (info.parents ?? []).includes(pastaRaiz) });
-      }
-    }
-    return pastas.get(id);
-  };
+  // Pasta → nome (o nome da subpasta é a Inst. Filial); a raiz não tem Inst. Filial.
+  const pastas = new Map([[pastaRaiz, '']]);
+  for await (const sub of cliente.subpastas(pastaRaiz)) pastas.set(sub.id, sub.name ?? '');
 
   const arquivos = [];
   let maisNovo = desde;
-  for await (const arquivo of cliente.alterados(desde)) {
-    arquivos.push(arquivo);
-    if (!maisNovo || arquivo.modifiedTime > maisNovo) maisNovo = arquivo.modifiedTime;
+  const ids = [...pastas.keys()];
+  // Várias pastas por consulta (o filtro tem limite de tamanho): ~20 consultas para 700 pastas.
+  for (let i = 0; i < ids.length; i += 40) {
+    for await (const arquivo of cliente.arquivosEm(ids.slice(i, i + 40), desde)) {
+      arquivos.push(arquivo);
+      for (const data of [arquivo.modifiedTime, arquivo.createdTime]) {
+        if (data && (!maisNovo || data > maisNovo)) maisNovo = data;
+      }
+    }
   }
 
   const resumo = { vistos: arquivos.length, xml: 0, pdf: 0, ignorados: 0, erros: 0 };
@@ -244,13 +254,12 @@ export async function sincronizarNotas(cliente, pastaRaiz, { db = banco(), log =
 
   await emParalelo(arquivos, 4, async (arquivo) => {
     try {
-      const paiId = arquivo.parents?.[0];
-      const pai = paiId ? await pastaDe(paiId) : null;
-      if (!pai?.dentro && paiId !== pastaRaiz) {
+      const paiId = (arquivo.parents ?? []).find((id) => pastas.has(id));
+      if (!paiId) {
         resumo.ignorados += 1;
         return;
       }
-      const instFilial = soDigitos(pai.nome) || null;
+      const instFilial = soDigitos(pastas.get(paiId)) || null;
       const ehPdf = arquivo.mimeType === 'application/pdf' || /\.pdf$/i.test(arquivo.name);
       if (ehPdf) {
         // A chave vem no nome do DANFE; só baixa o PDF quando o nome não ajuda.
