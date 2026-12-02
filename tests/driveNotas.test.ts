@@ -72,9 +72,14 @@ function driveFalso() {
     async pasta(id: string) {
       return { id, ...pastas[id] };
     },
-    async *alterados(desde: string | null) {
+    async *subpastas(id: string) {
+      yield* Object.entries(pastas)
+        .filter(([, p]) => p.parents.includes(id))
+        .map(([pid, p]) => ({ id: pid, name: p.name }));
+    },
+    async *arquivosEm(ids: string[], desde: string | null) {
       consultas.push(desde);
-      yield* arquivos.filter((a) => !desde || a.modifiedTime > desde);
+      yield* arquivos.filter((a) => a.parents.some((p) => ids.includes(p)) && (!desde || a.modifiedTime > desde));
     },
     async baixar(id: string) {
       baixados.push(id);
@@ -88,7 +93,7 @@ test('sincroniza: XML com dados, DANFE pela chave do nome, cancelamento e só ar
   const db = prepararTabelas(new DatabaseSync(':memory:'));
   const drive = driveFalso();
   const resumo = await sincronizarNotas(drive.cliente, drive.raiz, { db });
-  assert.deepEqual(resumo, { vistos: 6, xml: 3, pdf: 2, ignorados: 1, erros: 0 });
+  assert.deepEqual(resumo, { vistos: 5, xml: 3, pdf: 2, ignorados: 0, erros: 0 });
   // DANFE com a chave no nome não é baixado; o arquivo de fora da pasta também não.
   assert.deepEqual(drive.baixados.sort(), ['c2', 'x1', 'x2']);
 
@@ -123,7 +128,7 @@ test('a próxima rodada só pede o que mudou depois da última', async () => {
   const drive = driveFalso();
   await sincronizarNotas(drive.cliente, drive.raiz, { db });
   const segunda = await sincronizarNotas(drive.cliente, drive.raiz, { db });
-  assert.deepEqual(drive.consultas, [null, '2026-12-01T10:00:05Z']);
+  assert.deepEqual(drive.consultas, [null, '2026-12-01T10:00:04Z']);
   assert.equal(segunda.vistos, 0);
 });
 
@@ -188,10 +193,11 @@ test('cliente: troca o JWT por token, reaproveita e monta a consulta do Drive', 
   };
   const cliente = criarCliente(cred, { buscar });
   const ids: string[] = [];
-  for await (const arquivo of cliente.alterados('2026-12-01T00:00:00Z')) ids.push(arquivo.id);
+  for await (const arquivo of cliente.arquivosEm(['P1', 'P2'], '2026-12-01T00:00:00Z')) ids.push(arquivo.id);
   assert.deepEqual(ids, ['a', 'b']);
   assert.equal(chamadas.filter((c) => c.includes('oauth2')).length, 1);
   const consulta = new URL(chamadas[1]).searchParams.get('q');
   assert.match(consulta ?? '', /modifiedTime > '2026-12-01T00:00:00Z'/);
+  assert.match(consulta ?? '', /'P1' in parents or 'P2' in parents/);
   assert.match(consulta ?? '', /trashed = false/);
 });
