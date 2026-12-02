@@ -561,3 +561,8 @@
 @media (max-width: 640px) {
   .notas-drive-lista li { grid-template-columns: 1fr; gap: 8px; }
 }
+
+/* Número da NF que abre o DANFE do Drive */
+.invoice-chip.com-danfe, .mini-nf.com-danfe { display: inline-flex; align-items: center; gap: 4px; cursor: pointer; text-decoration: none; color: var(--ok, #157a4a); border-color: #9fd3b6; transition: background 0.15s ease, border-color 0.15s ease, transform 0.15s ease; }
+.invoice-chip.com-danfe:hover, .mini-nf.com-danfe:hover { background: #e3f4ea; border-color: #57b685; transform: translateY(-1px); }
+.invoice-chip.com-danfe:focus-visible, .mini-nf.com-danfe:focus-visible { outline: 2px solid #57b685; outline-offset: 2px; }

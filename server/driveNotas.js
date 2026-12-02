@@ -357,6 +357,23 @@ export function notasDoPedido({ casamentos = [], instFiliais = [] }, db = banco(
     .map((nota) => ({ ...nota, temXml: Boolean(nota.temXml), temPdf: Boolean(nota.temPdf) }));
 }
 
+/**
+ * Mapa casamento ("107096-1") → chave das notas que têm DANFE, para a tela transformar o número
+ * da NF em link. Se o mesmo número tiver mais de uma nota, fica a autorizada mais recente.
+ */
+export function pdfsPorCasamento(db = banco()) {
+  const mapa = {};
+  const linhas = db
+    .prepare(
+      `SELECT casamento, chave FROM notas_drive
+        WHERE pdf_id IS NOT NULL AND casamento IS NOT NULL
+        ORDER BY situacao = 'cancelada' DESC, emissao`,
+    )
+    .all();
+  for (const { casamento, chave } of linhas) mapa[casamento] = chave;
+  return mapa;
+}
+
 export function arquivoDaNota(chave, formato, db = banco()) {
   const linha = db.prepare('SELECT xml_id, pdf_id, numero FROM notas_drive WHERE chave = ?').get(chave);
   if (!linha) return null;
