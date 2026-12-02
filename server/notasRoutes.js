@@ -4,6 +4,7 @@
  * - GET  /api/notas/situacao        configurado? última leitura, total de notas, erro
  * - POST /api/notas/sincronizar     procura notas novas agora
  * - GET  /api/notas?nf=107096-1,...&inst=362688   notas que casam com o pedido
+ * - GET  /api/notas/pdfs            { "107096-1": chave } das notas que têm DANFE
  * - GET  /api/notas/:chave/pdf|xml  abre o DANFE/XML (o servidor baixa do Drive e repassa)
  */
 import express from 'express';
@@ -11,6 +12,7 @@ import {
   arquivoDaNota,
   clienteDrive,
   notasDoPedido,
+  pdfsPorCasamento,
   situacaoNotasDrive,
   sincronizarAgora,
 } from './driveNotas.js';
@@ -45,6 +47,16 @@ router.get('/', (req, res) => {
     res.json({ configurado: true, notas: notasDoPedido({ casamentos, instFiliais }) });
   } catch (erro) {
     console.error('notas do pedido:', erro);
+    res.status(500).json({ error: 'não consegui ler as notas do Drive' });
+  }
+});
+
+router.get('/pdfs', (req, res) => {
+  if (!situacaoNotasDrive().configurado) return res.json({ configurado: false, pdfs: {} });
+  try {
+    res.json({ configurado: true, pdfs: pdfsPorCasamento() });
+  } catch (erro) {
+    console.error('pdfs das notas:', erro);
     res.status(500).json({ error: 'não consegui ler as notas do Drive' });
   }
 });

@@ -7,6 +7,7 @@ import {
   lerCredenciais,
   montarJwt,
   notasDoPedido,
+  pdfsPorCasamento,
   placaDasObservacoes,
   prepararTabelas,
   sincronizarNotas,
@@ -121,6 +122,9 @@ test('sincroniza: XML com dados, DANFE pela chave do nome, cancelamento e só ar
   );
   assert.equal(pelaInst[0].destinatario, 'CLIENTE EXEMPLO');
   assert.equal(pelaInst[0].valor, 100);
+
+  // Só as notas com DANFE viram link: 107097 tem só XML.
+  assert.deepEqual(pdfsPorCasamento(db), { '107096-1': drive.chave1, '253590-3': drive.chave3 });
 });
 
 test('a próxima rodada só pede o que mudou depois da última', async () => {

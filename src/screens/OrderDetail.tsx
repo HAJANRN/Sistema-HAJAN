@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState, useSyncExternalStore, type ChangeEvent } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
+import { FileDown } from 'lucide-react';
 import { attachmentUrl } from '../api';
 import { db } from '../db';
-import { NotasDrive } from './NotasDrive';
+import { linkDanfe, usePdfsDrive } from './NotasDrive';
 import {
   deleteAnomalyFile,
   patchDelivery,
@@ -128,8 +129,6 @@ export function OrderDetail({ orderId, onBack }: Props) {
         <OrderFields order={order} />
 
         {order.billing && <BillingSummary billing={order.billing} />}
-
-        <NotasDrive order={order} />
 
         <div className="detail-progress">
           <div className="progress" aria-hidden="true">
@@ -319,29 +318,41 @@ function DeliveryRow({
 
 function InvoiceChip({ invoice }: { invoice: BillingInvoice }) {
   const kind = invoiceKindOf(invoice);
+  const danfe = linkDanfe(usePdfsDrive(), invoice.number, invoice.series);
+  const titulo = [
+    kind === 'devolucao'
+      ? 'Nota de devolução: mercadoria que voltou deste cliente'
+      : kind === 'revenda'
+        ? 'Nota de revenda: mercadoria devolvida e vendida a outro cliente'
+        : 'Nota fiscal de venda',
+    invoice.series ? `série ${invoice.series}` : null,
+    invoice.client,
+    invoice.clientOfficial && invoice.clientOfficial !== invoice.client ? `cadastro: ${invoice.clientOfficial}` : null,
+    invoice.city,
+    invoice.date ? fmtFullDate(invoice.date) : null,
+    fmtKg(invoice.kg),
+    fmtMoney(invoice.value),
+  ]
+    .filter(Boolean)
+    .join(' · ');
+  const rotulo = kind === 'venda' ? `NF ${invoice.number}` : `${INVOICE_KIND_LABEL[kind]} · NF ${invoice.number}`;
+  if (danfe) {
+    return (
+      <a
+        className={`invoice-chip ${kind} com-danfe`}
+        href={danfe}
+        target="_blank"
+        rel="noreferrer"
+        title={`Abrir o DANFE · ${titulo}`}
+      >
+        <FileDown size={12} aria-hidden="true" />
+        {rotulo}
+      </a>
+    );
+  }
   return (
-    <span
-      className={`invoice-chip ${kind}`}
-      title={[
-        kind === 'devolucao'
-          ? 'Nota de devolução: mercadoria que voltou deste cliente'
-          : kind === 'revenda'
-            ? 'Nota de revenda: mercadoria devolvida e vendida a outro cliente'
-            : 'Nota fiscal de venda',
-        invoice.series ? `série ${invoice.series}` : null,
-        invoice.client,
-        invoice.clientOfficial && invoice.clientOfficial !== invoice.client
-          ? `cadastro: ${invoice.clientOfficial}`
-          : null,
-        invoice.city,
-        invoice.date ? fmtFullDate(invoice.date) : null,
-        fmtKg(invoice.kg),
-        fmtMoney(invoice.value),
-      ]
-        .filter(Boolean)
-        .join(' · ')}
-    >
-      {kind === 'venda' ? `NF ${invoice.number}` : `${INVOICE_KIND_LABEL[kind]} · NF ${invoice.number}`}
+    <span className={`invoice-chip ${kind}`} title={titulo}>
+      {rotulo}
     </span>
   );
 }

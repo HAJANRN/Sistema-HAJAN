@@ -303,6 +303,7 @@ export const api = {
       `/api/notas?nf=${encodeURIComponent(casamentos.join(","))}&inst=${encodeURIComponent(instFiliais.join(","))}`,
       { signal },
     ),
+  pdfsDrive: () => request<{ configurado: boolean; pdfs: Record<string, string> }>('/api/notas/pdfs'),
   importarPlanilhas: (arquivos: Partial<Record<TipoImportacao, File>>) => {
     const form = new FormData();
     for (const [tipo, arquivo] of Object.entries(arquivos)) {

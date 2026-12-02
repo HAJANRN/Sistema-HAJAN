@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { CalendarDays, ChevronRight, MapPin, Search, SlidersHorizontal, Truck, Weight, X } from 'lucide-react';
+import { CalendarDays, ChevronRight, FileDown, MapPin, Search, SlidersHorizontal, Truck, Weight, X } from 'lucide-react';
 import { db } from '../db';
 import {
   FINAL_STATUSES,
@@ -35,6 +35,7 @@ import {
 import { mesDe, mesesComPedidos, rotuloMes } from '../filtros';
 import { FiltroMes } from './FiltroMes';
 import { FiltroPesquisavel } from './FiltroPesquisavel';
+import { linkDanfe, usePdfsDrive } from './NotasDrive';
 
 type Filter = 'all' | 'CXS' | 'PCS' | 'CHQ' | 'SPG';
 type SituationFilter = 'aberto' | 'finalizado';
@@ -933,6 +934,7 @@ function OrderCard({
   const devolucoes = billing?.invoices.filter((invoice) => invoice.kind === 'devolucao').length ?? 0;
   const revendas = billing?.invoices.filter((invoice) => invoice.kind === 'revenda').length ?? 0;
   const soRetorno = notas > 0 && devolucoes + revendas === notas;
+  const pdfs = usePdfsDrive();
 
   return (
     <article className={`order-card ${TYPE_CLASS[order.type]}`}>
@@ -1069,26 +1071,38 @@ function OrderCard({
                 <span className="mini-name">{delivery.name}</span>
                 {notas.map((invoice, index) => {
                   const kind = invoiceKindOf(invoice);
-                  return (
-                    <span
-                      className={`mini-nf ${kind}`}
+                  const danfe = linkDanfe(pdfs, invoice.number, invoice.series);
+                  const titulo = [
+                    kind === 'devolucao'
+                      ? 'Nota de devolução deste cliente'
+                      : kind === 'revenda'
+                        ? 'Nota de revenda da mercadoria devolvida'
+                        : 'Nota fiscal de venda',
+                    invoice.series ? `série ${invoice.series}` : null,
+                    invoice.date ? fmtDate(invoice.date) : null,
+                    fmtMoney(invoice.value),
+                  ]
+                    .filter(Boolean)
+                    .join(' · ');
+                  const rotulo =
+                    kind === 'venda'
+                      ? `NF ${invoice.number}`
+                      : `${kind === 'devolucao' ? 'Dev' : 'Rev'} ${invoice.number}`;
+                  return danfe ? (
+                    <a
+                      className={`mini-nf ${kind} com-danfe`}
                       key={`${invoice.number}-${index}`}
-                      title={[
-                        kind === 'devolucao'
-                          ? 'Nota de devolução deste cliente'
-                          : kind === 'revenda'
-                            ? 'Nota de revenda da mercadoria devolvida'
-                            : 'Nota fiscal de venda',
-                        invoice.series ? `série ${invoice.series}` : null,
-                        invoice.date ? fmtDate(invoice.date) : null,
-                        fmtMoney(invoice.value),
-                      ]
-                        .filter(Boolean)
-                        .join(' · ')}
+                      href={danfe}
+                      target="_blank"
+                      rel="noreferrer"
+                      title={`Abrir o DANFE · ${titulo}`}
                     >
-                      {kind === 'venda'
-                        ? `NF ${invoice.number}`
-                        : `${kind === 'devolucao' ? 'Dev' : 'Rev'} ${invoice.number}`}
+                      <FileDown size={11} aria-hidden="true" />
+                      {rotulo}
+                    </a>
+                  ) : (
+                    <span className={`mini-nf ${kind}`} key={`${invoice.number}-${index}`} title={titulo}>
+                      {rotulo}
                     </span>
                   );
                 })}
