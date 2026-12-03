@@ -264,6 +264,8 @@ export interface PanoramaPcs {
   sugestoes: SugestaoGrupoPcs[];
   rotas: { rota: string; pedidos: number; ultimo: string | null }[];
   pedidos: { id: string; numero: number; rota: string; embarque: string | null; entrega: string | null; placa: string | null }[];
+  /** Próximo nº da série PÇS (acompanhamento de cargas). */
+  proximo_numero_pcs: string | null;
   /** Último preço dos pedidos emitidos: por cliente (código ou nome) e produto, e só por produto. */
   precos: {
     porCliente: Record<string, Record<string, PrecoAnteriorPcs>>;
@@ -458,6 +460,7 @@ export const api = {
   cadastroInativar: (entidade: string, id: number) =>
     request<CadastroRegistro>(`/api/cadastros/${entidade}/${id}`, { method: 'DELETE' }),
   montagemPcs: () => request<PanoramaPcs>('/api/montagem-pcs'),
+  montagemPcsProximoNumero: () => request<{ numero: string | null }>('/api/montagem-pcs/proximo-numero'),
   montagemPcsGrupoSalvar: (dados: { nome: string; cor?: string | null; lojas: { chave: string; nome: string }[] }, id?: number) =>
     request<{ id: number }>(id ? `/api/montagem-pcs/grupos/${id}` : '/api/montagem-pcs/grupos', {
       method: id ? 'PUT' : 'POST',

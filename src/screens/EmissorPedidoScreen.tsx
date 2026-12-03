@@ -123,7 +123,7 @@ function Formulario({
       tipo: 'aplicarClone',
       base,
       payload: {
-        numero: dados.numero,
+        numero: montagem.numero || dados.numero,
         atencao: dados.atencao,
         local: dados.local,
         unidade: dados.unidade,
@@ -134,7 +134,11 @@ function Formulario({
         entregas: montagem.entregas,
       },
     });
-    setDaMontagem(montagem.titulo);
+    setDaMontagem(
+      montagem.numero
+        ? `Carga da montagem "${montagem.titulo}" carregada como PÇS nº ${montagem.numero}, na sequência do acompanhamento de cargas, com as entregas na ordem da carreta.`
+        : `Carga da montagem "${montagem.titulo}" carregada, com as entregas na ordem da carreta.`,
+    );
     onMontagemAplicada?.();
   }, [montagem, base, estado.dados, onMontagemAplicada]);
 
@@ -156,8 +160,7 @@ function Formulario({
 
       {daMontagem && (
         <p className="cad-aviso">
-          Carga da montagem "{daMontagem}" carregada. Confira número, unidade e datas e clique em Gerar pedido para
-          gravar e tirar o PDF.
+          {daMontagem} Confira número, unidade e datas e clique em Gerar pedido para gravar e tirar o PDF.
         </p>
       )}
 

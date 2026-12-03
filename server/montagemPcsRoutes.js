@@ -6,6 +6,7 @@
  * - PUT    /api/montagem-pcs/grupos/:id         altera nome/cor/lojas
  * - DELETE /api/montagem-pcs/grupos/:id         desfaz o grupo (lojas voltam a ficar soltas)
  * - POST   /api/montagem-pcs/sugestoes/descartar { marca }
+ * - GET    /api/montagem-pcs/proximo-numero     próximo nº PÇS (série do acompanhamento de cargas)
  * - GET    /api/montagem-pcs/pedido/:id         pedido PÇS lançado no formato de montagem
  * - GET    /api/montagem-pcs/montagens          montagens salvas
  * - POST   /api/montagem-pcs/montagens          salva nova
@@ -21,6 +22,7 @@ import {
   listarMontagens,
   panorama,
   pedidoComoMontagem,
+  proximoNumeroPcs,
   removerGrupo,
   salvarMontagem,
 } from './montagemPcs.js';
@@ -48,6 +50,7 @@ router.post('/grupos', responder((req) => ({ id: criarGrupo(req.body ?? {}) })))
 router.put('/grupos/:id', responder((req) => ({ id: atualizarGrupo(id(req.params.id), req.body ?? {}) })));
 router.delete('/grupos/:id', responder((req) => ({ ok: removerGrupo(id(req.params.id)) })));
 router.post('/sugestoes/descartar', responder((req) => ({ ok: descartarSugestao(req.body?.marca) })));
+router.get('/proximo-numero', responder(() => ({ numero: proximoNumeroPcs() })));
 router.get('/pedido/:id', responder((req) => pedidoComoMontagem(String(req.params.id))));
 router.get('/montagens', responder(() => listarMontagens()));
 router.post('/montagens', responder((req) => salvarMontagem(req.body ?? {})));

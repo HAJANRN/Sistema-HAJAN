@@ -214,6 +214,8 @@ export interface InstrucaoMontadaJbs extends PedidoJbs {
 /** Pedido montado na Montagem PÇS, para abrir no formulário de Novo pedido. */
 export interface PedidoDaMontagem {
   titulo: string;
+  /** Próximo nº da série PÇS no acompanhamento de cargas; vazio mantém o do formulário. */
+  numero: string | null;
   /** Datas ISO (AAAA-MM-DD). */
   data_embarque: string | null;
   data_entrega: string | null;
