@@ -663,7 +663,8 @@
 .mpcs-paradas:empty { display: none; }
 .mpcs-paradas li { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 8px 10px; border-bottom: 1px solid var(--line); }
 .mpcs-paradas li:last-child { border-bottom: 0; }
-.mpcs-paradas li > div:not(.mpcs-acoes):not(.mpcs-itens) { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }
+.mpcs-paradas li > div:not(.mpcs-acoes):not(.mpcs-itens) { display: flex; flex-direction: column; gap: 2px; min-width: 180px; flex: 1 1 220px; }
+.mpcs-paradas li > .mpcs-acoes, .mpcs-paradas li > .mpcs-kg-input, .mpcs-btn-produtos { flex: 0 0 auto; }
 .mpcs-paradas strong { font-size: 13px; }
 .mpcs-paradas li > div span { font-size: 11.5px; color: var(--muted); }
 .mpcs-num { flex: 0 0 26px; height: 26px; display: grid; place-items: center; border-radius: 50%; color: #fff; font-size: 12px; font-weight: 700; font-variant-numeric: tabular-nums; }
@@ -687,6 +688,28 @@
 .mpcs-tabela-itens input[type=number] { text-align: right; max-width: 110px; }
 .mpcs-link { margin-left: 6px; padding: 0; border: 0; background: none; color: var(--blue); font: inherit; font-weight: 600; cursor: pointer; text-decoration: underline; }
 .mpcs-carga .modal-foot > div { display: flex; gap: 8px; }
+.mpcs-por-produto { margin-top: 18px; }
+.mpcs-por-produto .mpcs-paradas-head { margin-top: 0; }
+.mpcs-novo-produto, .mpcs-produto-carga { margin-top: 10px; padding: 12px; border: 1px solid var(--line); border-radius: 11px; background: var(--surface-2); display: flex; flex-direction: column; gap: 10px; }
+.mpcs-novo-campos { display: flex; flex-wrap: wrap; gap: 10px; }
+.mpcs-novo-campos .cad-campo { flex: 1 1 140px; }
+.mpcs-novo-campos .cad-campo.largo { flex: 3 1 280px; }
+.mpcs-novo-lojas-head { display: flex; justify-content: space-between; align-items: center; font-size: 12px; color: var(--muted); }
+.mpcs-novo-lojas ul { list-style: none; margin: 6px 0 0; padding: 6px 8px; display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 4px 12px; max-height: 220px; overflow: auto; border: 1px solid var(--line); border-radius: 9px; background: var(--surface); }
+.mpcs-novo-lojas label { display: flex; align-items: center; gap: 7px; font-size: 12.5px; cursor: pointer; }
+.mpcs-novo-lojas small { color: var(--muted); }
+.mpcs-novo-acoes { display: flex; justify-content: flex-end; gap: 8px; }
+.mpcs-produto-carga header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; }
+.mpcs-produto-carga header > div:first-child { display: flex; flex-direction: column; gap: 2px; }
+.mpcs-produto-carga header strong { font-size: 13.5px; }
+.mpcs-produto-carga header span { font-size: 12px; color: var(--muted); }
+.mpcs-produto-acoes { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.mpcs-preco-todos { display: inline-flex; gap: 4px; align-items: center; }
+.mpcs-preco-todos input { width: 90px; padding: 6px 8px; border-radius: 8px; border: 1px solid var(--line-strong); background: var(--surface); font: inherit; font-size: 12.5px; text-align: right; }
+.mpcs-produto-carga { overflow-x: auto; }
+.mpcs-produto-carga .mpcs-tabela-itens td:first-child { min-width: 160px; }
+.mpcs-itens { overflow-x: auto; }
+.mpcs-por-em { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0; font-size: 12px; color: var(--muted); }
 
 .mpcs-cores { display: flex; flex-wrap: wrap; gap: 8px; }
 .mpcs-cores button { width: 26px; height: 26px; border-radius: 50%; border: 2px solid transparent; cursor: pointer; box-shadow: inset 0 0 0 2px #fff; }

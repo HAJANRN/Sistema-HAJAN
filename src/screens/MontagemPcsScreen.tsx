@@ -745,6 +745,15 @@ export function MontagemPcsScreen({ pedidoInicial, onPedidoAberto, onGerarPedido
               </p>
             ))}
 
+            <ProdutosDaCarga
+              paradas={carga.paradas}
+              produtoPorRotulo={produtoPorRotulo}
+              disponivel={Boolean(base)}
+              clienteDa={clienteDa}
+              precoAnterior={precoAnterior}
+              atualizar={(fn) => alterarParadas((paradas) => fn(paradas).map(recalcularParada))}
+            />
+
             <div className="mpcs-paradas-head">
               <span className="eyebrow">Ordem de entrega</span>
               <div>
@@ -1114,5 +1123,312 @@ function EditorGrupo({ grupo, sugestao, lojas, grupoDaLoja, onFechar, onSalvo }:
         </div>
       </form>
     </div>
+  );
+}
+
+interface ProdutosDaCargaProps {
+  paradas: ParadaPcs[];
+  produtoPorRotulo: Map<string, ProdutoBase>;
+  /** Cadastro de produtos carregado. */
+  disponivel: boolean;
+  clienteDa: (parada: ParadaPcs) => string;
+  precoAnterior: (cliente: string, codigo: string) => (PrecoAnteriorPcs & { de: 'cliente' | 'produto' }) | null;
+  atualizar: (fn: (paradas: ParadaPcs[]) => ParadaPcs[]) => void;
+}
+
+interface NovoProdutoCarga {
+  texto: string;
+  produto: ProdutoBase | null;
+  qtd: string;
+  preco: string;
+  marcadas: Set<string>;
+}
+
+const numeroOuZero = (texto: string) => {
+  const valor = Number(String(texto).replace(',', '.'));
+  return Number.isFinite(valor) && valor > 0 ? valor : 0;
+};
+
+/**
+ * Produtos olhados pelo lado do produto: escolhe um produto e as lojas que vão recebê-lo, quantas
+ * vezes quiser. Tudo é guardado nas próprias paradas (as mesmas linhas do botão Produtos de cada
+ * loja), então editar aqui ou lá dá no mesmo.
+ */
+function ProdutosDaCarga({ paradas, produtoPorRotulo, disponivel, clienteDa, precoAnterior, atualizar }: ProdutosDaCargaProps) {
+  const [novo, setNovo] = useState<NovoProdutoCarga | null>(null);
+  const lojas = paradas.filter((p) => !ehEscritorio(p.nome));
+
+  // Linhas de produto agrupadas por código, na ordem em que aparecem na carga.
+  const grupos = useMemo(() => {
+    const mapa = new Map<string, { codigo: string; descricao: string; unidade: string; peso: number; linhas: { parada: ParadaPcs; indice: number; item: ProdutoParadaPcs }[] }>();
+    for (const parada of paradas) {
+      (parada.produtos ?? []).forEach((item, indice) => {
+        if (!item.codigo) return;
+        const grupo = mapa.get(item.codigo) ?? { codigo: item.codigo, descricao: item.descricao, unidade: item.unidade, peso: item.peso, linhas: [] };
+        grupo.linhas.push({ parada, indice, item });
+        mapa.set(item.codigo, grupo);
+      });
+    }
+    return [...mapa.values()];
+  }, [paradas]);
+
+  const mudarLinha = (chave: string, indice: number, mudanca: Partial<ProdutoParadaPcs>) =>
+    atualizar((lista) =>
+      lista.map((p) =>
+        p.chave === chave ? { ...p, produtos: (p.produtos ?? []).map((item, i) => (i === indice ? { ...item, ...mudanca } : item)) } : p,
+      ),
+    );
+
+  const tirarLinha = (chave: string, indice: number) =>
+    atualizar((lista) => lista.map((p) => (p.chave === chave ? { ...p, produtos: (p.produtos ?? []).filter((_, i) => i !== indice) } : p)));
+
+  const tirarProduto = (codigo: string) =>
+    atualizar((lista) => lista.map((p) => ({ ...p, produtos: (p.produtos ?? []).filter((item) => item.codigo !== codigo) })));
+
+  const precoParaTodos = (codigo: string, preco: number) =>
+    atualizar((lista) =>
+      lista.map((p) => ({ ...p, produtos: (p.produtos ?? []).map((item) => (item.codigo === codigo ? { ...item, preco } : item)) })),
+    );
+
+  /** Põe o produto nas lojas escolhidas; loja que já tem o produto só tem quantidade e preço trocados. */
+  const aplicar = (produto: ProdutoBase, chaves: Set<string>, qtd: number, preco: number) =>
+    atualizar((lista) =>
+      lista.map((p) => {
+        if (!chaves.has(p.chave)) return p;
+        const itens = p.produtos ?? [];
+        const existente = itens.findIndex((item) => item.codigo === produto.codigo);
+        if (existente >= 0) {
+          return {
+            ...p,
+            produtos: itens.map((item, i) => (i === existente ? { ...item, ...(qtd ? { qtd } : {}), ...(preco ? { preco } : {}) } : item)),
+          };
+        }
+        const linha: ProdutoParadaPcs = {
+          codigo: produto.codigo,
+          descricao: produto.descricao,
+          unidade: produto.unidade || 'kg',
+          peso: produto.peso || 1,
+          qtd,
+          preco: preco || precoAnterior(clienteDa(p), produto.codigo)?.preco || 0,
+        };
+        return { ...p, produtos: [...itens, linha] };
+      }),
+    );
+
+  const abrirNovo = () => setNovo({ texto: '', produto: null, qtd: '', preco: '', marcadas: new Set() });
+
+  const escolher = (texto: string) =>
+    setNovo((atual) => {
+      if (!atual) return atual;
+      // Preço em branco: cada loja recebe o último preço dela (ou o último do produto).
+      return { ...atual, texto, produto: produtoPorRotulo.get(texto.trim()) ?? null };
+    });
+
+  const marcar = (chave: string) =>
+    setNovo((atual) => {
+      if (!atual) return atual;
+      const marcadas = new Set(atual.marcadas);
+      if (marcadas.has(chave)) marcadas.delete(chave);
+      else marcadas.add(chave);
+      return { ...atual, marcadas };
+    });
+
+  const confirmarNovo = () => {
+    if (!novo?.produto || !novo.marcadas.size) return;
+    aplicar(novo.produto, novo.marcadas, numeroOuZero(novo.qtd), numeroOuZero(novo.preco));
+    setNovo(null);
+  };
+
+  return (
+    <section className="mpcs-por-produto" aria-label="Produtos da carga">
+      <div className="mpcs-paradas-head">
+        <span className="eyebrow">Produtos da carga</span>
+        <button type="button" className="btn small" disabled={!disponivel || !lojas.length || Boolean(novo)} onClick={abrirNovo}>
+          <Plus size={13} aria-hidden="true" /> Produto para clientes
+        </button>
+      </div>
+      {!grupos.length && !novo && (
+        <p className="mpcs-vazio">
+          {lojas.length
+            ? 'Escolha um produto e marque as lojas que vão recebê-lo. Dá para repetir com outros produtos e editar depois.'
+            : 'Ponha lojas na carga para distribuir produtos.'}
+        </p>
+      )}
+
+      {novo && (
+        <div className="mpcs-novo-produto">
+          <div className="mpcs-novo-campos">
+            <label className="cad-campo largo">
+              <span>Produto</span>
+              <input list="mpcs-produtos" value={novo.texto} placeholder="Código ou nome" autoFocus onChange={(e) => escolher(e.target.value)} />
+            </label>
+            <label className="cad-campo">
+              <span>Qtd por loja ({novo.produto?.unidade ?? 'kg'})</span>
+              <input type="number" min={0} step="any" value={novo.qtd} placeholder="opcional" onChange={(e) => setNovo({ ...novo, qtd: e.target.value })} />
+            </label>
+            <label className="cad-campo">
+              <span>Preço (R$/kg)</span>
+              <input type="number" min={0} step="any" value={novo.preco} placeholder="último de cada cliente" onChange={(e) => setNovo({ ...novo, preco: e.target.value })} />
+            </label>
+          </div>
+          <div className="mpcs-novo-lojas">
+            <div className="mpcs-novo-lojas-head">
+              <span>Lojas que recebem ({novo.marcadas.size} de {lojas.length})</span>
+              <button
+                type="button"
+                className="mpcs-link"
+                onClick={() =>
+                  setNovo({ ...novo, marcadas: novo.marcadas.size === lojas.length ? new Set() : new Set(lojas.map((l) => l.chave)) })
+                }
+              >
+                {novo.marcadas.size === lojas.length ? 'desmarcar todas' : 'marcar todas'}
+              </button>
+            </div>
+            <ul>
+              {lojas.map((parada) => {
+                const ja = novo.produto && (parada.produtos ?? []).some((item) => item.codigo === novo.produto!.codigo);
+                return (
+                  <li key={parada.chave}>
+                    <label>
+                      <input type="checkbox" checked={novo.marcadas.has(parada.chave)} onChange={() => marcar(parada.chave)} />
+                      <span>
+                        {parada.nome}
+                        {ja ? <small> · já tem: troca qtd/preço</small> : null}
+                      </span>
+                    </label>
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+          <div className="mpcs-novo-acoes">
+            <button type="button" className="btn ghost small" onClick={() => setNovo(null)}>
+              Cancelar
+            </button>
+            <button type="button" className="btn primary small" disabled={!novo.produto || !novo.marcadas.size} onClick={confirmarNovo}>
+              Pôr em {novo.marcadas.size} loja(s)
+            </button>
+          </div>
+          {!novo.produto && novo.texto.trim() && <p className="mpcs-info">Escolha um produto da lista.</p>}
+        </div>
+      )}
+
+      {grupos.map((grupo) => {
+        const kg = grupo.linhas.reduce((s, l) => s + l.item.qtd * l.item.peso, 0);
+        const valor = grupo.linhas.reduce((s, l) => s + l.item.qtd * l.item.peso * l.item.preco, 0);
+        const fora = lojas.filter((p) => !grupo.linhas.some((l) => l.parada.chave === p.chave));
+        return (
+          <article key={grupo.codigo} className="mpcs-produto-carga">
+            <header>
+              <div>
+                <strong>
+                  {grupo.codigo} - {grupo.descricao}
+                </strong>
+                <span>
+                  {grupo.linhas.length} loja(s) · {fmtKg(kg)} · {fmtMoney(valor)}
+                </span>
+              </div>
+              <div className="mpcs-produto-acoes">
+                <PrecoParaTodos onAplicar={(preco) => precoParaTodos(grupo.codigo, preco)} />
+                <button
+                  type="button"
+                  className="btn ghost small"
+                  onClick={() => window.confirm(`Tirar ${grupo.descricao} de todas as lojas?`) && tirarProduto(grupo.codigo)}
+                >
+                  <Trash2 size={13} aria-hidden="true" /> Tirar de todas
+                </button>
+              </div>
+            </header>
+            <table className="mpcs-tabela-itens">
+              <thead>
+                <tr>
+                  <th>Loja</th>
+                  <th>Qtd ({grupo.unidade})</th>
+                  <th>Preço (R$/kg)</th>
+                  <th>Peso</th>
+                  <th>Valor</th>
+                  <th aria-label="Ações" />
+                </tr>
+              </thead>
+              <tbody>
+                {grupo.linhas.map(({ parada, indice, item }) => (
+                  <tr key={`${parada.chave}-${indice}`}>
+                    <td>
+                      {paradas.indexOf(parada) + 1}ª {parada.nome}
+                    </td>
+                    <td>
+                      <input
+                        type="number"
+                        min={0}
+                        step="any"
+                        value={item.qtd || ''}
+                        aria-label={`Quantidade de ${grupo.descricao} para ${parada.nome}`}
+                        onChange={(e) => mudarLinha(parada.chave, indice, { qtd: e.target.value === '' ? 0 : Number(e.target.value) })}
+                      />
+                    </td>
+                    <td>
+                      <input
+                        type="number"
+                        min={0}
+                        step="any"
+                        value={item.preco || ''}
+                        aria-label={`Preço de ${grupo.descricao} para ${parada.nome}`}
+                        onChange={(e) => mudarLinha(parada.chave, indice, { preco: e.target.value === '' ? 0 : Number(e.target.value) })}
+                      />
+                    </td>
+                    <td className="num">{fmtKg(item.qtd * item.peso)}</td>
+                    <td className="num">{fmtMoney(item.qtd * item.peso * item.preco)}</td>
+                    <td>
+                      <button type="button" className="btn ghost small" aria-label={`Tirar ${grupo.descricao} de ${parada.nome}`} onClick={() => tirarLinha(parada.chave, indice)}>
+                        <X size={13} aria-hidden="true" />
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            {fora.length > 0 && (
+              <p className="mpcs-por-em">
+                <span>Pôr também em:</span>
+                {fora.map((parada) => (
+                  <button
+                    key={parada.chave}
+                    type="button"
+                    className="btn ghost small"
+                    onClick={() => {
+                      const produto = produtoPorRotulo.get(grupo.codigo);
+                      if (produto) aplicar(produto, new Set([parada.chave]), 0, 0);
+                    }}
+                  >
+                    <Plus size={12} aria-hidden="true" /> {parada.nome}
+                  </button>
+                ))}
+              </p>
+            )}
+          </article>
+        );
+      })}
+    </section>
+  );
+}
+
+function PrecoParaTodos({ onAplicar }: { onAplicar: (preco: number) => void }) {
+  const [texto, setTexto] = useState('');
+  const preco = numeroOuZero(texto);
+  return (
+    <span className="mpcs-preco-todos">
+      <input type="number" min={0} step="any" value={texto} placeholder="R$/kg" aria-label="Preço para todas as lojas" onChange={(e) => setTexto(e.target.value)} />
+      <button
+        type="button"
+        className="btn ghost small"
+        disabled={!preco}
+        onClick={() => {
+          onAplicar(preco);
+          setTexto('');
+        }}
+      >
+        Preço p/ todas
+      </button>
+    </span>
   );
 }
