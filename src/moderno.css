@@ -612,7 +612,7 @@
 .mpcs-abrir { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px; }
 .mpcs-abrir label { display: flex; flex-direction: column; gap: 4px; }
 .mpcs-abrir select { min-width: 210px; padding: 8px 10px; border-radius: 9px; border: 1px solid var(--line-strong); background: var(--surface); font: inherit; font-size: 13px; }
-.mpcs-grid { display: grid; grid-template-columns: minmax(300px, 380px) minmax(0, 1fr); gap: 16px; align-items: start; margin-top: 16px; }
+.mpcs-grid { display: grid; grid-template-columns: minmax(260px, 340px) minmax(0, 1fr); gap: 16px; align-items: start; margin-top: 16px; }
 .mpcs-lado { position: sticky; top: 12px; max-height: calc(100vh - 24px); overflow: auto; }
 .mpcs-lado .cad-abas { margin-top: 0; }
 .mpcs-lista { display: flex; flex-direction: column; gap: 10px; margin-top: 14px; }
@@ -751,4 +751,75 @@
   .mpcs-paradas li { flex-wrap: wrap; }
   .mpcs-kg-input { width: 90px; }
   .mpcs-bloco span { display: none; }
+}
+/* Montagem PÇS: etapas numeradas, carreta como diagrama de carregamento e barra fixa de ações. */
+.mpcs-intro { max-width: 68ch; }
+.mpcs-etapa { display: flex; align-items: center; gap: 10px; margin: 26px 0 10px; }
+.mpcs-carga > .mpcs-etapa:first-child, .mpcs-por-produto > .mpcs-etapa { margin-top: 0; }
+.mpcs-etapa-num { flex: 0 0 24px; height: 24px; display: grid; place-items: center; border-radius: 7px; background: var(--ink); color: #fff; font-size: 12px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.mpcs-etapa h3 { margin: 0; font-size: 15px; font-weight: 650; letter-spacing: -0.01em; color: var(--ink); }
+.mpcs-etapa-acoes { margin-left: auto; display: flex; flex-wrap: wrap; gap: 6px; }
+.mpcs-vazio-etapa { padding: 14px 16px; border: 1px dashed var(--line-strong); border-radius: 11px; max-width: 72ch; }
+.mpcs-por-produto { margin-top: 26px; }
+
+.mpcs-ocupacao { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 28px; margin: 18px 0 8px; }
+.mpcs-ocupacao-veiculo { display: flex; align-items: center; gap: 10px; color: var(--ink-2); }
+.mpcs-ocupacao-veiculo div, .mpcs-ocupacao-faturado { display: flex; flex-direction: column; gap: 1px; }
+.mpcs-ocupacao-veiculo strong { font-size: 15px; }
+.mpcs-ocupacao span { font-size: 12px; color: var(--muted); }
+.mpcs-ocupacao-peso { flex: 1 1 260px; display: grid; grid-template-columns: auto 1fr; align-items: baseline; gap: 2px 12px; }
+.mpcs-ocupacao-peso strong { font-size: 26px; font-weight: 700; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; color: var(--ink); }
+.mpcs-medidor { grid-column: 1 / -1; position: relative; display: block; height: 8px; border-radius: 99px; background: var(--surface-3); overflow: hidden; }
+.mpcs-medidor > span { position: absolute; inset: 0 auto 0 0; border-radius: inherit; background: var(--ok); transition: width 0.3s var(--ease, ease); }
+.mpcs-ocupacao.cheio .mpcs-medidor > span { background: var(--warn); }
+.mpcs-ocupacao.excesso .mpcs-medidor > span { background: var(--bad); }
+.mpcs-ocupacao.excesso .mpcs-ocupacao-peso strong { color: var(--bad); }
+.mpcs-ocupacao-faturado strong { font-size: 14px; font-variant-numeric: tabular-nums; }
+
+.mpcs-carga .mpcs-bau { min-height: 128px; padding: 8px; gap: 3px; }
+.mpcs-carga .mpcs-bloco { padding: 8px; border-radius: 6px; box-shadow: inset 0 -3px 0 rgba(0, 0, 0, 0.14); }
+.mpcs-bloco b { font-size: 15px; }
+.mpcs-bloco i { font-style: normal; font-size: 11px; font-weight: 600; font-variant-numeric: tabular-nums; opacity: 0.9; white-space: nowrap; }
+.mpcs-bau:has(.mpcs-bloco:nth-child(13)) .mpcs-bloco i { display: none; }
+
+.mpcs-paradas li { transition: background 0.15s; }
+.mpcs-paradas li.mpcs-aberta { background: var(--surface-2); }
+.mpcs-situacao { display: inline-flex; align-items: center; gap: 6px; margin-top: 3px; font-size: 11.5px !important; font-weight: 600; }
+.mpcs-situacao::before { content: ''; flex: none; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+.mpcs-situacao.pronta { color: var(--ok) !important; }
+.mpcs-situacao.aviso { color: var(--warn) !important; }
+.mpcs-situacao.falta { color: var(--bad) !important; }
+.mpcs-kg-fixo { flex: 0 0 auto; min-width: 104px; text-align: right; font-size: 13.5px; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--ink); }
+
+.mpcs-barra { position: sticky; bottom: 0; z-index: 5; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 18px; margin: 26px -24px -24px; padding: 14px 24px; border-top: 1px solid var(--line); border-radius: 0 0 var(--radius-lg) var(--radius-lg); background: color-mix(in srgb, var(--surface) 94%, transparent); backdrop-filter: blur(8px); box-shadow: 0 -10px 24px -18px rgba(15, 23, 19, 0.35); }
+.mpcs-barra-numeros { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 18px; font-size: 12.5px; color: var(--muted); }
+.mpcs-barra-numeros strong { font-size: 14px; color: var(--ink); font-variant-numeric: tabular-nums; }
+.mpcs-barra-situacao { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 99px; font-weight: 600; }
+.mpcs-barra-situacao.falta { background: var(--bad-soft); color: var(--bad); }
+.mpcs-barra-situacao.pronta { background: var(--ok-soft); color: var(--ok); }
+.mpcs-barra-acoes { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; margin-left: auto; }
+.mpcs-apagar { color: var(--bad); }
+
+@media (max-width: 640px) {
+  .mpcs-barra { margin: 22px -18px -18px; padding: 12px 18px; }
+  .mpcs-barra-acoes { width: 100%; }
+  .mpcs-barra-acoes .btn.primary { flex: 1; }
+  .mpcs-ocupacao-peso strong { font-size: 22px; }
+  .mpcs-kg-fixo { min-width: 0; }
+}
+
+.mpcs-paradas .mpcs-num { width: 26px; }
+@media (min-width: 641px) {
+  /* Parada em duas linhas: nome e situação à esquerda; peso em cima e produtos embaixo, à direita. */
+  .mpcs-paradas li { display: grid; grid-template-columns: auto auto minmax(0, 1fr) auto auto; grid-template-areas: "alca num info kg x" "alca num info prod x"; column-gap: 12px; row-gap: 4px; padding: 10px 12px; }
+  .mpcs-paradas li > .mpcs-alca { grid-area: alca; }
+  .mpcs-paradas li > .mpcs-num { grid-area: num; }
+  .mpcs-paradas li > .mpcs-parada-info { grid-area: info; min-width: 0; }
+  .mpcs-paradas li > .mpcs-kg-fixo, .mpcs-paradas li > .mpcs-kg-input { grid-area: kg; justify-self: end; align-self: end; }
+  .mpcs-paradas li > .mpcs-btn-produtos { grid-area: prod; justify-self: end; align-self: start; }
+  .mpcs-paradas li > .mpcs-acoes { grid-area: x; }
+  .mpcs-paradas li > .mpcs-itens { grid-column: 1 / -1; grid-row: 3; margin-left: 64px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .mpcs-medidor > span, .mpcs-paradas li { transition: none; }
 }

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState, type FormEvent, type PointerEvent as PointerDoReact } from 'react';
+import { useCallback, useEffect, useMemo, useState, type FormEvent, type PointerEvent as PointerDoReact, type ReactNode } from 'react';
 import { FilePlus2, GripVertical, Layers, Package, Pencil, Plus, Repeat, Save, Search, Sparkles, Trash2, Truck, X } from 'lucide-react';
 import {
   api,
@@ -16,7 +16,20 @@ import type { BaseEmissor, ClienteBase, PedidoDaMontagem, ProdutoBase } from '..
 import { fmtKg, fmtMoney, todayISO } from '../utils';
 
 const CORES = ['#0b63a8', '#13695d', '#94601f', '#84322c', '#4a3e86', '#1d7a4b', '#b56d0c', '#2e3a33'];
-const SEM_GRUPO = '#9aa39d';
+// Escuro o bastante para o número e o nome em branco serem legíveis (contraste ≥ 4,5:1).
+const SEM_GRUPO = '#5f6b64';
+
+/**
+ * Nomes curtos para a carreta: tira as palavras do começo que todas as paradas repetem
+ * ("J L MEDEIROS LOJA 01" → "LOJA 01"), para o pedaço que distingue a loja caber no bloco.
+ */
+function nomesCurtos(nomes: string[]): string[] {
+  if (nomes.length < 2) return nomes;
+  const palavras = nomes.map((n) => n.trim().split(/\s+/));
+  let comum = 0;
+  while (palavras.every((p) => p.length > comum + 1 && p[comum] === palavras[0][comum])) comum += 1;
+  return palavras.map((p) => p.slice(comum).join(' '));
+}
 
 const corDoGrupo = (grupo: GrupoPcs | undefined) => (grupo ? grupo.cor ?? CORES[grupo.id % CORES.length] : SEM_GRUPO);
 
@@ -134,6 +147,19 @@ function trocarProdutoDaLinha(item: ProdutoParadaPcs, produto: ProdutoBase, prec
   const peso = emKg || ehKg(unidade) ? 1 : produto.peso || 1;
   const qtd = !kg ? 0 : peso === 1 ? Math.round(kg) : Math.max(1, Math.round(kg / peso));
   return { ...item, codigo: produto.codigo, descricao: produto.descricao, unidade, peso, qtd, preco: preco ?? item.preco };
+}
+
+/** Título de uma etapa da montagem (carga → ordem de entrega → produtos), com ações à direita. */
+function Etapa({ numero, titulo, children }: { numero: number; titulo: string; children?: ReactNode }) {
+  return (
+    <div className="mpcs-etapa">
+      <span className="mpcs-etapa-num" aria-hidden="true">
+        {numero}
+      </span>
+      <h3>{titulo}</h3>
+      {children && <div className="mpcs-etapa-acoes">{children}</div>}
+    </div>
+  );
 }
 
 /** Peça ⇄ kg da linha: dois botões, o ativo marcado; produto só em kg mostra só a unidade. */
@@ -418,6 +444,9 @@ export function MontagemPcsScreen({ pedidoInicial, onPedidoAberto, onGerarPedido
 
   const valorTotal = carga.paradas.reduce((soma, p) => soma + valorDosProdutos(p.produtos ?? []), 0);
   const comItens = carga.paradas.filter((p) => (p.produtos ?? []).length).length;
+  const curtos = nomesCurtos(carga.paradas.map((p) => p.nome));
+  // Faixas do medidor: folga, quase cheio (≥ 90%) e acima da capacidade.
+  const nivelOcupacao = ocupacao == null ? 'sem-capacidade' : ocupacao > 100 ? 'excesso' : ocupacao >= 90 ? 'cheio' : 'folga';
 
   /** Grava a montagem (cliente sugerido entra como escolhido); devolve a salva ou null. */
   const gravarMontagem = async (lista: ParadaPcs[] = carga.paradas): Promise<MontagemPcs | null> => {
@@ -449,24 +478,29 @@ export function MontagemPcsScreen({ pedidoInicial, onPedidoAberto, onGerarPedido
   };
 
   /** O que falta para virar pedido (as mesmas regras que o Novo pedido confere ao gerar). */
-  const pendenciasDoPedido = (): string[] => {
+  /** O que falta numa parada para virar pedido; vazio = pronta. */
+  const pendenciasDaParada = (p: ParadaPcs): string[] => {
     const lista: string[] = [];
-    carga.paradas.forEach((p, i) => {
-      const rotulo = `${i + 1}ª ${p.nome}`;
-      const cliente = clienteDa(p);
-      if (!cliente) lista.push(`${rotulo}: escolha o cliente do cadastro`);
-      else if (base && !clientePorNome.has(cliente)) lista.push(`${rotulo}: cliente "${cliente}" não está no cadastro`);
-      if (ehEscritorio(p.nome) || ehEscritorio(cliente)) {
-        if (!(Number(p.kg) > 0)) lista.push(`${rotulo}: escritório vai com o peso digitado`);
-        return;
-      }
-      const produtos = p.produtos ?? [];
-      if (!produtos.length) lista.push(`${rotulo}: ponha os produtos`);
-      if (produtos.some((item) => !item.codigo)) lista.push(`${rotulo}: escolha o produto em todas as linhas`);
-      if (produtos.some((item) => !(item.qtd >= 1))) lista.push(`${rotulo}: quantidade mínima 1`);
-    });
+    const cliente = clienteDa(p);
+    if (!cliente) lista.push('escolha o cliente do cadastro');
+    else if (base && !clientePorNome.has(cliente)) lista.push(`cliente "${cliente}" não está no cadastro`);
+    if (ehEscritorio(p.nome) || ehEscritorio(cliente)) {
+      if (!(Number(p.kg) > 0)) lista.push('digite o peso do escritório');
+      return lista;
+    }
+    const produtos = p.produtos ?? [];
+    if (!produtos.length) lista.push('ponha os produtos');
+    if (produtos.some((item) => !item.codigo)) lista.push('escolha o produto em todas as linhas');
+    if (produtos.some((item) => !(item.qtd >= 1))) lista.push('quantidade mínima 1');
     return lista;
   };
+
+  /** Produto sem preço não impede o pedido, mas o operador precisa ver antes de gerar. */
+  const semPrecoNaParada = (p: ParadaPcs) => (p.produtos ?? []).some((item) => item.codigo && !(item.preco > 0));
+
+  const pendenciasDoPedido = (): string[] =>
+    carga.paradas.flatMap((p, i) => pendenciasDaParada(p).map((texto) => `${i + 1}ª ${p.nome}: ${texto}`));
+  const paradasComFalta = carga.paradas.filter((p) => pendenciasDaParada(p).length).length;
 
   /** Cliente de faturamento sugerido para a loja: última operação 3 dela ou a nota do CD da rede. */
   const faturamentoSugerido = (parada: ParadaPcs): { cliente: string; motivo: string } | null => {
@@ -576,18 +610,15 @@ export function MontagemPcsScreen({ pedidoInicial, onPedidoAberto, onGerarPedido
       <section className="panel">
         <div className="panel-head">
           <div>
-            <span className="eyebrow">Digitação de pedidos · PÇS</span>
-            <h2>Montagem de carga</h2>
-            <p className="panel-sub">
-              Grupos de clientes que costumam ir juntos e a carreta montada parada por parada. Pesos vêm das notas
-              faturadas (média por loja ou rateio do que foi faturado para o CD da rede) ou dos produtos de cada parada.
-              Até {fmtKg(limite)} é bitruck; acima disso, carreta. Com produtos e preços em todas as paradas,{' '}
-              <strong>Gerar pedido</strong> abre o Novo pedido preenchido para gravar e tirar o PDF.
+            <h2>Montagem de carga PÇS</h2>
+            <p className="panel-sub mpcs-intro">
+              Ponha as lojas na ordem de entrega, distribua os produtos e gere o pedido. Até {fmtKg(limite)} vai de bitruck;
+              acima disso, carreta.
             </p>
           </div>
           <div className="panel-head-side mpcs-abrir">
             <label>
-              <span className="eyebrow">Ver pedido PÇS</span>
+              <span className="eyebrow">Abrir pedido PÇS</span>
               <select value="" onChange={(e) => void abrirPedido(e.target.value)}>
                 <option value="">Escolha o pedido…</option>
                 {(dados?.pedidos ?? []).map((p) => (
@@ -767,6 +798,7 @@ export function MontagemPcsScreen({ pedidoInicial, onPedidoAberto, onGerarPedido
           </section>
 
           <form className="panel mpcs-carga" onSubmit={salvar}>
+            <Etapa numero={1} titulo="Carga" />
             <div className="mpcs-campos">
               <label className="cad-campo largo">
                 <span>Título</span>
@@ -804,30 +836,35 @@ export function MontagemPcsScreen({ pedidoInicial, onPedidoAberto, onGerarPedido
               )}
             </div>
 
-            <div className="mpcs-resumo">
-              <div>
-                <Truck size={18} aria-hidden="true" />
-                <strong>{veiculo}</strong>
-                <span>{capacidade ? `até ${fmtKg(capacidade)}` : 'capacidade não informada'}</span>
+            <div className={`mpcs-ocupacao ${nivelOcupacao}`}>
+              <div className="mpcs-ocupacao-veiculo">
+                <Truck size={20} aria-hidden="true" />
+                <div>
+                  <strong>{veiculo}</strong>
+                  <span>{capacidade ? `até ${fmtKg(capacidade)}` : 'informe a capacidade da carreta'}</span>
+                </div>
               </div>
-              <div>
+              <div className="mpcs-ocupacao-peso">
                 <strong>{fmtKg(total)}</strong>
                 <span>
-                  {carga.paradas.length} parada(s){semPeso ? ` · ${semPeso} sem peso` : ''}
-                  {ocupacao != null ? ` · ${ocupacao}% ocupado` : ''}
+                  {ocupacao != null ? `${ocupacao}% da capacidade` : `${carga.paradas.length} parada(s)`}
+                  {semPeso ? ` · ${semPeso} parada(s) sem peso` : ''}
                 </span>
-              </div>
-              {comItens > 0 && (
-                <div>
-                  <Package size={16} aria-hidden="true" />
-                  <strong>{fmtMoney(valorTotal)}</strong>
-                  <span>
-                    produtos em {comItens} de {carga.paradas.length} parada(s)
+                {ocupacao != null && (
+                  <span
+                    className="mpcs-medidor"
+                    role="meter"
+                    aria-label="Ocupação do veículo"
+                    aria-valuemin={0}
+                    aria-valuemax={100}
+                    aria-valuenow={Math.min(ocupacao, 100)}
+                  >
+                    <span style={{ width: `${Math.min(ocupacao, 100)}%` }} />
                   </span>
-                </div>
-              )}
+                )}
+              </div>
               {carga.pedido_id && (
-                <div>
+                <div className="mpcs-ocupacao-faturado">
                   <strong>{carga.kg_faturado != null ? fmtKg(carga.kg_faturado) : 'sem faturamento'}</strong>
                   <span>faturado no pedido{carga.placa ? ` · placa ${carga.placa}` : ''}</span>
                 </div>
@@ -848,7 +885,8 @@ export function MontagemPcsScreen({ pedidoInicial, onPedidoAberto, onGerarPedido
                       title={`${indice + 1}ª entrega · ${parada.nome} · ${parada.kg != null ? fmtKg(parada.kg) : 'sem peso'}`}
                     >
                       <b>{indice + 1}</b>
-                      <span>{parada.nome}</span>
+                      <span>{curtos[indice]}</span>
+                      {parada.kg != null && <i>{fmtKg(parada.kg)}</i>}
                     </div>
                   );
                 })}
@@ -861,8 +899,8 @@ export function MontagemPcsScreen({ pedidoInicial, onPedidoAberto, onGerarPedido
               <div className="mpcs-cabine" aria-hidden="true" />
               {capacidade != null && total > capacidade && <p className="mpcs-excesso">Passou {fmtKg(total - capacidade)} da capacidade.</p>}
               <p className="mpcs-legenda">
-                <span>Portas · 1ª entrega (carrega por último)</span>
-                <span>Cabine · última entrega (carrega primeiro)</span>
+                <span>← Portas: 1ª entrega, carrega por último</span>
+                <span>Cabine: última entrega, carrega primeiro →</span>
               </p>
             </div>
 
@@ -884,26 +922,25 @@ export function MontagemPcsScreen({ pedidoInicial, onPedidoAberto, onGerarPedido
               </p>
             ))}
 
-            <ProdutosDaCarga
-              paradas={carga.paradas}
-              produtoPorRotulo={produtoPorRotulo}
-              disponivel={Boolean(base)}
-              clienteDa={clienteDa}
-              precoAnterior={precoAnterior}
-              atualizar={(fn) => alterarParadas((paradas) => fn(paradas).map(recalcularParada))}
-            />
-
-            <div className="mpcs-paradas-head">
-              <span className="eyebrow">Ordem de entrega</span>
-              <div>
-                <button type="button" className="btn ghost small" disabled={carga.paradas.length < 2} onClick={ordenarPeloHistorico}>
-                  Ordenar pelo histórico
-                </button>
-                <button type="button" className="btn ghost small" disabled={!carga.paradas.length} onClick={() => alterarParadas(() => [])}>
-                  Esvaziar
-                </button>
-              </div>
-            </div>
+            <Etapa numero={2} titulo="Ordem de entrega">
+              <button type="button" className="btn ghost small" disabled={carga.paradas.length < 2} onClick={ordenarPeloHistorico}>
+                Ordenar pelo histórico
+              </button>
+              <button
+                type="button"
+                className="btn ghost small"
+                disabled={!carga.paradas.length}
+                onClick={() => window.confirm('Tirar todas as lojas da carga?') && alterarParadas(() => [])}
+              >
+                Esvaziar
+              </button>
+            </Etapa>
+            {!carga.paradas.length && (
+              <p className="mpcs-vazio mpcs-vazio-etapa">
+                Escolha um grupo, uma sugestão ou lojas na coluna ao lado, ou abra um pedido PÇS lá em cima. Depois arraste as
+                paradas pela alça para acertar a ordem.
+              </p>
+            )}
             {erroBase && <p className="alert">Cadastro de clientes e produtos indisponível ({erroBase}): dá para montar a carga, mas não para pôr produtos.</p>}
             <datalist id="mpcs-clientes">
               {(base?.clientes ?? []).map((c) => (
@@ -924,8 +961,11 @@ export function MontagemPcsScreen({ pedidoInicial, onPedidoAberto, onGerarPedido
                 const aberta = comProdutos.has(parada.chave);
                 const escritorio = ehEscritorio(parada.nome);
                 const cliente = clienteDa(parada);
+                const falta = pendenciasDaParada(parada);
+                const semPreco = semPrecoNaParada(parada);
+                const classes = [arrastando === parada.chave && 'mpcs-arrastando', aberta && 'mpcs-aberta'].filter(Boolean).join(' ');
                 return (
-                  <li key={parada.chave} data-chave={parada.chave} className={arrastando === parada.chave ? 'mpcs-arrastando' : undefined}>
+                  <li key={parada.chave} data-chave={parada.chave} className={classes || undefined}>
                     <button
                       type="button"
                       className="mpcs-alca"
@@ -944,7 +984,7 @@ export function MontagemPcsScreen({ pedidoInicial, onPedidoAberto, onGerarPedido
                     <span className="mpcs-num" style={{ background: corDoGrupo(grupo) }}>
                       {indice + 1}
                     </span>
-                    <div>
+                    <div className="mpcs-parada-info">
                       <strong>{parada.nome}</strong>
                       <span>
                         {[parada.cidade, parada.uf].filter(Boolean).join('/') || 'cidade não informada'}
@@ -952,33 +992,40 @@ export function MontagemPcsScreen({ pedidoInicial, onPedidoAberto, onGerarPedido
                         {parada.origem_kg ? ` · peso: ${ORIGEM[parada.origem_kg]}${parada.rateio_de ? ` de ${parada.rateio_de}` : ''}` : ''}
                         {parada.faturamento ? ` · op. 3: fatura em ${parada.faturamento}` : ''}
                       </span>
+                      <span className={`mpcs-situacao ${falta.length ? 'falta' : semPreco ? 'aviso' : 'pronta'}`}>
+                        {falta.length ? `Falta: ${falta.join(', ')}` : semPreco ? 'Pronta, mas há produto sem preço' : 'Pronta para o pedido'}
+                      </span>
                     </div>
-                    <input
-                      type="number"
-                      min={0}
-                      step="any"
-                      className="mpcs-kg-input"
-                      value={parada.kg ?? ''}
-                      placeholder="kg"
-                      aria-label={`Peso de ${parada.nome}`}
-                      readOnly={produtos.length > 0}
-                      title={produtos.length ? 'Soma dos produtos' : undefined}
-                      onChange={(e) => {
-                        const valor = e.target.value === '' ? null : Number(e.target.value);
-                        alterarParadas((paradas) =>
-                          paradas.map((p, i) => (i === indice ? { ...p, kg: valor, origem_kg: valor == null ? null : 'manual', rateio_de: undefined } : p)),
-                        );
-                      }}
-                    />
+                    {produtos.length > 0 ? (
+                      <span className="mpcs-kg-fixo" title="Soma dos produtos">
+                        {fmtKg(parada.kg ?? 0)}
+                      </span>
+                    ) : (
+                      <input
+                        type="number"
+                        min={0}
+                        step="any"
+                        className="mpcs-kg-input"
+                        value={parada.kg ?? ''}
+                        placeholder="kg"
+                        aria-label={`Peso de ${parada.nome}`}
+                        onChange={(e) => {
+                          const valor = e.target.value === '' ? null : Number(e.target.value);
+                          alterarParadas((paradas) =>
+                            paradas.map((p, i) => (i === indice ? { ...p, kg: valor, origem_kg: valor == null ? null : 'manual', rateio_de: undefined } : p)),
+                          );
+                        }}
+                      />
+                    )}
                     {!escritorio && (
                       <button
                         type="button"
-                        className={`btn small ${produtos.length ? 'ghost' : ''} mpcs-btn-produtos`}
+                        className="btn ghost small mpcs-btn-produtos"
                         aria-expanded={aberta}
                         onClick={() => abrirProdutos(parada.chave)}
                       >
                         <Package size={13} aria-hidden="true" />
-                        {produtos.length ? `${produtos.length} produto(s) · ${fmtMoney(valorDosProdutos(produtos))}` : 'Produtos'}
+                        {produtos.length ? `${produtos.length} produto(s) · ${fmtMoney(valorDosProdutos(produtos))}` : 'Pôr produtos'}
                       </button>
                     )}
                     <div className="mpcs-acoes">
@@ -1101,15 +1148,40 @@ export function MontagemPcsScreen({ pedidoInicial, onPedidoAberto, onGerarPedido
               })}
             </ol>
 
-            <div className="modal-foot">
-              {carga.id ? (
-                <button type="button" className="btn ghost" onClick={() => void apagar()}>
-                  <Trash2 size={14} aria-hidden="true" /> Apagar
-                </button>
-              ) : (
-                <span />
-              )}
-              <div>
+            <ProdutosDaCarga
+              paradas={carga.paradas}
+              produtoPorRotulo={produtoPorRotulo}
+              disponivel={Boolean(base)}
+              clienteDa={clienteDa}
+              precoAnterior={precoAnterior}
+              atualizar={(fn) => alterarParadas((paradas) => fn(paradas).map(recalcularParada))}
+            />
+
+            <div className="mpcs-barra" role="region" aria-label="Resumo e ações da carga">
+              <div className="mpcs-barra-numeros">
+                <span>
+                  <strong>{carga.paradas.length}</strong> parada(s)
+                </span>
+                <span>
+                  <strong>{fmtKg(total)}</strong> {veiculo.toLowerCase()}
+                </span>
+                {comItens > 0 && (
+                  <span>
+                    <strong>{fmtMoney(valorTotal)}</strong> em produtos
+                  </span>
+                )}
+                {carga.paradas.length > 0 && (
+                  <span className={`mpcs-barra-situacao ${paradasComFalta ? 'falta' : 'pronta'}`}>
+                    {paradasComFalta ? `${paradasComFalta} parada(s) com pendência` : 'Tudo pronto para o pedido'}
+                  </span>
+                )}
+              </div>
+              <div className="mpcs-barra-acoes">
+                {carga.id && (
+                  <button type="button" className="btn ghost small mpcs-apagar" onClick={() => void apagar()}>
+                    <Trash2 size={14} aria-hidden="true" /> Apagar
+                  </button>
+                )}
                 <button type="submit" className="btn ghost" disabled={salvando || !carga.paradas.length}>
                   <Save size={14} aria-hidden="true" /> {salvando ? 'Salvando…' : carga.id ? 'Salvar alterações' : 'Salvar montagem'}
                 </button>
@@ -1444,16 +1516,15 @@ function ProdutosDaCarga({ paradas, produtoPorRotulo, disponivel, clienteDa, pre
 
   return (
     <section className="mpcs-por-produto" aria-label="Produtos da carga">
-      <div className="mpcs-paradas-head">
-        <span className="eyebrow">Produtos da carga</span>
+      <Etapa numero={3} titulo="Produtos">
         <button type="button" className="btn small" disabled={!disponivel || !lojas.length || Boolean(novo)} onClick={abrirNovo}>
-          <Plus size={13} aria-hidden="true" /> Produto para clientes
+          <Plus size={13} aria-hidden="true" /> Produto para várias lojas
         </button>
-      </div>
+      </Etapa>
       {!grupos.length && !novo && (
-        <p className="mpcs-vazio">
+        <p className="mpcs-vazio mpcs-vazio-etapa">
           {lojas.length
-            ? 'Escolha um produto e marque as lojas que vão recebê-lo. Dá para repetir com outros produtos e editar depois.'
+            ? 'Escolha um produto e marque as lojas que vão recebê-lo; repita com outros produtos. Também dá para pôr produto loja por loja, em “Pôr produtos” na ordem de entrega.'
             : 'Ponha lojas na carga para distribuir produtos.'}
         </p>
       )}
