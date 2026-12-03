@@ -266,6 +266,8 @@ export interface PanoramaPcs {
   pedidos: { id: string; numero: number; rota: string; embarque: string | null; entrega: string | null; placa: string | null }[];
   /** Próximo nº da série PÇS (acompanhamento de cargas). */
   proximo_numero_pcs: string | null;
+  /** Último cliente de faturamento (operação 3) de cada cliente de remessa, pelos pedidos emitidos. */
+  faturamento_anterior: Record<string, { cliente: string; numero: string; data: string }>;
   /** Último preço dos pedidos emitidos: por cliente (código ou nome) e produto, e só por produto. */
   precos: {
     porCliente: Record<string, Record<string, PrecoAnteriorPcs>>;
@@ -284,6 +286,8 @@ export interface ParadaPcs {
   grupo_id: number | null;
   /** Cliente do cadastro do Emissor que vai no pedido (nome com o código). */
   cliente?: string | null;
+  /** Operação 3: cliente faturado; a loja vira o cliente da remessa. Vazio = operação 9. */
+  faturamento?: string | null;
   produtos?: ProdutoParadaPcs[];
 }
 

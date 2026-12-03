@@ -320,15 +320,15 @@ export function MontagemPcsScreen({ pedidoInicial, onPedidoAberto, onGerarPedido
   const comItens = carga.paradas.filter((p) => (p.produtos ?? []).length).length;
 
   /** Grava a montagem (cliente sugerido entra como escolhido); devolve a salva ou null. */
-  const gravarMontagem = async (): Promise<MontagemPcs | null> => {
-    if (!carga.paradas.length) {
+  const gravarMontagem = async (lista: ParadaPcs[] = carga.paradas): Promise<MontagemPcs | null> => {
+    if (!lista.length) {
       setErro('Coloque ao menos uma loja na carga antes de salvar.');
       return null;
     }
     setSalvando(true);
     try {
       const titulo = carga.titulo.trim() || `Montagem ${carga.rota ?? 'PÇS'} ${dataBr(carga.data_embarque)}`;
-      const paradas = carga.paradas.map((p) => ({ ...p, cliente: clienteDa(p) || null }));
+      const paradas = lista.map((p) => ({ ...p, cliente: clienteDa(p) || null }));
       const salva = await api.montagemPcsSalvar({ ...carga, titulo, paradas });
       setCarga(salva);
       setErro(null);
@@ -368,7 +368,26 @@ export function MontagemPcsScreen({ pedidoInicial, onPedidoAberto, onGerarPedido
     return lista;
   };
 
-  const gerarPedido = async () => {
+  /** Cliente de faturamento sugerido para a loja: última operação 3 dela ou a nota do CD da rede. */
+  const faturamentoSugerido = (parada: ParadaPcs): { cliente: string; motivo: string } | null => {
+    const remessa = clienteDa(parada);
+    const anterior = remessa ? dados?.faturamento_anterior?.[chaveCliente(remessa)] : undefined;
+    if (anterior) {
+      const codigo = codigoNoNome(anterior.cliente);
+      const doCadastro = clientePorNome.get(anterior.cliente) ?? (codigo ? clientePorCodigo.get(codigo) : undefined);
+      if (doCadastro) return { cliente: doCadastro.nome, motivo: `pedido ${anterior.numero}` };
+    }
+    for (const fat of dados?.faturados ?? []) {
+      if (!fat.codigo || !fat.lojas.includes(parada.chave)) continue;
+      const doCadastro = clientePorCodigo.get(fat.codigo);
+      if (doCadastro) return { cliente: doCadastro.nome, motivo: `notas faturadas para ${fat.nome}` };
+    }
+    return null;
+  };
+
+  const [operacoes, setOperacoes] = useState(false);
+
+  const gerarPedido = () => {
     if (!onGerarPedido) return;
     if (!base) return setErro('O cadastro de clientes e produtos ainda não carregou.');
     const pendencias = pendenciasDoPedido();
@@ -376,8 +395,17 @@ export function MontagemPcsScreen({ pedidoInicial, onPedidoAberto, onGerarPedido
       setAviso(null);
       return setErro(`Antes de gerar o pedido: ${pendencias.join('; ')}.`);
     }
-    const salva = await gravarMontagem();
+    setErro(null);
+    setOperacoes(true);
+  };
+
+  /** Depois da pergunta das operações: grava o faturamento escolhido e abre o Novo pedido. */
+  const concluirPedido = async (faturamentoPorChave: Map<string, string>) => {
+    if (!onGerarPedido) return;
+    const paradas = carga.paradas.map((p) => ({ ...p, faturamento: faturamentoPorChave.get(p.chave) ?? null }));
+    const salva = await gravarMontagem(paradas);
     if (!salva) return;
+    setOperacoes(false);
     // Número relido na hora: outro pedido PÇS pode ter entrado desde que a tela abriu.
     let numero: string | null;
     try {
@@ -390,15 +418,18 @@ export function MontagemPcsScreen({ pedidoInicial, onPedidoAberto, onGerarPedido
       numero,
       data_embarque: salva.data_embarque,
       data_entrega: salva.data_entrega,
+      // Como nos pedidos emitidos: operação 9 fatura na própria loja (sem destino); operação 3
+      // fatura no cliente escolhido e a loja vai como destino (remessa).
       entregas: salva.paradas.map((p) => {
         const cliente = p.cliente ?? '';
         if (ehEscritorio(p.nome) || ehEscritorio(cliente)) {
-          return { cliente, destino: 'SEM DESTINO', operacao: 3, peso_manual: p.kg, produtos: [] };
+          return { cliente, destino: '', operacao: 9, peso_manual: p.kg, produtos: [] };
         }
+        const op3 = Boolean(p.faturamento);
         return {
-          cliente,
-          destino: 'SEM DESTINO',
-          operacao: 3,
+          cliente: op3 ? p.faturamento! : cliente,
+          destino: op3 ? cliente : '',
+          operacao: op3 ? 3 : 9,
           produtos: (p.produtos ?? []).map((item) => ({
             codigo: item.codigo,
             descricao: item.descricao,
@@ -804,6 +835,7 @@ export function MontagemPcsScreen({ pedidoInicial, onPedidoAberto, onGerarPedido
                         {[parada.cidade, parada.uf].filter(Boolean).join('/') || 'cidade não informada'}
                         {grupo ? ` · ${grupo.nome}` : ''}
                         {parada.origem_kg ? ` · peso: ${ORIGEM[parada.origem_kg]}${parada.rateio_de ? ` de ${parada.rateio_de}` : ''}` : ''}
+                        {parada.faturamento ? ` · op. 3: fatura em ${parada.faturamento}` : ''}
                       </span>
                     </div>
                     <input
@@ -982,6 +1014,18 @@ export function MontagemPcsScreen({ pedidoInicial, onPedidoAberto, onGerarPedido
             </div>
           </form>
         </div>
+      )}
+
+      {operacoes && (
+        <PerguntaOperacoes
+          paradas={carga.paradas.filter((p) => !ehEscritorio(p.nome) && !ehEscritorio(clienteDa(p)))}
+          clienteDa={clienteDa}
+          sugerido={faturamentoSugerido}
+          clienteValido={(nome) => clientePorNome.has(nome)}
+          salvando={salvando}
+          onFechar={() => setOperacoes(false)}
+          onConfirmar={(mapa) => void concluirPedido(mapa)}
+        />
       )}
 
       {editor && dados && (
@@ -1438,5 +1482,193 @@ function PrecoParaTodos({ onAplicar }: { onAplicar: (preco: number) => void }) {
         Preço p/ todas
       </button>
     </span>
+  );
+}
+
+interface BlocoFaturamento {
+  id: number;
+  cliente: string;
+  chaves: Set<string>;
+}
+
+interface PerguntaOperacoesProps {
+  /** Lojas da carga (escritórios ficam de fora: vão em operação 9 com peso digitado). */
+  paradas: ParadaPcs[];
+  clienteDa: (parada: ParadaPcs) => string;
+  sugerido: (parada: ParadaPcs) => { cliente: string; motivo: string } | null;
+  clienteValido: (nome: string) => boolean;
+  salvando: boolean;
+  onFechar: () => void;
+  /** chave da loja → cliente de faturamento (operação 3); loja fora do mapa vai em operação 9. */
+  onConfirmar: (faturamento: Map<string, string>) => void;
+}
+
+let proximoBloco = 1;
+
+/**
+ * Pergunta das operações ao gerar o pedido: sem operação 3, cada loja é faturada nela mesma
+ * (operação 9). Com operação 3, escolhe um ou mais clientes de faturamento e, para cada um, as
+ * lojas da carga que recebem a remessa — como JL CENTRAL DISTRIBUIÇÃO → lojas J L Medeiros.
+ */
+function PerguntaOperacoes({ paradas, clienteDa, sugerido, clienteValido, salvando, onFechar, onConfirmar }: PerguntaOperacoesProps) {
+  // Blocos iniciais: o que já está na montagem; senão o que o histórico sugere.
+  const iniciais = useMemo(() => {
+    const porCliente = new Map<string, Set<string>>();
+    const jaTem = paradas.some((p) => p.faturamento);
+    for (const p of paradas) {
+      const cliente = jaTem ? p.faturamento : sugerido(p)?.cliente;
+      if (!cliente) continue;
+      porCliente.set(cliente, new Set([...(porCliente.get(cliente) ?? []), p.chave]));
+    }
+    return { jaTem, blocos: [...porCliente].map(([cliente, chaves]) => ({ id: proximoBloco++, cliente, chaves })) };
+  }, []);
+  const [etapa, setEtapa] = useState<'pergunta' | 'clientes'>(iniciais.jaTem ? 'clientes' : 'pergunta');
+  const [blocos, setBlocos] = useState<BlocoFaturamento[]>(iniciais.blocos);
+  const [erro, setErro] = useState<string | null>(null);
+
+  const donoDa = (chave: string) => blocos.find((b) => b.chaves.has(chave));
+  const naOperacao9 = paradas.filter((p) => !donoDa(p.chave));
+
+  const alterarBloco = (id: number, fn: (b: BlocoFaturamento) => BlocoFaturamento) =>
+    setBlocos((atual) => atual.map((b) => (b.id === id ? fn(b) : b)));
+
+  const alternar = (id: number, chave: string) =>
+    alterarBloco(id, (b) => {
+      const chaves = new Set(b.chaves);
+      if (chaves.has(chave)) chaves.delete(chave);
+      else chaves.add(chave);
+      return { ...b, chaves };
+    });
+
+  const querOperacao3 = () => {
+    if (!blocos.length) setBlocos([{ id: proximoBloco++, cliente: '', chaves: new Set() }]);
+    setEtapa('clientes');
+  };
+
+  const confirmar = () => {
+    const usados = blocos.filter((b) => b.cliente.trim() || b.chaves.size);
+    const problemas: string[] = [];
+    usados.forEach((b, i) => {
+      const nome = b.cliente.trim() || `${i + 1}º cliente de faturamento`;
+      if (!b.cliente.trim()) problemas.push(`${nome}: escolha o cliente`);
+      else if (!clienteValido(b.cliente.trim())) problemas.push(`${nome}: não está no cadastro`);
+      if (!b.chaves.size) problemas.push(`${nome}: marque ao menos uma loja da remessa`);
+    });
+    if (problemas.length) return setErro(problemas.join('; '));
+    const mapa = new Map<string, string>();
+    for (const b of usados) for (const chave of b.chaves) mapa.set(chave, b.cliente.trim());
+    onConfirmar(mapa);
+  };
+
+  const sugestoes = iniciais.blocos;
+
+  return (
+    <div className="overlay" role="presentation" onMouseDown={(e) => e.target === e.currentTarget && onFechar()}>
+      <div className="modal cad-modal mpcs-operacoes" role="dialog" aria-modal="true" aria-label="Operações do pedido">
+        <div className="modal-head">
+          <div>
+            <span className="eyebrow">Gerar pedido</span>
+            <h2>{etapa === 'pergunta' ? 'Vai ter operação 3?' : 'Operação 3: faturamento e remessa'}</h2>
+          </div>
+          <button type="button" className="btn ghost small" onClick={onFechar} aria-label="Fechar">
+            <X size={15} aria-hidden="true" />
+          </button>
+        </div>
+
+        {etapa === 'pergunta' ? (
+          <>
+            <p className="panel-sub">
+              Operação 3 é quando a nota de venda sai para um cliente (ex.: a central da rede) e a mercadoria é entregue em
+              outro (a loja, como remessa). Sem operação 3, cada loja é faturada nela mesma (operação 9).
+            </p>
+            {sugestoes.length > 0 && (
+              <ul className="mpcs-sugestao-op3">
+                {sugestoes.map((b) => (
+                  <li key={b.id}>
+                    <strong>{b.cliente}</strong> já faturou para {b.chaves.size} loja(s) desta carga
+                  </li>
+                ))}
+              </ul>
+            )}
+            <div className="modal-foot">
+              <button type="button" className="btn ghost" disabled={salvando} onClick={() => onConfirmar(new Map())}>
+                Não, todas em operação 9
+              </button>
+              <button type="button" className="btn primary" onClick={querOperacao3}>
+                Sim, escolher os clientes
+              </button>
+            </div>
+          </>
+        ) : (
+          <>
+            <div className="mpcs-blocos-op3">
+              {blocos.map((bloco, indice) => (
+                <section key={bloco.id} className="mpcs-bloco-op3">
+                  <header>
+                    <label className="cad-campo largo">
+                      <span>Cliente de faturamento {blocos.length > 1 ? indice + 1 : ''}</span>
+                      <input
+                        list="mpcs-clientes"
+                        value={bloco.cliente}
+                        placeholder="Nome ou código do cadastro"
+                        onChange={(e) => alterarBloco(bloco.id, (b) => ({ ...b, cliente: e.target.value }))}
+                      />
+                      {bloco.cliente.trim() && !clienteValido(bloco.cliente.trim()) && <small className="mpcs-alerta">fora do cadastro</small>}
+                    </label>
+                    {blocos.length > 1 && (
+                      <button type="button" className="btn ghost small" onClick={() => setBlocos((atual) => atual.filter((b) => b.id !== bloco.id))}>
+                        <Trash2 size={13} aria-hidden="true" /> Tirar
+                      </button>
+                    )}
+                  </header>
+                  <span className="mpcs-op3-rotulo">Clientes da remessa ({bloco.chaves.size})</span>
+                  <ul className="mpcs-escolha">
+                    {paradas.map((p) => {
+                      const dono = donoDa(p.chave);
+                      const deOutro = dono && dono.id !== bloco.id;
+                      const sugestao = sugerido(p);
+                      return (
+                        <li key={p.chave}>
+                          <label className={deOutro ? 'bloqueada' : ''}>
+                            <input type="checkbox" checked={bloco.chaves.has(p.chave)} disabled={Boolean(deOutro)} onChange={() => alternar(bloco.id, p.chave)} />
+                            <span>
+                              <strong>{clienteDa(p) || p.nome}</strong>
+                              <small>
+                                {deOutro
+                                  ? `já vai faturada em ${dono.cliente || 'outro cliente'}`
+                                  : sugestao
+                                    ? `costuma faturar em ${sugestao.cliente} (${sugestao.motivo})`
+                                    : 'sem operação 3 no histórico'}
+                              </small>
+                            </span>
+                          </label>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </section>
+              ))}
+              <button type="button" className="btn ghost small" onClick={() => setBlocos((atual) => [...atual, { id: proximoBloco++, cliente: '', chaves: new Set() }])}>
+                <Plus size={13} aria-hidden="true" /> Outro cliente de faturamento
+              </button>
+            </div>
+            <p className="mpcs-info">
+              {naOperacao9.length
+                ? `Operação 9 (faturadas na própria loja): ${naOperacao9.map((p) => clienteDa(p) || p.nome).join(' · ')}`
+                : 'Todas as lojas vão em operação 3.'}
+            </p>
+            {erro && <p className="alert">{erro}</p>}
+            <div className="modal-foot">
+              <button type="button" className="btn ghost" onClick={() => setEtapa('pergunta')}>
+                Voltar
+              </button>
+              <button type="button" className="btn primary" disabled={salvando} onClick={confirmar}>
+                <FilePlus2 size={14} aria-hidden="true" /> {salvando ? 'Salvando…' : 'Gerar pedido'}
+              </button>
+            </div>
+          </>
+        )}
+      </div>
+    </div>
   );
 }

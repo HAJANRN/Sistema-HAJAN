@@ -380,7 +380,43 @@ export function panorama(db = banco()) {
     pedidos,
     precos: ultimosPrecos(db),
     proximo_numero_pcs: proximoNumeroPcs(db),
+    faturamento_anterior: faturamentoAnterior(db),
   };
+}
+
+/** Entrega em operação 3 no clone: número 3 ou o texto "Operação 3: …" do Emissor Local. */
+const ehOperacao3 = (operacao) => Number(operacao) === 3 || /^\s*opera[çc][ãa]o\s*3\b/i.test(String(operacao ?? ''));
+
+/**
+ * Último cliente de faturamento de cada cliente de remessa, tirado das entregas em operação 3
+ * dos pedidos emitidos (cliente = quem é faturado, destino = loja que recebe). Chave como em
+ * `chaveCliente`. Só o que já aconteceu: sem histórico, a loja fica sem sugestão.
+ */
+export function faturamentoAnterior(db) {
+  const porRemessa = {};
+  let linhas = [];
+  try {
+    linhas = db.prepare('SELECT numero, criado_em, payload FROM emissor_pedidos_clonagem ORDER BY criado_em, numero').all();
+  } catch {
+    return porRemessa;
+  }
+  for (const linha of linhas) {
+    let payload;
+    try {
+      payload = JSON.parse(linha.payload);
+    } catch {
+      continue;
+    }
+    for (const entrega of Array.isArray(payload?.entregas) ? payload.entregas : []) {
+      if (!ehOperacao3(entrega?.operacao)) continue;
+      const destino = String(entrega?.destino ?? '').trim();
+      const cliente = String(entrega?.cliente ?? '').trim();
+      if (!destino || !cliente || /SEM DESTINO/i.test(destino)) continue;
+      const chave = chaveCliente(destino);
+      if (chave) porRemessa[chave] = { cliente, numero: String(linha.numero), data: String(linha.criado_em ?? '').slice(0, 10) };
+    }
+  }
+  return porRemessa;
 }
 
 /**
@@ -600,6 +636,8 @@ function validarMontagem(entrada) {
       origem = 'produtos';
     } else if (kg == null) origem = null;
     const cliente = String(parada.cliente ?? '').trim().slice(0, 160) || null;
+    // Operação 3: cliente que recebe a nota de venda; a loja da parada fica como remessa.
+    const faturamento = String(parada.faturamento ?? '').trim().slice(0, 160) || null;
     return {
       chave: chaveLoja(parada.chave ?? nome),
       nome,
@@ -610,6 +648,7 @@ function validarMontagem(entrada) {
       ...(origem === 'rateio' && parada.rateio_de ? { rateio_de: String(parada.rateio_de).slice(0, 160) } : {}),
       grupo_id: Number.isInteger(parada.grupo_id) ? parada.grupo_id : null,
       cliente,
+      faturamento,
       produtos,
     };
   });

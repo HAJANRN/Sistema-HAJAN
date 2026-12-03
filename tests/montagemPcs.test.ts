@@ -215,3 +215,34 @@ test('próximo nº PÇS segue o acompanhamento de cargas e ignora número fora d
   assert.equal(m.proximoNumeroPcs(db), '2652');
   assert.equal(m.panorama(db).proximo_numero_pcs, '2652');
 });
+
+test('operação 3: último faturamento por loja de remessa e campo faturamento na parada', () => {
+  const db = banco();
+  db.exec('CREATE TABLE emissor_pedidos_clonagem (numero TEXT PRIMARY KEY, criado_em TEXT, payload TEXT)');
+  const clone = (numero: string, quando: string, entregas: object[]) =>
+    db.prepare('INSERT INTO emissor_pedidos_clonagem VALUES (?, ?, ?)').run(numero, quando, JSON.stringify({ numero, entregas }));
+  clone('2600', '2026-11-01T10:00:00', [
+    // formato do Emissor Local: "Operação 3: <destino>"
+    { operacao: 'Operação 3: SUP BETA SUL (2222)', cliente: 'CD BETA ANTIGO (9000)', destino: 'SUP BETA SUL (2222)' },
+    { operacao: 9, cliente: 'REDE ALFA LOJA CENTRO (111)', destino: '' },
+  ]);
+  clone('2601', '2026-11-08T10:00:00', [
+    { operacao: 3, cliente: 'CD BETA (9001)', destino: 'SUP BETA SUL (2222)' },
+    { operacao: 3, cliente: 'CD BETA (9001)', destino: 'SEM DESTINO' },
+    { operacao: 'Operação 9', cliente: 'SUP BETA LESTE (3333)', destino: '' },
+  ]);
+  const anterior = m.faturamentoAnterior(db);
+  assert.deepEqual(anterior['2222'], { cliente: 'CD BETA (9001)', numero: '2601', data: '2026-11-08' });
+  assert.equal(anterior['3333'], undefined);
+  assert.equal(anterior['111'], undefined);
+  assert.equal(Object.keys(anterior).length, 1);
+  assert.ok(m.panorama(db).faturamento_anterior['2222']);
+
+  const salva = m.salvarMontagem(
+    { paradas: [{ nome: 'SUP. BETA SUL', cliente: 'SUP BETA SUL (2222)', faturamento: ' CD BETA (9001) ' }, { nome: 'SUP. BETA LESTE' }] },
+    null,
+    db,
+  );
+  assert.equal(salva.paradas[0].faturamento, 'CD BETA (9001)');
+  assert.equal(salva.paradas[1].faturamento, null);
+});
