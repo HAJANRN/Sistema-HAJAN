@@ -124,7 +124,7 @@ O servidor recalcula peso e valor a partir de `qtd × peso × preço` (peso do c
 - **Números** pt-BR: milhar com ponto, decimal com vírgula; qtd inteira ≥ 1; preço ≥ 0.
 - **Peso**: por produto `qtd × peso`; por entrega soma dos produtos ou `pesoManual` quando o cliente **ou o destino** começa com `ESC `; no total soma das entregas.
 - **Valor**: `qtd × peso × preço`, por entrega e por pedido.
-- **Veículo**: ≤ 17.000 kg → `Bi-truck`; acima → `Carreta`.
+- **Veículo**: ≤ 18.000 kg → `Bi-truck`; acima → `Carreta`.
 - **Categorias**: presentes no pedido na ordem `CXS, PÇS, CHQ, SPG`; rótulo vazio vira `PÇS`.
 - **NFs de remessa**: entregas cuja operação não é 9.
 - **Histórico** (`emissor_pedidos_semana`): uma linha por categoria PÇS/CXS presente, chave única `(numero, categoria, sigla, data_embarque, data_entrega)` com `INSERT OR REPLACE`; `linhas` = `[{ indice, destino, cliente, localizacao: "cidade-UF" }]`. Entrega ESC usa o nome do cliente sem sufixo ` (0)` como destino.
