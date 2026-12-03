@@ -196,6 +196,14 @@ export function MontagemPcsScreen({ pedidoInicial, onPedidoAberto, onGerarPedido
   const [aberto, setAberto] = useState<number | null>(null);
   const [editor, setEditor] = useState<{ grupo?: GrupoPcs; sugestao?: SugestaoGrupoPcs } | null>(null);
   const [carga, setCarga] = useState<MontagemPcs>(montagemVazia);
+  // Grupos, sugestões e lojas: abertos para começar uma carga; recolhidos quando ela já tem paradas.
+  const [mostrarLojas, setMostrarLojas] = useState(true);
+  const temParadas = carga.paradas.length > 0;
+  useEffect(() => {
+    setMostrarLojas(!temParadas);
+    // Só ao trocar de montagem/pedido; pôr ou tirar lojas não fecha nem abre a seção.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [carga.id, carga.pedido_id]);
   const [salvando, setSalvando] = useState(false);
   const [base, setBase] = useState<BaseEmissor | null>(null);
   const [erroBase, setErroBase] = useState<string | null>(null);
@@ -658,145 +666,6 @@ export function MontagemPcsScreen({ pedidoInicial, onPedidoAberto, onGerarPedido
         !erro && <p className="panel-sub">Carregando histórico PÇS…</p>
       ) : (
         <div className="mpcs-grid">
-          <section className="panel mpcs-lado">
-            <div className="cad-abas" role="tablist" aria-label="Clientes">
-              {(
-                [
-                  ['grupos', 'Grupos', grupos.length],
-                  ['sugestoes', 'Sugestões', dados.sugestoes.length],
-                  ['lojas', 'Lojas', dados.lojas.length],
-                ] as const
-              ).map(([id, rotulo, conta]) => (
-                <button key={id} type="button" role="tab" aria-selected={aba === id} className={aba === id ? 'active' : ''} onClick={() => setAba(id)}>
-                  {rotulo}
-                  <span className="cad-conta">{conta}</span>
-                </button>
-              ))}
-            </div>
-
-            {aba === 'grupos' && (
-              <div className="mpcs-lista">
-                <button type="button" className="btn ghost small" onClick={() => setEditor({})}>
-                  <Plus size={14} aria-hidden="true" /> Novo grupo
-                </button>
-                {!grupos.length && (
-                  <p className="mpcs-vazio">
-                    Nenhum grupo confirmado ainda. Veja a aba <strong>Sugestões</strong>: o sistema achou redes que se repetem
-                    no histórico.
-                  </p>
-                )}
-                {grupos.map((grupo) => {
-                  const fat = faturadoDoGrupo(grupo, dados.faturados);
-                  const pesoLojas = grupo.lojas.reduce((s, l) => s + (l.peso_medio_kg ?? 0), 0);
-                  const fora = grupo.lojas.filter((l) => !naCarga.has(l.chave));
-                  return (
-                    <article key={grupo.id} className="mpcs-grupo" style={{ ['--cor' as string]: corDoGrupo(grupo) }}>
-                      <header>
-                        <button type="button" className="mpcs-grupo-nome" onClick={() => setAberto(aberto === grupo.id ? null : grupo.id)} aria-expanded={aberto === grupo.id}>
-                          <span className="mpcs-cor" aria-hidden="true" />
-                          <strong>{grupo.nome}</strong>
-                          <span>{grupo.lojas.length} lojas</span>
-                        </button>
-                        <div>
-                          <button type="button" className="btn ghost small" onClick={() => setEditor({ grupo })} aria-label={`Editar ${grupo.nome}`}>
-                            <Pencil size={13} aria-hidden="true" />
-                          </button>
-                          <button type="button" className="btn small" disabled={!fora.length} onClick={() => adicionarLojas(fora)}>
-                            <Plus size={13} aria-hidden="true" /> Carga
-                          </button>
-                        </div>
-                      </header>
-                      <p className="mpcs-info">
-                        {fat
-                          ? `Faturado como ${fat.nome}: média ${fmtKg(fat.peso_medio_kg)} em ${fat.cargas} carga(s)`
-                          : pesoLojas
-                            ? `Soma das médias por loja: ${fmtKg(pesoLojas)}`
-                            : 'Sem peso nas notas do histórico'}
-                      </p>
-                      {aberto === grupo.id && (
-                        <ul>
-                          {grupo.lojas.map((loja) => (
-                            <li key={loja.chave}>
-                              <div>
-                                <strong>{loja.nome}</strong>
-                                <span>
-                                  {[loja.cidade, loja.uf].filter(Boolean).join('/') || 'cidade não informada'} · {loja.vezes}× ·{' '}
-                                  {loja.peso_medio_kg != null ? `média ${fmtKg(loja.peso_medio_kg)}` : 'sem nota própria'}
-                                </span>
-                              </div>
-                              <button type="button" className="btn ghost small" disabled={naCarga.has(loja.chave)} onClick={() => adicionarLojas([loja])} aria-label={`Pôr ${loja.nome} na carga`}>
-                                <Plus size={13} aria-hidden="true" />
-                              </button>
-                            </li>
-                          ))}
-                        </ul>
-                      )}
-                    </article>
-                  );
-                })}
-              </div>
-            )}
-
-            {aba === 'sugestoes' && (
-              <div className="mpcs-lista">
-                {!dados.sugestoes.length && <p className="mpcs-vazio">Sem sugestões pendentes.</p>}
-                {dados.sugestoes.map((sugestao) => (
-                  <article key={sugestao.marca} className="mpcs-sugestao">
-                    <header>
-                      <div>
-                        <span className="cad-selo">
-                          <Sparkles size={11} aria-hidden="true" /> {sugestao.tipo === 'marca' ? 'mesma rede' : 'mesmo faturamento'}
-                        </span>
-                        <strong>{sugestao.nome}</strong>
-                      </div>
-                      <div>
-                        <button type="button" className="btn ghost small" onClick={() => void descartar(sugestao)}>
-                          Descartar
-                        </button>
-                        <button type="button" className="btn small" onClick={() => setEditor({ sugestao })}>
-                          Criar grupo
-                        </button>
-                      </div>
-                    </header>
-                    <p className="mpcs-info">{sugestao.motivo}</p>
-                    <p className="mpcs-chips">{sugestao.lojas.map((l) => l.nome).join(' · ')}</p>
-                  </article>
-                ))}
-              </div>
-            )}
-
-            {aba === 'lojas' && (
-              <div className="mpcs-lista">
-                <label className="mpcs-busca">
-                  <Search size={14} aria-hidden="true" />
-                  <input value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Loja ou cidade" aria-label="Buscar loja" />
-                </label>
-                <ul className="mpcs-lojas">
-                  {lojasFiltradas.map((loja) => {
-                    const grupo = grupoDaLoja.get(loja.chave);
-                    return (
-                      <li key={loja.chave}>
-                        <span className="mpcs-cor" style={{ background: corDoGrupo(grupo) }} aria-hidden="true" />
-                        <div>
-                          <strong>{loja.nome}</strong>
-                          <span>
-                            {[loja.cidade, loja.uf].filter(Boolean).join('/') || 'cidade não informada'} · {loja.vezes}× ·{' '}
-                            {rotasTexto(loja.rotas)}
-                            {grupo ? ` · ${grupo.nome}` : ''}
-                          </span>
-                        </div>
-                        <span className="mpcs-kg">{loja.peso_medio_kg != null ? fmtKg(loja.peso_medio_kg) : '—'}</span>
-                        <button type="button" className="btn ghost small" disabled={naCarga.has(loja.chave)} onClick={() => adicionarLojas([loja])} aria-label={`Pôr ${loja.nome} na carga`}>
-                          <Plus size={13} aria-hidden="true" />
-                        </button>
-                      </li>
-                    );
-                  })}
-                </ul>
-              </div>
-            )}
-          </section>
-
           <form className="panel mpcs-carga" onSubmit={salvar}>
             <Etapa numero={1} titulo="Carga" />
             <div className="mpcs-campos">
@@ -922,7 +791,152 @@ export function MontagemPcsScreen({ pedidoInicial, onPedidoAberto, onGerarPedido
               </p>
             ))}
 
-            <Etapa numero={2} titulo="Ordem de entrega">
+            <Etapa numero={2} titulo="Pôr lojas na carga">
+              <button type="button" className="btn ghost small" aria-expanded={mostrarLojas} aria-controls="mpcs-por-lojas" onClick={() => setMostrarLojas((v) => !v)}>
+                {mostrarLojas ? 'Esconder grupos e lojas' : 'Mostrar grupos, sugestões e lojas'}
+              </button>
+            </Etapa>            <section className="mpcs-por-lojas" id="mpcs-por-lojas" hidden={!mostrarLojas}>
+            <div className="cad-abas" role="tablist" aria-label="Clientes">
+              {(
+                [
+                  ['grupos', 'Grupos', grupos.length],
+                  ['sugestoes', 'Sugestões', dados.sugestoes.length],
+                  ['lojas', 'Lojas', dados.lojas.length],
+                ] as const
+              ).map(([id, rotulo, conta]) => (
+                <button key={id} type="button" role="tab" aria-selected={aba === id} className={aba === id ? 'active' : ''} onClick={() => setAba(id)}>
+                  {rotulo}
+                  <span className="cad-conta">{conta}</span>
+                </button>
+              ))}
+            </div>
+
+            {aba === 'grupos' && (
+              <div className="mpcs-lista">
+                <button type="button" className="btn ghost small" onClick={() => setEditor({})}>
+                  <Plus size={14} aria-hidden="true" /> Novo grupo
+                </button>
+                {!grupos.length && (
+                  <p className="mpcs-vazio">
+                    Nenhum grupo confirmado ainda. Veja a aba <strong>Sugestões</strong>: o sistema achou redes que se repetem
+                    no histórico.
+                  </p>
+                )}
+                {grupos.map((grupo) => {
+                  const fat = faturadoDoGrupo(grupo, dados.faturados);
+                  const pesoLojas = grupo.lojas.reduce((s, l) => s + (l.peso_medio_kg ?? 0), 0);
+                  const fora = grupo.lojas.filter((l) => !naCarga.has(l.chave));
+                  return (
+                    <article key={grupo.id} className="mpcs-grupo" style={{ ['--cor' as string]: corDoGrupo(grupo) }}>
+                      <header>
+                        <button type="button" className="mpcs-grupo-nome" onClick={() => setAberto(aberto === grupo.id ? null : grupo.id)} aria-expanded={aberto === grupo.id}>
+                          <span className="mpcs-cor" aria-hidden="true" />
+                          <strong>{grupo.nome}</strong>
+                          <span>{grupo.lojas.length} lojas</span>
+                        </button>
+                        <div>
+                          <button type="button" className="btn ghost small" onClick={() => setEditor({ grupo })} aria-label={`Editar ${grupo.nome}`}>
+                            <Pencil size={13} aria-hidden="true" />
+                          </button>
+                          <button type="button" className="btn small" disabled={!fora.length} onClick={() => adicionarLojas(fora)}>
+                            <Plus size={13} aria-hidden="true" /> Carga
+                          </button>
+                        </div>
+                      </header>
+                      <p className="mpcs-info">
+                        {fat
+                          ? `Faturado como ${fat.nome}: média ${fmtKg(fat.peso_medio_kg)} em ${fat.cargas} carga(s)`
+                          : pesoLojas
+                            ? `Soma das médias por loja: ${fmtKg(pesoLojas)}`
+                            : 'Sem peso nas notas do histórico'}
+                      </p>
+                      {aberto === grupo.id && (
+                        <ul>
+                          {grupo.lojas.map((loja) => (
+                            <li key={loja.chave}>
+                              <div>
+                                <strong>{loja.nome}</strong>
+                                <span>
+                                  {[loja.cidade, loja.uf].filter(Boolean).join('/') || 'cidade não informada'} · {loja.vezes}× ·{' '}
+                                  {loja.peso_medio_kg != null ? `média ${fmtKg(loja.peso_medio_kg)}` : 'sem nota própria'}
+                                </span>
+                              </div>
+                              <button type="button" className="btn ghost small" disabled={naCarga.has(loja.chave)} onClick={() => adicionarLojas([loja])} aria-label={`Pôr ${loja.nome} na carga`}>
+                                <Plus size={13} aria-hidden="true" />
+                              </button>
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                    </article>
+                  );
+                })}
+              </div>
+            )}
+
+            {aba === 'sugestoes' && (
+              <div className="mpcs-lista">
+                {!dados.sugestoes.length && <p className="mpcs-vazio">Sem sugestões pendentes.</p>}
+                {dados.sugestoes.map((sugestao) => (
+                  <article key={sugestao.marca} className="mpcs-sugestao">
+                    <header>
+                      <div>
+                        <span className="cad-selo">
+                          <Sparkles size={11} aria-hidden="true" /> {sugestao.tipo === 'marca' ? 'mesma rede' : 'mesmo faturamento'}
+                        </span>
+                        <strong>{sugestao.nome}</strong>
+                      </div>
+                      <div>
+                        <button type="button" className="btn ghost small" onClick={() => void descartar(sugestao)}>
+                          Descartar
+                        </button>
+                        <button type="button" className="btn small" onClick={() => setEditor({ sugestao })}>
+                          Criar grupo
+                        </button>
+                      </div>
+                    </header>
+                    <p className="mpcs-info">{sugestao.motivo}</p>
+                    <p className="mpcs-chips">{sugestao.lojas.map((l) => l.nome).join(' · ')}</p>
+                  </article>
+                ))}
+              </div>
+            )}
+
+            {aba === 'lojas' && (
+              <div className="mpcs-lista">
+                <label className="mpcs-busca">
+                  <Search size={14} aria-hidden="true" />
+                  <input value={busca} onChange={(e) => setBusca(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && e.preventDefault()} placeholder="Loja ou cidade" aria-label="Buscar loja" />
+                </label>
+                <ul className="mpcs-lojas">
+                  {lojasFiltradas.map((loja) => {
+                    const grupo = grupoDaLoja.get(loja.chave);
+                    return (
+                      <li key={loja.chave}>
+                        <span className="mpcs-cor" style={{ background: corDoGrupo(grupo) }} aria-hidden="true" />
+                        <div>
+                          <strong>{loja.nome}</strong>
+                          <span>
+                            {[loja.cidade, loja.uf].filter(Boolean).join('/') || 'cidade não informada'} · {loja.vezes}× ·{' '}
+                            {rotasTexto(loja.rotas)}
+                            {grupo ? ` · ${grupo.nome}` : ''}
+                          </span>
+                        </div>
+                        <span className="mpcs-kg">{loja.peso_medio_kg != null ? fmtKg(loja.peso_medio_kg) : '—'}</span>
+                        <button type="button" className="btn ghost small" disabled={naCarga.has(loja.chave)} onClick={() => adicionarLojas([loja])} aria-label={`Pôr ${loja.nome} na carga`}>
+                          <Plus size={13} aria-hidden="true" />
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </div>
+            )}
+          </section>
+
+            <div className="mpcs-lado-a-lado">
+            <div className="mpcs-coluna">
+            <Etapa numero={3} titulo="Ordem de entrega">
               <button type="button" className="btn ghost small" disabled={carga.paradas.length < 2} onClick={ordenarPeloHistorico}>
                 Ordenar pelo histórico
               </button>
@@ -937,7 +951,7 @@ export function MontagemPcsScreen({ pedidoInicial, onPedidoAberto, onGerarPedido
             </Etapa>
             {!carga.paradas.length && (
               <p className="mpcs-vazio mpcs-vazio-etapa">
-                Escolha um grupo, uma sugestão ou lojas na coluna ao lado, ou abra um pedido PÇS lá em cima. Depois arraste as
+                Ponha lojas pela etapa 2 (grupos, sugestões ou lojas) ou abra um pedido PÇS lá em cima. Depois arraste as
                 paradas pela alça para acertar a ordem.
               </p>
             )}
@@ -1147,7 +1161,9 @@ export function MontagemPcsScreen({ pedidoInicial, onPedidoAberto, onGerarPedido
                 );
               })}
             </ol>
+            </div>
 
+            <div className="mpcs-coluna">
             <ProdutosDaCarga
               paradas={carga.paradas}
               produtoPorRotulo={produtoPorRotulo}
@@ -1156,6 +1172,8 @@ export function MontagemPcsScreen({ pedidoInicial, onPedidoAberto, onGerarPedido
               precoAnterior={precoAnterior}
               atualizar={(fn) => alterarParadas((paradas) => fn(paradas).map(recalcularParada))}
             />
+            </div>
+            </div>
 
             <div className="mpcs-barra" role="region" aria-label="Resumo e ações da carga">
               <div className="mpcs-barra-numeros">
@@ -1516,7 +1534,7 @@ function ProdutosDaCarga({ paradas, produtoPorRotulo, disponivel, clienteDa, pre
 
   return (
     <section className="mpcs-por-produto" aria-label="Produtos da carga">
-      <Etapa numero={3} titulo="Produtos">
+      <Etapa numero={4} titulo="Produtos">
         <button type="button" className="btn small" disabled={!disponivel || !lojas.length || Boolean(novo)} onClick={abrirNovo}>
           <Plus size={13} aria-hidden="true" /> Produto para várias lojas
         </button>
