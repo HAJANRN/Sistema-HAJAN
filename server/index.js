@@ -36,6 +36,8 @@ import { router as emissorPedidosRouter } from './emissorPedidos.js';
 import { router as emissorImportarRouter } from './emissorImportar.js';
 import { router as emissorJbsRouter } from './emissorJbs.js';
 import { router as notasRouter } from './notasRoutes.js';
+import { router as cadastrosRouter } from './cadastrosRoutes.js';
+import { iniciarCadastros } from './cadastros.js';
 import { iniciarNotasDrive } from './driveNotas.js';
 import { getScanState, scanAll, startWatch } from './importer.js';
 import { getBillingState, startBillingWatch, syncBilling } from './billing.js';
@@ -237,6 +239,9 @@ app.use('/api/emissor', emissorJbsRouter);
 
 /** Notas fiscais (XML e DANFE) da pasta do Google Drive, ligadas aos pedidos. */
 app.use('/api/notas', notasRouter);
+
+/** Cadastros Base (clientes e lojas, produtos, unidades, transportadoras, motoristas, rotas, vendedores). */
+app.use('/api/cadastros', cadastrosRouter);
 
 /** Primeira vez define; depois disso só quem já está dentro troca a senha. */
 app.post('/api/senha', (req, res) => {
@@ -617,6 +622,7 @@ const server = app.listen(PORT, HOST, () => {
   startWatch();
   startBillingWatch();
   iniciarNotasDrive();
+  iniciarCadastros();
   runScan().then((result) => {
     console.log(
       `Leitura inicial: ${result.lastScan.imported} importados, ${result.lastScan.skipped} inalterados, ${result.lastScan.errors} com erro (${result.lastScanMs} ms)`,
