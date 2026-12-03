@@ -122,6 +122,27 @@ test('peso do catálogo prevalece no clone; fora do catálogo preserva o payload
   assert.equal(estado.entregas[0].produtos[1].preco, 5);
 });
 
+test('produto do catálogo vendido em caixa pode ir em kg: peso por unidade 1', () => {
+  const estado = aplicarClone(
+    estadoInicial(base),
+    {
+      ...clone,
+      entregas: [
+        {
+          cliente: 'Cliente A',
+          destino: '',
+          operacao: 9,
+          produtos: [{ codigo: '1000', descricao: 'PATINHO', qtd: 78, unidade: 'kg', peso: 1, preco: 18, prazo: '' }],
+        },
+      ],
+    },
+    base,
+  );
+  assert.equal(estado.entregas[0].produtos[0].unidade, 'kg');
+  assert.equal(estado.entregas[0].produtos[0].peso, 1);
+  assert.equal(estado.entregas[0].produtos[0].qtd, 78);
+});
+
 test('aplicar clone sem entregas mantém as atuais como cópia', () => {
   const inicial = estadoInicial(base);
   const estado = aplicarClone(inicial, { ...clone, entregas: [] }, base);

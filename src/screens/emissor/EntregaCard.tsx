@@ -1,6 +1,6 @@
 import { useState, type Dispatch } from 'react';
 import { CATEGORIAS, categoriaDoProduto, ehEsc, pesoEntrega, valorEntrega } from '../../emissor/calculo';
-import type { Acao } from '../../emissor/estado';
+import { pesoDoCatalogo, type Acao } from '../../emissor/estado';
 import { converterNumero, formatarMoeda, formatarNumero } from '../../emissor/formato';
 import type { BaseEmissor, EntregaForm, ProdutoForm } from '../../emissor/tipos';
 
@@ -293,16 +293,21 @@ export function EntregaCard({ entrega, indice, total, base, dispatch }: Props) {
                       <input
                         aria-label={`Unidade — ${nome}`}
                         value={produto.unidade}
-                        onChange={(event) => campoProduto(produto, 'unidade', event.target.value)}
+                        onChange={(event) => {
+                          campoProduto(produto, 'unidade', event.target.value);
+                          // Peça/caixa em kg: a quantidade passa a ser o peso (peso por unidade 1).
+                          if (catalogo) campoProduto(produto, 'peso', pesoDoCatalogo(catalogo.peso, event.target.value));
+                        }}
                       />
                     </td>
                     <td>
                       {/* O servidor usa o peso do catálogo quando o código existe (qtd ×
                           peso), então a linha mostra esse valor em vez de aceitar um
-                          número que o PDF ignoraria. Fora do catálogo, o peso é editável. */}
+                          número que o PDF ignoraria. Fora do catálogo, o peso é editável.
+                          Em kg o peso por unidade é 1. */}
                       {catalogo ? (
                         <span className="fixo num" title="Peso do catálogo — não editável">
-                          {String(catalogo.peso).replace('.', ',')}
+                          {String(pesoDoCatalogo(catalogo.peso, produto.unidade)).replace('.', ',')}
                         </span>
                       ) : (
                         <CampoNumero

@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
-import { ArrowDown, ArrowUp, FilePlus2, Layers, Package, Pencil, Plus, Save, Search, Sparkles, Trash2, Truck, X } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useState, type FormEvent, type PointerEvent as PointerDoReact } from 'react';
+import { FilePlus2, GripVertical, Layers, Package, Pencil, Plus, Repeat, Save, Search, Sparkles, Trash2, Truck, X } from 'lucide-react';
 import {
   api,
   type FaturadoComoPcs,
@@ -103,6 +103,55 @@ function recalcularParada(parada: ParadaPcs): ParadaPcs {
 }
 
 const produtoVazio = (): ProdutoParadaPcs => ({ codigo: '', descricao: '', qtd: 0, unidade: 'kg', peso: 1, preco: 0 });
+
+const ehKg = (unidade: string | null | undefined) => String(unidade ?? '').trim().toLowerCase() === 'kg';
+
+/** Produto vendido por peça/caixa com peso no cadastro: a linha pode ir em peça ou em kg. */
+const podeTrocarUnidade = (catalogo: ProdutoBase | undefined) =>
+  Boolean(catalogo && !ehKg(catalogo.unidade) && Number(catalogo.peso) > 0);
+
+/**
+ * Passa a linha de peça para kg (ou de volta), mantendo o peso: 3 pç × 11,6 kg viram 35 kg, e
+ * 35 kg voltam a 3 pç. Em kg o peso por unidade é 1, como nos produtos vendidos por kg.
+ */
+function trocarUnidade(item: ProdutoParadaPcs, catalogo: ProdutoBase | undefined): ProdutoParadaPcs {
+  if (!catalogo || !podeTrocarUnidade(catalogo)) return item;
+  if (ehKg(item.unidade)) {
+    return { ...item, unidade: catalogo.unidade, peso: catalogo.peso, qtd: item.qtd ? Math.max(1, Math.round(item.qtd / catalogo.peso)) : 0 };
+  }
+  return { ...item, unidade: 'kg', peso: 1, qtd: Math.round(item.qtd * item.peso) };
+}
+
+/**
+ * Troca o produto da linha guardando o peso que já estava nela: 3 pç de 11,6 kg trocadas por um
+ * produto vendido em kg viram 35 kg; linha que estava em kg continua em kg.
+ */
+function trocarProdutoDaLinha(item: ProdutoParadaPcs, produto: ProdutoBase, preco: number | null): ProdutoParadaPcs {
+  const kg = item.qtd * (item.peso || 1);
+  // Linha nova (sem quantidade) entra na unidade do cadastro.
+  const emKg = ehKg(item.unidade) && item.qtd > 0 && podeTrocarUnidade(produto);
+  const unidade = emKg ? 'kg' : produto.unidade || 'kg';
+  const peso = emKg || ehKg(unidade) ? 1 : produto.peso || 1;
+  const qtd = !kg ? 0 : peso === 1 ? Math.round(kg) : Math.max(1, Math.round(kg / peso));
+  return { ...item, codigo: produto.codigo, descricao: produto.descricao, unidade, peso, qtd, preco: preco ?? item.preco };
+}
+
+/** Peça ⇄ kg da linha: dois botões, o ativo marcado; produto só em kg mostra só a unidade. */
+function UnidadeDaLinha({ item, catalogo, onTrocar }: { item: ProdutoParadaPcs; catalogo: ProdutoBase | undefined; onTrocar: () => void }) {
+  if (!podeTrocarUnidade(catalogo)) return <small>{item.unidade}</small>;
+  const emKg = ehKg(item.unidade);
+  return (
+    <span className="mpcs-unidade" role="group" aria-label="Unidade da quantidade">
+      <button type="button" aria-pressed={!emKg} className={emKg ? '' : 'ativo'} onClick={() => emKg && onTrocar()}>
+        {catalogo!.unidade}
+      </button>
+      <button type="button" aria-pressed={emKg} className={emKg ? 'ativo' : ''} onClick={() => !emKg && onTrocar()}>
+        kg
+      </button>
+      {!emKg && <small>× {String(item.peso).replace('.', ',')} kg</small>}
+    </span>
+  );
+}
 
 interface Props {
   pedidoInicial?: string | null;
@@ -241,14 +290,65 @@ export function MontagemPcsScreen({ pedidoInicial, onPedidoAberto, onGerarPedido
     const achado = produtoPorRotulo.get(texto.trim());
     if (!achado) return alterarProduto(parada, indice, { codigo: '', descricao: texto });
     const anterior = precoAnterior(clienteDa(parada), achado.codigo);
-    const atual = parada.produtos?.[indice];
-    alterarProduto(parada, indice, {
-      codigo: achado.codigo,
-      descricao: achado.descricao,
-      unidade: achado.unidade || 'kg',
-      peso: achado.peso || 1,
-      preco: atual?.preco ? atual.preco : anterior?.preco ?? 0,
-    });
+    const atual = parada.produtos?.[indice] ?? produtoVazio();
+    // Produto trocado: preço do último pedido do novo produto, quando há; senão fica o digitado.
+    alterarParada(parada.chave, (p) => ({
+      ...p,
+      produtos: (p.produtos ?? []).map((item, i) => (i === indice ? trocarProdutoDaLinha(atual, achado, anterior?.preco ?? null) : item)),
+    }));
+  };
+
+  const trocarUnidadeDaLinha = (parada: ParadaPcs, indice: number) =>
+    alterarParada(parada.chave, (p) => ({
+      ...p,
+      produtos: (p.produtos ?? []).map((item, i) => (i === indice ? trocarUnidade(item, produtoPorRotulo.get(item.codigo)) : item)),
+    }));
+
+  // Arrastar a parada pela alça: segue o ponteiro (mouse ou dedo) e troca de lugar quando ele passa
+  // da metade da parada vizinha, para não ficar indo e voltando entre paradas de alturas diferentes.
+  const [arrastando, setArrastando] = useState<string | null>(null);
+  const iniciarArraste = (evento: PointerDoReact<HTMLButtonElement>, chave: string) => {
+    if (evento.button !== 0) return;
+    evento.preventDefault();
+    const alca = evento.currentTarget;
+    alca.setPointerCapture(evento.pointerId);
+    setArrastando(chave);
+    // Perto da borda de cima/baixo a tela rola, para levar a parada além do que está à vista.
+    let rolagem: HTMLElement | null = alca.parentElement;
+    while (rolagem && !(rolagem.scrollHeight > rolagem.clientHeight && /(auto|scroll)/.test(getComputedStyle(rolagem).overflowY))) {
+      rolagem = rolagem.parentElement;
+    }
+    const seguir = (ev: PointerEvent) => {
+      const caixaTela = rolagem?.getBoundingClientRect() ?? { top: 0, bottom: window.innerHeight };
+      const passo = ev.clientY < caixaTela.top + 60 ? -24 : ev.clientY > caixaTela.bottom - 60 ? 24 : 0;
+      if (passo) {
+        if (rolagem) rolagem.scrollBy(0, passo);
+        else window.scrollBy(0, passo);
+      }
+      // Nova posição = quantas outras paradas têm o meio acima do ponteiro.
+      const outras = [...document.querySelectorAll<HTMLElement>('.mpcs-paradas > li[data-chave]')].filter((li) => li.dataset.chave !== chave);
+      const posicao = outras.filter((li) => {
+        const caixa = li.getBoundingClientRect();
+        return caixa.top + caixa.height / 2 < ev.clientY;
+      }).length;
+      alterarParadas((paradas) => {
+        const de = paradas.findIndex((p) => p.chave === chave);
+        if (de < 0 || de === posicao) return paradas;
+        const nova = [...paradas];
+        const [item] = nova.splice(de, 1);
+        nova.splice(posicao, 0, item);
+        return nova;
+      });
+    };
+    const soltar = () => {
+      alca.removeEventListener('pointermove', seguir);
+      alca.removeEventListener('pointerup', soltar);
+      alca.removeEventListener('pointercancel', soltar);
+      setArrastando(null);
+    };
+    alca.addEventListener('pointermove', seguir);
+    alca.addEventListener('pointerup', soltar);
+    alca.addEventListener('pointercancel', soltar);
   };
 
   const abrirProdutos = (chave: string) =>
@@ -825,7 +925,22 @@ export function MontagemPcsScreen({ pedidoInicial, onPedidoAberto, onGerarPedido
                 const escritorio = ehEscritorio(parada.nome);
                 const cliente = clienteDa(parada);
                 return (
-                  <li key={parada.chave}>
+                  <li key={parada.chave} data-chave={parada.chave} className={arrastando === parada.chave ? 'mpcs-arrastando' : undefined}>
+                    <button
+                      type="button"
+                      className="mpcs-alca"
+                      aria-label={`Arrastar ${parada.nome} para mudar a ordem (ou use as setas do teclado)`}
+                      title="Segure e arraste para mudar a ordem"
+                      onPointerDown={(e) => iniciarArraste(e, parada.chave)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+                          e.preventDefault();
+                          mover(indice, e.key === 'ArrowUp' ? -1 : 1);
+                        }
+                      }}
+                    >
+                      <GripVertical size={16} aria-hidden="true" />
+                    </button>
                     <span className="mpcs-num" style={{ background: corDoGrupo(grupo) }}>
                       {indice + 1}
                     </span>
@@ -867,12 +982,6 @@ export function MontagemPcsScreen({ pedidoInicial, onPedidoAberto, onGerarPedido
                       </button>
                     )}
                     <div className="mpcs-acoes">
-                      <button type="button" className="btn ghost small" disabled={indice === 0} onClick={() => mover(indice, -1)} aria-label="Subir">
-                        <ArrowUp size={13} aria-hidden="true" />
-                      </button>
-                      <button type="button" className="btn ghost small" disabled={indice === carga.paradas.length - 1} onClick={() => mover(indice, 1)} aria-label="Descer">
-                        <ArrowDown size={13} aria-hidden="true" />
-                      </button>
                       <button type="button" className="btn ghost small" onClick={() => alterarParadas((paradas) => paradas.filter((_, i) => i !== indice))} aria-label={`Tirar ${parada.nome}`}>
                         <X size={13} aria-hidden="true" />
                       </button>
@@ -917,7 +1026,9 @@ export function MontagemPcsScreen({ pedidoInicial, onPedidoAberto, onGerarPedido
                                             list="mpcs-produtos"
                                             value={item.codigo ? `${item.codigo} - ${item.descricao}` : item.descricao}
                                             placeholder="Código ou nome"
+                                            title="Clique e digite para trocar o produto"
                                             aria-label={`Produto ${i + 1} de ${parada.nome}`}
+                                            onFocus={(e) => e.currentTarget.select()}
                                             onChange={(e) => escolherProduto(parada, i, e.target.value)}
                                           />
                                           {anterior && (
@@ -941,10 +1052,7 @@ export function MontagemPcsScreen({ pedidoInicial, onPedidoAberto, onGerarPedido
                                             aria-label={`Quantidade (${item.unidade})`}
                                             onChange={(e) => alterarProduto(parada, i, { qtd: e.target.value === '' ? 0 : Number(e.target.value) })}
                                           />
-                                          <small>
-                                            {item.unidade}
-                                            {item.peso !== 1 ? ` × ${item.peso} kg` : ''}
-                                          </small>
+                                          <UnidadeDaLinha item={item} catalogo={produtoPorRotulo.get(item.codigo)} onTrocar={() => trocarUnidadeDaLinha(parada, i)} />
                                         </td>
                                         <td>
                                           <input
@@ -1193,6 +1301,8 @@ interface NovoProdutoCarga {
   produto: ProdutoBase | null;
   qtd: string;
   preco: string;
+  /** Produto vendido por peça: quantidade digitada em kg. */
+  emKg: boolean;
   marcadas: Set<string>;
 }
 
@@ -1208,6 +1318,7 @@ const numeroOuZero = (texto: string) => {
  */
 function ProdutosDaCarga({ paradas, produtoPorRotulo, disponivel, clienteDa, precoAnterior, atualizar }: ProdutosDaCargaProps) {
   const [novo, setNovo] = useState<NovoProdutoCarga | null>(null);
+  const [trocando, setTrocando] = useState<{ codigo: string; texto: string } | null>(null);
   const lojas = paradas.filter((p) => !ehEscritorio(p.nome));
 
   // Linhas de produto agrupadas por código, na ordem em que aparecem na carga.
@@ -1243,7 +1354,7 @@ function ProdutosDaCarga({ paradas, produtoPorRotulo, disponivel, clienteDa, pre
     );
 
   /** Põe o produto nas lojas escolhidas; loja que já tem o produto só tem quantidade e preço trocados. */
-  const aplicar = (produto: ProdutoBase, chaves: Set<string>, qtd: number, preco: number) =>
+  const aplicar = (produto: ProdutoBase, chaves: Set<string>, qtd: number, preco: number, emKg = false) =>
     atualizar((lista) =>
       lista.map((p) => {
         if (!chaves.has(p.chave)) return p;
@@ -1258,8 +1369,8 @@ function ProdutosDaCarga({ paradas, produtoPorRotulo, disponivel, clienteDa, pre
         const linha: ProdutoParadaPcs = {
           codigo: produto.codigo,
           descricao: produto.descricao,
-          unidade: produto.unidade || 'kg',
-          peso: produto.peso || 1,
+          unidade: emKg ? 'kg' : produto.unidade || 'kg',
+          peso: emKg ? 1 : produto.peso || 1,
           qtd,
           preco: preco || precoAnterior(clienteDa(p), produto.codigo)?.preco || 0,
         };
@@ -1267,7 +1378,46 @@ function ProdutosDaCarga({ paradas, produtoPorRotulo, disponivel, clienteDa, pre
       }),
     );
 
-  const abrirNovo = () => setNovo({ texto: '', produto: null, qtd: '', preco: '', marcadas: new Set() });
+  /**
+   * Troca o produto em todas as lojas que o têm, guardando o peso de cada linha. Loja que já tinha
+   * o produto novo na mesma unidade fica com uma linha só, somando as quantidades.
+   */
+  const trocarProduto = (antigo: string, produto: ProdutoBase) =>
+    atualizar((lista) =>
+      lista.map((p) => {
+        const itens = p.produtos ?? [];
+        if (!itens.some((item) => item.codigo === antigo)) return p;
+        const preco = precoAnterior(clienteDa(p), produto.codigo)?.preco ?? null;
+        const novos: ProdutoParadaPcs[] = [];
+        for (const item of itens) {
+          const linha = item.codigo === antigo ? trocarProdutoDaLinha(item, produto, preco) : item;
+          const igual = novos.findIndex((n) => n.codigo === linha.codigo && n.unidade === linha.unidade);
+          if (igual >= 0 && linha !== item) novos[igual] = { ...novos[igual], qtd: novos[igual].qtd + linha.qtd };
+          else novos.push(linha);
+        }
+        return { ...p, produtos: novos };
+      }),
+    );
+
+  const confirmarTroca = (texto: string) => {
+    if (!trocando) return;
+    const produto = produtoPorRotulo.get(texto.trim());
+    if (!produto) return setTrocando({ ...trocando, texto });
+    if (produto.codigo !== trocando.codigo) trocarProduto(trocando.codigo, produto);
+    setTrocando(null);
+  };
+
+  const unidadeDoGrupo = (codigo: string, emKg: boolean) =>
+    atualizar((lista) =>
+      lista.map((p) => ({
+        ...p,
+        produtos: (p.produtos ?? []).map((item) =>
+          item.codigo === codigo && ehKg(item.unidade) !== emKg ? trocarUnidade(item, produtoPorRotulo.get(codigo)) : item,
+        ),
+      })),
+    );
+
+  const abrirNovo = () => setNovo({ texto: '', produto: null, qtd: '', preco: '', emKg: false, marcadas: new Set() });
 
   const escolher = (texto: string) =>
     setNovo((atual) => {
@@ -1287,7 +1437,8 @@ function ProdutosDaCarga({ paradas, produtoPorRotulo, disponivel, clienteDa, pre
 
   const confirmarNovo = () => {
     if (!novo?.produto || !novo.marcadas.size) return;
-    aplicar(novo.produto, novo.marcadas, numeroOuZero(novo.qtd), numeroOuZero(novo.preco));
+    const emKg = novo.emKg && podeTrocarUnidade(novo.produto);
+    aplicar(novo.produto, novo.marcadas, emKg ? Math.round(numeroOuZero(novo.qtd)) : numeroOuZero(novo.qtd), numeroOuZero(novo.preco), emKg);
     setNovo(null);
   };
 
@@ -1315,9 +1466,23 @@ function ProdutosDaCarga({ paradas, produtoPorRotulo, disponivel, clienteDa, pre
               <input list="mpcs-produtos" value={novo.texto} placeholder="Código ou nome" autoFocus onChange={(e) => escolher(e.target.value)} />
             </label>
             <label className="cad-campo">
-              <span>Qtd por loja ({novo.produto?.unidade ?? 'kg'})</span>
+              <span>Qtd por loja ({novo.emKg && podeTrocarUnidade(novo.produto ?? undefined) ? 'kg' : novo.produto?.unidade ?? 'kg'})</span>
               <input type="number" min={0} step="any" value={novo.qtd} placeholder="opcional" onChange={(e) => setNovo({ ...novo, qtd: e.target.value })} />
             </label>
+            {novo.produto && podeTrocarUnidade(novo.produto) && (
+              <div className="cad-campo">
+                <span>Vender em</span>
+                <span className="mpcs-unidade" role="group" aria-label="Unidade da quantidade">
+                  <button type="button" aria-pressed={!novo.emKg} className={novo.emKg ? '' : 'ativo'} onClick={() => setNovo({ ...novo, emKg: false })}>
+                    {novo.produto.unidade}
+                  </button>
+                  <button type="button" aria-pressed={novo.emKg} className={novo.emKg ? 'ativo' : ''} onClick={() => setNovo({ ...novo, emKg: true })}>
+                    kg
+                  </button>
+                  {!novo.emKg && <small>× {String(novo.produto.peso).replace('.', ',')} kg</small>}
+                </span>
+              </div>
+            )}
             <label className="cad-campo">
               <span>Preço (R$/kg)</span>
               <input type="number" min={0} step="any" value={novo.preco} placeholder="último de cada cliente" onChange={(e) => setNovo({ ...novo, preco: e.target.value })} />
@@ -1369,6 +1534,9 @@ function ProdutosDaCarga({ paradas, produtoPorRotulo, disponivel, clienteDa, pre
         const kg = grupo.linhas.reduce((s, l) => s + l.item.qtd * l.item.peso, 0);
         const valor = grupo.linhas.reduce((s, l) => s + l.item.qtd * l.item.peso * l.item.preco, 0);
         const fora = lojas.filter((p) => !grupo.linhas.some((l) => l.parada.chave === p.chave));
+        const catalogo = produtoPorRotulo.get(grupo.codigo);
+        const todasEmKg = grupo.linhas.every((l) => ehKg(l.item.unidade));
+        const nenhumaEmKg = grupo.linhas.every((l) => !ehKg(l.item.unidade));
         return (
           <article key={grupo.codigo} className="mpcs-produto-carga">
             <header>
@@ -1381,6 +1549,19 @@ function ProdutosDaCarga({ paradas, produtoPorRotulo, disponivel, clienteDa, pre
                 </span>
               </div>
               <div className="mpcs-produto-acoes">
+                {podeTrocarUnidade(catalogo) && (
+                  <span className="mpcs-unidade" role="group" aria-label={`Unidade de ${grupo.descricao} em todas as lojas`}>
+                    <button type="button" aria-pressed={nenhumaEmKg} className={nenhumaEmKg ? 'ativo' : ''} onClick={() => unidadeDoGrupo(grupo.codigo, false)}>
+                      tudo em {catalogo!.unidade}
+                    </button>
+                    <button type="button" aria-pressed={todasEmKg} className={todasEmKg ? 'ativo' : ''} onClick={() => unidadeDoGrupo(grupo.codigo, true)}>
+                      tudo em kg
+                    </button>
+                  </span>
+                )}
+                <button type="button" className="btn ghost small" disabled={!disponivel} onClick={() => setTrocando({ codigo: grupo.codigo, texto: '' })}>
+                  <Repeat size={13} aria-hidden="true" /> Trocar produto
+                </button>
                 <PrecoParaTodos onAplicar={(preco) => precoParaTodos(grupo.codigo, preco)} />
                 <button
                   type="button"
@@ -1391,11 +1572,30 @@ function ProdutosDaCarga({ paradas, produtoPorRotulo, disponivel, clienteDa, pre
                 </button>
               </div>
             </header>
+            {trocando?.codigo === grupo.codigo && (
+              <div className="mpcs-trocar">
+                <label className="cad-campo largo">
+                  <span>Trocar {grupo.descricao} por</span>
+                  <input
+                    list="mpcs-produtos"
+                    value={trocando.texto}
+                    placeholder="Código ou nome do novo produto"
+                    autoFocus
+                    onChange={(e) => confirmarTroca(e.target.value)}
+                    onKeyDown={(e) => e.key === 'Escape' && setTrocando(null)}
+                  />
+                </label>
+                <small>Troca em {grupo.linhas.length} loja(s), mantendo o peso de cada uma; o preço vem do último pedido do novo produto.</small>
+                <button type="button" className="btn ghost small" onClick={() => setTrocando(null)}>
+                  Cancelar
+                </button>
+              </div>
+            )}
             <table className="mpcs-tabela-itens">
               <thead>
                 <tr>
                   <th>Loja</th>
-                  <th>Qtd ({grupo.unidade})</th>
+                  <th>Qtd</th>
                   <th>Preço (R$/kg)</th>
                   <th>Peso</th>
                   <th>Valor</th>
@@ -1417,6 +1617,7 @@ function ProdutosDaCarga({ paradas, produtoPorRotulo, disponivel, clienteDa, pre
                         aria-label={`Quantidade de ${grupo.descricao} para ${parada.nome}`}
                         onChange={(e) => mudarLinha(parada.chave, indice, { qtd: e.target.value === '' ? 0 : Number(e.target.value) })}
                       />
+                      <UnidadeDaLinha item={item} catalogo={catalogo} onTrocar={() => mudarLinha(parada.chave, indice, trocarUnidade(item, catalogo))} />
                     </td>
                     <td>
                       <input
@@ -1448,8 +1649,7 @@ function ProdutosDaCarga({ paradas, produtoPorRotulo, disponivel, clienteDa, pre
                     type="button"
                     className="btn ghost small"
                     onClick={() => {
-                      const produto = produtoPorRotulo.get(grupo.codigo);
-                      if (produto) aplicar(produto, new Set([parada.chave]), 0, 0);
+                      if (catalogo) aplicar(catalogo, new Set([parada.chave]), 0, 0, todasEmKg && podeTrocarUnidade(catalogo));
                     }}
                   >
                     <Plus size={12} aria-hidden="true" /> {parada.nome}
