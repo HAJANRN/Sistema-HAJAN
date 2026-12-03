@@ -7,6 +7,7 @@
  * não tem nota fica sem valor: a tela pede para digitar, nunca inventa.
  */
 import { gravar } from './emissorBanco.js';
+import { proximoNumeroSerie } from './emissorJbsMontagem.js';
 
 /** Até este peso a carga cabe num bitruck; acima disso é carreta. */
 export const LIMITE_BITRUCK_KG = 18000;
@@ -378,7 +379,23 @@ export function panorama(db = banco()) {
     rotas,
     pedidos,
     precos: ultimosPrecos(db),
+    proximo_numero_pcs: proximoNumeroPcs(db),
   };
+}
+
+/**
+ * Próximo nº da série PÇS (2000–2999), seguindo o acompanhamento de cargas: maior nº PÇS dos
+ * pedidos importados e dos já emitidos por este sistema, mais um. Número fora da faixa (digitação
+ * errada, outra série) não conta. Sem nenhum, devolve null e o formulário mantém o seu.
+ */
+export function proximoNumeroPcs(db = banco()) {
+  const numeros = db.prepare("SELECT number FROM orders WHERE type = 'PCS'").all().map((l) => Number(l.number));
+  try {
+    for (const l of db.prepare('SELECT numero FROM emissor_pedidos_semana').all()) numeros.push(Number(l.numero));
+  } catch {
+    // banco sem o histórico do Emissor: vale só o acompanhamento
+  }
+  return proximoNumeroSerie('PÇS', numeros) || null;
 }
 
 /**

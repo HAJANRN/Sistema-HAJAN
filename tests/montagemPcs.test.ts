@@ -203,3 +203,15 @@ test('último preço: por cliente (código) e por produto, do pedido mais recent
   // sem a tabela do Emissor: vazio, sem erro
   assert.deepEqual(m.ultimosPrecos(banco()), { porCliente: {}, porProduto: {} });
 });
+
+test('próximo nº PÇS segue o acompanhamento de cargas e ignora número fora da faixa', () => {
+  const db = banco();
+  assert.equal(m.proximoNumeroPcs(db), null); // só pedidos 10 e 11: nenhum na faixa PÇS
+  db.prepare("INSERT INTO orders VALUES ('p9', 'PCS', 2650, 'TCM', '2026-12-01', '2026-12-02', NULL)").run();
+  db.prepare("INSERT INTO orders VALUES ('p10', 'PCS', 25601, 'ATO', '2026-12-01', '2026-12-02', NULL)").run();
+  assert.equal(m.proximoNumeroPcs(db), '2651');
+  db.exec('CREATE TABLE emissor_pedidos_semana (numero TEXT, categoria TEXT)');
+  db.prepare("INSERT INTO emissor_pedidos_semana VALUES ('2651', 'PÇS'), ('3835', 'CXS')").run();
+  assert.equal(m.proximoNumeroPcs(db), '2652');
+  assert.equal(m.panorama(db).proximo_numero_pcs, '2652');
+});

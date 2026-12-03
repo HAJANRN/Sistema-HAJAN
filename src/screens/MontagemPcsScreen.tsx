@@ -378,8 +378,16 @@ export function MontagemPcsScreen({ pedidoInicial, onPedidoAberto, onGerarPedido
     }
     const salva = await gravarMontagem();
     if (!salva) return;
+    // Número relido na hora: outro pedido PÇS pode ter entrado desde que a tela abriu.
+    let numero: string | null;
+    try {
+      numero = (await api.montagemPcsProximoNumero()).numero;
+    } catch {
+      numero = dados?.proximo_numero_pcs ?? null;
+    }
     onGerarPedido({
       titulo: salva.titulo,
+      numero,
       data_embarque: salva.data_embarque,
       data_entrega: salva.data_entrega,
       entregas: salva.paradas.map((p) => {
