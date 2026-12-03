@@ -215,6 +215,83 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   return lerResposta<T>(response);
 }
 
+export interface LojaPcs {
+  chave: string;
+  nome: string;
+  cidade: string | null;
+  uf: string | null;
+  codigo: string | null;
+  vezes: number;
+  ultimo_embarque: string | null;
+  rotas: Record<string, number>;
+  escritorio: boolean;
+  posicao_media: number | null;
+  peso_medio_kg: number | null;
+  notas_com_peso: number;
+}
+
+export interface FaturadoComoPcs {
+  id: string;
+  codigo: string | null;
+  nome: string;
+  cargas: number;
+  peso_medio_kg: number | null;
+  ultimo_embarque: string | null;
+  lojas: string[];
+}
+
+export interface GrupoPcs {
+  id: number;
+  nome: string;
+  cor: string | null;
+  lojas: LojaPcs[];
+}
+
+export interface SugestaoGrupoPcs {
+  marca: string;
+  tipo: 'marca' | 'faturamento';
+  nome: string;
+  motivo: string;
+  lojas: LojaPcs[];
+  vezes: number;
+}
+
+export interface PanoramaPcs {
+  limite_bitruck_kg: number;
+  lojas: LojaPcs[];
+  faturados: FaturadoComoPcs[];
+  grupos: GrupoPcs[];
+  sugestoes: SugestaoGrupoPcs[];
+  rotas: { rota: string; pedidos: number; ultimo: string | null }[];
+  pedidos: { id: string; numero: number; rota: string; embarque: string | null; entrega: string | null; placa: string | null }[];
+}
+
+export interface ParadaPcs {
+  chave: string;
+  nome: string;
+  cidade: string | null;
+  uf: string | null;
+  kg: number | null;
+  origem_kg?: 'nota' | 'media' | 'rateio' | 'manual' | null;
+  rateio_de?: string;
+  grupo_id: number | null;
+}
+
+export interface MontagemPcs {
+  id: number | null;
+  titulo: string;
+  rota: string | null;
+  data_embarque: string | null;
+  data_entrega: string | null;
+  capacidade_kg: number | null;
+  paradas: ParadaPcs[];
+  pedido_id: string | null;
+  placa?: string | null;
+  kg_faturado?: number | null;
+  faturado_sem_loja?: { nome: string; codigo: string | null; kg: number }[];
+  atualizado_em?: string;
+}
+
 export const api = {
   orders: (from: string, to: string, revision?: number) =>
     request<{ orders?: Order[]; revision: number; unchanged?: boolean }>(
@@ -355,6 +432,23 @@ export const api = {
     request<CadastroRegistro>(`/api/cadastros/${entidade}/${id}`, { method: 'PATCH', body: JSON.stringify(dados) }),
   cadastroInativar: (entidade: string, id: number) =>
     request<CadastroRegistro>(`/api/cadastros/${entidade}/${id}`, { method: 'DELETE' }),
+  montagemPcs: () => request<PanoramaPcs>('/api/montagem-pcs'),
+  montagemPcsGrupoSalvar: (dados: { nome: string; cor?: string | null; lojas: { chave: string; nome: string }[] }, id?: number) =>
+    request<{ id: number }>(id ? `/api/montagem-pcs/grupos/${id}` : '/api/montagem-pcs/grupos', {
+      method: id ? 'PUT' : 'POST',
+      body: JSON.stringify(dados),
+    }),
+  montagemPcsGrupoRemover: (id: number) => request<{ ok: boolean }>(`/api/montagem-pcs/grupos/${id}`, { method: 'DELETE' }),
+  montagemPcsDescartar: (marca: string) =>
+    request<{ ok: boolean }>('/api/montagem-pcs/sugestoes/descartar', { method: 'POST', body: JSON.stringify({ marca }) }),
+  montagemPcsPedido: (id: string) => request<MontagemPcs>(`/api/montagem-pcs/pedido/${encodeURIComponent(id)}`),
+  montagemPcsListar: () => request<MontagemPcs[]>('/api/montagem-pcs/montagens'),
+  montagemPcsSalvar: (dados: MontagemPcs) =>
+    request<MontagemPcs>(dados.id ? `/api/montagem-pcs/montagens/${dados.id}` : '/api/montagem-pcs/montagens', {
+      method: dados.id ? 'PUT' : 'POST',
+      body: JSON.stringify(dados),
+    }),
+  montagemPcsApagar: (id: number) => request<{ ok: boolean }>(`/api/montagem-pcs/montagens/${id}`, { method: 'DELETE' }),
   pdfsDrive: () => request<{ configurado: boolean; pdfs: Record<string, string> }>('/api/notas/pdfs'),
   importarPlanilhas: (arquivos: Partial<Record<TipoImportacao, File>>) => {
     const form = new FormData();

@@ -1,0 +1,757 @@
+import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
+import { ArrowDown, ArrowUp, Layers, Pencil, Plus, Save, Search, Sparkles, Trash2, Truck, X } from 'lucide-react';
+import {
+  api,
+  type FaturadoComoPcs,
+  type GrupoPcs,
+  type LojaPcs,
+  type MontagemPcs,
+  type PanoramaPcs,
+  type ParadaPcs,
+  type SugestaoGrupoPcs,
+} from '../api';
+import { fmtKg, todayISO } from '../utils';
+
+const CORES = ['#0b63a8', '#13695d', '#94601f', '#84322c', '#4a3e86', '#1d7a4b', '#b56d0c', '#2e3a33'];
+const SEM_GRUPO = '#9aa39d';
+
+const corDoGrupo = (grupo: GrupoPcs | undefined) => (grupo ? grupo.cor ?? CORES[grupo.id % CORES.length] : SEM_GRUPO);
+
+const dataBr = (iso: string | null | undefined) => (iso ? iso.slice(0, 10).split('-').reverse().join('/') : '—');
+
+const rotasTexto = (rotas: Record<string, number>) =>
+  Object.entries(rotas)
+    .sort((a, b) => b[1] - a[1])
+    .map(([rota, vezes]) => `${rota} ${vezes}×`)
+    .join(' · ');
+
+const montagemVazia = (): MontagemPcs => ({
+  id: null,
+  titulo: '',
+  rota: null,
+  data_embarque: todayISO(),
+  data_entrega: null,
+  capacidade_kg: null,
+  paradas: [],
+  pedido_id: null,
+});
+
+/** "Faturado como" que mais cobre as lojas do grupo (nota emitida para o CD da rede). */
+function faturadoDoGrupo(grupo: GrupoPcs, faturados: FaturadoComoPcs[]) {
+  const chaves = new Set(grupo.lojas.map((l) => l.chave));
+  let melhor: FaturadoComoPcs | null = null;
+  for (const fat of faturados) {
+    const comuns = fat.lojas.filter((c) => chaves.has(c)).length;
+    if (comuns < 2 || comuns * 2 < fat.lojas.length) continue;
+    if (!melhor || fat.cargas > melhor.cargas) melhor = fat;
+  }
+  return melhor;
+}
+
+const lojaParaParada = (loja: LojaPcs, grupoId: number | null): ParadaPcs => ({
+  chave: loja.chave,
+  nome: loja.nome,
+  cidade: loja.cidade,
+  uf: loja.uf,
+  kg: loja.peso_medio_kg,
+  origem_kg: loja.peso_medio_kg != null ? 'media' : null,
+  grupo_id: grupoId,
+});
+
+const ORIGEM: Record<string, string> = {
+  nota: 'nota',
+  media: 'média',
+  rateio: 'rateio',
+  manual: 'digitado',
+};
+
+interface Props {
+  pedidoInicial?: string | null;
+  onPedidoAberto?: () => void;
+}
+
+export function MontagemPcsScreen({ pedidoInicial, onPedidoAberto }: Props) {
+  const [dados, setDados] = useState<PanoramaPcs | null>(null);
+  const [salvas, setSalvas] = useState<MontagemPcs[]>([]);
+  const [erro, setErro] = useState<string | null>(null);
+  const [aviso, setAviso] = useState<string | null>(null);
+  const [aba, setAba] = useState<'grupos' | 'sugestoes' | 'lojas'>('grupos');
+  const [busca, setBusca] = useState('');
+  const [aberto, setAberto] = useState<number | null>(null);
+  const [editor, setEditor] = useState<{ grupo?: GrupoPcs; sugestao?: SugestaoGrupoPcs } | null>(null);
+  const [carga, setCarga] = useState<MontagemPcs>(montagemVazia);
+  const [salvando, setSalvando] = useState(false);
+
+  const recarregar = useCallback(async () => {
+    try {
+      const [panorama, lista] = await Promise.all([api.montagemPcs(), api.montagemPcsListar()]);
+      setDados(panorama);
+      setSalvas(lista);
+      setErro(null);
+    } catch (causa) {
+      setErro(causa instanceof Error ? causa.message : 'Não consegui carregar a montagem.');
+    }
+  }, []);
+
+  useEffect(() => {
+    void recarregar();
+  }, [recarregar]);
+
+  const abrirPedido = useCallback(async (id: string) => {
+    if (!id) return;
+    try {
+      setCarga(await api.montagemPcsPedido(id));
+      setAviso(null);
+      setErro(null);
+    } catch (causa) {
+      setErro(causa instanceof Error ? causa.message : 'Não consegui abrir o pedido.');
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!pedidoInicial) return;
+    void abrirPedido(pedidoInicial);
+    onPedidoAberto?.();
+  }, [pedidoInicial, abrirPedido, onPedidoAberto]);
+
+  const grupos = dados?.grupos ?? [];
+  const grupoPorId = useMemo(() => new Map(grupos.map((g) => [g.id, g])), [grupos]);
+  const grupoDaLoja = useMemo(() => {
+    const mapa = new Map<string, GrupoPcs>();
+    for (const g of grupos) for (const l of g.lojas) mapa.set(l.chave, g);
+    return mapa;
+  }, [grupos]);
+  const lojaPorChave = useMemo(() => new Map((dados?.lojas ?? []).map((l) => [l.chave, l])), [dados]);
+  const naCarga = useMemo(() => new Set(carga.paradas.map((p) => p.chave)), [carga.paradas]);
+
+  const alterarCarga = (mudanca: Partial<MontagemPcs>) => setCarga((atual) => ({ ...atual, ...mudanca }));
+  const alterarParadas = (fn: (paradas: ParadaPcs[]) => ParadaPcs[]) =>
+    setCarga((atual) => ({ ...atual, paradas: fn(atual.paradas) }));
+
+  const adicionarLojas = (lojas: LojaPcs[]) =>
+    alterarParadas((paradas) => [
+      ...paradas,
+      ...lojas
+        .filter((l) => !paradas.some((p) => p.chave === l.chave))
+        .map((l) => lojaParaParada(l, grupoDaLoja.get(l.chave)?.id ?? null)),
+    ]);
+
+  const mover = (indice: number, passo: number) =>
+    alterarParadas((paradas) => {
+      const destino = indice + passo;
+      if (destino < 0 || destino >= paradas.length) return paradas;
+      const nova = [...paradas];
+      [nova[indice], nova[destino]] = [nova[destino], nova[indice]];
+      return nova;
+    });
+
+  const ordenarPeloHistorico = () =>
+    alterarParadas((paradas) =>
+      [...paradas].sort((a, b) => {
+        const pa = lojaPorChave.get(a.chave)?.posicao_media;
+        const pb = lojaPorChave.get(b.chave)?.posicao_media;
+        if (pa == null && pb == null) return 0;
+        if (pa == null) return 1;
+        if (pb == null) return -1;
+        return pa - pb;
+      }),
+    );
+
+  /** Média faturada para o CD da rede, repartida entre as lojas do grupo que estão sem peso. */
+  const rateios = useMemo(() => {
+    if (!dados) return [];
+    const lista: { grupo: GrupoPcs; fat: FaturadoComoPcs; chaves: string[] }[] = [];
+    for (const grupo of grupos) {
+      const fat = faturadoDoGrupo(grupo, dados.faturados);
+      if (!fat?.peso_medio_kg) continue;
+      const chaves = carga.paradas.filter((p) => p.kg == null && grupo.lojas.some((l) => l.chave === p.chave)).map((p) => p.chave);
+      if (chaves.length) lista.push({ grupo, fat, chaves });
+    }
+    return lista;
+  }, [dados, grupos, carga.paradas]);
+
+  const ratear = (fat: FaturadoComoPcs, chaves: string[]) => {
+    const parte = Math.round((fat.peso_medio_kg ?? 0) / chaves.length);
+    alterarParadas((paradas) =>
+      paradas.map((p) => (chaves.includes(p.chave) ? { ...p, kg: parte, origem_kg: 'rateio', rateio_de: fat.nome } : p)),
+    );
+  };
+
+  const total = carga.paradas.reduce((soma, p) => soma + (p.kg ?? 0), 0);
+  const semPeso = carga.paradas.filter((p) => p.kg == null).length;
+  const limite = dados?.limite_bitruck_kg ?? 18000;
+  const veiculo = total <= limite ? 'Bitruck' : 'Carreta';
+  const capacidade = veiculo === 'Bitruck' ? limite : carga.capacidade_kg;
+  const escala = Math.max(capacidade ?? total, total, 1);
+  const ocupacao = capacidade ? Math.round((total / capacidade) * 100) : null;
+
+  const salvar = async (evento?: FormEvent) => {
+    evento?.preventDefault();
+    if (!carga.paradas.length) return setErro('Coloque ao menos uma loja na carga antes de salvar.');
+    setSalvando(true);
+    try {
+      const titulo = carga.titulo.trim() || `Montagem ${carga.rota ?? 'PÇS'} ${dataBr(carga.data_embarque)}`;
+      const salva = await api.montagemPcsSalvar({ ...carga, titulo });
+      setCarga(salva);
+      setAviso(`Montagem "${salva.titulo}" salva.`);
+      setErro(null);
+      setSalvas(await api.montagemPcsListar());
+    } catch (causa) {
+      setErro(causa instanceof Error ? causa.message : 'Não consegui salvar.');
+    } finally {
+      setSalvando(false);
+    }
+  };
+
+  const apagar = async () => {
+    if (!carga.id || !window.confirm(`Apagar a montagem "${carga.titulo}"?`)) return;
+    try {
+      await api.montagemPcsApagar(carga.id);
+      setCarga(montagemVazia());
+      setAviso('Montagem apagada.');
+      setSalvas(await api.montagemPcsListar());
+    } catch (causa) {
+      setErro(causa instanceof Error ? causa.message : 'Não consegui apagar.');
+    }
+  };
+
+  const descartar = async (sugestao: SugestaoGrupoPcs) => {
+    try {
+      await api.montagemPcsDescartar(sugestao.marca);
+      await recarregar();
+    } catch (causa) {
+      setErro(causa instanceof Error ? causa.message : 'Não consegui descartar a sugestão.');
+    }
+  };
+
+  const termo = busca.trim().toLowerCase();
+  const lojasFiltradas = (dados?.lojas ?? []).filter(
+    (l) => !termo || `${l.nome} ${l.cidade ?? ''}`.toLowerCase().includes(termo),
+  );
+
+  return (
+    <>
+      <section className="panel">
+        <div className="panel-head">
+          <div>
+            <span className="eyebrow">Logística · PÇS</span>
+            <h2>Montagem de carga</h2>
+            <p className="panel-sub">
+              Grupos de clientes que costumam ir juntos e a carreta montada parada por parada. Pesos vêm das notas
+              faturadas (média por loja ou rateio do que foi faturado para o CD da rede); o que não tem nota fica em
+              branco para digitar. Até {fmtKg(limite)} é bitruck; acima disso, carreta.
+            </p>
+          </div>
+          <div className="panel-head-side mpcs-abrir">
+            <label>
+              <span className="eyebrow">Ver pedido PÇS</span>
+              <select value="" onChange={(e) => void abrirPedido(e.target.value)}>
+                <option value="">Escolha o pedido…</option>
+                {(dados?.pedidos ?? []).map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.numero} · {p.rota} · embarque {dataBr(p.embarque)}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              <span className="eyebrow">Montagens salvas</span>
+              <select
+                value={carga.id ?? ''}
+                onChange={(e) => {
+                  const escolhida = salvas.find((m) => m.id === Number(e.target.value));
+                  if (escolhida) setCarga(escolhida);
+                }}
+              >
+                <option value="">{salvas.length ? 'Abrir montagem…' : 'Nenhuma salva'}</option>
+                {salvas.map((m) => (
+                  <option key={m.id} value={m.id ?? ''}>
+                    {m.titulo}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <button type="button" className="btn ghost" onClick={() => setCarga(montagemVazia())}>
+              <Plus size={15} aria-hidden="true" /> Nova montagem
+            </button>
+          </div>
+        </div>
+        {erro && <p className="alert">{erro}</p>}
+        {aviso && <p className="cad-aviso">{aviso}</p>}
+      </section>
+
+      {!dados ? (
+        !erro && <p className="panel-sub">Carregando histórico PÇS…</p>
+      ) : (
+        <div className="mpcs-grid">
+          <section className="panel mpcs-lado">
+            <div className="cad-abas" role="tablist" aria-label="Clientes">
+              {(
+                [
+                  ['grupos', 'Grupos', grupos.length],
+                  ['sugestoes', 'Sugestões', dados.sugestoes.length],
+                  ['lojas', 'Lojas', dados.lojas.length],
+                ] as const
+              ).map(([id, rotulo, conta]) => (
+                <button key={id} type="button" role="tab" aria-selected={aba === id} className={aba === id ? 'active' : ''} onClick={() => setAba(id)}>
+                  {rotulo}
+                  <span className="cad-conta">{conta}</span>
+                </button>
+              ))}
+            </div>
+
+            {aba === 'grupos' && (
+              <div className="mpcs-lista">
+                <button type="button" className="btn ghost small" onClick={() => setEditor({})}>
+                  <Plus size={14} aria-hidden="true" /> Novo grupo
+                </button>
+                {!grupos.length && (
+                  <p className="mpcs-vazio">
+                    Nenhum grupo confirmado ainda. Veja a aba <strong>Sugestões</strong>: o sistema achou redes que se repetem
+                    no histórico.
+                  </p>
+                )}
+                {grupos.map((grupo) => {
+                  const fat = faturadoDoGrupo(grupo, dados.faturados);
+                  const pesoLojas = grupo.lojas.reduce((s, l) => s + (l.peso_medio_kg ?? 0), 0);
+                  const fora = grupo.lojas.filter((l) => !naCarga.has(l.chave));
+                  return (
+                    <article key={grupo.id} className="mpcs-grupo" style={{ ['--cor' as string]: corDoGrupo(grupo) }}>
+                      <header>
+                        <button type="button" className="mpcs-grupo-nome" onClick={() => setAberto(aberto === grupo.id ? null : grupo.id)} aria-expanded={aberto === grupo.id}>
+                          <span className="mpcs-cor" aria-hidden="true" />
+                          <strong>{grupo.nome}</strong>
+                          <span>{grupo.lojas.length} lojas</span>
+                        </button>
+                        <div>
+                          <button type="button" className="btn ghost small" onClick={() => setEditor({ grupo })} aria-label={`Editar ${grupo.nome}`}>
+                            <Pencil size={13} aria-hidden="true" />
+                          </button>
+                          <button type="button" className="btn small" disabled={!fora.length} onClick={() => adicionarLojas(fora)}>
+                            <Plus size={13} aria-hidden="true" /> Carga
+                          </button>
+                        </div>
+                      </header>
+                      <p className="mpcs-info">
+                        {fat
+                          ? `Faturado como ${fat.nome}: média ${fmtKg(fat.peso_medio_kg)} em ${fat.cargas} carga(s)`
+                          : pesoLojas
+                            ? `Soma das médias por loja: ${fmtKg(pesoLojas)}`
+                            : 'Sem peso nas notas do histórico'}
+                      </p>
+                      {aberto === grupo.id && (
+                        <ul>
+                          {grupo.lojas.map((loja) => (
+                            <li key={loja.chave}>
+                              <div>
+                                <strong>{loja.nome}</strong>
+                                <span>
+                                  {[loja.cidade, loja.uf].filter(Boolean).join('/') || 'cidade não informada'} · {loja.vezes}× ·{' '}
+                                  {loja.peso_medio_kg != null ? `média ${fmtKg(loja.peso_medio_kg)}` : 'sem nota própria'}
+                                </span>
+                              </div>
+                              <button type="button" className="btn ghost small" disabled={naCarga.has(loja.chave)} onClick={() => adicionarLojas([loja])} aria-label={`Pôr ${loja.nome} na carga`}>
+                                <Plus size={13} aria-hidden="true" />
+                              </button>
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                    </article>
+                  );
+                })}
+              </div>
+            )}
+
+            {aba === 'sugestoes' && (
+              <div className="mpcs-lista">
+                {!dados.sugestoes.length && <p className="mpcs-vazio">Sem sugestões pendentes.</p>}
+                {dados.sugestoes.map((sugestao) => (
+                  <article key={sugestao.marca} className="mpcs-sugestao">
+                    <header>
+                      <div>
+                        <span className="cad-selo">
+                          <Sparkles size={11} aria-hidden="true" /> {sugestao.tipo === 'marca' ? 'mesma rede' : 'mesmo faturamento'}
+                        </span>
+                        <strong>{sugestao.nome}</strong>
+                      </div>
+                      <div>
+                        <button type="button" className="btn ghost small" onClick={() => void descartar(sugestao)}>
+                          Descartar
+                        </button>
+                        <button type="button" className="btn small" onClick={() => setEditor({ sugestao })}>
+                          Criar grupo
+                        </button>
+                      </div>
+                    </header>
+                    <p className="mpcs-info">{sugestao.motivo}</p>
+                    <p className="mpcs-chips">{sugestao.lojas.map((l) => l.nome).join(' · ')}</p>
+                  </article>
+                ))}
+              </div>
+            )}
+
+            {aba === 'lojas' && (
+              <div className="mpcs-lista">
+                <label className="mpcs-busca">
+                  <Search size={14} aria-hidden="true" />
+                  <input value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Loja ou cidade" aria-label="Buscar loja" />
+                </label>
+                <ul className="mpcs-lojas">
+                  {lojasFiltradas.map((loja) => {
+                    const grupo = grupoDaLoja.get(loja.chave);
+                    return (
+                      <li key={loja.chave}>
+                        <span className="mpcs-cor" style={{ background: corDoGrupo(grupo) }} aria-hidden="true" />
+                        <div>
+                          <strong>{loja.nome}</strong>
+                          <span>
+                            {[loja.cidade, loja.uf].filter(Boolean).join('/') || 'cidade não informada'} · {loja.vezes}× ·{' '}
+                            {rotasTexto(loja.rotas)}
+                            {grupo ? ` · ${grupo.nome}` : ''}
+                          </span>
+                        </div>
+                        <span className="mpcs-kg">{loja.peso_medio_kg != null ? fmtKg(loja.peso_medio_kg) : '—'}</span>
+                        <button type="button" className="btn ghost small" disabled={naCarga.has(loja.chave)} onClick={() => adicionarLojas([loja])} aria-label={`Pôr ${loja.nome} na carga`}>
+                          <Plus size={13} aria-hidden="true" />
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </div>
+            )}
+          </section>
+
+          <form className="panel mpcs-carga" onSubmit={salvar}>
+            <div className="mpcs-campos">
+              <label className="cad-campo largo">
+                <span>Título</span>
+                <input value={carga.titulo} maxLength={120} placeholder="ex.: TCM Mossoró semana 50" onChange={(e) => alterarCarga({ titulo: e.target.value })} />
+              </label>
+              <label className="cad-campo">
+                <span>Rota</span>
+                <input list="mpcs-rotas" value={carga.rota ?? ''} maxLength={10} onChange={(e) => alterarCarga({ rota: e.target.value.toUpperCase() || null })} />
+                <datalist id="mpcs-rotas">
+                  {dados.rotas.map((r) => (
+                    <option key={r.rota} value={r.rota}>{`${r.pedidos} pedidos`}</option>
+                  ))}
+                </datalist>
+              </label>
+              <label className="cad-campo">
+                <span>Embarque</span>
+                <input type="date" value={carga.data_embarque ?? ''} onChange={(e) => alterarCarga({ data_embarque: e.target.value || null })} />
+              </label>
+              <label className="cad-campo">
+                <span>Entrega</span>
+                <input type="date" value={carga.data_entrega ?? ''} onChange={(e) => alterarCarga({ data_entrega: e.target.value || null })} />
+              </label>
+              {veiculo === 'Carreta' && (
+                <label className="cad-campo">
+                  <span>Capacidade da carreta (kg)</span>
+                  <input
+                    type="number"
+                    min={0}
+                    step="any"
+                    value={carga.capacidade_kg ?? ''}
+                    placeholder="opcional"
+                    onChange={(e) => alterarCarga({ capacidade_kg: e.target.value === '' ? null : Number(e.target.value) })}
+                  />
+                </label>
+              )}
+            </div>
+
+            <div className="mpcs-resumo">
+              <div>
+                <Truck size={18} aria-hidden="true" />
+                <strong>{veiculo}</strong>
+                <span>{capacidade ? `até ${fmtKg(capacidade)}` : 'capacidade não informada'}</span>
+              </div>
+              <div>
+                <strong>{fmtKg(total)}</strong>
+                <span>
+                  {carga.paradas.length} parada(s){semPeso ? ` · ${semPeso} sem peso` : ''}
+                  {ocupacao != null ? ` · ${ocupacao}% ocupado` : ''}
+                </span>
+              </div>
+              {carga.pedido_id && (
+                <div>
+                  <strong>{carga.kg_faturado != null ? fmtKg(carga.kg_faturado) : 'sem faturamento'}</strong>
+                  <span>faturado no pedido{carga.placa ? ` · placa ${carga.placa}` : ''}</span>
+                </div>
+              )}
+            </div>
+
+            <div className="mpcs-veiculo" aria-label={`${veiculo} com ${carga.paradas.length} paradas, ${fmtKg(total)}`}>
+              <div className="mpcs-bau">
+                {carga.paradas.length === 0 && <span className="mpcs-bau-vazio">Ponha grupos ou lojas na carga</span>}
+                {carga.paradas.map((parada, indice) => {
+                  const grupo = parada.grupo_id != null ? grupoPorId.get(parada.grupo_id) : grupoDaLoja.get(parada.chave);
+                  const largura = parada.kg ? (parada.kg / escala) * 100 : 0;
+                  return (
+                    <div
+                      key={parada.chave}
+                      className={`mpcs-bloco${parada.kg == null ? ' sem-peso' : ''}`}
+                      style={{ ['--cor' as string]: corDoGrupo(grupo), flexBasis: parada.kg ? `${largura}%` : undefined }}
+                      title={`${indice + 1}ª entrega · ${parada.nome} · ${parada.kg != null ? fmtKg(parada.kg) : 'sem peso'}`}
+                    >
+                      <b>{indice + 1}</b>
+                      <span>{parada.nome}</span>
+                    </div>
+                  );
+                })}
+                {capacidade != null && total < capacidade && carga.paradas.length > 0 && (
+                  <div className="mpcs-livre" style={{ flexBasis: `${((capacidade - total) / escala) * 100}%` }}>
+                    livre {fmtKg(capacidade - total)}
+                  </div>
+                )}
+              </div>
+              <div className="mpcs-cabine" aria-hidden="true" />
+              {capacidade != null && total > capacidade && <p className="mpcs-excesso">Passou {fmtKg(total - capacidade)} da capacidade.</p>}
+              <p className="mpcs-legenda">
+                <span>Portas · 1ª entrega (carrega por último)</span>
+                <span>Cabine · última entrega (carrega primeiro)</span>
+              </p>
+            </div>
+
+            {rateios.map(({ grupo, fat, chaves }) => (
+              <p key={grupo.id} className="mpcs-dica">
+                <Layers size={14} aria-hidden="true" />
+                <span>
+                  {grupo.nome}: {chaves.length} loja(s) sem peso. Histórico faturado como {fat.nome}: média{' '}
+                  {fmtKg(fat.peso_medio_kg)}.
+                </span>
+                <button type="button" className="btn ghost small" onClick={() => ratear(fat, chaves)}>
+                  Ratear média
+                </button>
+              </p>
+            ))}
+            {(carga.faturado_sem_loja ?? []).map((item) => (
+              <p key={item.nome} className="mpcs-dica">
+                Faturado no pedido para {item.nome}: {fmtKg(item.kg)} sem loja correspondente na carga.
+              </p>
+            ))}
+
+            <div className="mpcs-paradas-head">
+              <span className="eyebrow">Ordem de entrega</span>
+              <div>
+                <button type="button" className="btn ghost small" disabled={carga.paradas.length < 2} onClick={ordenarPeloHistorico}>
+                  Ordenar pelo histórico
+                </button>
+                <button type="button" className="btn ghost small" disabled={!carga.paradas.length} onClick={() => alterarParadas(() => [])}>
+                  Esvaziar
+                </button>
+              </div>
+            </div>
+            <ol className="mpcs-paradas">
+              {carga.paradas.map((parada, indice) => {
+                const grupo = parada.grupo_id != null ? grupoPorId.get(parada.grupo_id) : grupoDaLoja.get(parada.chave);
+                return (
+                  <li key={parada.chave}>
+                    <span className="mpcs-num" style={{ background: corDoGrupo(grupo) }}>
+                      {indice + 1}
+                    </span>
+                    <div>
+                      <strong>{parada.nome}</strong>
+                      <span>
+                        {[parada.cidade, parada.uf].filter(Boolean).join('/') || 'cidade não informada'}
+                        {grupo ? ` · ${grupo.nome}` : ''}
+                        {parada.origem_kg ? ` · peso: ${ORIGEM[parada.origem_kg]}${parada.rateio_de ? ` de ${parada.rateio_de}` : ''}` : ''}
+                      </span>
+                    </div>
+                    <input
+                      type="number"
+                      min={0}
+                      step="any"
+                      className="mpcs-kg-input"
+                      value={parada.kg ?? ''}
+                      placeholder="kg"
+                      aria-label={`Peso de ${parada.nome}`}
+                      onChange={(e) => {
+                        const valor = e.target.value === '' ? null : Number(e.target.value);
+                        alterarParadas((paradas) =>
+                          paradas.map((p, i) => (i === indice ? { ...p, kg: valor, origem_kg: valor == null ? null : 'manual', rateio_de: undefined } : p)),
+                        );
+                      }}
+                    />
+                    <div className="mpcs-acoes">
+                      <button type="button" className="btn ghost small" disabled={indice === 0} onClick={() => mover(indice, -1)} aria-label="Subir">
+                        <ArrowUp size={13} aria-hidden="true" />
+                      </button>
+                      <button type="button" className="btn ghost small" disabled={indice === carga.paradas.length - 1} onClick={() => mover(indice, 1)} aria-label="Descer">
+                        <ArrowDown size={13} aria-hidden="true" />
+                      </button>
+                      <button type="button" className="btn ghost small" onClick={() => alterarParadas((paradas) => paradas.filter((_, i) => i !== indice))} aria-label={`Tirar ${parada.nome}`}>
+                        <X size={13} aria-hidden="true" />
+                      </button>
+                    </div>
+                  </li>
+                );
+              })}
+            </ol>
+
+            <div className="modal-foot">
+              {carga.id ? (
+                <button type="button" className="btn ghost" onClick={() => void apagar()}>
+                  <Trash2 size={14} aria-hidden="true" /> Apagar
+                </button>
+              ) : (
+                <span />
+              )}
+              <button type="submit" className="btn primary" disabled={salvando || !carga.paradas.length}>
+                <Save size={14} aria-hidden="true" /> {salvando ? 'Salvando…' : carga.id ? 'Salvar alterações' : 'Salvar montagem'}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {editor && dados && (
+        <EditorGrupo
+          grupo={editor.grupo}
+          sugestao={editor.sugestao}
+          lojas={dados.lojas}
+          grupoDaLoja={grupoDaLoja}
+          onFechar={() => setEditor(null)}
+          onSalvo={async (mensagem) => {
+            setEditor(null);
+            setAviso(mensagem);
+            setAba('grupos');
+            await recarregar();
+          }}
+        />
+      )}
+    </>
+  );
+}
+
+interface EditorProps {
+  grupo?: GrupoPcs;
+  sugestao?: SugestaoGrupoPcs;
+  lojas: LojaPcs[];
+  grupoDaLoja: Map<string, GrupoPcs>;
+  onFechar: () => void;
+  onSalvo: (mensagem: string) => Promise<void>;
+}
+
+function EditorGrupo({ grupo, sugestao, lojas, grupoDaLoja, onFechar, onSalvo }: EditorProps) {
+  const [nome, setNome] = useState(grupo?.nome ?? sugestao?.nome ?? '');
+  const [cor, setCor] = useState<string>(grupo?.cor ?? CORES[(grupo?.id ?? Math.floor(Math.random() * CORES.length)) % CORES.length]);
+  const [marcadas, setMarcadas] = useState<Set<string>>(
+    () => new Set((grupo?.lojas ?? sugestao?.lojas ?? []).map((l) => l.chave)),
+  );
+  const [filtro, setFiltro] = useState('');
+  const [erro, setErro] = useState<string | null>(null);
+  const [salvando, setSalvando] = useState(false);
+
+  const termo = filtro.trim().toLowerCase();
+  const visiveis = lojas
+    .filter((l) => !l.escritorio)
+    .filter((l) => marcadas.has(l.chave) || !termo || `${l.nome} ${l.cidade ?? ''}`.toLowerCase().includes(termo))
+    .sort((a, b) => Number(marcadas.has(b.chave)) - Number(marcadas.has(a.chave)) || b.vezes - a.vezes);
+
+  const alternar = (chave: string) =>
+    setMarcadas((atual) => {
+      const nova = new Set(atual);
+      if (nova.has(chave)) nova.delete(chave);
+      else nova.add(chave);
+      return nova;
+    });
+
+  const salvar = async (evento: FormEvent) => {
+    evento.preventDefault();
+    setSalvando(true);
+    try {
+      const escolhidas = lojas.filter((l) => marcadas.has(l.chave)).map((l) => ({ chave: l.chave, nome: l.nome }));
+      await api.montagemPcsGrupoSalvar({ nome, cor, lojas: escolhidas }, grupo?.id);
+      await onSalvo(grupo ? `Grupo ${nome} atualizado.` : `Grupo ${nome} criado com ${escolhidas.length} lojas.`);
+    } catch (causa) {
+      setErro(causa instanceof Error ? causa.message : 'Não consegui salvar o grupo.');
+      setSalvando(false);
+    }
+  };
+
+  const desfazer = async () => {
+    if (!grupo || !window.confirm(`Desfazer o grupo ${grupo.nome}? As lojas continuam no histórico.`)) return;
+    try {
+      await api.montagemPcsGrupoRemover(grupo.id);
+      await onSalvo(`Grupo ${grupo.nome} desfeito.`);
+    } catch (causa) {
+      setErro(causa instanceof Error ? causa.message : 'Não consegui desfazer o grupo.');
+    }
+  };
+
+  const titulo = grupo ? `Editar ${grupo.nome}` : 'Novo grupo de clientes';
+
+  return (
+    <div className="overlay" role="presentation" onMouseDown={(e) => e.target === e.currentTarget && onFechar()}>
+      <form className="modal cad-modal" role="dialog" aria-modal="true" aria-label={titulo} onSubmit={salvar}>
+        <div className="modal-head">
+          <div>
+            <span className="eyebrow">{sugestao ? `Sugestão · ${sugestao.motivo}` : 'Grupos PÇS'}</span>
+            <h2>{titulo}</h2>
+          </div>
+          <button type="button" className="btn ghost small" onClick={onFechar} aria-label="Fechar">
+            <X size={15} aria-hidden="true" />
+          </button>
+        </div>
+        <div className="cad-campos">
+          <label className="cad-campo">
+            <span>Nome do grupo</span>
+            <input value={nome} maxLength={80} required onChange={(e) => setNome(e.target.value)} />
+          </label>
+          <div className="cad-campo">
+            <span>Cor</span>
+            <div className="mpcs-cores" role="radiogroup" aria-label="Cor do grupo">
+              {CORES.map((c) => (
+                <button key={c} type="button" role="radio" aria-checked={cor === c} aria-label={c} className={cor === c ? 'ativa' : ''} style={{ background: c }} onClick={() => setCor(c)} />
+              ))}
+            </div>
+          </div>
+          <label className="cad-campo largo">
+            <span>Lojas ({marcadas.size} marcadas)</span>
+            <input value={filtro} onChange={(e) => setFiltro(e.target.value)} placeholder="Buscar loja ou cidade para acrescentar" />
+          </label>
+        </div>
+        <ul className="mpcs-escolha">
+          {visiveis.map((loja) => {
+            const dono = grupoDaLoja.get(loja.chave);
+            const deOutro = dono && dono.id !== grupo?.id;
+            return (
+              <li key={loja.chave}>
+                <label className={deOutro ? 'bloqueada' : ''}>
+                  <input type="checkbox" checked={marcadas.has(loja.chave)} disabled={Boolean(deOutro)} onChange={() => alternar(loja.chave)} />
+                  <span>
+                    <strong>{loja.nome}</strong>
+                    <small>
+                      {[loja.cidade, loja.uf].filter(Boolean).join('/') || 'cidade não informada'} · {loja.vezes}×
+                      {deOutro ? ` · já está em ${dono.nome}` : ''}
+                    </small>
+                  </span>
+                </label>
+              </li>
+            );
+          })}
+        </ul>
+        {erro && <p className="alert">{erro}</p>}
+        <div className="modal-foot">
+          {grupo ? (
+            <button type="button" className="btn ghost" onClick={() => void desfazer()}>
+              Desfazer grupo
+            </button>
+          ) : (
+            <span />
+          )}
+          <div>
+            <button type="button" className="btn ghost" onClick={onFechar}>
+              Cancelar
+            </button>
+            <button type="submit" className="btn primary" disabled={salvando || !nome.trim() || !marcadas.size}>
+              {salvando ? 'Salvando…' : grupo ? 'Salvar grupo' : 'Criar grupo'}
+            </button>
+          </div>
+        </div>
+      </form>
+    </div>
+  );
+}
