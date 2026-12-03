@@ -700,9 +700,21 @@
 .mpcs-novo-lojas small { color: var(--muted); }
 .mpcs-novo-acoes { display: flex; justify-content: flex-end; gap: 8px; }
 .mpcs-produto-carga header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; }
-.mpcs-produto-carga header > div:first-child { display: flex; flex-direction: column; gap: 2px; }
 .mpcs-produto-carga header strong { font-size: 13.5px; }
 .mpcs-produto-carga header span { font-size: 12px; color: var(--muted); }
+/* Produto recolhido: só o resumo, uma linha clicável; aberto mostra ações e lojas. */
+.mpcs-produto-carga:not(.aberto) { gap: 0; padding: 8px 12px; background: var(--surface); }
+.mpcs-produto-carga.aberto { border-color: var(--line-strong); }
+.mpcs-produto-toggle { flex: 1 1 240px; min-width: 0; display: flex; align-items: center; gap: 10px; padding: 4px 2px; margin: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; border-radius: 8px; }
+.mpcs-produto-toggle:hover strong { color: var(--blue); }
+.mpcs-produto-toggle:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+.mpcs-produto-titulo { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.mpcs-produto-titulo strong { color: var(--ink); overflow-wrap: anywhere; }
+.mpcs-produto-titulo .mpcs-produto-alerta { font-style: normal; color: var(--warn); font-weight: 600; }
+.mpcs-seta { flex: none; color: var(--muted); transform: rotate(-90deg); transition: transform .15s ease; }
+.mpcs-produto-carga.aberto .mpcs-seta { transform: none; color: var(--blue); }
+.mpcs-produto-corpo { display: flex; flex-direction: column; gap: 10px; }
+@media (prefers-reduced-motion: reduce) { .mpcs-seta { transition: none; } }
 .mpcs-produto-acoes { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .mpcs-preco-todos { display: inline-flex; gap: 4px; align-items: center; }
 .mpcs-preco-todos input { width: 90px; padding: 6px 8px; border-radius: 8px; border: 1px solid var(--line-strong); background: var(--surface); font: inherit; font-size: 12.5px; text-align: right; }
