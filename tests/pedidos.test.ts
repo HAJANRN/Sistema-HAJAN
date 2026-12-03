@@ -71,6 +71,37 @@ test('gera PDF, grava histórico e clone, e serve o download', async () => {
   assert.match(download.headers.get('content-type') ?? '', /application\/pdf/);
 });
 
+test('produto do cadastro vendido em caixa lançado em kg: a quantidade já é o peso', async () => {
+  const escrita = new DatabaseSync(api.db);
+  escrita.exec("DELETE FROM emissor_produtos WHERE codigo IN ('TSTKG1', 'TSTKG2')");
+  const produto = escrita.prepare('INSERT INTO emissor_produtos (codigo, descricao, unidade, peso, categoria) VALUES (?, ?, ?, ?, ?)');
+  produto.run('TSTKG1', 'PRODUTO EXEMPLO PECA', 'pç', 15.5, 'PÇS');
+  produto.run('TSTKG2', 'PRODUTO EXEMPLO CAIXA', 'cx', 10, 'CXS');
+  escrita.close();
+  const resposta = await api.post(
+    '/api/emissor/pedidos',
+    corpo({
+      numero: '7008',
+      entregas: [
+        {
+          cliente: 'Cliente A',
+          operacao: 9,
+          destino: '',
+          pesoManual: null,
+          produtos: [
+            { codigo: 'TSTKG1', descricao: 'PRODUTO EXEMPLO PECA', qtd: 78, unidade: 'kg', peso: 15.5, preco: 19.5, prazo: '30' },
+            { codigo: 'TSTKG2', descricao: 'PRODUTO EXEMPLO CAIXA', qtd: 2, unidade: 'cx', peso: 1, preco: 20, prazo: '30' },
+          ],
+        },
+      ],
+    }),
+  );
+  assert.equal(resposta.status, 200);
+  const resultado = await resposta.json();
+  // 78 kg da peça (não 78 × 15,5) + 2 cx com o peso do cadastro (10 kg), não o do corpo.
+  assert.equal(resultado.pedido.pesoTotal, 98);
+});
+
 test('ESC usa peso manual e não tem produtos', async () => {
   const resposta = await api.post(
     '/api/emissor/pedidos',

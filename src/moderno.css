@@ -717,6 +717,18 @@
 .mpcs-bloco-op3 header .cad-campo { flex: 1; }
 .mpcs-op3-rotulo { display: block; margin-top: 10px; font-size: 12px; color: var(--muted); }
 .mpcs-bloco-op3 .mpcs-escolha { max-height: 220px; background: var(--surface); }
+.mpcs-alca { flex: 0 0 auto; display: grid; place-items: center; width: 26px; height: 30px; padding: 0; border: 0; border-radius: 6px; background: transparent; color: var(--muted); cursor: grab; touch-action: none; }
+.mpcs-alca:hover, .mpcs-alca:focus-visible { background: var(--line); color: inherit; }
+.mpcs-arrastando { background: color-mix(in srgb, var(--line) 60%, transparent); box-shadow: inset 3px 0 0 #0b63a8; }
+.mpcs-arrastando .mpcs-alca { cursor: grabbing; }
+.mpcs-unidade { display: inline-flex; align-items: center; gap: 0; margin-top: 3px; }
+.mpcs-unidade button { border: 1px solid var(--line); background: transparent; color: var(--muted); font: inherit; font-size: 11.5px; padding: 2px 8px; cursor: pointer; }
+.mpcs-unidade button:first-child { border-radius: 6px 0 0 6px; }
+.mpcs-unidade button:nth-child(2) { border-radius: 0 6px 6px 0; border-left: 0; }
+.mpcs-unidade button.ativo { background: #0b63a8; border-color: #0b63a8; color: #fff; font-weight: 600; }
+.mpcs-unidade small { margin-left: 6px; }
+.mpcs-trocar { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px; margin: 6px 0; }
+.mpcs-trocar small { font-size: 11.5px; color: var(--muted); flex: 1 1 200px; }
 .mpcs-por-em { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0; font-size: 12px; color: var(--muted); }
 
 .mpcs-cores { display: flex; flex-wrap: wrap; gap: 8px; }

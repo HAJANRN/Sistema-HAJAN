@@ -253,12 +253,14 @@ router.post('/pedidos', async (req, res) => {
         if (!codigo || !Number.isFinite(qtd) || qtd < 1) {
           throw erro400(`entrega ${indice + 1}: produto com código ou quantidade inválida`);
         }
+        const unidade = String(produto.unidade ?? doCatalogo?.unidade ?? 'kg');
         return {
           codigo,
           descricao: String(produto.descricao ?? doCatalogo?.descricao ?? '').trim(),
           qtd,
-          unidade: String(produto.unidade ?? doCatalogo?.unidade ?? 'kg'),
-          peso: Number(doCatalogo?.peso ?? produto.peso ?? 1) || 1,
+          unidade,
+          // Produto do cadastro vendido em peça/caixa pode ir em kg: aí a quantidade já é o peso.
+          peso: doCatalogo && unidade.trim().toLowerCase() === 'kg' ? 1 : Number(doCatalogo?.peso ?? produto.peso ?? 1) || 1,
           preco: Number(produto.preco ?? 0) || 0,
           prazo: String(produto.prazo ?? dadosCliente?.prazo_padrao ?? ''),
           // categoria vazia conta como ausente: cai na do catálogo e, sem ela, em PÇS — o mesmo

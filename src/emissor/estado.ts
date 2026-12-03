@@ -184,7 +184,7 @@ export function aplicarClone(estadoAtual: Estado, payload: ClonePayload, base: B
           descricao: produto.descricao,
           qtd: numeroOu(produto.qtd, 0),
           unidade: produto.unidade || 'kg',
-          peso: catalogo ? catalogo.peso : numeroOu(produto.peso, 1),
+          peso: catalogo ? pesoDoCatalogo(catalogo.peso, produto.unidade || 'kg') : numeroOu(produto.peso, 1),
           preco: numeroOu(produto.preco, 0),
           prazo: produto.prazo || prazo,
           // O clone não traz categoria: o produto herdado do catálogo continua herdando
@@ -278,6 +278,14 @@ export function aplicarJbs(
       return Object.keys(jbs).length ? { ...entrega, jbs } : entrega;
     }),
   };
+}
+
+/**
+ * Peso por unidade de um produto do cadastro, como o servidor calcula: em kg é 1 (a quantidade já
+ * é o peso, mesmo para produto vendido em peça/caixa); nas outras unidades, o peso do cadastro.
+ */
+export function pesoDoCatalogo(pesoCadastro: number, unidade: string): number {
+  return String(unidade ?? '').trim().toLowerCase() === 'kg' ? 1 : pesoCadastro;
 }
 
 /** Aplica um campo do formulário convertendo o valor para o tipo da coluna. */
