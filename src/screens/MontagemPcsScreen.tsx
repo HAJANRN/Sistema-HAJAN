@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
-import { ArrowDown, ArrowUp, Layers, Pencil, Plus, Save, Search, Sparkles, Trash2, Truck, X } from 'lucide-react';
+import { ArrowDown, ArrowUp, FilePlus2, Layers, Package, Pencil, Plus, Save, Search, Sparkles, Trash2, Truck, X } from 'lucide-react';
 import {
   api,
   type FaturadoComoPcs,
@@ -8,9 +8,12 @@ import {
   type MontagemPcs,
   type PanoramaPcs,
   type ParadaPcs,
+  type PrecoAnteriorPcs,
+  type ProdutoParadaPcs,
   type SugestaoGrupoPcs,
 } from '../api';
-import { fmtKg, todayISO } from '../utils';
+import type { BaseEmissor, ClienteBase, PedidoDaMontagem, ProdutoBase } from '../emissor/tipos';
+import { fmtKg, fmtMoney, todayISO } from '../utils';
 
 const CORES = ['#0b63a8', '#13695d', '#94601f', '#84322c', '#4a3e86', '#1d7a4b', '#b56d0c', '#2e3a33'];
 const SEM_GRUPO = '#9aa39d';
@@ -63,14 +66,52 @@ const ORIGEM: Record<string, string> = {
   media: 'média',
   rateio: 'rateio',
   manual: 'digitado',
+  produtos: 'produtos',
 };
+
+// Mesma chave do servidor (montagemPcs.js): nome sem "#(...)#", sem "(código)", sem acento.
+const semAcento = (texto: string) => texto.normalize('NFD').replace(/[̀-ͯ]/g, '');
+const chaveNome = (nome: string) =>
+  semAcento(
+    String(nome ?? '')
+      .replace(/#\(.*?\)#/g, ' ')
+      .replace(/\(\s*\d+\s*\)\s*$/, ' ')
+      .toUpperCase(),
+  )
+    .replace(/[^A-Z0-9 ]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+const codigoNoNome = (nome: string) => /\((\d{3,})\)\s*$/.exec(String(nome ?? ''))?.[1] ?? null;
+/** Código do cadastro quando o nome traz "(1234567)"; senão o nome (como `chaveCliente` do servidor). */
+const chaveCliente = (nome: string) => {
+  const codigo = codigoNoNome(nome);
+  if (codigo && !/^0+$/.test(codigo)) return codigo;
+  return chaveNome(nome);
+};
+const ehEscritorio = (nome: string) => /^(ESC\b|SEM DESTINO)/i.test(String(nome ?? '').trim());
+
+const pesoDosProdutos = (produtos: ProdutoParadaPcs[]) => produtos.reduce((soma, p) => soma + p.qtd * p.peso, 0);
+const valorDosProdutos = (produtos: ProdutoParadaPcs[]) => produtos.reduce((soma, p) => soma + p.qtd * p.peso * p.preco, 0);
+const arredondar = (valor: number) => Math.round(valor * 1000) / 1000;
+
+/** Com produtos, o peso da parada é a soma deles; sem produtos volta a ser digitado. */
+function recalcularParada(parada: ParadaPcs): ParadaPcs {
+  const produtos = parada.produtos ?? [];
+  if (produtos.length) return { ...parada, kg: arredondar(pesoDosProdutos(produtos)), origem_kg: 'produtos', rateio_de: undefined };
+  if (parada.origem_kg === 'produtos') return { ...parada, kg: null, origem_kg: null };
+  return parada;
+}
+
+const produtoVazio = (): ProdutoParadaPcs => ({ codigo: '', descricao: '', qtd: 0, unidade: 'kg', peso: 1, preco: 0 });
 
 interface Props {
   pedidoInicial?: string | null;
   onPedidoAberto?: () => void;
+  /** Carga fechada: abre o Novo pedido já preenchido (lá o pedido é gravado e sai o PDF). */
+  onGerarPedido?: (pedido: PedidoDaMontagem) => void;
 }
 
-export function MontagemPcsScreen({ pedidoInicial, onPedidoAberto }: Props) {
+export function MontagemPcsScreen({ pedidoInicial, onPedidoAberto, onGerarPedido }: Props) {
   const [dados, setDados] = useState<PanoramaPcs | null>(null);
   const [salvas, setSalvas] = useState<MontagemPcs[]>([]);
   const [erro, setErro] = useState<string | null>(null);
@@ -81,6 +122,21 @@ export function MontagemPcsScreen({ pedidoInicial, onPedidoAberto }: Props) {
   const [editor, setEditor] = useState<{ grupo?: GrupoPcs; sugestao?: SugestaoGrupoPcs } | null>(null);
   const [carga, setCarga] = useState<MontagemPcs>(montagemVazia);
   const [salvando, setSalvando] = useState(false);
+  const [base, setBase] = useState<BaseEmissor | null>(null);
+  const [erroBase, setErroBase] = useState<string | null>(null);
+  const [comProdutos, setComProdutos] = useState<Set<string>>(() => new Set());
+
+  // Clientes e produtos do cadastro do Emissor (os mesmos do Novo pedido).
+  useEffect(() => {
+    const controle = new AbortController();
+    api
+      .emissorBase(controle.signal)
+      .then((dados) => !controle.signal.aborted && setBase(dados))
+      .catch((causa) => {
+        if (!controle.signal.aborted) setErroBase(causa instanceof Error ? causa.message : 'sem resposta do servidor');
+      });
+    return () => controle.abort();
+  }, []);
 
   const recarregar = useCallback(async () => {
     try {
@@ -127,6 +183,81 @@ export function MontagemPcsScreen({ pedidoInicial, onPedidoAberto }: Props) {
   const alterarCarga = (mudanca: Partial<MontagemPcs>) => setCarga((atual) => ({ ...atual, ...mudanca }));
   const alterarParadas = (fn: (paradas: ParadaPcs[]) => ParadaPcs[]) =>
     setCarga((atual) => ({ ...atual, paradas: fn(atual.paradas) }));
+  const alterarParada = (chave: string, fn: (parada: ParadaPcs) => ParadaPcs) =>
+    alterarParadas((paradas) => paradas.map((p) => (p.chave === chave ? recalcularParada(fn(p)) : p)));
+
+  const clientePorCodigo = useMemo(() => new Map((base?.clientes ?? []).map((c) => [c.codigo, c])), [base]);
+  const clientePorNome = useMemo(() => new Map((base?.clientes ?? []).map((c) => [c.nome, c])), [base]);
+  const clientesPorChave = useMemo(() => {
+    const mapa = new Map<string, ClienteBase[]>();
+    for (const c of base?.clientes ?? []) {
+      const chave = chaveNome(c.nome);
+      mapa.set(chave, [...(mapa.get(chave) ?? []), c]);
+    }
+    return mapa;
+  }, [base]);
+  // PÇS primeiro: é o que esta carga leva; os demais continuam disponíveis.
+  const produtosOrdenados = useMemo(
+    () =>
+      [...(base?.produtos ?? [])].sort(
+        (a, b) => Number(b.categoria.toUpperCase() === 'PÇS') - Number(a.categoria.toUpperCase() === 'PÇS'),
+      ),
+    [base],
+  );
+  const produtoPorRotulo = useMemo(() => {
+    const mapa = new Map<string, ProdutoBase>();
+    for (const p of base?.produtos ?? []) {
+      mapa.set(p.rotulo, p);
+      mapa.set(p.codigo, p);
+    }
+    return mapa;
+  }, [base]);
+
+  /** Cliente do cadastro pela loja: código da entrega, ou nome igual quando há um só. */
+  const clienteSugerido = (parada: ParadaPcs): string | null => {
+    const codigo = lojaPorChave.get(parada.chave)?.codigo;
+    if (codigo && clientePorCodigo.has(codigo)) return clientePorCodigo.get(codigo)!.nome;
+    const mesmos = clientesPorChave.get(parada.chave) ?? [];
+    return mesmos.length === 1 ? mesmos[0].nome : null;
+  };
+  const clienteDa = (parada: ParadaPcs) => parada.cliente ?? clienteSugerido(parada) ?? '';
+
+  const precoAnterior = (cliente: string, codigo: string): (PrecoAnteriorPcs & { de: 'cliente' | 'produto' }) | null => {
+    const precos = dados?.precos;
+    if (!precos || !codigo) return null;
+    const doCliente = cliente ? precos.porCliente[chaveCliente(cliente)]?.[codigo] : undefined;
+    if (doCliente) return { ...doCliente, de: 'cliente' };
+    const doProduto = precos.porProduto[codigo];
+    return doProduto ? { ...doProduto, de: 'produto' } : null;
+  };
+
+  const alterarProduto = (parada: ParadaPcs, indice: number, mudanca: Partial<ProdutoParadaPcs>) =>
+    alterarParada(parada.chave, (p) => ({
+      ...p,
+      produtos: (p.produtos ?? []).map((item, i) => (i === indice ? { ...item, ...mudanca } : item)),
+    }));
+
+  const escolherProduto = (parada: ParadaPcs, indice: number, texto: string) => {
+    const achado = produtoPorRotulo.get(texto.trim());
+    if (!achado) return alterarProduto(parada, indice, { codigo: '', descricao: texto });
+    const anterior = precoAnterior(clienteDa(parada), achado.codigo);
+    const atual = parada.produtos?.[indice];
+    alterarProduto(parada, indice, {
+      codigo: achado.codigo,
+      descricao: achado.descricao,
+      unidade: achado.unidade || 'kg',
+      peso: achado.peso || 1,
+      preco: atual?.preco ? atual.preco : anterior?.preco ?? 0,
+    });
+  };
+
+  const abrirProdutos = (chave: string) =>
+    setComProdutos((atual) => {
+      const nova = new Set(atual);
+      if (nova.has(chave)) nova.delete(chave);
+      else nova.add(chave);
+      return nova;
+    });
 
   const adicionarLojas = (lojas: LojaPcs[]) =>
     alterarParadas((paradas) => [
@@ -185,22 +316,94 @@ export function MontagemPcsScreen({ pedidoInicial, onPedidoAberto }: Props) {
   const escala = Math.max(capacidade ?? total, total, 1);
   const ocupacao = capacidade ? Math.round((total / capacidade) * 100) : null;
 
-  const salvar = async (evento?: FormEvent) => {
-    evento?.preventDefault();
-    if (!carga.paradas.length) return setErro('Coloque ao menos uma loja na carga antes de salvar.');
+  const valorTotal = carga.paradas.reduce((soma, p) => soma + valorDosProdutos(p.produtos ?? []), 0);
+  const comItens = carga.paradas.filter((p) => (p.produtos ?? []).length).length;
+
+  /** Grava a montagem (cliente sugerido entra como escolhido); devolve a salva ou null. */
+  const gravarMontagem = async (): Promise<MontagemPcs | null> => {
+    if (!carga.paradas.length) {
+      setErro('Coloque ao menos uma loja na carga antes de salvar.');
+      return null;
+    }
     setSalvando(true);
     try {
       const titulo = carga.titulo.trim() || `Montagem ${carga.rota ?? 'PÇS'} ${dataBr(carga.data_embarque)}`;
-      const salva = await api.montagemPcsSalvar({ ...carga, titulo });
+      const paradas = carga.paradas.map((p) => ({ ...p, cliente: clienteDa(p) || null }));
+      const salva = await api.montagemPcsSalvar({ ...carga, titulo, paradas });
       setCarga(salva);
-      setAviso(`Montagem "${salva.titulo}" salva.`);
       setErro(null);
       setSalvas(await api.montagemPcsListar());
+      return salva;
     } catch (causa) {
       setErro(causa instanceof Error ? causa.message : 'Não consegui salvar.');
+      return null;
     } finally {
       setSalvando(false);
     }
+  };
+
+  const salvar = async (evento?: FormEvent) => {
+    evento?.preventDefault();
+    const salva = await gravarMontagem();
+    if (salva) setAviso(`Montagem "${salva.titulo}" salva.`);
+  };
+
+  /** O que falta para virar pedido (as mesmas regras que o Novo pedido confere ao gerar). */
+  const pendenciasDoPedido = (): string[] => {
+    const lista: string[] = [];
+    carga.paradas.forEach((p, i) => {
+      const rotulo = `${i + 1}ª ${p.nome}`;
+      const cliente = clienteDa(p);
+      if (!cliente) lista.push(`${rotulo}: escolha o cliente do cadastro`);
+      else if (base && !clientePorNome.has(cliente)) lista.push(`${rotulo}: cliente "${cliente}" não está no cadastro`);
+      if (ehEscritorio(p.nome) || ehEscritorio(cliente)) {
+        if (!(Number(p.kg) > 0)) lista.push(`${rotulo}: escritório vai com o peso digitado`);
+        return;
+      }
+      const produtos = p.produtos ?? [];
+      if (!produtos.length) lista.push(`${rotulo}: ponha os produtos`);
+      if (produtos.some((item) => !item.codigo)) lista.push(`${rotulo}: escolha o produto em todas as linhas`);
+      if (produtos.some((item) => !(item.qtd >= 1))) lista.push(`${rotulo}: quantidade mínima 1`);
+    });
+    return lista;
+  };
+
+  const gerarPedido = async () => {
+    if (!onGerarPedido) return;
+    if (!base) return setErro('O cadastro de clientes e produtos ainda não carregou.');
+    const pendencias = pendenciasDoPedido();
+    if (pendencias.length) {
+      setAviso(null);
+      return setErro(`Antes de gerar o pedido: ${pendencias.join('; ')}.`);
+    }
+    const salva = await gravarMontagem();
+    if (!salva) return;
+    onGerarPedido({
+      titulo: salva.titulo,
+      data_embarque: salva.data_embarque,
+      data_entrega: salva.data_entrega,
+      entregas: salva.paradas.map((p) => {
+        const cliente = p.cliente ?? '';
+        if (ehEscritorio(p.nome) || ehEscritorio(cliente)) {
+          return { cliente, destino: 'SEM DESTINO', operacao: 3, peso_manual: p.kg, produtos: [] };
+        }
+        return {
+          cliente,
+          destino: 'SEM DESTINO',
+          operacao: 3,
+          produtos: (p.produtos ?? []).map((item) => ({
+            codigo: item.codigo,
+            descricao: item.descricao,
+            qtd: item.qtd,
+            unidade: item.unidade,
+            peso: item.peso,
+            preco: item.preco,
+            // Vazio: o Novo pedido usa o prazo do cadastro do cliente.
+            prazo: '',
+          })),
+        };
+      }),
+    });
   };
 
   const apagar = async () => {
@@ -234,12 +437,13 @@ export function MontagemPcsScreen({ pedidoInicial, onPedidoAberto }: Props) {
       <section className="panel">
         <div className="panel-head">
           <div>
-            <span className="eyebrow">Logística · PÇS</span>
+            <span className="eyebrow">Digitação de pedidos · PÇS</span>
             <h2>Montagem de carga</h2>
             <p className="panel-sub">
               Grupos de clientes que costumam ir juntos e a carreta montada parada por parada. Pesos vêm das notas
-              faturadas (média por loja ou rateio do que foi faturado para o CD da rede); o que não tem nota fica em
-              branco para digitar. Até {fmtKg(limite)} é bitruck; acima disso, carreta.
+              faturadas (média por loja ou rateio do que foi faturado para o CD da rede) ou dos produtos de cada parada.
+              Até {fmtKg(limite)} é bitruck; acima disso, carreta. Com produtos e preços em todas as paradas,{' '}
+              <strong>Gerar pedido</strong> abre o Novo pedido preenchido para gravar e tirar o PDF.
             </p>
           </div>
           <div className="panel-head-side mpcs-abrir">
@@ -474,6 +678,15 @@ export function MontagemPcsScreen({ pedidoInicial, onPedidoAberto }: Props) {
                   {ocupacao != null ? ` · ${ocupacao}% ocupado` : ''}
                 </span>
               </div>
+              {comItens > 0 && (
+                <div>
+                  <Package size={16} aria-hidden="true" />
+                  <strong>{fmtMoney(valorTotal)}</strong>
+                  <span>
+                    produtos em {comItens} de {carga.paradas.length} parada(s)
+                  </span>
+                </div>
+              )}
               {carga.pedido_id && (
                 <div>
                   <strong>{carga.kg_faturado != null ? fmtKg(carga.kg_faturado) : 'sem faturamento'}</strong>
@@ -543,9 +756,26 @@ export function MontagemPcsScreen({ pedidoInicial, onPedidoAberto }: Props) {
                 </button>
               </div>
             </div>
+            {erroBase && <p className="alert">Cadastro de clientes e produtos indisponível ({erroBase}): dá para montar a carga, mas não para pôr produtos.</p>}
+            <datalist id="mpcs-clientes">
+              {(base?.clientes ?? []).map((c) => (
+                <option key={c.codigo + c.nome} value={c.nome} />
+              ))}
+            </datalist>
+            <datalist id="mpcs-produtos">
+              {produtosOrdenados.map((p) => (
+                <option key={p.codigo} value={p.rotulo}>
+                  {p.categoria}
+                </option>
+              ))}
+            </datalist>
             <ol className="mpcs-paradas">
               {carga.paradas.map((parada, indice) => {
                 const grupo = parada.grupo_id != null ? grupoPorId.get(parada.grupo_id) : grupoDaLoja.get(parada.chave);
+                const produtos = parada.produtos ?? [];
+                const aberta = comProdutos.has(parada.chave);
+                const escritorio = ehEscritorio(parada.nome);
+                const cliente = clienteDa(parada);
                 return (
                   <li key={parada.chave}>
                     <span className="mpcs-num" style={{ background: corDoGrupo(grupo) }}>
@@ -567,6 +797,8 @@ export function MontagemPcsScreen({ pedidoInicial, onPedidoAberto }: Props) {
                       value={parada.kg ?? ''}
                       placeholder="kg"
                       aria-label={`Peso de ${parada.nome}`}
+                      readOnly={produtos.length > 0}
+                      title={produtos.length ? 'Soma dos produtos' : undefined}
                       onChange={(e) => {
                         const valor = e.target.value === '' ? null : Number(e.target.value);
                         alterarParadas((paradas) =>
@@ -574,6 +806,17 @@ export function MontagemPcsScreen({ pedidoInicial, onPedidoAberto }: Props) {
                         );
                       }}
                     />
+                    {!escritorio && (
+                      <button
+                        type="button"
+                        className={`btn small ${produtos.length ? 'ghost' : ''} mpcs-btn-produtos`}
+                        aria-expanded={aberta}
+                        onClick={() => abrirProdutos(parada.chave)}
+                      >
+                        <Package size={13} aria-hidden="true" />
+                        {produtos.length ? `${produtos.length} produto(s) · ${fmtMoney(valorDosProdutos(produtos))}` : 'Produtos'}
+                      </button>
+                    )}
                     <div className="mpcs-acoes">
                       <button type="button" className="btn ghost small" disabled={indice === 0} onClick={() => mover(indice, -1)} aria-label="Subir">
                         <ArrowUp size={13} aria-hidden="true" />
@@ -585,6 +828,117 @@ export function MontagemPcsScreen({ pedidoInicial, onPedidoAberto }: Props) {
                         <X size={13} aria-hidden="true" />
                       </button>
                     </div>
+                    {(aberta || escritorio) && (
+                      <div className="mpcs-itens">
+                        <label className="mpcs-cliente">
+                          <span>Cliente no pedido</span>
+                          <input
+                            list="mpcs-clientes"
+                            value={cliente}
+                            placeholder={base ? 'Nome ou código do cadastro' : 'Carregando cadastro…'}
+                            aria-label={`Cliente do pedido para ${parada.nome}`}
+                            onChange={(e) => alterarParada(parada.chave, (p) => ({ ...p, cliente: e.target.value }))}
+                          />
+                          {!parada.cliente && cliente && <small>sugerido pelo cadastro</small>}
+                          {base && cliente && !clientePorNome.has(cliente) && <small className="mpcs-alerta">fora do cadastro</small>}
+                        </label>
+                        {escritorio ? (
+                          <p className="mpcs-info">Escritório: vai no pedido com o peso digitado, sem produtos.</p>
+                        ) : (
+                          <>
+                            {produtos.length > 0 && (
+                              <table className="mpcs-tabela-itens">
+                                <thead>
+                                  <tr>
+                                    <th>Produto</th>
+                                    <th>Qtd</th>
+                                    <th>Preço (R$/kg)</th>
+                                    <th>Peso</th>
+                                    <th>Valor</th>
+                                    <th aria-label="Ações" />
+                                  </tr>
+                                </thead>
+                                <tbody>
+                                  {produtos.map((item, i) => {
+                                    const anterior = precoAnterior(cliente, item.codigo);
+                                    return (
+                                      <tr key={i}>
+                                        <td>
+                                          <input
+                                            list="mpcs-produtos"
+                                            value={item.codigo ? `${item.codigo} - ${item.descricao}` : item.descricao}
+                                            placeholder="Código ou nome"
+                                            aria-label={`Produto ${i + 1} de ${parada.nome}`}
+                                            onChange={(e) => escolherProduto(parada, i, e.target.value)}
+                                          />
+                                          {anterior && (
+                                            <small>
+                                              último {anterior.de === 'cliente' ? 'deste cliente' : 'do produto'}: R$ {anterior.preco.toFixed(2).replace('.', ',')}
+                                              {' '}(pedido {anterior.numero})
+                                              {item.preco !== anterior.preco && (
+                                                <button type="button" className="mpcs-link" onClick={() => alterarProduto(parada, i, { preco: anterior.preco })}>
+                                                  usar
+                                                </button>
+                                              )}
+                                            </small>
+                                          )}
+                                        </td>
+                                        <td>
+                                          <input
+                                            type="number"
+                                            min={0}
+                                            step="any"
+                                            value={item.qtd || ''}
+                                            aria-label={`Quantidade (${item.unidade})`}
+                                            onChange={(e) => alterarProduto(parada, i, { qtd: e.target.value === '' ? 0 : Number(e.target.value) })}
+                                          />
+                                          <small>
+                                            {item.unidade}
+                                            {item.peso !== 1 ? ` × ${item.peso} kg` : ''}
+                                          </small>
+                                        </td>
+                                        <td>
+                                          <input
+                                            type="number"
+                                            min={0}
+                                            step="any"
+                                            value={item.preco || ''}
+                                            aria-label="Preço por kg"
+                                            onChange={(e) => alterarProduto(parada, i, { preco: e.target.value === '' ? 0 : Number(e.target.value) })}
+                                          />
+                                        </td>
+                                        <td className="num">{fmtKg(item.qtd * item.peso)}</td>
+                                        <td className="num">{fmtMoney(item.qtd * item.peso * item.preco)}</td>
+                                        <td>
+                                          <button
+                                            type="button"
+                                            className="btn ghost small"
+                                            aria-label="Tirar produto"
+                                            onClick={() =>
+                                              alterarParada(parada.chave, (p) => ({ ...p, produtos: (p.produtos ?? []).filter((_, j) => j !== i) }))
+                                            }
+                                          >
+                                            <X size={13} aria-hidden="true" />
+                                          </button>
+                                        </td>
+                                      </tr>
+                                    );
+                                  })}
+                                </tbody>
+                              </table>
+                            )}
+                            <button
+                              type="button"
+                              className="btn ghost small"
+                              disabled={!base}
+                              onClick={() => alterarParada(parada.chave, (p) => ({ ...p, produtos: [...(p.produtos ?? []), produtoVazio()] }))}
+                            >
+                              <Plus size={13} aria-hidden="true" /> Produto
+                            </button>
+                          </>
+                        )}
+                      </div>
+                    )}
                   </li>
                 );
               })}
@@ -598,9 +952,16 @@ export function MontagemPcsScreen({ pedidoInicial, onPedidoAberto }: Props) {
               ) : (
                 <span />
               )}
-              <button type="submit" className="btn primary" disabled={salvando || !carga.paradas.length}>
-                <Save size={14} aria-hidden="true" /> {salvando ? 'Salvando…' : carga.id ? 'Salvar alterações' : 'Salvar montagem'}
-              </button>
+              <div>
+                <button type="submit" className="btn ghost" disabled={salvando || !carga.paradas.length}>
+                  <Save size={14} aria-hidden="true" /> {salvando ? 'Salvando…' : carga.id ? 'Salvar alterações' : 'Salvar montagem'}
+                </button>
+                {onGerarPedido && (
+                  <button type="button" className="btn primary" disabled={salvando || !carga.paradas.length || !base} onClick={() => void gerarPedido()}>
+                    <FilePlus2 size={14} aria-hidden="true" /> Gerar pedido
+                  </button>
+                )}
+              </div>
             </div>
           </form>
         </div>

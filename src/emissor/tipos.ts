@@ -210,3 +210,12 @@ export interface InstrucaoMontadaJbs extends PedidoJbs {
   instrucao: string;
   naLista: boolean;
 }
+
+/** Pedido montado na Montagem PÇS, para abrir no formulário de Novo pedido. */
+export interface PedidoDaMontagem {
+  titulo: string;
+  /** Datas ISO (AAAA-MM-DD). */
+  data_embarque: string | null;
+  data_entrega: string | null;
+  entregas: CloneEntrega[];
+}

@@ -377,7 +377,60 @@ export function panorama(db = banco()) {
     sugestoes: sugerirGrupos(db, lojas, faturados),
     rotas,
     pedidos,
+    precos: ultimosPrecos(db),
   };
+}
+
+/**
+ * Chave do cliente para o último preço: o código do cadastro quando o nome traz "(1234567)";
+ * sem código (ou "(0)", dos escritórios) vale o nome. A tela usa a mesma regra.
+ */
+export function chaveCliente(nome) {
+  const codigo = codigoNoNome(nome);
+  if (codigo && !/^0+$/.test(codigo)) return codigo;
+  return chaveLoja(nome) || null;
+}
+
+/** Código do produto no clone: `codigo` (este sistema) ou o rótulo "119 - Língua" do Emissor Local. */
+function codigoDoProduto(produto) {
+  const codigo = String(produto?.codigo ?? '').trim();
+  if (codigo) return codigo;
+  return /^\s*([^\s-][^-]*?)\s+-\s/.exec(String(produto?.produto ?? ''))?.[1]?.trim() ?? '';
+}
+
+/**
+ * Último preço usado em pedidos emitidos (clone de cada pedido), por cliente e produto e só por
+ * produto. Preço zero não conta (linha de brinde/ajuste). Nada é estimado: sem histórico fica de fora.
+ */
+export function ultimosPrecos(db) {
+  const porCliente = {};
+  const porProduto = {};
+  let linhas = [];
+  try {
+    linhas = db.prepare('SELECT numero, criado_em, payload FROM emissor_pedidos_clonagem ORDER BY criado_em, numero').all();
+  } catch {
+    return { porCliente, porProduto };
+  }
+  for (const linha of linhas) {
+    let payload;
+    try {
+      payload = JSON.parse(linha.payload);
+    } catch {
+      continue;
+    }
+    for (const entrega of Array.isArray(payload?.entregas) ? payload.entregas : []) {
+      const cliente = chaveCliente(entrega?.cliente);
+      for (const produto of Array.isArray(entrega?.produtos) ? entrega.produtos : []) {
+        const codigo = codigoDoProduto(produto);
+        const preco = Number(produto?.preco);
+        if (!codigo || !Number.isFinite(preco) || preco <= 0) continue;
+        const registro = { preco, numero: String(linha.numero), data: String(linha.criado_em ?? '').slice(0, 10) };
+        porProduto[codigo] = registro;
+        if (cliente) (porCliente[cliente] ??= {})[codigo] = registro;
+      }
+    }
+  }
+  return { porCliente, porProduto };
 }
 
 const COR = /^#[0-9a-f]{6}$/i;
@@ -469,6 +522,32 @@ export function descartarSugestao(marca, db = banco()) {
 // ---------------------------------------------------------------------------
 
 const DATA = /^\d{4}-\d{2}-\d{2}$/;
+const ORIGENS = new Set(['nota', 'media', 'rateio', 'manual', 'produtos']);
+
+/** Produtos de uma parada: código, quantidade, peso por unidade e preço por kg (como no pedido). */
+function validarProdutos(lista, nome) {
+  const produtos = Array.isArray(lista) ? lista : [];
+  if (produtos.length > 40) throw erro(`no máximo 40 produtos em ${nome}`);
+  return produtos.map((p) => {
+    const codigo = String(p?.codigo ?? '').trim().slice(0, 30);
+    if (!codigo) throw erro(`escolha o produto em ${nome}`);
+    const numero = (valor, campo, maximo) => {
+      const n = Number(valor);
+      if (valor === '' || valor == null || !Number.isFinite(n) || n < 0 || n > maximo) {
+        throw erro(`${campo} inválido em ${nome} (produto ${codigo})`);
+      }
+      return n;
+    };
+    return {
+      codigo,
+      descricao: String(p.descricao ?? '').trim().slice(0, 120),
+      qtd: numero(p.qtd, 'quantidade', 100000),
+      unidade: String(p.unidade || 'kg').trim().slice(0, 10),
+      peso: numero(p.peso ?? 1, 'peso', 10000),
+      preco: numero(p.preco ?? 0, 'preço', 100000),
+    };
+  });
+}
 
 function validarMontagem(entrada) {
   const titulo = String(entrada.titulo ?? '').trim() || 'Montagem PÇS';
@@ -495,13 +574,26 @@ function validarMontagem(entrada) {
       kg = Number(kg);
       if (!Number.isFinite(kg) || kg < 0 || kg > 80000) throw erro(`peso inválido em ${nome}`);
     }
+    const produtos = validarProdutos(parada.produtos, nome);
+    let origem = ORIGENS.has(parada.origem_kg) ? parada.origem_kg : null;
+    if (produtos.length) {
+      // Com produtos, o peso da parada é a soma deles (o mesmo cálculo do pedido).
+      kg = Math.round(produtos.reduce((soma, p) => soma + p.qtd * p.peso, 0) * 1000) / 1000;
+      if (kg > 80000) throw erro(`peso inválido em ${nome}`);
+      origem = 'produtos';
+    } else if (kg == null) origem = null;
+    const cliente = String(parada.cliente ?? '').trim().slice(0, 160) || null;
     return {
       chave: chaveLoja(parada.chave ?? nome),
       nome,
       cidade: parada.cidade ? String(parada.cidade).slice(0, 80) : null,
       uf: parada.uf ? String(parada.uf).slice(0, 2).toUpperCase() : null,
       kg,
+      origem_kg: origem,
+      ...(origem === 'rateio' && parada.rateio_de ? { rateio_de: String(parada.rateio_de).slice(0, 160) } : {}),
       grupo_id: Number.isInteger(parada.grupo_id) ? parada.grupo_id : null,
+      cliente,
+      produtos,
     };
   });
   if (paradas.length > 60) throw erro('no máximo 60 paradas por montagem');

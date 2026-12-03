@@ -28,6 +28,7 @@ import { FinanceiroPagarScreen } from './screens/FinanceiroPagarScreen';
 import { FinanceiroReceberScreen } from './screens/FinanceiroReceberScreen';
 import { FinanceiroDashboardScreen } from './screens/FinanceiroDashboardScreen';
 import { EmissorPedidoScreen } from './screens/EmissorPedidoScreen';
+import type { PedidoDaMontagem } from './emissor/tipos';
 import { ImportarPlanilhasScreen } from './screens/ImportarPlanilhasScreen';
 import { CadastrosScreen } from './screens/CadastrosScreen';
 import { MontagemPcsScreen } from './screens/MontagemPcsScreen';
@@ -56,6 +57,7 @@ const MENU: { grupo: string; itens: { rota: Rota; label: string; icone: LucideIc
     grupo: 'Digitação de pedidos',
     itens: [
       { rota: 'novo-pedido', label: 'Novo pedido', icone: FilePlus2 },
+      { rota: 'montagem-pcs', label: 'Montagem PÇS', icone: Container },
       { rota: 'importar-planilhas', label: 'Importar dados', icone: Upload },
       { rota: 'pedidos-emitidos', label: 'Pedidos emitidos', icone: FileText },
     ],
@@ -64,7 +66,6 @@ const MENU: { grupo: string; itens: { rota: Rota; label: string; icone: LucideIc
     grupo: 'Logística',
     itens: [
       { rota: 'cargas', label: 'Cargas', icone: Truck },
-      { rota: 'montagem-pcs', label: 'Montagem PÇS', icone: Container },
       { rota: 'anomalias', label: 'Anomalias', icone: TriangleAlert },
       { rota: 'logistica-dashboard', label: 'Dashboard', icone: LayoutDashboard },
     ],
@@ -161,6 +162,8 @@ export default function App() {
 
   const [pedidoMontagem, setPedidoMontagem] = useState<string | null>(null);
   const limparPedidoMontagem = useCallback(() => setPedidoMontagem(null), []);
+  const [montagemParaPedido, setMontagemParaPedido] = useState<PedidoDaMontagem | null>(null);
+  const limparMontagemParaPedido = useCallback(() => setMontagemParaPedido(null), []);
 
   const navegar = (nova: Rota) => {
     if (rota === 'cargas' && openOrderId === null) painelRolado.current = window.scrollY;
@@ -364,11 +367,20 @@ export default function App() {
               }}
             />
           )}
-          {rota === 'novo-pedido' && <EmissorPedidoScreen />}
+          {rota === 'novo-pedido' && (
+            <EmissorPedidoScreen montagem={montagemParaPedido} onMontagemAplicada={limparMontagemParaPedido} />
+          )}
           {rota === 'importar-planilhas' && <ImportarPlanilhasScreen />}
           {rota === 'cadastros' && <CadastrosScreen />}
           {rota === 'montagem-pcs' && openOrderId === null && (
-            <MontagemPcsScreen pedidoInicial={pedidoMontagem} onPedidoAberto={limparPedidoMontagem} />
+            <MontagemPcsScreen
+              pedidoInicial={pedidoMontagem}
+              onPedidoAberto={limparPedidoMontagem}
+              onGerarPedido={(pedido) => {
+                setMontagemParaPedido(pedido);
+                navegar('novo-pedido');
+              }}
+            />
           )}
         </main>
       </div>

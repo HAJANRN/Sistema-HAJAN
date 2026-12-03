@@ -264,6 +264,11 @@ export interface PanoramaPcs {
   sugestoes: SugestaoGrupoPcs[];
   rotas: { rota: string; pedidos: number; ultimo: string | null }[];
   pedidos: { id: string; numero: number; rota: string; embarque: string | null; entrega: string | null; placa: string | null }[];
+  /** Último preço dos pedidos emitidos: por cliente (código ou nome) e produto, e só por produto. */
+  precos: {
+    porCliente: Record<string, Record<string, PrecoAnteriorPcs>>;
+    porProduto: Record<string, PrecoAnteriorPcs>;
+  };
 }
 
 export interface ParadaPcs {
@@ -272,9 +277,29 @@ export interface ParadaPcs {
   cidade: string | null;
   uf: string | null;
   kg: number | null;
-  origem_kg?: 'nota' | 'media' | 'rateio' | 'manual' | null;
+  origem_kg?: 'nota' | 'media' | 'rateio' | 'manual' | 'produtos' | null;
   rateio_de?: string;
   grupo_id: number | null;
+  /** Cliente do cadastro do Emissor que vai no pedido (nome com o código). */
+  cliente?: string | null;
+  produtos?: ProdutoParadaPcs[];
+}
+
+export interface ProdutoParadaPcs {
+  codigo: string;
+  descricao: string;
+  qtd: number;
+  unidade: string;
+  /** Peso por unidade (kg); 1 para produto vendido em kg. */
+  peso: number;
+  /** Preço por kg, como no pedido. */
+  preco: number;
+}
+
+export interface PrecoAnteriorPcs {
+  preco: number;
+  numero: string;
+  data: string;
 }
 
 export interface MontagemPcs {

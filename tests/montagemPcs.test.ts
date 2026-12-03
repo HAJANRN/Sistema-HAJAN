@@ -145,3 +145,61 @@ test('montagem salva, valida e apaga', () => {
   m.apagarMontagem(salva.id, db);
   assert.equal(m.listarMontagens(db).length, 0);
 });
+
+test('produtos da parada: peso vem da soma, valida código e números', () => {
+  const db = banco();
+  const salva = m.salvarMontagem(
+    {
+      paradas: [
+        {
+          nome: 'SUP. BETA SUL',
+          cliente: 'SUP BETA SUL (2222)',
+          kg: 999,
+          produtos: [
+            { codigo: '10', descricao: 'Produto Teste', qtd: 100, unidade: 'kg', peso: 1, preco: 20 },
+            { codigo: '11', descricao: 'Peça Teste', qtd: 5, unidade: 'pc', peso: 12.5, preco: 30 },
+          ],
+        },
+        { nome: 'ESC ESCRITORIO FICTICIO', kg: 300, origem_kg: 'manual' },
+      ],
+    },
+    null,
+    db,
+  );
+  assert.equal(salva.paradas[0].kg, 162.5);
+  assert.equal(salva.paradas[0].origem_kg, 'produtos');
+  assert.equal(salva.paradas[0].cliente, 'SUP BETA SUL (2222)');
+  assert.equal(salva.paradas[0].produtos.length, 2);
+  assert.deepEqual([salva.paradas[1].kg, salva.paradas[1].origem_kg, salva.paradas[1].produtos], [300, 'manual', []]);
+  assert.throws(() => m.salvarMontagem({ paradas: [{ nome: 'X', produtos: [{ codigo: '', qtd: 1 }] }] }, null, db), /escolha o produto em X/);
+  assert.throws(() => m.salvarMontagem({ paradas: [{ nome: 'X', produtos: [{ codigo: '1', qtd: -1 }] }] }, null, db), /quantidade inválido/);
+  assert.throws(() => m.salvarMontagem({ paradas: [{ nome: 'X', produtos: [{ codigo: '1', qtd: 1, preco: 'abc' }] }] }, null, db), /preço inválido/);
+});
+
+test('último preço: por cliente (código) e por produto, do pedido mais recente; preço zero não conta', () => {
+  const db = banco();
+  db.exec('CREATE TABLE emissor_pedidos_clonagem (numero TEXT PRIMARY KEY, criado_em TEXT, payload TEXT)');
+  const clone = (numero: string, quando: string, entregas: object[]) =>
+    db.prepare('INSERT INTO emissor_pedidos_clonagem VALUES (?, ?, ?)').run(numero, quando, JSON.stringify({ numero, entregas }));
+  clone('900', '2026-11-01T10:00:00', [
+    { cliente: 'SUP BETA SUL (2222)', produtos: [{ codigo: '10', preco: 18 }] },
+    // formato do Emissor Local: rótulo "código - descrição" em `produto`
+    { cliente: 'REDE ALFA LOJA CENTRO (111)', produtos: [{ produto: '11 - Peça Teste', preco: 25 }] },
+  ]);
+  clone('901', '2026-11-08T10:00:00', [
+    { cliente: 'SUP BETA SUL (2222)', produtos: [{ codigo: '10', preco: 19.5 }, { codigo: '11', preco: 0 }] },
+    { cliente: 'ESC ESCRITORIO FICTICIO (0)', produtos: [{ codigo: '10', preco: 21 }] },
+    'lixo',
+  ]);
+  db.prepare('INSERT INTO emissor_pedidos_clonagem VALUES (?, ?, ?)').run('902', '2026-11-09T10:00:00', '{quebrado');
+  const { porCliente, porProduto } = m.ultimosPrecos(db);
+  assert.deepEqual(porCliente['2222']['10'], { preco: 19.5, numero: '901', data: '2026-11-08' });
+  assert.equal(porCliente['2222']['11'], undefined);
+  assert.equal(porCliente['111']['11'].preco, 25);
+  assert.equal(porCliente['ESC ESCRITORIO FICTICIO']['10'].preco, 21);
+  assert.equal(porProduto['10'].preco, 21);
+  assert.equal(porProduto['11'].numero, '900');
+  assert.ok(m.panorama(db).precos.porProduto['10']);
+  // sem a tabela do Emissor: vazio, sem erro
+  assert.deepEqual(m.ultimosPrecos(banco()), { porCliente: {}, porProduto: {} });
+});
