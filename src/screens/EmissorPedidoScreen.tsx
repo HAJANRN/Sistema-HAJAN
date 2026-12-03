@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useReducer, useState } from 'react';
+import { useCallback, useEffect, useReducer, useRef, useState } from 'react';
 import { api } from '../api';
 import { estadoInicial, reduzir } from '../emissor/estado';
-import type { BaseEmissor } from '../emissor/tipos';
+import type { BaseEmissor, PedidoDaMontagem } from '../emissor/tipos';
 import { Clonagem } from './emissor/Clonagem';
 import { DadosGerais } from './emissor/DadosGerais';
 import { EntregaCard } from './emissor/EntregaCard';
@@ -10,7 +10,13 @@ import { ImportarJbs } from './emissor/ImportarJbs';
 import { PainelCredito } from './emissor/PainelCredito';
 import { ResumoCarga } from './emissor/ResumoCarga';
 
-export function EmissorPedidoScreen() {
+interface Props {
+  /** Carga fechada na Montagem PÇS: entra no formulário uma vez e o App a descarta. */
+  montagem?: PedidoDaMontagem | null;
+  onMontagemAplicada?: () => void;
+}
+
+export function EmissorPedidoScreen({ montagem = null, onMontagemAplicada }: Props = {}) {
   const [base, setBase] = useState<BaseEmissor | null>(null);
   const [chave, setChave] = useState(0);
   const [erro, setErro] = useState<string | null>(null);
@@ -81,17 +87,56 @@ export function EmissorPedidoScreen() {
     );
   }
 
-  return <Formulario key={chave} base={base} onNovo={iniciarNovo} />;
+  return (
+    <Formulario key={chave} base={base} onNovo={iniciarNovo} montagem={montagem} onMontagemAplicada={onMontagemAplicada} />
+  );
 }
+
+/** ISO → dd/mm/aaaa, o formato de data do payload de clone. */
+const isoParaBr = (iso: string | null | undefined) => {
+  const achado = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso ?? '');
+  return achado ? `${achado[3]}/${achado[2]}/${achado[1]}` : '';
+};
 
 function Formulario({
   base,
   onNovo,
+  montagem,
+  onMontagemAplicada,
 }: {
+  montagem: PedidoDaMontagem | null;
+  onMontagemAplicada?: () => void;
   base: BaseEmissor;
   onNovo: (numeroEmitido: string) => Promise<string | null>;
 }) {
   const [estado, dispatch] = useReducer(reduzir, base, estadoInicial);
+  const [daMontagem, setDaMontagem] = useState<string | null>(null);
+  const aplicada = useRef(false);
+
+  // A carga da montagem entra como um clone: número, A/C, local e unidade continuam os do
+  // formulário (próximo número da série); entregas, produtos, preços e datas vêm da montagem.
+  useEffect(() => {
+    if (!montagem || aplicada.current) return;
+    aplicada.current = true;
+    const dados = estado.dados;
+    dispatch({
+      tipo: 'aplicarClone',
+      base,
+      payload: {
+        numero: dados.numero,
+        atencao: dados.atencao,
+        local: dados.local,
+        unidade: dados.unidade,
+        observacao: dados.observacao,
+        data_pedido: isoParaBr(dados.dataEmissao),
+        data_embarque: isoParaBr(montagem.data_embarque) || isoParaBr(dados.dataEmbarque),
+        data_entrega: isoParaBr(montagem.data_entrega) || isoParaBr(dados.dataEntrega),
+        entregas: montagem.entregas,
+      },
+    });
+    setDaMontagem(montagem.titulo);
+    onMontagemAplicada?.();
+  }, [montagem, base, estado.dados, onMontagemAplicada]);
 
   return (
     <section className="emissor-screen">
@@ -108,6 +153,13 @@ function Formulario({
           <option key={destino} value={destino} />
         ))}
       </datalist>
+
+      {daMontagem && (
+        <p className="cad-aviso">
+          Carga da montagem "{daMontagem}" carregada. Confira número, unidade e datas e clique em Gerar pedido para
+          gravar e tirar o PDF.
+        </p>
+      )}
 
       <Clonagem dispatch={dispatch} base={base} />
       <ImportarJbs dispatch={dispatch} base={base} />
