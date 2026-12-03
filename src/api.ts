@@ -21,6 +21,36 @@ import type {
   RelatorioJbs,
 } from './emissor/tipos';
 
+/** Cadastros Base: definição de campo vinda do servidor (GET /api/cadastros/campos). */
+export interface CadastroCampo {
+  nome: string;
+  rotulo: string;
+  tipo: 'texto' | 'codigo' | 'enum' | 'numero' | 'inteiro' | 'booleano' | 'data' | 'uf' | 'cnpj' | 'cpf' | 'placa' | 'ncm' | 'email' | 'ref';
+  obrigatorio: boolean;
+  opcoes?: { valor: string; rotulo: string }[];
+  ref?: string;
+  max?: number;
+  min?: number;
+}
+export interface CadastroDefinicao {
+  rotulo: string;
+  campos: CadastroCampo[];
+}
+export type CadastroRegistro = {
+  id: number;
+  ativo: number;
+  origem: 'manual' | 'importado';
+  criado_em: string;
+  atualizado_em: string;
+  lojas?: CadastroRegistro[];
+} & Record<string, unknown>;
+export interface CadastroLista {
+  total: number;
+  pagina: number;
+  limite: number;
+  itens: CadastroRegistro[];
+}
+
 /** O servidor pode demorar ao gravar a anomalia no S:; 20 s evita marcar como offline sem motivo. */
 const TIMEOUT_MS = 20_000;
 const UPLOAD_TIMEOUT_MS = 120_000;
@@ -303,6 +333,28 @@ export const api = {
       `/api/notas?nf=${encodeURIComponent(casamentos.join(","))}&inst=${encodeURIComponent(instFiliais.join(","))}`,
       { signal },
     ),
+  cadastrosCampos: () => request<Record<string, CadastroDefinicao>>('/api/cadastros/campos'),
+  cadastrosResumo: () => request<Record<string, number>>('/api/cadastros/resumo'),
+  cadastrosImportar: () =>
+    request<{ acrescentados: Record<string, number>; resumo: Record<string, number> }>('/api/cadastros/importar', {
+      method: 'POST',
+    }),
+  cadastrosListar: (
+    entidade: string,
+    params: { q?: string; ativos?: 'sim' | 'nao' | 'todos'; pagina?: number; limite?: number; [filtro: string]: string | number | undefined },
+    signal?: AbortSignal,
+  ) => {
+    const busca = new URLSearchParams();
+    for (const [chave, valor] of Object.entries(params)) if (valor !== undefined && valor !== '') busca.set(chave, String(valor));
+    return request<CadastroLista>(`/api/cadastros/${entidade}?${busca}`, { signal });
+  },
+  cadastroObter: (entidade: string, id: number) => request<CadastroRegistro>(`/api/cadastros/${entidade}/${id}`),
+  cadastroCriar: (entidade: string, dados: Record<string, unknown>) =>
+    request<CadastroRegistro>(`/api/cadastros/${entidade}`, { method: 'POST', body: JSON.stringify(dados) }),
+  cadastroAtualizar: (entidade: string, id: number, dados: Record<string, unknown>) =>
+    request<CadastroRegistro>(`/api/cadastros/${entidade}/${id}`, { method: 'PATCH', body: JSON.stringify(dados) }),
+  cadastroInativar: (entidade: string, id: number) =>
+    request<CadastroRegistro>(`/api/cadastros/${entidade}/${id}`, { method: 'DELETE' }),
   pdfsDrive: () => request<{ configurado: boolean; pdfs: Record<string, string> }>('/api/notas/pdfs'),
   importarPlanilhas: (arquivos: Partial<Record<TipoImportacao, File>>) => {
     const form = new FormData();

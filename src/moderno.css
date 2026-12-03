@@ -566,3 +566,44 @@
 .invoice-chip.com-danfe, .mini-nf.com-danfe { display: inline-flex; align-items: center; gap: 4px; cursor: pointer; text-decoration: none; color: var(--ok, #157a4a); border-color: #9fd3b6; transition: background 0.15s ease, border-color 0.15s ease, transform 0.15s ease; }
 .invoice-chip.com-danfe:hover, .mini-nf.com-danfe:hover { background: #e3f4ea; border-color: #57b685; transform: translateY(-1px); }
 .invoice-chip.com-danfe:focus-visible, .mini-nf.com-danfe:focus-visible { outline: 2px solid #57b685; outline-offset: 2px; }
+/* Cadastros base */
+.cad-abas { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 18px; }
+.cad-abas button { display: inline-flex; align-items: center; gap: 7px; padding: 7px 12px; border-radius: 999px; border: 1px solid var(--line-strong); background: var(--surface); color: var(--ink-2); font-size: 12.5px; font-weight: 600; cursor: pointer; transition: background 0.14s ease, border-color 0.14s ease, color 0.14s ease; }
+.cad-abas button:hover { border-color: var(--muted); color: var(--ink); }
+.cad-abas button.active { background: var(--ink); border-color: var(--ink); color: #fff; }
+.cad-abas button:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+.cad-conta { min-width: 22px; padding: 1px 7px; border-radius: 999px; background: var(--surface-3); color: var(--muted); font-family: var(--font-mono); font-size: 10.5px; text-align: center; }
+.cad-abas button.active .cad-conta { background: rgba(255, 255, 255, 0.16); color: #fff; }
+.cad-aviso { margin: 14px 0 0; padding: 10px 12px; border-radius: 9px; background: var(--ok-soft); border: 1px solid rgba(31, 122, 77, 0.25); color: #1f5c38; font-size: 12.5px; }
+.cad-toolbar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 16px 0; padding: 9px 11px; background: rgba(255, 255, 255, 0.9); border: 1px solid var(--line); border-radius: 13px; box-shadow: var(--shadow); }
+.cad-toolbar .cad-busca { flex: 1 1 260px; max-width: 440px; height: auto; margin: 0; }
+.cad-toolbar .btn.primary { margin-left: auto; }
+.cad-tabela td.mono, .cad-tabela th.mono { font-family: var(--font-mono); font-size: 12px; white-space: nowrap; }
+.cad-tabela td.num, .cad-tabela th.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.cad-tabela td { vertical-align: middle; }
+.cad-acoes { text-align: right; white-space: nowrap; }
+.cad-acoes .btn { margin-left: 6px; }
+.cad-inativo { opacity: 0.55; }
+.cad-selo { font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
+.cad-paginacao { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 12px 2px 0; font-size: 12px; color: var(--muted); }
+.cad-paginacao div { display: flex; gap: 6px; }
+.cad-modal { width: min(860px, 100%); }
+.cad-campos { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 14px 16px; margin-top: 20px; }
+.cad-campo { display: flex; flex-direction: column; gap: 6px; }
+.cad-campo.largo { grid-column: 1 / -1; }
+.cad-campo input, .cad-campo select, .cad-campo textarea { width: 100%; padding: 9px 11px; border-radius: 9px; border: 1px solid var(--line-strong); background: var(--surface-2); font: inherit; font-size: 13px; color: var(--ink); }
+.cad-campo input:focus, .cad-campo select:focus, .cad-campo textarea:focus { outline: none; border-color: var(--blue); background: var(--surface); box-shadow: 0 0 0 3px rgba(11, 99, 168, 0.12); }
+.cad-campo textarea { resize: vertical; min-height: 64px; }
+.cad-lojas { margin-top: 22px; padding-top: 16px; border-top: 1px solid var(--line); }
+.cad-lojas-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.cad-lojas-head .eyebrow { display: inline-flex; align-items: center; gap: 6px; }
+.cad-lojas ul { list-style: none; margin: 10px 0 0; padding: 0; border: 1px solid var(--line); border-radius: 11px; overflow: hidden; }
+.cad-lojas li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 12px; border-bottom: 1px solid var(--line); }
+.cad-lojas li:last-child { border-bottom: 0; }
+.cad-lojas li div { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.cad-lojas li strong { font-size: 13px; }
+.cad-lojas li span { font-size: 11.5px; color: var(--muted); font-family: var(--font-mono); overflow-wrap: anywhere; }
+@media (max-width: 640px) {
+  .cad-toolbar .btn.primary { margin-left: 0; }
+  .cad-campos { grid-template-columns: 1fr; }
+}

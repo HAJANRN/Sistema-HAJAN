@@ -2,6 +2,7 @@ import {
   ChartColumn,
   CircleArrowDown,
   CircleArrowUp,
+  Database,
   FilePlus2,
   FileText,
   LayoutDashboard,
@@ -27,6 +28,7 @@ import { FinanceiroReceberScreen } from './screens/FinanceiroReceberScreen';
 import { FinanceiroDashboardScreen } from './screens/FinanceiroDashboardScreen';
 import { EmissorPedidoScreen } from './screens/EmissorPedidoScreen';
 import { ImportarPlanilhasScreen } from './screens/ImportarPlanilhasScreen';
+import { CadastrosScreen } from './screens/CadastrosScreen';
 import { api } from './api';
 import { initSync, sair, subscribeSync, syncNow, syncSnapshot } from './sync';
 import { relativeTime, todayISO } from './utils';
@@ -40,7 +42,8 @@ type Rota =
   | 'logistica-dashboard'
   | 'contas-pagar'
   | 'contas-receber'
-  | 'financeiro-dashboard';
+  | 'financeiro-dashboard'
+  | 'cadastros';
 
 const ROTA_KEY = 'hajan-rota';
 const MENU_RECOLHIDO_KEY = 'hajan-menu-recolhido';
@@ -69,6 +72,10 @@ const MENU: { grupo: string; itens: { rota: Rota; label: string; icone: LucideIc
       { rota: 'contas-receber', label: 'Contas a receber', icone: CircleArrowDown },
       { rota: 'financeiro-dashboard', label: 'Dashboard', icone: ChartColumn },
     ],
+  },
+  {
+    grupo: 'Cadastros',
+    itens: [{ rota: 'cadastros', label: 'Cadastros base', icone: Database }],
   },
 ];
 
@@ -345,6 +352,7 @@ export default function App() {
           )}
           {rota === 'novo-pedido' && <EmissorPedidoScreen />}
           {rota === 'importar-planilhas' && <ImportarPlanilhasScreen />}
+          {rota === 'cadastros' && <CadastrosScreen />}
         </main>
       </div>
 
