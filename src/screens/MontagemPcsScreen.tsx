@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent, type PointerEvent as PointerDoReact, type ReactNode } from 'react';
-import { FilePlus2, GripVertical, Layers, Package, Pencil, Plus, Repeat, Save, Search, Sparkles, Trash2, Truck, X } from 'lucide-react';
+import { ChevronDown, FilePlus2, GripVertical, Layers, Package, Pencil, Plus, Repeat, Save, Search, Sparkles, Trash2, Truck, X } from 'lucide-react';
 import {
   api,
   type FaturadoComoPcs,
@@ -1409,6 +1409,16 @@ const numeroOuZero = (texto: string) => {
 function ProdutosDaCarga({ paradas, produtoPorRotulo, disponivel, clienteDa, precoAnterior, atualizar }: ProdutosDaCargaProps) {
   const [novo, setNovo] = useState<NovoProdutoCarga | null>(null);
   const [trocando, setTrocando] = useState<{ codigo: string; texto: string } | null>(null);
+  // Produtos recolhidos mostram só o resumo; abrir um mostra as lojas, quantidades e preços.
+  const [abertos, setAbertos] = useState<Set<string>>(() => new Set());
+  const alternar = (codigo: string) =>
+    setAbertos((atual) => {
+      const novos = new Set(atual);
+      if (novos.has(codigo)) novos.delete(codigo);
+      else novos.add(codigo);
+      return novos;
+    });
+  const abrirProduto = (codigo: string) => setAbertos((atual) => new Set(atual).add(codigo));
   const lojas = paradas.filter((p) => !ehEscritorio(p.nome));
 
   // Linhas de produto agrupadas por código, na ordem em que aparecem na carga.
@@ -1493,7 +1503,10 @@ function ProdutosDaCarga({ paradas, produtoPorRotulo, disponivel, clienteDa, pre
     if (!trocando) return;
     const produto = produtoPorRotulo.get(texto.trim());
     if (!produto) return setTrocando({ ...trocando, texto });
-    if (produto.codigo !== trocando.codigo) trocarProduto(trocando.codigo, produto);
+    if (produto.codigo !== trocando.codigo) {
+      trocarProduto(trocando.codigo, produto);
+      abrirProduto(produto.codigo);
+    }
     setTrocando(null);
   };
 
@@ -1529,12 +1542,22 @@ function ProdutosDaCarga({ paradas, produtoPorRotulo, disponivel, clienteDa, pre
     if (!novo?.produto || !novo.marcadas.size) return;
     const emKg = novo.emKg && podeTrocarUnidade(novo.produto);
     aplicar(novo.produto, novo.marcadas, emKg ? Math.round(numeroOuZero(novo.qtd)) : numeroOuZero(novo.qtd), numeroOuZero(novo.preco), emKg);
+    abrirProduto(novo.produto.codigo);
     setNovo(null);
   };
 
   return (
     <section className="mpcs-por-produto" aria-label="Produtos da carga">
       <Etapa numero={4} titulo="Produtos">
+        {grupos.length > 1 && (
+          <button
+            type="button"
+            className="btn ghost small"
+            onClick={() => setAbertos(abertos.size === grupos.length ? new Set() : new Set(grupos.map((g) => g.codigo)))}
+          >
+            {abertos.size === grupos.length ? 'Recolher todos' : 'Abrir todos'}
+          </button>
+        )}
         <button type="button" className="btn small" disabled={!disponivel || !lojas.length || Boolean(novo)} onClick={abrirNovo}>
           <Plus size={13} aria-hidden="true" /> Produto para várias lojas
         </button>
@@ -1626,17 +1649,25 @@ function ProdutosDaCarga({ paradas, produtoPorRotulo, disponivel, clienteDa, pre
         const catalogo = produtoPorRotulo.get(grupo.codigo);
         const todasEmKg = grupo.linhas.every((l) => ehKg(l.item.unidade));
         const nenhumaEmKg = grupo.linhas.every((l) => !ehKg(l.item.unidade));
+        const aberto = abertos.has(grupo.codigo);
+        const semPreco = grupo.linhas.filter((l) => !(l.item.preco > 0)).length;
+        const idCorpo = `mpcs-produto-${grupo.codigo}`;
         return (
-          <article key={grupo.codigo} className="mpcs-produto-carga">
+          <article key={grupo.codigo} className={`mpcs-produto-carga${aberto ? ' aberto' : ''}`}>
             <header>
-              <div>
-                <strong>
-                  {grupo.codigo} - {grupo.descricao}
-                </strong>
-                <span>
-                  {grupo.linhas.length} loja(s) · {fmtKg(kg)} · {fmtMoney(valor)}
+              <button type="button" className="mpcs-produto-toggle" aria-expanded={aberto} aria-controls={idCorpo} onClick={() => alternar(grupo.codigo)}>
+                <ChevronDown size={16} aria-hidden="true" className="mpcs-seta" />
+                <span className="mpcs-produto-titulo">
+                  <strong>
+                    {grupo.codigo} - {grupo.descricao}
+                  </strong>
+                  <span>
+                    {grupo.linhas.length} loja(s) · {fmtKg(kg)} · {fmtMoney(valor)}
+                    {semPreco > 0 && <em className="mpcs-produto-alerta"> · {semPreco} sem preço</em>}
+                  </span>
                 </span>
-              </div>
+              </button>
+              {aberto && (
               <div className="mpcs-produto-acoes">
                 {podeTrocarUnidade(catalogo) && (
                   <span className="mpcs-unidade" role="group" aria-label={`Unidade de ${grupo.descricao} em todas as lojas`}>
@@ -1660,7 +1691,10 @@ function ProdutosDaCarga({ paradas, produtoPorRotulo, disponivel, clienteDa, pre
                   <Trash2 size={13} aria-hidden="true" /> Tirar de todas
                 </button>
               </div>
+              )}
             </header>
+            {aberto && (
+            <div className="mpcs-produto-corpo" id={idCorpo}>
             {trocando?.codigo === grupo.codigo && (
               <div className="mpcs-trocar">
                 <label className="cad-campo largo">
@@ -1745,6 +1779,8 @@ function ProdutosDaCarga({ paradas, produtoPorRotulo, disponivel, clienteDa, pre
                   </button>
                 ))}
               </p>
+            )}
+            </div>
             )}
           </article>
         );
