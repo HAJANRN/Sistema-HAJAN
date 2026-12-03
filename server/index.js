@@ -37,6 +37,7 @@ import { router as emissorImportarRouter } from './emissorImportar.js';
 import { router as emissorJbsRouter } from './emissorJbs.js';
 import { router as notasRouter } from './notasRoutes.js';
 import { router as cadastrosRouter } from './cadastrosRoutes.js';
+import { criarRouterSincronia } from './sincronia.js';
 import { iniciarCadastros } from './cadastros.js';
 import { iniciarNotasDrive } from './driveNotas.js';
 import { getScanState, scanAll, startWatch } from './importer.js';
@@ -127,6 +128,25 @@ app.use('/api', (req, res, next) => {
 });
 
 app.get('/api/health', (req, res) => res.json({ ok: true, app: 'expedicao-carnes' }));
+
+/**
+ * Agente do escritório (envio do S: e backup diário): fica antes do login das pessoas e exige o
+ * próprio token (FRIBOI_TOKEN_SINCRONIA). Sem a variável, responde 404.
+ */
+let leituraDaSincronia = null;
+app.use(
+  '/api/sincronia',
+  criarRouterSincronia({
+    // a pasta pode ter nascido agora (o vigia só olha pasta que existia na partida): lê logo
+    aoReceber: () => {
+      clearTimeout(leituraDaSincronia);
+      leituraDaSincronia = setTimeout(() => {
+        startWatch();
+        runScan().catch((error) => console.error('leitura após sincronia falhou:', error.message));
+      }, 5000);
+    },
+  }),
+);
 
 /** Quem está fora da rede chega por aqui com o token; recebe um cookie assinado e passa a trabalhar. */
 app.get('/api/visita', (req, res) => {
