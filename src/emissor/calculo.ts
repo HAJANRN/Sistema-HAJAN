@@ -60,7 +60,7 @@ export function valorTotal(pedido: PedidoForm): number {
 }
 
 export function veiculoDoPeso(peso: number): 'Bi-truck' | 'Carreta' {
-  return peso <= 17000 ? 'Bi-truck' : 'Carreta';
+  return peso <= 18000 ? 'Bi-truck' : 'Carreta';
 }
 
 export function nfsRemessa(pedido: PedidoForm): number {

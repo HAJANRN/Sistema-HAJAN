@@ -70,8 +70,8 @@ test('ESC usa peso manual e não soma produtos', () => {
 test('totais e veículo', () => {
   const p = pedido([entrega(), entrega({ id: 'e2', produtos: [produto({ id: 'p2', qtd: 100 })] })]);
   assert.equal(pesoTotal(p), 1705);
-  assert.equal(veiculoDoPeso(17000), 'Bi-truck');
-  assert.equal(veiculoDoPeso(17001), 'Carreta');
+  assert.equal(veiculoDoPeso(18000), 'Bi-truck');
+  assert.equal(veiculoDoPeso(18001), 'Carreta');
 });
 
 test('categorias na ordem fixa e fallback PÇS', () => {

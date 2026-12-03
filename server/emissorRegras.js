@@ -42,7 +42,7 @@ export function valorEntrega(entrega) {
 }
 
 export function veiculoDoPeso(peso) {
-  return peso <= 17000 ? 'Bi-truck' : 'Carreta';
+  return peso <= 18000 ? 'Bi-truck' : 'Carreta';
 }
 
 export function resumoPedido(pedido) {
