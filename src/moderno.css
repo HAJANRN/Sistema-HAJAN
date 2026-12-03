@@ -607,3 +607,88 @@
   .cad-toolbar .btn.primary { margin-left: 0; }
   .cad-campos { grid-template-columns: 1fr; }
 }
+
+/* Montagem de carga PÇS ------------------------------------------------------ */
+.mpcs-abrir { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px; }
+.mpcs-abrir label { display: flex; flex-direction: column; gap: 4px; }
+.mpcs-abrir select { min-width: 210px; padding: 8px 10px; border-radius: 9px; border: 1px solid var(--line-strong); background: var(--surface); font: inherit; font-size: 13px; }
+.mpcs-grid { display: grid; grid-template-columns: minmax(300px, 380px) minmax(0, 1fr); gap: 16px; align-items: start; margin-top: 16px; }
+.mpcs-lado { position: sticky; top: 12px; max-height: calc(100vh - 24px); overflow: auto; }
+.mpcs-lado .cad-abas { margin-top: 0; }
+.mpcs-lista { display: flex; flex-direction: column; gap: 10px; margin-top: 14px; }
+.mpcs-lista > .btn { align-self: flex-start; }
+.mpcs-vazio { margin: 0; font-size: 12.5px; color: var(--muted); }
+.mpcs-grupo, .mpcs-sugestao { border: 1px solid var(--line); border-left: 4px solid var(--cor, var(--line-strong)); border-radius: 11px; padding: 10px 12px; background: var(--surface); }
+.mpcs-grupo header, .mpcs-sugestao header { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.mpcs-grupo header > div, .mpcs-sugestao header > div:last-child { display: flex; gap: 6px; flex-shrink: 0; }
+.mpcs-sugestao header > div:first-child { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.mpcs-grupo-nome { display: flex; align-items: center; gap: 8px; min-width: 0; padding: 0; border: 0; background: none; font: inherit; color: var(--ink); cursor: pointer; text-align: left; }
+.mpcs-grupo-nome strong { font-size: 13.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mpcs-grupo-nome span:last-child { font-size: 11.5px; color: var(--muted); white-space: nowrap; }
+.mpcs-grupo-nome:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; border-radius: 4px; }
+.mpcs-cor { flex: 0 0 10px; width: 10px; height: 10px; border-radius: 50%; background: var(--cor, #9aa39d); }
+.mpcs-info { margin: 6px 0 0; font-size: 12px; color: var(--ink-2); }
+.mpcs-chips { margin: 6px 0 0; font-size: 11.5px; color: var(--muted); line-height: 1.5; }
+.mpcs-grupo ul, .mpcs-lojas { list-style: none; margin: 8px 0 0; padding: 0; }
+.mpcs-grupo li, .mpcs-lojas li { display: flex; align-items: center; gap: 8px; padding: 7px 0; border-top: 1px solid var(--line); }
+.mpcs-grupo li div, .mpcs-lojas li div { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }
+.mpcs-grupo li strong, .mpcs-lojas li strong { font-size: 12.5px; }
+.mpcs-grupo li span, .mpcs-lojas li span { font-size: 11px; color: var(--muted); }
+.mpcs-kg { font-family: var(--font-data); font-variant-numeric: tabular-nums; font-size: 12px; white-space: nowrap; color: var(--ink-2); }
+.mpcs-busca { display: flex; align-items: center; gap: 8px; padding: 7px 10px; border: 1px solid var(--line-strong); border-radius: 9px; background: var(--surface-2); color: var(--muted); }
+.mpcs-busca input { flex: 1; border: 0; background: none; font: inherit; font-size: 13px; color: var(--ink); outline: none; }
+.mpcs-busca:focus-within { border-color: var(--blue); box-shadow: 0 0 0 3px var(--blue-ring); }
+.mpcs-campos { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 12px 14px; }
+.mpcs-resumo { display: flex; flex-wrap: wrap; gap: 10px; margin: 16px 0 12px; }
+.mpcs-resumo > div { display: flex; align-items: center; gap: 8px; padding: 9px 12px; border-radius: 10px; background: var(--surface-2); border: 1px solid var(--line); }
+.mpcs-resumo strong { font-size: 15px; font-variant-numeric: tabular-nums; }
+.mpcs-resumo span { font-size: 12px; color: var(--muted); }
+.mpcs-veiculo { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) 54px; align-items: stretch; gap: 0; padding: 6px 0 0; }
+.mpcs-bau { display: flex; min-height: 92px; padding: 6px; gap: 2px; border: 2px solid var(--ink-2); border-right-width: 1px; border-radius: 8px 0 0 8px; min-width: 0; background: repeating-linear-gradient(90deg, var(--surface-2) 0 22px, var(--surface) 22px 24px); overflow: hidden; }
+.mpcs-bau-vazio { margin: auto; font-size: 12.5px; color: var(--muted); }
+.mpcs-cabine { border: 2px solid var(--ink-2); border-left: 0; border-radius: 0 18px 8px 0; background: linear-gradient(180deg, var(--blue-soft) 0 38%, var(--surface-3) 38%); }
+.mpcs-bloco { flex: 0 1 auto; min-width: 18px; display: flex; flex-direction: column; justify-content: space-between; gap: 4px; padding: 6px 7px; border-radius: 5px; background: var(--cor); color: #fff; overflow: hidden; }
+.mpcs-bloco b { font-size: 13px; font-variant-numeric: tabular-nums; }
+.mpcs-bau:has(.mpcs-bloco:nth-child(13)) .mpcs-bloco span { display: none; }
+.mpcs-bloco span { font-size: 10.5px; line-height: 1.25; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.mpcs-bloco.sem-peso { flex: 0 1 54px; width: auto; background: repeating-linear-gradient(135deg, var(--cor) 0 6px, color-mix(in srgb, var(--cor) 55%, white) 6px 12px); }
+.mpcs-livre { flex: 0 1 auto; min-width: 0; display: flex; align-items: center; justify-content: center; border: 1px dashed var(--line-strong); border-radius: 5px; font-size: 11.5px; color: var(--muted); white-space: nowrap; overflow: hidden; }
+.mpcs-legenda { grid-column: 1 / -1; display: flex; justify-content: space-between; gap: 10px; margin: 6px 0 0; font-size: 11px; color: var(--muted); }
+.mpcs-excesso { grid-column: 1 / -1; margin: 6px 0 0; font-size: 12.5px; font-weight: 600; color: var(--bad); }
+.mpcs-dica > span { flex: 1; min-width: 0; }
+.mpcs-dica { display: flex; align-items: center; gap: 8px; margin: 10px 0 0; padding: 8px 10px; border-radius: 9px; background: var(--warn-soft); color: #6d4208; font-size: 12.5px; }
+.mpcs-paradas-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 18px; }
+.mpcs-paradas-head div { display: flex; gap: 6px; }
+.mpcs-paradas { list-style: none; margin: 8px 0 0; padding: 0; border: 1px solid var(--line); border-radius: 11px; overflow: hidden; }
+.mpcs-paradas:empty { display: none; }
+.mpcs-paradas li { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-bottom: 1px solid var(--line); }
+.mpcs-paradas li:last-child { border-bottom: 0; }
+.mpcs-paradas li > div:not(.mpcs-acoes) { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }
+.mpcs-paradas strong { font-size: 13px; }
+.mpcs-paradas li > div span { font-size: 11.5px; color: var(--muted); }
+.mpcs-num { flex: 0 0 26px; height: 26px; display: grid; place-items: center; border-radius: 50%; color: #fff; font-size: 12px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.mpcs-kg-input { width: 104px; padding: 7px 9px; border-radius: 8px; border: 1px solid var(--line-strong); background: var(--surface-2); font: inherit; font-size: 13px; text-align: right; font-variant-numeric: tabular-nums; }
+.mpcs-kg-input:focus { outline: none; border-color: var(--blue); box-shadow: 0 0 0 3px var(--blue-ring); background: var(--surface); }
+.mpcs-acoes { display: flex; gap: 4px; }
+.mpcs-carga .modal-foot { margin-top: 18px; }
+.mpcs-cores { display: flex; flex-wrap: wrap; gap: 8px; }
+.mpcs-cores button { width: 26px; height: 26px; border-radius: 50%; border: 2px solid transparent; cursor: pointer; box-shadow: inset 0 0 0 2px #fff; }
+.mpcs-cores button.ativa { border-color: var(--ink); }
+.mpcs-cores button:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+.mpcs-escolha { list-style: none; margin: 10px 0 0; padding: 0; max-height: 320px; overflow: auto; border: 1px solid var(--line); border-radius: 11px; }
+.mpcs-escolha li { border-bottom: 1px solid var(--line); }
+.mpcs-escolha li:last-child { border-bottom: 0; }
+.mpcs-escolha label { display: flex; align-items: center; gap: 10px; padding: 8px 12px; cursor: pointer; }
+.mpcs-escolha label.bloqueada { opacity: 0.5; cursor: not-allowed; }
+.mpcs-escolha span { display: flex; flex-direction: column; gap: 2px; }
+.mpcs-escolha strong { font-size: 12.5px; }
+.mpcs-escolha small { font-size: 11px; color: var(--muted); }
+@media (max-width: 980px) {
+  .mpcs-grid { grid-template-columns: 1fr; }
+  .mpcs-lado { position: static; max-height: none; }
+}
+@media (max-width: 640px) {
+  .mpcs-paradas li { flex-wrap: wrap; }
+  .mpcs-kg-input { width: 90px; }
+  .mpcs-bloco span { display: none; }
+}

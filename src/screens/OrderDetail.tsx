@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, useSyncExternalStore, type ChangeEvent } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { FileDown } from 'lucide-react';
+import { Container, FileDown } from 'lucide-react';
 import { attachmentUrl } from '../api';
 import { db } from '../db';
 import { linkDanfe, usePdfsDrive } from './NotasDrive';
@@ -50,9 +50,11 @@ import { fmtEta, fmtFullDate, fmtKg, fmtMoney, todayISO } from '../utils';
 interface Props {
   orderId: string;
   onBack: () => void;
+  /** Abre o pedido PÇS na montagem de carga (carreta parada por parada). */
+  onVerCarreta?: (orderId: string) => void;
 }
 
-export function OrderDetail({ orderId, onBack }: Props) {
+export function OrderDetail({ orderId, onBack, onVerCarreta }: Props) {
   const order = useLiveQuery(() => db.orders.get(orderId), [orderId]);
 
   if (!order) {
@@ -91,6 +93,11 @@ export function OrderDetail({ orderId, onBack }: Props) {
           </h2>
           <span className="route-pill">{order.route}</span>
           {order.pendingSync && <span className="sync-dot" title="Alterações aguardando envio" />}
+          {order.type === 'PCS' && onVerCarreta && (
+            <button type="button" className="btn ghost small" onClick={() => onVerCarreta(order.id)}>
+              <Container size={14} aria-hidden="true" /> Ver carreta
+            </button>
+          )}
           <img className="detail-logo" src="/images/hajan-mark.png" alt="HAJAN" />
         </div>
         <p className="panel-sub">

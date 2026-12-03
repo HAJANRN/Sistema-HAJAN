@@ -3,6 +3,7 @@ import {
   CircleArrowDown,
   CircleArrowUp,
   Database,
+  Container,
   FilePlus2,
   FileText,
   LayoutDashboard,
@@ -29,6 +30,7 @@ import { FinanceiroDashboardScreen } from './screens/FinanceiroDashboardScreen';
 import { EmissorPedidoScreen } from './screens/EmissorPedidoScreen';
 import { ImportarPlanilhasScreen } from './screens/ImportarPlanilhasScreen';
 import { CadastrosScreen } from './screens/CadastrosScreen';
+import { MontagemPcsScreen } from './screens/MontagemPcsScreen';
 import { api } from './api';
 import { initSync, sair, subscribeSync, syncNow, syncSnapshot } from './sync';
 import { relativeTime, todayISO } from './utils';
@@ -38,6 +40,7 @@ type Rota =
   | 'importar-planilhas'
   | 'pedidos-emitidos'
   | 'cargas'
+  | 'montagem-pcs'
   | 'anomalias'
   | 'logistica-dashboard'
   | 'contas-pagar'
@@ -61,6 +64,7 @@ const MENU: { grupo: string; itens: { rota: Rota; label: string; icone: LucideIc
     grupo: 'Logística',
     itens: [
       { rota: 'cargas', label: 'Cargas', icone: Truck },
+      { rota: 'montagem-pcs', label: 'Montagem PÇS', icone: Container },
       { rota: 'anomalias', label: 'Anomalias', icone: TriangleAlert },
       { rota: 'logistica-dashboard', label: 'Dashboard', icone: LayoutDashboard },
     ],
@@ -154,6 +158,9 @@ export default function App() {
     painelRolado.current = window.scrollY;
     setOpenOrderId(id);
   };
+
+  const [pedidoMontagem, setPedidoMontagem] = useState<string | null>(null);
+  const limparPedidoMontagem = useCallback(() => setPedidoMontagem(null), []);
 
   const navegar = (nova: Rota) => {
     if (rota === 'cargas' && openOrderId === null) painelRolado.current = window.scrollY;
@@ -348,11 +355,21 @@ export default function App() {
           {rota === 'contas-receber' && <FinanceiroReceberScreen />}
           {rota === 'financeiro-dashboard' && <FinanceiroDashboardScreen />}
           {openOrderId !== null && (
-            <OrderDetail orderId={openOrderId} onBack={() => setOpenOrderId(null)} />
+            <OrderDetail
+              orderId={openOrderId}
+              onBack={() => setOpenOrderId(null)}
+              onVerCarreta={(id) => {
+                setPedidoMontagem(id);
+                navegar('montagem-pcs');
+              }}
+            />
           )}
           {rota === 'novo-pedido' && <EmissorPedidoScreen />}
           {rota === 'importar-planilhas' && <ImportarPlanilhasScreen />}
           {rota === 'cadastros' && <CadastrosScreen />}
+          {rota === 'montagem-pcs' && openOrderId === null && (
+            <MontagemPcsScreen pedidoInicial={pedidoMontagem} onPedidoAberto={limparPedidoMontagem} />
+          )}
         </main>
       </div>
 

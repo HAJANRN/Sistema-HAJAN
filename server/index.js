@@ -37,6 +37,7 @@ import { router as emissorImportarRouter } from './emissorImportar.js';
 import { router as emissorJbsRouter } from './emissorJbs.js';
 import { router as notasRouter } from './notasRoutes.js';
 import { router as cadastrosRouter } from './cadastrosRoutes.js';
+import { router as montagemPcsRouter } from './montagemPcsRoutes.js';
 import { criarRouterSincronia } from './sincronia.js';
 import { iniciarCadastros } from './cadastros.js';
 import { iniciarNotasDrive } from './driveNotas.js';
@@ -262,6 +263,9 @@ app.use('/api/notas', notasRouter);
 
 /** Cadastros Base (clientes e lojas, produtos, unidades, transportadoras, motoristas, rotas, vendedores). */
 app.use('/api/cadastros', cadastrosRouter);
+
+/** Montagem de carga PÇS: grupos de clientes e carreta montada por parada. */
+app.use('/api/montagem-pcs', montagemPcsRouter);
 
 /** Primeira vez define; depois disso só quem já está dentro troca a senha. */
 app.post('/api/senha', (req, res) => {
