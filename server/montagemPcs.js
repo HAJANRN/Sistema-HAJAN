@@ -391,7 +391,7 @@ function unidadesDeSaida(db) {
   const existe = db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'cad_unidades'").get();
   if (!existe) return [];
   return db
-    .prepare('SELECT sigla, nome, cidade, uf FROM cad_unidades WHERE ativo = 1 ORDER BY sigla')
+    .prepare('SELECT sigla, nome, cidade, uf FROM cad_unidades WHERE ativo = 1 AND sigla IS NOT NULL ORDER BY sigla')
     .all()
     .map((u) => ({ sigla: u.sigla, nome: u.nome, cidade: u.cidade ?? null, uf: u.uf ?? null }));
 }

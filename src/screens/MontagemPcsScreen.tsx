@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState, type FormEvent, type PointerEvent as PointerDoReact, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type PointerEvent as PointerDoReact, type ReactNode } from 'react';
 import { sugerirCostume, type Costume } from '../montagem/costume';
 import { filtrarLojas, lojasDoCadastro } from '../montagem/lojasDoCadastro';
 import { ChevronDown, FilePlus2, GripVertical, Layers, Package, Pencil, Plus, Repeat, Save, Search, Sparkles, Trash2, Truck, X } from 'lucide-react';
@@ -427,30 +427,30 @@ export function MontagemPcsScreen({ pedidoInicial, onPedidoAberto, onGerarPedido
   // Ordem por distância: sai da cidade da unidade da rota e vai de vizinha mais próxima em vizinha.
   const [avisoOrdem, setAvisoOrdem] = useState<{ paradas: ParadaPcs[]; texto: string } | null>(null);
   const unidadeDaRota = (dados?.unidades ?? []).find(
-    (u) => u.sigla.trim().toUpperCase() === String(carga.rota ?? '').trim().toUpperCase(),
+    (u) => String(u.sigla ?? '').trim().toUpperCase() === String(carga.rota ?? '').trim().toUpperCase(),
   );
   const rotuloSaida = unidadeDaRota?.cidade && unidadeDaRota.uf ? `${unidadeDaRota.sigla} – ${unidadeDaRota.cidade}/${unidadeDaRota.uf}` : null;
+  // A lista de cidades carrega no clique; a ordem é calculada com a carga de depois do carregamento.
+  const cargaAtual = useRef(carga);
+  cargaAtual.current = carga;
   const ordenarPorCidade = async () => {
-    const [{ MUNICIPIOS }, { criarBuscaCoordenada }, { ordenarPorDistancia, saidaDaCarga }] = await Promise.all([
-      import('../montagem/municipios'),
-      import('../montagem/coordenadas'),
-      import('../montagem/ordemPorCidade'),
-    ]);
-    const coordenadaDe = criarBuscaCoordenada(MUNICIPIOS);
-    const saida = saidaDaCarga(carga.rota, dados?.unidades ?? [], coordenadaDe);
-    if (!saida.ok) {
-      setAvisoOrdem({ paradas: carga.paradas, texto: saida.motivo });
+    let modulos;
+    try {
+      modulos = await Promise.all([import('../montagem/municipios'), import('../montagem/coordenadas'), import('../montagem/ordemPorCidade')]);
+    } catch {
+      setAvisoOrdem({ paradas: cargaAtual.current.paradas, texto: 'Não foi possível carregar a lista de cidades. Recarregue a página e tente de novo.' });
       return;
     }
-    const { paradas, semCoordenada } = ordenarPorDistancia(
-      carga.paradas,
-      saida.coordenada,
-      coordenadaDe,
-      (p) => lojaPorChave.get(p.chave)?.posicao_media ?? null,
-      ehEscritorio,
-    );
-    setCarga((atual) => ({ ...atual, paradas }));
-    setAvisoOrdem(semCoordenada.length ? { paradas, texto: `Sem localização, ficaram no fim: ${semCoordenada.join(', ')}.` } : null);
+    const [{ MUNICIPIOS }, { criarBuscaCoordenada }, { ordemDaCarga }] = modulos;
+    const base = cargaAtual.current;
+    const r = ordemDaCarga(base, dados?.unidades ?? [], criarBuscaCoordenada(MUNICIPIOS), (p) => lojaPorChave.get(p.chave)?.posicao_media ?? null, ehEscritorio);
+    if (r.paradas) {
+      const paradas = r.paradas;
+      setCarga((atual) => (atual.paradas === base.paradas ? { ...atual, paradas } : atual));
+      setAvisoOrdem(r.aviso ? { paradas, texto: r.aviso } : null);
+    } else {
+      setAvisoOrdem(r.aviso ? { paradas: base.paradas, texto: r.aviso } : null);
+    }
   };
 
   /** Média faturada para o CD da rede, repartida entre as lojas do grupo que estão sem peso. */

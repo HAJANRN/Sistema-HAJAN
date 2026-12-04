@@ -73,3 +73,17 @@ export function saidaDaCarga(
   if (!coordenada) return { ok: false, motivo: `Cidade da unidade ${sigla} (${cidade}/${uf}) não achada na lista do IBGE.` };
   return { ok: true, coordenada, rotulo: `${sigla} – ${cidade}/${uf}` };
 }
+
+/** Ordem por distância da carga inteira: saída pela rota da própria carga e aviso pronto para a tela. */
+export function ordemDaCarga<T extends ParadaComCidade>(
+  carga: { rota: string | null; paradas: T[] },
+  unidades: UnidadePcs[],
+  coordenadaDe: BuscaCoordenada,
+  posicaoDe: (parada: T) => number | null,
+  ehEscritorio: (nome: string) => boolean,
+): { paradas: T[] | null; aviso: string | null } {
+  const saida = saidaDaCarga(carga.rota, unidades, coordenadaDe);
+  if (!saida.ok) return { paradas: null, aviso: saida.motivo };
+  const r = ordenarPorDistancia(carga.paradas, saida.coordenada, coordenadaDe, posicaoDe, ehEscritorio);
+  return { paradas: r.paradas, aviso: r.semCoordenada.length ? `Sem localização, ficaram no fim: ${r.semCoordenada.join(', ')}.` : null };
+}

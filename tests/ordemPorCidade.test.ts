@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { ordenarPorDistancia, saidaDaCarga } from '../src/montagem/ordemPorCidade.ts';
+import { ordemDaCarga, ordenarPorDistancia, saidaDaCarga } from '../src/montagem/ordemPorCidade.ts';
 
 const coords: Record<string, { lat: number; lon: number }> = {
   'A|ZZ': { lat: 0, lon: 0 },
@@ -62,4 +62,22 @@ test('saída da carga: acha a unidade pela rota e explica o que falta', () => {
   assert.deepEqual(saidaDaCarga('MTZ', unidades, busca), { ok: false, motivo: 'A unidade MTZ não está no cadastro de unidades.' });
   assert.deepEqual(saidaDaCarga('TCM', unidades, busca), { ok: false, motivo: 'Cadastre a cidade e a UF da unidade TCM.' });
   assert.deepEqual(saidaDaCarga('XYZ', unidades, busca), { ok: false, motivo: 'Cidade da unidade XYZ (Lugar Nenhum/PA) não achada na lista do IBGE.' });
+});
+
+test('ordem da carga: lê rota e paradas da própria carga e devolve o aviso pronto', () => {
+  const unidades = [{ sigla: 'RED', nome: 'R', cidade: 'R', uf: 'ZZ' }, { sigla: 'TCM', nome: 'T', cidade: null, uf: null }];
+  const busca = (cidade: string | null, uf: string | null) => (cidade === 'R' && uf === 'ZZ' ? saida : coordenadaDe(cidade, uf));
+  const paradas = [parada('a1', 'A'), parada('x1', 'X'), parada('c1', 'C')];
+  const ok = ordemDaCarga({ rota: 'red', paradas }, unidades, busca, semHistorico, ehEscritorio);
+  assert.deepEqual(ok.paradas?.map((p) => p.chave), ['c1', 'a1', 'x1']);
+  assert.equal(ok.aviso, 'Sem localização, ficaram no fim: X/ZZ.');
+  const semCidade = ordemDaCarga({ rota: 'TCM', paradas }, unidades, busca, semHistorico, ehEscritorio);
+  assert.deepEqual(semCidade, { paradas: null, aviso: 'Cadastre a cidade e a UF da unidade TCM.' });
+  const tudoCerto = ordemDaCarga({ rota: 'RED', paradas: [parada('a1', 'A')] }, unidades, busca, semHistorico, ehEscritorio);
+  assert.equal(tudoCerto.aviso, null);
+});
+
+test('unidade sem sigla no cadastro não quebra a busca da saída', () => {
+  const unidades = [{ sigla: null as unknown as string, nome: 'SEM SIGLA', cidade: null, uf: null }, { sigla: 'RED', nome: 'R', cidade: 'R', uf: 'ZZ' }];
+  assert.equal(saidaDaCarga('RED', unidades, () => saida).ok, true);
 });
