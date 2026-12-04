@@ -18,11 +18,19 @@ import {
   analisarRelatorio,
   emitidoDoPayload,
   montarPedidoInstrucao,
+  montarTodasInstrucoes,
   proximoNumeroSerie,
   serieDoPedido,
   statusPedidoHajan,
 } from './emissorJbsMontagem.js';
 import { dataBr } from './emissorRegras.js';
+import {
+  pdfRecebido,
+  recebidasPorInstrucao,
+  recebidosComErro,
+  sincronizarInstrucoesAgora,
+  situacaoInstrucoesDrive,
+} from './driveInstrucoes.js';
 import { extrairPedidos } from './parsers/pedidoJbs.js';
 
 export const router = express.Router();
@@ -411,11 +419,89 @@ router.get('/jbs/instrucoes', async (req, res) => {
   try {
     const instrucoes = instrucoesSalvas();
     const emitidos = instrucoes.length ? await pedidosEmitidos() : [];
-    res.json({ instrucoes: instrucoes.map((inst) => ({ ...inst, status: statusPedidoHajan(inst, emitidos) })) });
+    // PDFs que chegaram pelo Gmail (pasta do Drive); sem eles, a lista funciona como antes.
+    let recebidas = new Map();
+    let comErro = [];
+    try {
+      recebidas = recebidasPorInstrucao();
+      comErro = recebidosComErro();
+    } catch (erro) {
+      console.error('falha ao ler os PDFs de instrução recebidos:', erro);
+    }
+    const chave = (inst) => `${inst.instrucao}|${inst.instFilial}`;
+    const naLista = new Set(instrucoes.map(chave));
+    const recebidosForaDaLista = [...recebidas]
+      .filter(([k]) => !naLista.has(k))
+      .map(([k, recebido]) => {
+        const [instrucao, instFilial] = k.split('|');
+        return { ...recebido, instrucao, instFilial };
+      })
+      .sort((a, b) => b.recebidoEm.localeCompare(a.recebidoEm));
+    res.json({
+      instrucoes: instrucoes.map((inst) => ({
+        ...inst,
+        status: statusPedidoHajan(inst, emitidos),
+        recebido: recebidas.get(chave(inst)) ?? null,
+      })),
+      recebidosForaDaLista,
+      recebidosComErro: comErro,
+      drive: situacaoInstrucoesDrive(),
+    });
   } catch (erro) {
     responderErro(res, erro, 'não consegui ler a lista de instruções JBS');
   }
 });
+
+router.post('/jbs/sincronizar-instrucoes', async (req, res) => {
+  try {
+    const resumo = await sincronizarInstrucoesAgora();
+    res.json({ ok: true, emAndamento: resumo === null, resumo, drive: situacaoInstrucoesDrive() });
+  } catch (erro) {
+    if (erro?.status === 400) return res.status(400).json({ error: erro.message });
+    res.status(502).json({ error: `não consegui ler a pasta do Drive: ${erro.message}`, drive: situacaoInstrucoesDrive() });
+  }
+});
+
+router.get('/jbs/instrucao-recebida/:driveId', async (req, res) => {
+  try {
+    const pdf = pdfRecebido(req.params.driveId);
+    const escolha = { instrucao: String(req.query.instrucao ?? ''), instFilial: String(req.query.instFilial ?? '') };
+    let montado = null;
+    if (pdf && escolha.instrucao) {
+      let pedidos = [];
+      try {
+        pedidos = extrairPedidos(pdf);
+      } catch (erro) {
+        console.error('falha ao ler o PDF de instrução recebido:', erro);
+      }
+      montado = montarPedidoInstrucao(cadastro(), pedidos, escolha);
+    }
+    if (!montado) return res.status(404).json({ error: 'PDF recebido não encontrado' });
+    res.json(await completarMontado(montado));
+  } catch (erro) {
+    responderErro(res, erro, 'não consegui ler o PDF de instrução recebido');
+  }
+});
+
+/** Pedido montado de uma instrução + situação do pedido HAJAN, se está na lista e o próximo nº. */
+async function completarMontado(montado) {
+  const status = statusPedidoHajan(
+    {
+      instFilial: montado.instFilial,
+      pedidosJbs: montado.entregas.map((e) => e.pedido_jbs),
+      unidade: montado.sigla,
+      embarque: montado.data_embarque,
+      entrega: montado.data_entrega,
+    },
+    await pedidosEmitidos(),
+  );
+  const naLista = instrucoesSalvas().some(
+    (inst) => inst.instrucao === montado.instrucao && inst.instFilial === montado.instFilial,
+  );
+  const serie = serieDoPedido(montado.categoria);
+  const numero = (await proximosNumeros([serie])).get(serie) ?? '';
+  return { encontrado: true, ...montado, numero, status, naLista };
+}
 
 router.post('/jbs/instrucao', corpoPdf, async (req, res) => {
   try {
@@ -427,30 +513,10 @@ router.post('/jbs/instrucao', corpoPdf, async (req, res) => {
       console.error('falha ao ler o PDF de instrução JBS:', erro);
       pedidos = [];
     }
-    const montado = montarPedidoInstrucao(cadastro(), pedidos);
-    if (!montado) return res.json({ encontrado: false });
-    const status = statusPedidoHajan(
-      {
-        instFilial: montado.instFilial,
-        pedidosJbs: montado.entregas.map((e) => e.pedido_jbs),
-        unidade: montado.sigla,
-        embarque: montado.data_embarque,
-        entrega: montado.data_entrega,
-      },
-      await pedidosEmitidos(),
-    );
-    const naLista = instrucoesSalvas().some(
-      (inst) => inst.instrucao === montado.instrucao && inst.instFilial === montado.instFilial,
-    );
-    const serie = serieDoPedido(montado.categoria);
-    const numero = (await proximosNumeros([serie])).get(serie) ?? '';
-    res.json({
-      encontrado: true,
-      ...montado,
-      numero,
-      status,
-      naLista,
-    });
+    const montadas = montarTodasInstrucoes(cadastro(), pedidos);
+    const completas = [];
+    for (const montado of montadas) completas.push(await completarMontado(montado));
+    res.json({ encontrado: completas.length > 0, montadas: completas });
   } catch (erro) {
     responderErro(res, erro, 'não consegui ler o PDF da instrução JBS');
   }

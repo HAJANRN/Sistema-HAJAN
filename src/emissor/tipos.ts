@@ -187,6 +187,33 @@ export interface InstrucaoJbs {
   pedidosJbs: string[];
   pedidosTexto: string;
   status: StatusJbs;
+  /** PDF da instrução que chegou pelo Gmail (pasta do Drive); só na lista guardada. */
+  recebido?: RecebidoJbs | null;
+}
+
+/** PDF de instrução recebido pelo Gmail. */
+export interface RecebidoJbs {
+  driveId: string;
+  nome: string;
+  /** ISO: quando o arquivo chegou à pasta. */
+  recebidoEm: string;
+  instrucao?: string;
+  instFilial?: string;
+  erro?: string;
+}
+
+export interface SituacaoDriveInstrucoes {
+  configurado: boolean;
+  sincronizando: boolean;
+  erro: string | null;
+  ultima: string | null;
+}
+
+export interface ListaInstrucoesJbs {
+  instrucoes: InstrucaoJbs[];
+  recebidosForaDaLista: RecebidoJbs[];
+  recebidosComErro: RecebidoJbs[];
+  drive: SituacaoDriveInstrucoes;
 }
 
 export interface IgnoradoJbs {
