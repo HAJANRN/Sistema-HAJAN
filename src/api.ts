@@ -276,6 +276,8 @@ export interface PanoramaPcs {
   };
   /** Produtos PÇS da última entrega de cada loja (chave do cliente), pelos pedidos emitidos. */
   costume: Record<string, { codigos: string[]; numero: string; data: string }>;
+  /** Unidades ativas do cadastro, com cidade/UF: saída da carga para ordenar a entrega. */
+  unidades?: { sigla: string; nome: string; cidade: string | null; uf: string | null }[];
 }
 
 export interface ParadaPcs {

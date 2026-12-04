@@ -424,6 +424,35 @@ export function MontagemPcsScreen({ pedidoInicial, onPedidoAberto, onGerarPedido
       }),
     );
 
+  // Ordem por distância: sai da cidade da unidade da rota e vai de vizinha mais próxima em vizinha.
+  const [avisoOrdem, setAvisoOrdem] = useState<{ paradas: ParadaPcs[]; texto: string } | null>(null);
+  const unidadeDaRota = (dados?.unidades ?? []).find(
+    (u) => u.sigla.trim().toUpperCase() === String(carga.rota ?? '').trim().toUpperCase(),
+  );
+  const rotuloSaida = unidadeDaRota?.cidade && unidadeDaRota.uf ? `${unidadeDaRota.sigla} – ${unidadeDaRota.cidade}/${unidadeDaRota.uf}` : null;
+  const ordenarPorCidade = async () => {
+    const [{ MUNICIPIOS }, { criarBuscaCoordenada }, { ordenarPorDistancia, saidaDaCarga }] = await Promise.all([
+      import('../montagem/municipios'),
+      import('../montagem/coordenadas'),
+      import('../montagem/ordemPorCidade'),
+    ]);
+    const coordenadaDe = criarBuscaCoordenada(MUNICIPIOS);
+    const saida = saidaDaCarga(carga.rota, dados?.unidades ?? [], coordenadaDe);
+    if (!saida.ok) {
+      setAvisoOrdem({ paradas: carga.paradas, texto: saida.motivo });
+      return;
+    }
+    const { paradas, semCoordenada } = ordenarPorDistancia(
+      carga.paradas,
+      saida.coordenada,
+      coordenadaDe,
+      (p) => lojaPorChave.get(p.chave)?.posicao_media ?? null,
+      ehEscritorio,
+    );
+    setCarga((atual) => ({ ...atual, paradas }));
+    setAvisoOrdem(semCoordenada.length ? { paradas, texto: `Sem localização, ficaram no fim: ${semCoordenada.join(', ')}.` } : null);
+  };
+
   /** Média faturada para o CD da rede, repartida entre as lojas do grupo que estão sem peso. */
   const rateios = useMemo(() => {
     if (!dados) return [];
@@ -983,6 +1012,9 @@ export function MontagemPcsScreen({ pedidoInicial, onPedidoAberto, onGerarPedido
               <button type="button" className="btn ghost small" disabled={carga.paradas.length < 2} onClick={ordenarPeloHistorico}>
                 Ordenar pelo histórico
               </button>
+              <button type="button" className="btn ghost small" disabled={carga.paradas.length < 2} onClick={() => void ordenarPorCidade()}>
+                {rotuloSaida ? `Ordenar por distância (saída ${rotuloSaida})` : 'Ordenar por distância'}
+              </button>
               <button
                 type="button"
                 className="btn ghost small"
@@ -992,6 +1024,7 @@ export function MontagemPcsScreen({ pedidoInicial, onPedidoAberto, onGerarPedido
                 Esvaziar
               </button>
             </Etapa>
+            {avisoOrdem && avisoOrdem.paradas === carga.paradas && <p className="alert">{avisoOrdem.texto}</p>}
             {!carga.paradas.length && (
               <p className="mpcs-vazio mpcs-vazio-etapa">
                 Ponha lojas pela etapa 2 (grupos, sugestões ou lojas) ou abra um pedido PÇS lá em cima. Depois arraste as
