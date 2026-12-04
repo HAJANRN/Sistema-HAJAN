@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { lojasDoCadastro } from '../src/montagem/lojasDoCadastro.ts';
+import { filtrarLojas, lojasDoCadastro } from '../src/montagem/lojasDoCadastro.ts';
 
 const cliente = (codigo: string, nome: string, cidade = 'NATAL') => ({ codigo, nome, cidade, uf: 'RN' });
 const loja = (chave: string, nome: string, codigo: string | null = null) => ({
@@ -47,4 +47,17 @@ test('sem busca lista todos os clientes do cadastro que não estão no históric
     lojasDoCadastro(clientes, lojas, '').map((a) => a.cliente),
     ['MERCADO TESTE (9000001)'],
   );
+});
+
+test('lojas com histórico também são achadas pelo código do cliente e sem acento', () => {
+  const historico = [
+    { ...loja('MERCADO TESTE LOJA 2', 'MERCADO TESTE LOJA 2'), cidade: 'MACAÍBA' },
+    loja('OUTRO NOME', 'OUTRO NOME', '9000003'),
+  ];
+  // código do cadastro pela chave da loja (quando a entrega não trouxe o código)
+  const codigoDa = (l: { chave: string; codigo: string | null }) => l.codigo ?? (l.chave === 'MERCADO TESTE LOJA 2' ? '9000002' : null);
+  assert.deepEqual(filtrarLojas(historico, '9000002', codigoDa).map((l) => l.chave), ['MERCADO TESTE LOJA 2']);
+  assert.deepEqual(filtrarLojas(historico, '9000003', codigoDa).map((l) => l.chave), ['OUTRO NOME']);
+  assert.deepEqual(filtrarLojas(historico, 'macaiba', codigoDa).map((l) => l.chave), ['MERCADO TESTE LOJA 2']);
+  assert.equal(filtrarLojas(historico, '', codigoDa).length, 2);
 });

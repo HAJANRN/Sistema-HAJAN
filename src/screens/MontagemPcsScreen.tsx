@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent, type PointerEvent as PointerDoReact, type ReactNode } from 'react';
 import { sugerirCostume, type Costume } from '../montagem/costume';
-import { lojasDoCadastro } from '../montagem/lojasDoCadastro';
+import { filtrarLojas, lojasDoCadastro } from '../montagem/lojasDoCadastro';
 import { ChevronDown, FilePlus2, GripVertical, Layers, Package, Pencil, Plus, Repeat, Save, Search, Sparkles, Trash2, Truck, X } from 'lucide-react';
 import {
   api,
@@ -611,9 +611,14 @@ export function MontagemPcsScreen({ pedidoInicial, onPedidoAberto, onGerarPedido
   };
 
   const termo = busca.trim().toLowerCase();
-  const lojasFiltradas = (dados?.lojas ?? []).filter(
-    (l) => !termo || `${l.nome} ${l.cidade ?? ''}`.toLowerCase().includes(termo),
-  );
+  // Código do cliente da loja: o da entrega ou, se o nome só bate com um cliente do cadastro, o dele.
+  const codigoDaLoja = (l: LojaPcs) => {
+    if (l.codigo) return l.codigo;
+    const mesmos = clientesPorChave.get(l.chave) ?? [];
+    return mesmos.length === 1 ? mesmos[0].codigo : null;
+  };
+  const lojasFiltradas = filtrarLojas(dados?.lojas ?? [], busca, codigoDaLoja);
+  const semPcsNoCadastro = useMemo(() => lojasDoCadastro(base?.clientes ?? [], dados?.lojas ?? [], '').length, [base, dados]);
   // Cliente do cadastro que ainda não recebeu PÇS: só aparece na busca, já com o cliente escolhido.
   const doCadastro = useMemo(
     () => lojasDoCadastro(base?.clientes ?? [], dados?.lojas ?? [], busca),
@@ -812,7 +817,7 @@ export function MontagemPcsScreen({ pedidoInicial, onPedidoAberto, onGerarPedido
                 [
                   ['grupos', 'Grupos', grupos.length],
                   ['sugestoes', 'Sugestões', dados.sugestoes.length],
-                  ['lojas', 'Lojas', dados.lojas.length],
+                  ['lojas', 'Lojas e clientes', dados.lojas.length + semPcsNoCadastro],
                 ] as const
               ).map(([id, rotulo, conta]) => (
                 <button key={id} type="button" role="tab" aria-selected={aba === id} className={aba === id ? 'active' : ''} onClick={() => setAba(id)}>
@@ -917,16 +922,20 @@ export function MontagemPcsScreen({ pedidoInicial, onPedidoAberto, onGerarPedido
               <div className="mpcs-lista">
                 <label className="mpcs-busca">
                   <Search size={14} aria-hidden="true" />
-                  <input value={busca} onChange={(e) => setBusca(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && e.preventDefault()} placeholder="Loja ou cidade" aria-label="Buscar loja" />
+                  <input value={busca} onChange={(e) => setBusca(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && e.preventDefault()} placeholder="Loja, cidade ou código do cliente" aria-label="Buscar loja ou cliente" />
                 </label>
                 <ul className="mpcs-lojas">
                   {lojasFiltradas.map((loja) => {
                     const grupo = grupoDaLoja.get(loja.chave);
+                    const codigo = codigoDaLoja(loja);
                     return (
                       <li key={loja.chave}>
                         <span className="mpcs-cor" style={{ background: corDoGrupo(grupo) }} aria-hidden="true" />
                         <div>
-                          <strong>{loja.nome}</strong>
+                          <strong>
+                            {loja.nome}
+                            {codigo ? ` (${codigo})` : ''}
+                          </strong>
                           <span>
                             {[loja.cidade, loja.uf].filter(Boolean).join('/') || 'cidade não informada'} · {loja.vezes}× ·{' '}
                             {rotasTexto(loja.rotas)}
@@ -962,7 +971,7 @@ export function MontagemPcsScreen({ pedidoInicial, onPedidoAberto, onGerarPedido
                   </>
                 )}
                 {termo && !lojasFiltradas.length && !doCadastro.length && (
-                  <p className="mpcs-vazio">Nenhuma loja nem cliente do cadastro com esse nome.</p>
+                  <p className="mpcs-vazio">Nenhuma loja nem cliente do cadastro com esse nome, cidade ou código.</p>
                 )}
               </div>
             )}
