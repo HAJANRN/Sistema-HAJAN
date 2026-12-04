@@ -141,6 +141,15 @@ test('só pede ao Drive os últimos 60 dias e apaga o que passou disso', async (
   assert.equal(db.prepare('SELECT COUNT(*) AS n FROM emissor_instrucoes_recebidas').get().n, 0);
 });
 
+test('arquivo criado há mais de 60 dias e alterado agora não é baixado', async () => {
+  const db = novoBanco();
+  const velho = arquivo('VELHO', DUAS, new Date(AGORA - 61 * DIA).toISOString());
+  const drive = driveFalso([velho]); // o Drive devolve porque o modifiedTime é recente
+  const resumo = await sincronizarInstrucoes(drive.cliente, 'PASTA', opcoes(db));
+  assert.deepEqual(drive.baixados, []);
+  assert.equal(resumo.novos, 0);
+});
+
 test('pdfRecebido devolve os bytes guardados; arquivo que não é PDF fica de fora', async () => {
   const db = novoBanco();
   const drive = driveFalso([arquivo('A', DUAS), { ...arquivo('X', DUAS), name: 'nota.xml', mimeType: 'text/xml' }]);

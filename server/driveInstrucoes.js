@@ -92,7 +92,11 @@ export async function sincronizarInstrucoes(
 ) {
   const corte = new Date(agora() - DIAS_GUARDADOS * DIA).toISOString();
   const arquivos = [];
-  for await (const arquivo of cliente.arquivosEm([pastaId], corte)) if (ehPdf(arquivo)) arquivos.push(arquivo);
+  for await (const arquivo of cliente.arquivosEm([pastaId], corte)) {
+    // O Drive também devolve arquivo antigo alterado agora; a janela vale pela data de chegada.
+    const criado = arquivo.createdTime || arquivo.modifiedTime || '';
+    if (ehPdf(arquivo) && criado >= corte) arquivos.push(arquivo);
+  }
   // Do mais antigo para o mais novo: num conteúdo repetido, fica o primeiro que chegou.
   arquivos.sort((a, b) => String(a.createdTime ?? '').localeCompare(String(b.createdTime ?? '')));
 

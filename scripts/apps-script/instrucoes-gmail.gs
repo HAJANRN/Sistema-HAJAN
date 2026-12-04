@@ -23,7 +23,9 @@ var CONFIG = {
 
 var ROTULO = 'HAJAN/instrucao-salva';
 var CHAVE_PROCESSADAS = 'processadas';
-var LIMITE_PROCESSADAS = 1000;
+// O Apps Script guarda no máximo 9 KB por propriedade: a lista fica bem abaixo disso.
+var LIMITE_CARACTERES = 8000;
+var DIA_MS = 24 * 60 * 60 * 1000;
 
 /** Chamado pelo gatilho a cada 10 minutos (e pode ser rodado à mão para testar). */
 function salvarInstrucoes() {
@@ -33,11 +35,13 @@ function salvarInstrucoes() {
   var pasta = DriveApp.getFolderById(CONFIG.PASTA_ID);
   var rotulo = GmailApp.getUserLabelByName(ROTULO) || GmailApp.createLabel(ROTULO);
   var propriedades = PropertiesService.getScriptProperties();
-  var processadas = JSON.parse(propriedades.getProperty(CHAVE_PROCESSADAS) || '[]');
+  // id da mensagem → data dela (ms). Só precisa lembrar do que a busca ainda alcança.
   var jaFeitas = {};
-  processadas.forEach(function (id) {
-    jaFeitas[id] = true;
-  });
+  try {
+    jaFeitas = JSON.parse(propriedades.getProperty(CHAVE_PROCESSADAS) || '{}') || {};
+  } catch (erro) {
+    jaFeitas = {};
+  }
   var remetentes = CONFIG.REMETENTES.map(function (e) {
     return String(e).trim().toLowerCase();
   });
@@ -66,15 +70,42 @@ function salvarInstrucoes() {
         pasta.createFile(anexo.copyBlob().setName(quando + ' - ' + nome));
         salvos += 1;
       });
-      processadas.push(id);
-      jaFeitas[id] = true;
+      jaFeitas[id] = mensagem.getDate().getTime();
       marcou = true;
     });
     if (marcou) conversa.addLabel(rotulo);
   });
 
-  propriedades.setProperty(CHAVE_PROCESSADAS, JSON.stringify(processadas.slice(-LIMITE_PROCESSADAS)));
+  try {
+    propriedades.setProperty(CHAVE_PROCESSADAS, JSON.stringify(podar(jaFeitas, Date.now())));
+  } catch (erro) {
+    console.log('Não consegui guardar a lista de mensagens processadas: ' + erro);
+  }
   console.log(salvos + ' PDF(s) salvos na pasta.');
+}
+
+/**
+ * Esquece mensagens que a busca não alcança mais (mais velhas que DIAS + 1) e, se ainda assim
+ * passar do limite, as mais antigas.
+ */
+function podar(jaFeitas, agora) {
+  var corte = agora - (CONFIG.DIAS + 1) * DIA_MS;
+  var ids = Object.keys(jaFeitas)
+    .filter(function (id) {
+      return Number(jaFeitas[id]) >= corte;
+    })
+    .sort(function (a, b) {
+      return Number(jaFeitas[b]) - Number(jaFeitas[a]);
+    });
+  var resultado = {};
+  var tamanho = 2;
+  for (var i = 0; i < ids.length; i += 1) {
+    var item = JSON.stringify(ids[i]).length + String(jaFeitas[ids[i]]).length + 2;
+    if (tamanho + item > LIMITE_CARACTERES) break;
+    resultado[ids[i]] = jaFeitas[ids[i]];
+    tamanho += item;
+  }
+  return resultado;
 }
 
 /** Rode uma vez: cria o gatilho de 10 em 10 minutos (e apaga gatilhos antigos deste script). */

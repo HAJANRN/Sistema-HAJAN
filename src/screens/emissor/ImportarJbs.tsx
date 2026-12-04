@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Dispatch } from 'react';
 import { FileUp } from 'lucide-react';
 import { api } from '../../api';
@@ -379,6 +379,7 @@ function TabelaInstrucoes({
                     <BotaoRecebido
                       recebido={inst.recebido}
                       carregando={carregando === inst.recebido.driveId + inst.instrucao + inst.instFilial}
+                      bloqueado={carregando !== null}
                       onCarregar={() => onCarregarRecebido(inst.recebido!, inst.instrucao, inst.instFilial)}
                     />
                   ) : (
@@ -408,16 +409,19 @@ function TabelaInstrucoes({
 function BotaoRecebido({
   recebido,
   carregando,
+  bloqueado,
   onCarregar,
 }: {
   recebido: RecebidoJbs;
   carregando: boolean;
+  /** Outro PDF está carregando: espera terminar. */
+  bloqueado?: boolean;
   onCarregar: () => void;
 }) {
   return (
     <span className="jbs-recebido" title={recebido.nome}>
       <span className="jbs-recebido-hora">{textoChegou(recebido.recebidoEm)}</span>
-      <button type="button" className="btn ghost jbs-recebido-botao" disabled={carregando} onClick={onCarregar}>
+      <button type="button" className="btn ghost jbs-recebido-botao" disabled={carregando || bloqueado} onClick={onCarregar}>
         {carregando ? 'Carregando…' : 'Carregar'}
       </button>
     </span>
@@ -452,6 +456,8 @@ function Instrucoes({
   const [drive, setDrive] = useState<SituacaoDriveInstrucoes | null>(null);
   const [erroLista, setErroLista] = useState<string | null>(null);
   const [enviadas, setEnviadas] = useState<Enviada[]>([]);
+  // Lista atual, para duas cargas seguidas (Carregar + envio de PDF) não apagarem uma à outra.
+  const enviadasRef = useRef<Enviada[]>([]);
   const [substituicoes, setSubstituicoes] = useState<string[]>([]);
   const [ocupado, setOcupado] = useState(false);
   const [carregando, setCarregando] = useState<string | null>(null);
@@ -503,7 +509,7 @@ function Instrucoes({
   const juntar = (lidas: Enviada[]) => {
     const trocas: string[] = [];
     const porChave = new Map<string, Enviada>();
-    for (const item of [...enviadas, ...lidas]) {
+    for (const item of [...enviadasRef.current, ...lidas]) {
       const k = chaveEnviada(item);
       const anterior = porChave.get(k);
       if (anterior && anterior.arquivo !== item.arquivo) {
@@ -512,7 +518,8 @@ function Instrucoes({
       porChave.delete(k);
       porChave.set(k, item);
     }
-    setEnviadas([...porChave.values()]);
+    enviadasRef.current = [...porChave.values()];
+    setEnviadas(enviadasRef.current);
     setSubstituicoes(trocas);
   };
 
@@ -596,6 +603,7 @@ function Instrucoes({
                 <BotaoRecebido
                   recebido={r}
                   carregando={carregando === r.driveId + r.instrucao + r.instFilial}
+                  bloqueado={carregando !== null}
                   onCarregar={() => void carregarRecebido(r, r.instrucao ?? '', r.instFilial ?? '')}
                 />
               </li>
