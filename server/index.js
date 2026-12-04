@@ -40,6 +40,8 @@ import { router as cadastrosRouter } from './cadastrosRoutes.js';
 import { router as montagemPcsRouter } from './montagemPcsRoutes.js';
 import { criarRouterSincronia } from './sincronia.js';
 import { iniciarCadastros } from './cadastros.js';
+import { gravar as gravarEmissor } from './emissorBanco.js';
+import { aplicarPesosPadrao } from './pesoPecas.js';
 import { iniciarNotasDrive } from './driveNotas.js';
 import { getScanState, scanAll, startWatch } from './importer.js';
 import { getBillingState, startBillingWatch, syncBilling } from './billing.js';
@@ -647,6 +649,12 @@ const server = app.listen(PORT, HOST, () => {
   startBillingWatch();
   iniciarNotasDrive();
   iniciarCadastros();
+  try {
+    const pesos = aplicarPesosPadrao(gravarEmissor());
+    if (pesos) console.log(`Peso padrão por peça aplicado em ${pesos} produto(s) do cadastro`);
+  } catch (erro) {
+    console.warn('Peso padrão por peça não aplicado:', erro.message);
+  }
   runScan().then((result) => {
     console.log(
       `Leitura inicial: ${result.lastScan.imported} importados, ${result.lastScan.skipped} inalterados, ${result.lastScan.errors} com erro (${result.lastScanMs} ms)`,

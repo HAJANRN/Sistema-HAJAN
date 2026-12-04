@@ -1,0 +1,47 @@
+/**
+ * Peso padrão por peça (PÇS vendido em "pç"), definido pelo escritório. Vale sobre o peso da
+ * planilha de produtos: é aplicado ao importar o cadastro e uma vez ao ligar o servidor.
+ * Produto em kg (peso 1 por kg) ou em caixa não muda; peça fora das regras mantém o peso da planilha.
+ */
+const REGRAS = [
+  { padrao: /^TRASEIRO BOI\b/, peso: 70 },
+  { padrao: /^DIANTEIRO BOI\b/, peso: 60 },
+  { padrao: /^(PONTA DE AGULHA|P\s*\.?\s*AGULHA|PA)\b/, peso: 15 },
+  { padrao: /^TRASEIRO VACA\b/, peso: 50 },
+];
+
+const normalizar = (texto) =>
+  String(texto ?? '')
+    .normalize('NFD')
+    .replace(/[̀-ͯ]/g, '')
+    .trim()
+    .toUpperCase();
+
+const ehPeca = (unidade) => ['PC', 'PCA', 'PECA'].includes(normalizar(unidade).replace(/[^A-Z]/g, ''));
+
+/** Peso padrão da peça, ou null quando nenhuma regra vale (kg, caixa, outro produto). */
+export function pesoPadraoDaPeca(descricao, unidade) {
+  if (!ehPeca(unidade)) return null;
+  const texto = normalizar(descricao);
+  return REGRAS.find((regra) => regra.padrao.test(texto))?.peso ?? null;
+}
+
+/** Ajusta o cadastro `emissor_produtos` às regras; devolve quantos produtos mudaram de peso. */
+export function aplicarPesosPadrao(db) {
+  let linhas;
+  try {
+    linhas = db.prepare('SELECT rowid AS id, descricao, unidade, peso FROM emissor_produtos').all();
+  } catch {
+    return 0;
+  }
+  const atualizar = db.prepare('UPDATE emissor_produtos SET peso = ? WHERE rowid = ?');
+  let mudou = 0;
+  for (const linha of linhas) {
+    const peso = pesoPadraoDaPeca(linha.descricao, linha.unidade);
+    if (peso != null && Number(linha.peso) !== peso) {
+      atualizar.run(peso, linha.id);
+      mudou += 1;
+    }
+  }
+  return mudou;
+}

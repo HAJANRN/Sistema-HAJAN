@@ -92,6 +92,24 @@ const unidades = () =>
     ]),
   );
 
+test('peça de traseiro de boi importada da planilha fica com o peso padrão (70 kg), não o da planilha', async () => {
+  const resposta = await api.postArquivos('/api/emissor/importar', {
+    produtos: arquivo(
+      'produtos.xlsx',
+      livro('Infos Produtos', [
+        ['Código', 'Produto Frigorífico', 'Produto Pedido', 'Unidade', 'Peso', 'Produto Frigorífico (Completo)', 'Estado Físico (Grupo)', 'F/S/A', 'Linha (Marca)', 'Categoria (Divisão)'],
+        ['TSTPC1', 'Traseiro Boi Teste', 'TRASEIRO', 'pç', '70,5', 'TRASEIRO COMPLETO', 'RESFRIADO', 'A', 'HAJAN', 'PÇS'],
+        ['TSTPC2', 'Traseiro Boi Teste', 'TRASEIRO', 'kg', '1', 'TRASEIRO COMPLETO', 'RESFRIADO', 'A', 'HAJAN', 'PÇS'],
+      ]),
+    ),
+  });
+  assert.equal(resposta.status, 200);
+  const db = new DatabaseSync(api.db, { readOnly: true });
+  const pesos = db.prepare("SELECT codigo, peso FROM emissor_produtos WHERE codigo LIKE 'TSTPC%' ORDER BY codigo").all();
+  db.close();
+  assert.deepEqual(pesos.map((p: any) => [p.codigo, p.peso]), [['TSTPC1', 70], ['TSTPC2', 1]]);
+});
+
 test('importa as quatro planilhas e faz backup', async () => {
   const resposta = await api.postArquivos('/api/emissor/importar', {
     clientes: clientes(),
