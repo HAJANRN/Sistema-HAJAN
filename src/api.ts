@@ -273,6 +273,8 @@ export interface PanoramaPcs {
     porCliente: Record<string, Record<string, PrecoAnteriorPcs>>;
     porProduto: Record<string, PrecoAnteriorPcs>;
   };
+  /** Produtos PÇS da última entrega de cada loja (chave do cliente), pelos pedidos emitidos. */
+  costume: Record<string, { codigos: string[]; numero: string; data: string }>;
 }
 
 export interface ParadaPcs {

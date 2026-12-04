@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent, type PointerEvent as PointerDoReact, type ReactNode } from 'react';
+import { sugerirCostume, type Costume } from '../montagem/costume';
 import { ChevronDown, FilePlus2, GripVertical, Layers, Package, Pencil, Plus, Repeat, Save, Search, Sparkles, Trash2, Truck, X } from 'lucide-react';
 import {
   api,
@@ -1170,6 +1171,15 @@ export function MontagemPcsScreen({ pedidoInicial, onPedidoAberto, onGerarPedido
               disponivel={Boolean(base)}
               clienteDa={clienteDa}
               precoAnterior={precoAnterior}
+              costume={dados?.costume ?? {}}
+              chaveClienteDaLoja={(chave) => {
+                const parada = carga.paradas.find((p) => p.chave === chave);
+                const nome = parada ? clienteDa(parada) : clienteSugerido({ chave } as ParadaPcs);
+                // sem cliente achado no cadastro, o código da própria loja ainda acha o histórico
+                const codigo = lojaPorChave.get(chave)?.codigo;
+                return [nome ? chaveCliente(nome) || null : null, codigo && !/^0+$/.test(codigo) ? codigo : null];
+              }}
+              lojasDoGrupo={(id) => grupos.find((g) => g.id === id)?.lojas.map((l) => l.chave) ?? []}
               atualizar={(fn) => alterarParadas((paradas) => fn(paradas).map(recalcularParada))}
             />
             </div>
@@ -1384,6 +1394,10 @@ interface ProdutosDaCargaProps {
   clienteDa: (parada: ParadaPcs) => string;
   precoAnterior: (cliente: string, codigo: string) => (PrecoAnteriorPcs & { de: 'cliente' | 'produto' }) | null;
   atualizar: (fn: (paradas: ParadaPcs[]) => ParadaPcs[]) => void;
+  /** Produtos PÇS da última entrega de cada loja (chave do cliente). */
+  costume: Costume;
+  chaveClienteDaLoja: (chaveLoja: string) => (string | null)[];
+  lojasDoGrupo: (grupoId: number) => string[];
 }
 
 interface NovoProdutoCarga {
@@ -1406,7 +1420,7 @@ const numeroOuZero = (texto: string) => {
  * vezes quiser. Tudo é guardado nas próprias paradas (as mesmas linhas do botão Produtos de cada
  * loja), então editar aqui ou lá dá no mesmo.
  */
-function ProdutosDaCarga({ paradas, produtoPorRotulo, disponivel, clienteDa, precoAnterior, atualizar }: ProdutosDaCargaProps) {
+function ProdutosDaCarga({ paradas, produtoPorRotulo, disponivel, clienteDa, precoAnterior, atualizar, costume, chaveClienteDaLoja, lojasDoGrupo }: ProdutosDaCargaProps) {
   const [novo, setNovo] = useState<NovoProdutoCarga | null>(null);
   const [trocando, setTrocando] = useState<{ codigo: string; texto: string } | null>(null);
   // Produtos recolhidos mostram só o resumo; abrir um mostra as lojas, quantidades e preços.
@@ -1420,6 +1434,46 @@ function ProdutosDaCarga({ paradas, produtoPorRotulo, disponivel, clienteDa, pre
     });
   const abrirProduto = (codigo: string) => setAbertos((atual) => new Set(atual).add(codigo));
   const lojas = paradas.filter((p) => !ehEscritorio(p.nome));
+  // Resultado do último "Pôr produtos de costume"; some quando muda a lista de lojas.
+  const [avisoCostume, setAvisoCostume] = useState<{ lojas: string; postos: number; semHistorico: string[] } | null>(null);
+  const assinaturaLojas = lojas.map((p) => p.chave).join('|');
+  const avisoAtual = avisoCostume?.lojas === assinaturaLojas ? avisoCostume : null;
+
+  /** Põe em cada loja sem produto o produto de costume dela (ou do grupo): quantidade vazia, último preço. */
+  const porCostume = () => {
+    const porCodigo = new Map([...produtoPorRotulo.values()].map((p) => [p.codigo, p]));
+    const { sugestoes, semHistorico } = sugerirCostume(
+      lojas.map((p) => ({ chave: p.chave, grupo_id: p.grupo_id, temProduto: (p.produtos ?? []).some((item) => item.codigo) })),
+      costume,
+      chaveClienteDaLoja,
+      lojasDoGrupo,
+    );
+    const linhasPorLoja = new Map<string, ProdutoBase[]>();
+    for (const sugestao of sugestoes) {
+      const produtos = sugestao.codigos.map((codigo) => porCodigo.get(codigo)).filter((p): p is ProdutoBase => Boolean(p));
+      if (produtos.length) linhasPorLoja.set(sugestao.chave, produtos);
+    }
+    const sem = [...semHistorico, ...sugestoes.filter((s) => !linhasPorLoja.has(s.chave)).map((s) => s.chave)];
+    atualizar((lista) =>
+      lista.map((p) => {
+        const produtos = linhasPorLoja.get(p.chave);
+        if (!produtos || (p.produtos ?? []).some((item) => item.codigo)) return p;
+        const cliente = clienteDa(p);
+        const linhas: ProdutoParadaPcs[] = produtos.map((produto) => ({
+          codigo: produto.codigo,
+          descricao: produto.descricao,
+          unidade: produto.unidade || 'kg',
+          peso: produto.peso || 1,
+          qtd: 0,
+          preco: precoAnterior(cliente, produto.codigo)?.preco || 0,
+        }));
+        return { ...p, produtos: linhas };
+      }),
+    );
+    setAbertos((atual) => new Set([...atual, ...[...linhasPorLoja.values()].flat().map((p) => p.codigo)]));
+    const nomes = new Map(lojas.map((p) => [p.chave, p.nome]));
+    setAvisoCostume({ lojas: assinaturaLojas, postos: linhasPorLoja.size, semHistorico: sem.map((c) => nomes.get(c) ?? c) });
+  };
 
   // Linhas de produto agrupadas por código, na ordem em que aparecem na carga.
   const grupos = useMemo(() => {
@@ -1558,10 +1612,19 @@ function ProdutosDaCarga({ paradas, produtoPorRotulo, disponivel, clienteDa, pre
             {abertos.size === grupos.length ? 'Recolher todos' : 'Abrir todos'}
           </button>
         )}
+        <button type="button" className="btn ghost small" disabled={!disponivel || !lojas.length} onClick={porCostume}>
+          <Sparkles size={13} aria-hidden="true" /> Pôr produtos de costume
+        </button>
         <button type="button" className="btn small" disabled={!disponivel || !lojas.length || Boolean(novo)} onClick={abrirNovo}>
           <Plus size={13} aria-hidden="true" /> Produto para várias lojas
         </button>
       </Etapa>
+      {avisoAtual && (
+        <p className="mpcs-costume-aviso" role="status">
+          {avisoAtual.postos ? `Produtos postos em ${avisoAtual.postos} loja(s); falta digitar as quantidades.` : 'Nenhuma loja sem produto tinha histórico.'}
+          {avisoAtual.semHistorico.length > 0 && <span> Sem histórico: {avisoAtual.semHistorico.join(', ')}.</span>}
+        </p>
+      )}
       {!grupos.length && !novo && (
         <p className="mpcs-vazio mpcs-vazio-etapa">
           {lojas.length
