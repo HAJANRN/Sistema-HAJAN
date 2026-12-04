@@ -290,3 +290,14 @@ test('operação 3: último faturamento por loja de remessa e campo faturamento 
   assert.equal(salva.paradas[0].faturamento, 'CD BETA (9001)');
   assert.equal(salva.paradas[1].faturamento, null);
 });
+
+test('panorama traz as unidades ativas com cidade e UF; banco sem cadastro de unidades dá lista vazia', () => {
+  const semCadastro = banco();
+  assert.deepEqual(m.panorama(semCadastro).unidades, []);
+  const db = banco();
+  db.exec('CREATE TABLE cad_unidades (id INTEGER PRIMARY KEY, sigla TEXT, nome TEXT, cidade TEXT, uf TEXT, ativo INTEGER DEFAULT 1)');
+  db.prepare('INSERT INTO cad_unidades (sigla, nome, cidade, uf, ativo) VALUES (?, ?, ?, ?, ?)').run('RED', 'REDENÇÃO', 'Redenção', 'PA', 1);
+  db.prepare('INSERT INTO cad_unidades (sigla, nome, cidade, uf, ativo) VALUES (?, ?, ?, ?, ?)').run('ZZZ', 'INATIVA', null, null, 0);
+  db.prepare('INSERT INTO cad_unidades (sigla, nome, ativo) VALUES (NULL, ?, 1)').run('SEM SIGLA');
+  assert.deepEqual(m.panorama(db).unidades, [{ sigla: 'RED', nome: 'REDENÇÃO', cidade: 'Redenção', uf: 'PA' }]);
+});

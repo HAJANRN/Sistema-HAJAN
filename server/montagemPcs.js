@@ -382,7 +382,18 @@ export function panorama(db = banco()) {
     costume: costumePorLoja(db),
     proximo_numero_pcs: proximoNumeroPcs(db),
     faturamento_anterior: faturamentoAnterior(db),
+    unidades: unidadesDeSaida(db),
   };
+}
+
+/** Unidades ativas com cidade/UF do cadastro: a saída da carga para ordenar a entrega. */
+function unidadesDeSaida(db) {
+  const existe = db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'cad_unidades'").get();
+  if (!existe) return [];
+  return db
+    .prepare('SELECT sigla, nome, cidade, uf FROM cad_unidades WHERE ativo = 1 AND sigla IS NOT NULL ORDER BY sigla')
+    .all()
+    .map((u) => ({ sigla: u.sigla, nome: u.nome, cidade: u.cidade ?? null, uf: u.uf ?? null }));
 }
 
 /** Entrega em operação 3 no clone: número 3 ou o texto "Operação 3: …" do Emissor Local. */
