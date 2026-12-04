@@ -2,7 +2,34 @@ import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
 
-const { pesoPadraoDaPeca, aplicarPesosPadrao } = await import('../server/pesoPecas.js' as string);
+const { pesoPadraoDaPeca, aplicarPesosPadrao, aplicarPesosNasMontagens } = await import('../server/pesoPecas.js' as string);
+
+test('montagens salvas: peça ganha o peso padrão e o kg da loja é recalculado; kg e loja sem produto não mudam', () => {
+  const db = new DatabaseSync(':memory:');
+  db.exec('CREATE TABLE pcs_montagens (id INTEGER PRIMARY KEY, paradas TEXT, atualizado_em TEXT)');
+  const paradas = [
+    {
+      nome: 'LOJA FICTICIA UM',
+      kg: 351.5,
+      origem_kg: 'produtos',
+      produtos: [
+        { codigo: 'T1', descricao: 'Traseiro Boi Casado', qtd: 4, unidade: 'pç', peso: 70.5, preco: 20 },
+        { codigo: 'T2', descricao: 'Traseiro Boi', qtd: 69.5, unidade: 'kg', peso: 1, preco: 20 },
+      ],
+    },
+    { nome: 'LOJA FICTICIA DOIS', kg: 800, origem_kg: 'media', produtos: [] },
+  ];
+  db.prepare('INSERT INTO pcs_montagens VALUES (1, ?, ?)').run(JSON.stringify(paradas), '2026-12-01T10:00:00');
+  db.prepare('INSERT INTO pcs_montagens VALUES (2, ?, ?)').run(JSON.stringify([paradas[1]]), '2026-12-01T10:00:00');
+  assert.equal(aplicarPesosNasMontagens(db), 1);
+  const salva = JSON.parse(db.prepare('SELECT paradas FROM pcs_montagens WHERE id = 1').get().paradas);
+  assert.equal(salva[0].produtos[0].peso, 70);
+  assert.equal(salva[0].produtos[1].peso, 1);
+  assert.equal(salva[0].kg, 349.5); // 4 × 70 + 69,5
+  assert.deepEqual(salva[1], paradas[1]);
+  assert.equal(aplicarPesosNasMontagens(db), 0);
+  assert.equal(aplicarPesosNasMontagens(new DatabaseSync(':memory:')), 0); // sem a tabela
+});
 
 test('peso padrão por peça: traseiro boi 70, dianteiro boi 60, ponta de agulha 15, traseiro vaca 50', () => {
   assert.equal(pesoPadraoDaPeca('Traseiro Boi Capão Casado', 'pç'), 70);

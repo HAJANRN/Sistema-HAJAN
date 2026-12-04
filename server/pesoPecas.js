@@ -45,3 +45,49 @@ export function aplicarPesosPadrao(db) {
   }
   return mudou;
 }
+
+/**
+ * Leva o peso padrão às montagens PÇS já salvas: troca o peso das linhas em peça e recalcula o kg
+ * da loja (soma de qtd × peso, como em `salvarMontagem`). Devolve quantas montagens mudaram.
+ */
+export function aplicarPesosNasMontagens(db) {
+  let linhas;
+  try {
+    linhas = db.prepare('SELECT id, paradas FROM pcs_montagens').all();
+  } catch {
+    return 0;
+  }
+  const atualizar = db.prepare('UPDATE pcs_montagens SET paradas = ? WHERE id = ?');
+  let mudou = 0;
+  for (const linha of linhas) {
+    let paradas;
+    try {
+      paradas = JSON.parse(linha.paradas);
+    } catch {
+      continue;
+    }
+    if (!Array.isArray(paradas)) continue;
+    let alterada = false;
+    for (const parada of paradas) {
+      const produtos = Array.isArray(parada?.produtos) ? parada.produtos : [];
+      let trocou = false;
+      for (const produto of produtos) {
+        const peso = pesoPadraoDaPeca(produto?.descricao, produto?.unidade);
+        if (peso != null && Number(produto.peso) !== peso) {
+          produto.peso = peso;
+          trocou = true;
+        }
+      }
+      if (trocou) {
+        parada.kg = Math.round(produtos.reduce((soma, p) => soma + Number(p.qtd || 0) * Number(p.peso || 0), 0) * 1000) / 1000;
+        parada.origem_kg = 'produtos';
+        alterada = true;
+      }
+    }
+    if (alterada) {
+      atualizar.run(JSON.stringify(paradas), linha.id);
+      mudou += 1;
+    }
+  }
+  return mudou;
+}
