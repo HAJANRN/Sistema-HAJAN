@@ -41,7 +41,7 @@ import { router as montagemPcsRouter } from './montagemPcsRoutes.js';
 import { criarRouterSincronia } from './sincronia.js';
 import { iniciarCadastros } from './cadastros.js';
 import { gravar as gravarEmissor } from './emissorBanco.js';
-import { aplicarPesosPadrao } from './pesoPecas.js';
+import { aplicarPesosNasMontagens, aplicarPesosPadrao } from './pesoPecas.js';
 import { iniciarNotasDrive } from './driveNotas.js';
 import { getScanState, scanAll, startWatch } from './importer.js';
 import { getBillingState, startBillingWatch, syncBilling } from './billing.js';
@@ -652,6 +652,8 @@ const server = app.listen(PORT, HOST, () => {
   try {
     const pesos = aplicarPesosPadrao(gravarEmissor());
     if (pesos) console.log(`Peso padrão por peça aplicado em ${pesos} produto(s) do cadastro`);
+    const montagens = aplicarPesosNasMontagens(gravarEmissor());
+    if (montagens) console.log(`Peso padrão por peça aplicado em ${montagens} montagem(ns) PÇS salva(s)`);
   } catch (erro) {
     console.warn('Peso padrão por peça não aplicado:', erro.message);
   }
