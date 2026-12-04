@@ -379,6 +379,7 @@ export function panorama(db = banco()) {
     rotas,
     pedidos,
     precos: ultimosPrecos(db),
+    costume: costumePorLoja(db),
     proximo_numero_pcs: proximoNumeroPcs(db),
     faturamento_anterior: faturamentoAnterior(db),
   };
@@ -484,6 +485,49 @@ export function ultimosPrecos(db) {
     }
   }
   return { porCliente, porProduto };
+}
+
+/**
+ * Produto de costume de cada loja: os produtos PÇS (do cadastro, categoria PÇS ou vazia) da última
+ * entrega dela nos pedidos emitidos. Em operação 3 a loja é o destino (o cliente é quem fatura).
+ * Entrega sem produto PÇS não conta; sem histórico a loja fica de fora. Chave como em `chaveCliente`.
+ */
+export function costumePorLoja(db) {
+  const porLoja = {};
+  let linhas = [];
+  let pcs;
+  try {
+    pcs = new Set(
+      db
+        .prepare("SELECT codigo FROM emissor_produtos WHERE COALESCE(TRIM(categoria), '') IN ('PÇS', '')")
+        .all()
+        .map((l) => String(l.codigo).trim()),
+    );
+    linhas = db.prepare('SELECT numero, criado_em, payload FROM emissor_pedidos_clonagem ORDER BY criado_em, numero').all();
+  } catch {
+    return porLoja;
+  }
+  for (const linha of linhas) {
+    let payload;
+    try {
+      payload = JSON.parse(linha.payload);
+    } catch {
+      continue;
+    }
+    for (const entrega of Array.isArray(payload?.entregas) ? payload.entregas : []) {
+      const nome = String((ehOperacao3(entrega?.operacao) ? entrega?.destino : entrega?.cliente) ?? '').trim();
+      if (!nome || /SEM DESTINO/i.test(nome) || ESCRITORIO.test(nome.toUpperCase())) continue;
+      const chave = chaveCliente(nome);
+      if (!chave) continue;
+      const codigos = [];
+      for (const produto of Array.isArray(entrega?.produtos) ? entrega.produtos : []) {
+        const codigo = codigoDoProduto(produto);
+        if (codigo && pcs.has(codigo) && !codigos.includes(codigo)) codigos.push(codigo);
+      }
+      if (codigos.length) porLoja[chave] = { codigos, numero: String(linha.numero), data: String(linha.criado_em ?? '').slice(0, 10) };
+    }
+  }
+  return porLoja;
 }
 
 const COR = /^#[0-9a-f]{6}$/i;

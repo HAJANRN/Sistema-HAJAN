@@ -858,3 +858,6 @@
 @media (prefers-reduced-motion: reduce) {
   .mpcs-medidor > span, .mpcs-paradas li { transition: none; }
 }
+
+.mpcs-costume-aviso { margin: 8px 0 0; padding: 8px 12px; border-radius: 9px; background: var(--blue-soft); color: var(--ink-2); font-size: 12.5px; }
+.mpcs-costume-aviso span { color: var(--warn); font-weight: 600; }

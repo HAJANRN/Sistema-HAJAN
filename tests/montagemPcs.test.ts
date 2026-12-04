@@ -204,6 +204,34 @@ test('último preço: por cliente (código) e por produto, do pedido mais recent
   assert.deepEqual(m.ultimosPrecos(banco()), { porCliente: {}, porProduto: {} });
 });
 
+test('produto de costume: última entrega PÇS da loja, op. 3 pelo destino, CXS e fora do cadastro não contam', () => {
+  const db = banco();
+  db.exec('CREATE TABLE emissor_pedidos_clonagem (numero TEXT PRIMARY KEY, criado_em TEXT, payload TEXT)');
+  db.exec('CREATE TABLE emissor_produtos (codigo TEXT, descricao TEXT, unidade TEXT, peso REAL, categoria TEXT)');
+  const produto = db.prepare('INSERT INTO emissor_produtos VALUES (?, ?, ?, ?, ?)');
+  produto.run('P1', 'PECA UM', 'pç', 50, 'PÇS');
+  produto.run('P2', 'PECA DOIS', 'pç', 60, '');
+  produto.run('C1', 'CAIXA UM', 'cx', 10, 'CXS');
+  const clone = (numero: string, quando: string, entregas: object[]) =>
+    db.prepare('INSERT INTO emissor_pedidos_clonagem VALUES (?, ?, ?)').run(numero, quando, JSON.stringify({ numero, entregas }));
+  clone('2600', '2026-11-01T10:00:00', [{ operacao: 9, cliente: 'SUP BETA SUL (2222)', produtos: [{ codigo: 'P1' }] }]);
+  clone('2601', '2026-11-08T10:00:00', [
+    { operacao: 3, cliente: 'CD BETA (9001)', destino: 'SUP BETA SUL (2222)', produtos: [{ codigo: 'P2' }, { codigo: 'P1' }] },
+    { operacao: 9, cliente: 'REDE ALFA LOJA CENTRO (111)', produtos: [{ codigo: 'P1' }] },
+  ]);
+  clone('2602', '2026-11-15T10:00:00', [
+    { operacao: 9, cliente: 'REDE ALFA LOJA CENTRO (111)', produtos: [{ codigo: 'C1' }, { codigo: 'X9' }] },
+    { operacao: 3, cliente: 'CD BETA (9001)', destino: 'SEM DESTINO', produtos: [{ codigo: 'P1' }] },
+  ]);
+  const c = m.costumePorLoja(db);
+  assert.deepEqual(c['2222'], { codigos: ['P2', 'P1'], numero: '2601', data: '2026-11-08' });
+  assert.deepEqual(c['111'], { codigos: ['P1'], numero: '2601', data: '2026-11-08' });
+  assert.equal(c['9001'], undefined);
+  assert.equal(Object.keys(c).length, 2);
+  assert.deepEqual(m.panorama(db).costume['2222'].codigos, ['P2', 'P1']);
+  assert.deepEqual(m.costumePorLoja(banco()), {});
+});
+
 test('próximo nº PÇS segue o acompanhamento de cargas e ignora número fora da faixa', () => {
   const db = banco();
   assert.equal(m.proximoNumeroPcs(db), null); // só pedidos 10 e 11: nenhum na faixa PÇS
