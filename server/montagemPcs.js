@@ -497,10 +497,13 @@ export function costumePorLoja(db) {
   let linhas = [];
   let pcs;
   try {
+    // A categoria vem da planilha como foi digitada: "Pçs", Ç decomposto, espaços.
+    const ehPcs = (categoria) => ['PÇS', ''].includes(String(categoria ?? '').normalize('NFC').trim().toUpperCase());
     pcs = new Set(
       db
-        .prepare("SELECT codigo FROM emissor_produtos WHERE COALESCE(TRIM(categoria), '') IN ('PÇS', '')")
+        .prepare('SELECT codigo, categoria FROM emissor_produtos')
         .all()
+        .filter((l) => ehPcs(l.categoria))
         .map((l) => String(l.codigo).trim()),
     );
     linhas = db.prepare('SELECT numero, criado_em, payload FROM emissor_pedidos_clonagem ORDER BY criado_em, numero').all();

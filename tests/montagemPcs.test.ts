@@ -232,6 +232,22 @@ test('produto de costume: última entrega PÇS da loja, op. 3 pelo destino, CXS 
   assert.deepEqual(m.costumePorLoja(banco()), {});
 });
 
+test('produto de costume: categoria PÇS escrita de outro jeito (Pçs, Ç decomposto, espaços) também conta', () => {
+  const db = banco();
+  db.exec('CREATE TABLE emissor_pedidos_clonagem (numero TEXT PRIMARY KEY, criado_em TEXT, payload TEXT)');
+  db.exec('CREATE TABLE emissor_produtos (codigo TEXT, descricao TEXT, unidade TEXT, peso REAL, categoria TEXT)');
+  const produto = db.prepare('INSERT INTO emissor_produtos VALUES (?, ?, ?, ?, ?)');
+  produto.run('P1', 'PECA UM', 'pç', 50, ' Pçs ');
+  produto.run('P2', 'PECA DOIS', 'pç', 60, 'PÇS');
+  produto.run('P3', 'PECA TRES', 'pç', 60, null);
+  db.prepare('INSERT INTO emissor_pedidos_clonagem VALUES (?, ?, ?)').run(
+    '2600',
+    '2026-11-01T10:00:00',
+    JSON.stringify({ entregas: [{ operacao: 9, cliente: 'SUP BETA SUL (2222)', produtos: [{ codigo: 'P1' }, { codigo: 'P2' }, { codigo: 'P3' }] }] }),
+  );
+  assert.deepEqual(m.costumePorLoja(db)['2222'].codigos, ['P1', 'P2', 'P3']);
+});
+
 test('próximo nº PÇS segue o acompanhamento de cargas e ignora número fora da faixa', () => {
   const db = banco();
   assert.equal(m.proximoNumeroPcs(db), null); // só pedidos 10 e 11: nenhum na faixa PÇS

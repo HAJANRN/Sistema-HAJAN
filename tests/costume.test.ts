@@ -29,6 +29,12 @@ test('sem cliente, sem grupo ou grupo sem histórico fica em semHistorico', () =
   assert.deepEqual(r, { sugestoes: [], semHistorico: ['x', 'n', 'm'] });
 });
 
+test('loja cujo cliente não foi achado ainda acha o histórico pelo código da loja', () => {
+  // nome do cliente não resolveu (null), mas a loja tem o código 'B' que está no histórico
+  const r = sugerirCostume([parada('q')], costume, () => [null, 'B'], () => []);
+  assert.deepEqual(r.sugestoes, [{ chave: 'q', codigos: ['P1'], de: 'loja' }]);
+});
+
 test('parada que já tem produto não entra em nada (segundo clique não duplica)', () => {
   const r = sugerirCostume([parada('a', null, true), parada('n', null, true)], costume, cliente, () => []);
   assert.deepEqual(r, { sugestoes: [], semHistorico: [] });

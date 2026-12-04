@@ -15,14 +15,16 @@ export interface SugestaoCostume {
 export function sugerirCostume(
   paradas: { chave: string; grupo_id: number | null; temProduto: boolean }[],
   costume: Costume,
-  chaveClienteDa: (chaveLoja: string) => string | null,
+  /** Chave(s) do cliente da loja, na ordem de preferência (ex.: cliente do cadastro, depois código da loja). */
+  chaveClienteDa: (chaveLoja: string) => string | null | (string | null)[],
   lojasDoGrupo: (grupoId: number) => string[],
 ): { sugestoes: SugestaoCostume[]; semHistorico: string[] } {
   const sugestoes: SugestaoCostume[] = [];
   const semHistorico: string[] = [];
   const daLoja = (chave: string) => {
-    const cliente = chaveClienteDa(chave);
-    return cliente ? costume[cliente] : undefined;
+    const chaves = ([] as (string | null)[]).concat(chaveClienteDa(chave));
+    for (const cliente of chaves) if (cliente && costume[cliente]) return costume[cliente];
+    return undefined;
   };
 
   for (const parada of paradas) {

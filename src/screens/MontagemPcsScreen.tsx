@@ -1175,7 +1175,9 @@ export function MontagemPcsScreen({ pedidoInicial, onPedidoAberto, onGerarPedido
               chaveClienteDaLoja={(chave) => {
                 const parada = carga.paradas.find((p) => p.chave === chave);
                 const nome = parada ? clienteDa(parada) : clienteSugerido({ chave } as ParadaPcs);
-                return nome ? chaveCliente(nome) || null : null;
+                // sem cliente achado no cadastro, o código da própria loja ainda acha o histórico
+                const codigo = lojaPorChave.get(chave)?.codigo;
+                return [nome ? chaveCliente(nome) || null : null, codigo && !/^0+$/.test(codigo) ? codigo : null];
               }}
               lojasDoGrupo={(id) => grupos.find((g) => g.id === id)?.lojas.map((l) => l.chave) ?? []}
               atualizar={(fn) => alterarParadas((paradas) => fn(paradas).map(recalcularParada))}
@@ -1394,7 +1396,7 @@ interface ProdutosDaCargaProps {
   atualizar: (fn: (paradas: ParadaPcs[]) => ParadaPcs[]) => void;
   /** Produtos PÇS da última entrega de cada loja (chave do cliente). */
   costume: Costume;
-  chaveClienteDaLoja: (chaveLoja: string) => string | null;
+  chaveClienteDaLoja: (chaveLoja: string) => (string | null)[];
   lojasDoGrupo: (grupoId: number) => string[];
 }
 
