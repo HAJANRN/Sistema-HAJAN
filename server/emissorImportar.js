@@ -5,6 +5,7 @@ import express from 'express';
 import XLSX from 'xlsx';
 import { BACKUP_DIR } from './config.js';
 import { gravar, responderSemBanco } from './emissorBanco.js';
+import { pesoPadraoDaPeca } from './pesoPecas.js';
 
 export const router = express.Router();
 
@@ -199,7 +200,8 @@ function lerProdutos(buffer) {
       descricao,
       produto_pedido: texto(linha.produto_pedido),
       unidade: texto(linha.unidade) || 'kg',
-      peso: peso > 0 ? peso : 1,
+      // peça com peso padrão do escritório (traseiro/dianteiro de boi, ponta de agulha, traseiro de vaca)
+      peso: pesoPadraoDaPeca(descricao, texto(linha.unidade)) ?? (peso > 0 ? peso : 1),
       descricao_completa: texto(linha.descricao_completa),
       estado_fisico: texto(linha.estado_fisico),
       f_s_a: texto(linha.f_s_a),
