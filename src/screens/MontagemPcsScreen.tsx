@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent, type PointerEvent as PointerDoReact, type ReactNode } from 'react';
 import { sugerirCostume, type Costume } from '../montagem/costume';
+import { lojasDoCadastro } from '../montagem/lojasDoCadastro';
 import { ChevronDown, FilePlus2, GripVertical, Layers, Package, Pencil, Plus, Repeat, Save, Search, Sparkles, Trash2, Truck, X } from 'lucide-react';
 import {
   api,
@@ -613,6 +614,15 @@ export function MontagemPcsScreen({ pedidoInicial, onPedidoAberto, onGerarPedido
   const lojasFiltradas = (dados?.lojas ?? []).filter(
     (l) => !termo || `${l.nome} ${l.cidade ?? ''}`.toLowerCase().includes(termo),
   );
+  // Cliente do cadastro que ainda não recebeu PÇS: só aparece na busca, já com o cliente escolhido.
+  const doCadastro = useMemo(
+    () => lojasDoCadastro(base?.clientes ?? [], dados?.lojas ?? [], busca),
+    [base, dados, busca],
+  );
+  const adicionarDoCadastro = (loja: LojaPcs, cliente: string) =>
+    alterarParadas((paradas) =>
+      paradas.some((p) => p.chave === loja.chave) ? paradas : [...paradas, { ...lojaParaParada(loja, null), cliente }],
+    );
 
   return (
     <>
@@ -931,6 +941,29 @@ export function MontagemPcsScreen({ pedidoInicial, onPedidoAberto, onGerarPedido
                     );
                   })}
                 </ul>
+                {doCadastro.length > 0 && (
+                  <>
+                    <p className="mpcs-info">Outros clientes do cadastro, ainda sem PÇS ({doCadastro.length})</p>
+                    <ul className="mpcs-lojas">
+                      {doCadastro.map(({ loja, cliente }) => (
+                        <li key={loja.chave}>
+                          <span className="mpcs-cor" style={{ background: corDoGrupo(undefined) }} aria-hidden="true" />
+                          <div>
+                            <strong>{cliente}</strong>
+                            <span>{[loja.cidade, loja.uf].filter(Boolean).join('/') || 'cidade não informada'} · nunca recebeu PÇS</span>
+                          </div>
+                          <span className="mpcs-kg">—</span>
+                          <button type="button" className="btn ghost small" disabled={naCarga.has(loja.chave)} onClick={() => adicionarDoCadastro(loja, cliente)} aria-label={`Pôr ${loja.nome} na carga`}>
+                            <Plus size={13} aria-hidden="true" />
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  </>
+                )}
+                {termo && !lojasFiltradas.length && !doCadastro.length && (
+                  <p className="mpcs-vazio">Nenhuma loja nem cliente do cadastro com esse nome.</p>
+                )}
               </div>
             )}
           </section>
