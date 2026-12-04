@@ -62,3 +62,14 @@ export function lojasDoCadastro(
   }
   return achados;
 }
+
+/** Lojas do histórico achadas pelo nome, cidade ou código do cliente (sem acento). */
+export function filtrarLojas<T extends { nome: string; cidade: string | null; chave: string; codigo: string | null }>(
+  lojas: T[],
+  termo: string,
+  codigoDa: (loja: T) => string | null,
+): T[] {
+  const procurado = busca(termo).trim();
+  if (!procurado) return lojas;
+  return lojas.filter((l) => busca(`${l.nome} ${l.cidade ?? ''} ${codigoDa(l) ?? ''}`).includes(procurado));
+}
