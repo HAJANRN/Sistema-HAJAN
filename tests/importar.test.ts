@@ -110,6 +110,23 @@ test('peça de traseiro de boi importada da planilha fica com o peso padrão (70
   assert.deepEqual(pesos.map((p: any) => [p.codigo, p.peso]), [['TSTPC1', 70], ['TSTPC2', 1]]);
 });
 
+test('cabeçalho com palavra quebrada ("CÓDIGO CENTRA- LIZADOR") e sem status é aceito', async () => {
+  const resposta = await api.postArquivos('/api/emissor/importar', {
+    clientes: arquivo(
+      'clientes.xlsx',
+      livro('Infos Clientes', [
+        ['CÓDIGO', 'RAZÃO SOCIAL PEDIDO + CÓDIGO', 'CNPJ', 'PRAZO', 'CIDADE ', 'UF', 'CÓDIGO CENTRA- LIZADOR', 'OBS CLIENTES PED+'],
+        ['601', 'CLIENTE QUEBRADO 601', '11.111.111/0001-11', '21 dias', 'Natal', 'RN', '600', ''],
+      ]),
+    ),
+  });
+  assert.equal(resposta.status, 200, JSON.stringify(await resposta.clone().json()));
+  const db = new DatabaseSync(api.db, { readOnly: true });
+  const cliente = db.prepare('SELECT codigo_centralizador FROM emissor_clientes WHERE codigo = ?').get('601') as any;
+  db.close();
+  assert.equal(cliente.codigo_centralizador, '600');
+});
+
 test('importa as quatro planilhas e faz backup', async () => {
   const resposta = await api.postArquivos('/api/emissor/importar', {
     clientes: clientes(),

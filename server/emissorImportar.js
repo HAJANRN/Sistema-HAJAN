@@ -119,6 +119,9 @@ const COLUNAS = {
   },
 };
 
+/** Cabeçalho: como `chave`, e junta palavra quebrada no Excel ("CENTRA- LIZADOR" → "CENTRALIZADOR"). */
+const chaveCabecalho = (texto) => chave(texto).replace(/-\s+/g, '');
+
 function linhasDaAba(buffer, config, tipo) {
   const livro = XLSX.read(buffer, { type: 'buffer' });
   const aba = config.aba ?? livro.SheetNames[0];
@@ -127,10 +130,10 @@ function linhasDaAba(buffer, config, tipo) {
   const linhas = XLSX.utils.sheet_to_json(planilha, { header: 1, raw: true, defval: '' });
 
   const mapear = (linha) => {
-    const celulas = linha.map(chave);
+    const celulas = linha.map(chaveCabecalho);
     const indice = {};
     for (const [campo, aliases] of Object.entries(config.campos)) {
-      indice[campo] = aliases.map((alias) => celulas.indexOf(chave(alias))).find((i) => i >= 0) ?? -1;
+      indice[campo] = aliases.map((alias) => celulas.indexOf(chaveCabecalho(alias))).find((i) => i >= 0) ?? -1;
     }
     return indice;
   };
