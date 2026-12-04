@@ -382,6 +382,13 @@
 .jbs-instrucao-topo { display: flex; flex-direction: column; gap: 2px; }
 .jbs-instrucao-topo span { font-size: 12.5px; color: var(--muted); }
 .jbs-instrucao-topo .codigo { font-family: var(--font-mono); font-size: 11.5px; }
+.jbs-recebido { display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; }
+.jbs-recebido-hora { font-size: 12px; font-weight: 600; color: var(--blue-deep); }
+.jbs-recebido-botao { padding: 3px 10px; font-size: 12px; }
+.jbs-procurar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.jbs-recebidos { display: flex; flex-direction: column; gap: 6px; padding: 10px 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
+.jbs-recebidos ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.jbs-recebidos li { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
 .jbs-carregado { margin: 0; padding: 10px 14px; border-radius: 10px; font-size: 13px; color: #145c33; background: var(--ok-soft); border: 1px solid #b9e2c8; }
 @media (max-width: 640px) {
   .jbs-faixa { flex-direction: column; align-items: flex-start; }

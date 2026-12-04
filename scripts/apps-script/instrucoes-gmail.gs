@@ -1,0 +1,94 @@
+/**
+ * HAJAN — PDFs das instruções JBS do Gmail para uma pasta do Google Drive.
+ *
+ * Roda no Google Apps Script da conta da equipe (script.google.com). A cada 10 minutos procura as
+ * respostas do Leandro com PDF de instrução e salva os anexos numa pasta do Drive; o Sistema HAJAN
+ * lê essa pasta e mostra "PDF chegou" em Novo pedido → Instruções fechadas.
+ *
+ * O script só LÊ os e-mails: não apaga, não move e não responde nada. Ele marca a conversa com o
+ * rótulo "HAJAN/instrucao-salva" para você ver o que já foi salvo.
+ *
+ * Instalação: veja docs/instrucoes-gmail.md. Preencha CONFIG aqui no Apps Script — nunca no GitHub.
+ */
+var CONFIG = {
+  // Id da pasta do Drive (o trecho depois de /folders/ no link da pasta).
+  PASTA_ID: '',
+  // E-mail(s) de quem manda os PDFs das instruções.
+  REMETENTES: [],
+  // Palavras do assunto das conversas de instrução.
+  ASSUNTO: 'instrução OR instrucao OR instruções OR instrucoes',
+  // Quantos dias para trás procurar.
+  DIAS: 14,
+};
+
+var ROTULO = 'HAJAN/instrucao-salva';
+var CHAVE_PROCESSADAS = 'processadas';
+var LIMITE_PROCESSADAS = 1000;
+
+/** Chamado pelo gatilho a cada 10 minutos (e pode ser rodado à mão para testar). */
+function salvarInstrucoes() {
+  if (!CONFIG.PASTA_ID || !CONFIG.REMETENTES.length) {
+    throw new Error('Preencha CONFIG.PASTA_ID e CONFIG.REMETENTES no topo do script.');
+  }
+  var pasta = DriveApp.getFolderById(CONFIG.PASTA_ID);
+  var rotulo = GmailApp.getUserLabelByName(ROTULO) || GmailApp.createLabel(ROTULO);
+  var propriedades = PropertiesService.getScriptProperties();
+  var processadas = JSON.parse(propriedades.getProperty(CHAVE_PROCESSADAS) || '[]');
+  var jaFeitas = {};
+  processadas.forEach(function (id) {
+    jaFeitas[id] = true;
+  });
+  var remetentes = CONFIG.REMETENTES.map(function (e) {
+    return String(e).trim().toLowerCase();
+  });
+
+  var busca =
+    'from:(' + remetentes.join(' OR ') + ') has:attachment filename:pdf subject:(' + CONFIG.ASSUNTO + ') newer_than:' + CONFIG.DIAS + 'd';
+  var conversas = GmailApp.search(busca, 0, 100);
+  var salvos = 0;
+  var fuso = Session.getScriptTimeZone();
+
+  conversas.forEach(function (conversa) {
+    var marcou = false;
+    conversa.getMessages().forEach(function (mensagem) {
+      var id = mensagem.getId();
+      if (jaFeitas[id]) return;
+      var de = String(mensagem.getFrom()).toLowerCase();
+      var doRemetente = remetentes.some(function (r) {
+        return de.indexOf(r) !== -1;
+      });
+      if (!doRemetente) return;
+      var quando = Utilities.formatDate(mensagem.getDate(), fuso, 'yyyy-MM-dd HHmm');
+      mensagem.getAttachments().forEach(function (anexo) {
+        var nome = anexo.getName() || 'instrucao.pdf';
+        var ehPdf = anexo.getContentType() === 'application/pdf' || /\.pdf$/i.test(nome);
+        if (!ehPdf) return;
+        pasta.createFile(anexo.copyBlob().setName(quando + ' - ' + nome));
+        salvos += 1;
+      });
+      processadas.push(id);
+      jaFeitas[id] = true;
+      marcou = true;
+    });
+    if (marcou) conversa.addLabel(rotulo);
+  });
+
+  propriedades.setProperty(CHAVE_PROCESSADAS, JSON.stringify(processadas.slice(-LIMITE_PROCESSADAS)));
+  console.log(salvos + ' PDF(s) salvos na pasta.');
+}
+
+/** Rode uma vez: cria o gatilho de 10 em 10 minutos (e apaga gatilhos antigos deste script). */
+function instalar() {
+  ScriptApp.getProjectTriggers().forEach(function (gatilho) {
+    if (gatilho.getHandlerFunction() === 'salvarInstrucoes') ScriptApp.deleteTrigger(gatilho);
+  });
+  ScriptApp.newTrigger('salvarInstrucoes').timeBased().everyMinutes(10).create();
+  salvarInstrucoes();
+}
+
+/** Para desligar: apaga o gatilho. */
+function desinstalar() {
+  ScriptApp.getProjectTriggers().forEach(function (gatilho) {
+    if (gatilho.getHandlerFunction() === 'salvarInstrucoes') ScriptApp.deleteTrigger(gatilho);
+  });
+}

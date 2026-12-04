@@ -43,6 +43,7 @@ import { iniciarCadastros } from './cadastros.js';
 import { gravar as gravarEmissor } from './emissorBanco.js';
 import { aplicarPesosNasMontagens, aplicarPesosPadrao } from './pesoPecas.js';
 import { iniciarNotasDrive } from './driveNotas.js';
+import { iniciarInstrucoesDrive } from './driveInstrucoes.js';
 import { getScanState, scanAll, startWatch } from './importer.js';
 import { getBillingState, startBillingWatch, syncBilling } from './billing.js';
 import {
@@ -648,6 +649,7 @@ const server = app.listen(PORT, HOST, () => {
   startWatch();
   startBillingWatch();
   iniciarNotasDrive();
+  iniciarInstrucoesDrive();
   iniciarCadastros();
   try {
     const pesos = aplicarPesosPadrao(gravarEmissor());

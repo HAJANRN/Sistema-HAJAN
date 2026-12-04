@@ -400,7 +400,31 @@ export function clienteEscDoRepresentante(cadastro, nomeRepresentante) {
  * Entregas na ordem da Escala; pedidos de outros representantes viram entregas ESC só com
  * o peso bruto, como nos pedidos já emitidos. Sem instrução no PDF devolve null.
  */
-export function montarPedidoInstrucao(cadastro, pedidos) {
+/** Instruções (instrução + Inst. Filial) de um PDF, uma vez cada, na ordem em que aparecem. */
+export function instrucoesDoPdf(pedidos) {
+  const vistas = new Map();
+  for (const pedido of pedidos) {
+    for (const carga of pedido.cargas ?? []) {
+      if (!carga.instrucao) continue;
+      const chave = JSON.stringify([carga.instrucao, carga.inst_filial]);
+      if (!vistas.has(chave)) vistas.set(chave, { instrucao: carga.instrucao, instFilial: carga.inst_filial });
+    }
+  }
+  return [...vistas.values()];
+}
+
+/** Um pedido montado por instrução do PDF (PDF com várias instruções vira vários quadros). */
+export function montarTodasInstrucoes(cadastro, pedidos) {
+  return instrucoesDoPdf(pedidos)
+    .map((escolha) => montarPedidoInstrucao(cadastro, pedidos, escolha))
+    .filter(Boolean);
+}
+
+/**
+ * Monta o pedido de uma instrução do PDF. Sem `escolha`, usa a instrução mais frequente e avisa
+ * das outras; com `escolha` ({ instrucao, instFilial }), monta essa (null se não está no PDF).
+ */
+export function montarPedidoInstrucao(cadastro, pedidos, escolha) {
   const avisos = [];
   const contagem = new Map();
   for (const pedido of pedidos) {
@@ -411,18 +435,27 @@ export function montarPedidoInstrucao(cadastro, pedidos) {
     }
   }
   if (!contagem.size) return null;
-  let escolhida = null;
-  for (const [chave, quantidade] of contagem) if (!escolhida || quantidade > escolhida[1]) escolhida = [chave, quantidade];
-  const [instrucao, instFilial] = JSON.parse(escolhida[0]);
-  if (contagem.size > 1) {
-    avisos.push(`O PDF tem mais de uma instrução; usei a ${instrucao} (Inst. Filial ${instFilial}).`);
+  let instrucao;
+  let instFilial;
+  if (escolha) {
+    if (!contagem.has(JSON.stringify([escolha.instrucao, escolha.instFilial]))) return null;
+    ({ instrucao, instFilial } = escolha);
+  } else {
+    let escolhida = null;
+    for (const [chave, quantidade] of contagem) if (!escolhida || quantidade > escolhida[1]) escolhida = [chave, quantidade];
+    [instrucao, instFilial] = JSON.parse(escolhida[0]);
+    if (contagem.size > 1) {
+      avisos.push(`O PDF tem mais de uma instrução; usei a ${instrucao} (Inst. Filial ${instFilial}).`);
+    }
   }
 
   const daInstrucao = [];
   for (const pedido of pedidos) {
     const carga = (pedido.cargas ?? []).find((c) => c.instrucao === instrucao && c.inst_filial === instFilial);
     if (!carga) {
-      avisos.push(`Pedido JBS ${pedido.numero} não é desta instrução e ficou de fora.`);
+      // Com a instrução escolhida, pedido de outra instrução do mesmo PDF não é problema.
+      const deOutra = escolha && (pedido.cargas ?? []).some((c) => c.instrucao);
+      if (!deOutra) avisos.push(`Pedido JBS ${pedido.numero} não é desta instrução e ficou de fora.`);
       continue;
     }
     daInstrucao.push([pedido, carga]);

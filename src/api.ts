@@ -14,9 +14,10 @@ import type {
   BaseEmissor,
   ClonePayload,
   EntregaForm,
-  InstrucaoJbs,
   InstrucaoMontadaJbs,
+  ListaInstrucoesJbs,
   PedidoForm,
+  SituacaoDriveInstrucoes,
   ProdutoForm,
   RelatorioJbs,
 } from './emissor/tipos';
@@ -436,8 +437,17 @@ export const api = {
     }),
   emissorJbsRelatorio: (arquivo: File) => requestPdf<RelatorioJbs>('/api/emissor/jbs/relatorio', arquivo),
   emissorJbsInstrucao: (arquivo: File) =>
-    requestPdf<InstrucaoMontadaJbs | { encontrado: false }>('/api/emissor/jbs/instrucao', arquivo),
-  emissorJbsInstrucoes: () => request<{ instrucoes: InstrucaoJbs[] }>('/api/emissor/jbs/instrucoes'),
+    requestPdf<{ encontrado: boolean; montadas: InstrucaoMontadaJbs[] }>('/api/emissor/jbs/instrucao', arquivo),
+  emissorJbsInstrucoes: () => request<ListaInstrucoesJbs>('/api/emissor/jbs/instrucoes'),
+  emissorJbsInstrucaoRecebida: (driveId: string, instrucao: string, instFilial: string) =>
+    request<InstrucaoMontadaJbs>(
+      `/api/emissor/jbs/instrucao-recebida/${encodeURIComponent(driveId)}?${new URLSearchParams({ instrucao, instFilial })}`,
+    ),
+  emissorJbsSincronizarInstrucoes: () =>
+    request<{ ok: boolean; emAndamento: boolean; drive: SituacaoDriveInstrucoes }>(
+      '/api/emissor/jbs/sincronizar-instrucoes',
+      { method: 'POST' },
+    ),
   notasDoPedido: (casamentos: string[], instFiliais: string[], signal?: AbortSignal) =>
     request<{ configurado: boolean; notas: NotaDrive[] }>(
       `/api/notas?nf=${encodeURIComponent(casamentos.join(","))}&inst=${encodeURIComponent(instFiliais.join(","))}`,

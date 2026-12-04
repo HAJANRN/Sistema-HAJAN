@@ -10,7 +10,9 @@ import type {
   InstrucaoMontadaJbs,
   LinhaJbs,
   PedidoJbs,
+  RecebidoJbs,
   RelatorioJbs,
+  SituacaoDriveInstrucoes,
   StatusJbs,
 } from '../../emissor/tipos';
 
@@ -333,12 +335,32 @@ function Relatorio({
   );
 }
 
-function TabelaInstrucoes({ instrucoes }: { instrucoes: InstrucaoJbs[] }) {
+/** "PDF chegou 14:32" hoje; "PDF chegou 03/12 14:32" em outro dia. */
+export function textoChegou(iso: string, agora = new Date()): string {
+  const data = new Date(iso);
+  if (Number.isNaN(data.getTime())) return 'PDF chegou';
+  const dois = (n: number) => String(n).padStart(2, '0');
+  const hora = `${dois(data.getHours())}:${dois(data.getMinutes())}`;
+  const mesmoDia = data.toDateString() === agora.toDateString();
+  return mesmoDia ? `PDF chegou ${hora}` : `PDF chegou ${dois(data.getDate())}/${dois(data.getMonth() + 1)} ${hora}`;
+}
+
+function TabelaInstrucoes({
+  instrucoes,
+  onCarregarRecebido,
+  carregando,
+}: {
+  instrucoes: InstrucaoJbs[];
+  /** Só na lista guardada: mostra a coluna do PDF recebido pelo Gmail. */
+  onCarregarRecebido?: (recebido: RecebidoJbs, instrucao: string, instFilial: string) => void;
+  carregando?: string | null;
+}) {
   return (
     <div className="jbs-tabela-wrap">
       <table className="pedidos-table jbs-tabela">
         <thead>
           <tr>
+            {onCarregarRecebido && <th>PDF</th>}
             <th>Situação</th>
             <th>Unidade</th>
             <th>Inst. Filial</th>
@@ -351,6 +373,19 @@ function TabelaInstrucoes({ instrucoes }: { instrucoes: InstrucaoJbs[] }) {
         <tbody>
           {instrucoes.map((inst) => (
             <tr key={`${inst.instrucao}-${inst.instFilial}-${inst.unidade}`}>
+              {onCarregarRecebido && (
+                <td>
+                  {inst.recebido ? (
+                    <BotaoRecebido
+                      recebido={inst.recebido}
+                      carregando={carregando === inst.recebido.driveId + inst.instrucao + inst.instFilial}
+                      onCarregar={() => onCarregarRecebido(inst.recebido!, inst.instrucao, inst.instFilial)}
+                    />
+                  ) : (
+                    '—'
+                  )}
+                </td>
+              )}
               <td>
                 <SeloStatus status={inst.status} />
               </td>
@@ -370,6 +405,25 @@ function TabelaInstrucoes({ instrucoes }: { instrucoes: InstrucaoJbs[] }) {
   );
 }
 
+function BotaoRecebido({
+  recebido,
+  carregando,
+  onCarregar,
+}: {
+  recebido: RecebidoJbs;
+  carregando: boolean;
+  onCarregar: () => void;
+}) {
+  return (
+    <span className="jbs-recebido" title={recebido.nome}>
+      <span className="jbs-recebido-hora">{textoChegou(recebido.recebidoEm)}</span>
+      <button type="button" className="btn ghost jbs-recebido-botao" disabled={carregando} onClick={onCarregar}>
+        {carregando ? 'Carregando…' : 'Carregar'}
+      </button>
+    </span>
+  );
+}
+
 // ---------------------------------------------------------------------------
 // 2ª forma: PDF de instrução fechada
 // ---------------------------------------------------------------------------
@@ -380,6 +434,11 @@ interface Enviada {
   erro?: string;
 }
 
+const chaveEnviada = (e: Enviada) =>
+  e.montado ? `${e.montado.instrucao}|${e.montado.instFilial}` : `arquivo|${e.arquivo}`;
+
+const idQuadro = (instrucao: string, instFilial: string) => `jbs-instrucao-${instrucao}-${instFilial}`;
+
 function Instrucoes({
   onCarregar,
   versaoLista,
@@ -388,15 +447,24 @@ function Instrucoes({
   versaoLista: number;
 }) {
   const [salvas, setSalvas] = useState<InstrucaoJbs[] | null>(null);
+  const [foraDaLista, setForaDaLista] = useState<RecebidoJbs[]>([]);
+  const [comErro, setComErro] = useState<RecebidoJbs[]>([]);
+  const [drive, setDrive] = useState<SituacaoDriveInstrucoes | null>(null);
   const [erroLista, setErroLista] = useState<string | null>(null);
   const [enviadas, setEnviadas] = useState<Enviada[]>([]);
   const [substituicoes, setSubstituicoes] = useState<string[]>([]);
   const [ocupado, setOcupado] = useState(false);
+  const [carregando, setCarregando] = useState<string | null>(null);
+  const [procurando, setProcurando] = useState(false);
+  const [erroRecebido, setErroRecebido] = useState<string | null>(null);
 
   const carregarLista = useCallback(async () => {
     try {
       const resposta = await api.emissorJbsInstrucoes();
       setSalvas(resposta.instrucoes);
+      setForaDaLista(resposta.recebidosForaDaLista ?? []);
+      setComErro(resposta.recebidosComErro ?? []);
+      setDrive(resposta.drive ?? null);
       setErroLista(null);
     } catch (cause) {
       setErroLista(cause instanceof Error ? cause.message : 'não consegui ler a lista');
@@ -413,7 +481,11 @@ function Instrucoes({
     for (const arquivo of arquivos) {
       try {
         const resposta = await api.emissorJbsInstrucao(arquivo);
-        lidas.push({ arquivo: arquivo.name, montado: resposta.encontrado ? resposta : null });
+        if (resposta.montadas.length) {
+          for (const montado of resposta.montadas) lidas.push({ arquivo: arquivo.name, montado });
+        } else {
+          lidas.push({ arquivo: arquivo.name, montado: null });
+        }
       } catch (cause) {
         lidas.push({
           arquivo: arquivo.name,
@@ -422,13 +494,17 @@ function Instrucoes({
         });
       }
     }
-    // Um quadro por instrução: outro PDF da mesma instrução substitui o anterior (vale o último).
+    juntar(lidas);
+    setOcupado(false);
+    void carregarLista();
+  };
+
+  // Um quadro por instrução: outro PDF da mesma instrução substitui o anterior (vale o último).
+  const juntar = (lidas: Enviada[]) => {
     const trocas: string[] = [];
     const porChave = new Map<string, Enviada>();
-    const chave = (e: Enviada) =>
-      e.montado ? `${e.montado.instrucao}|${e.montado.instFilial}` : `arquivo|${e.arquivo}`;
     for (const item of [...enviadas, ...lidas]) {
-      const k = chave(item);
+      const k = chaveEnviada(item);
       const anterior = porChave.get(k);
       if (anterior && anterior.arquivo !== item.arquivo) {
         trocas.push(`${item.arquivo} substituiu ${anterior.arquivo} (mesma instrução).`);
@@ -438,11 +514,42 @@ function Instrucoes({
     }
     setEnviadas([...porChave.values()]);
     setSubstituicoes(trocas);
-    setOcupado(false);
-    void carregarLista();
+  };
+
+  /** Carregar um PDF que chegou pelo Gmail: vira um quadro igual ao do envio manual. */
+  const carregarRecebido = async (recebido: RecebidoJbs, instrucao: string, instFilial: string) => {
+    setCarregando(recebido.driveId + instrucao + instFilial);
+    setErroRecebido(null);
+    try {
+      const montado = await api.emissorJbsInstrucaoRecebida(recebido.driveId, instrucao, instFilial);
+      juntar([{ arquivo: recebido.nome, montado }]);
+      // Rola até o quadro depois de desenhado.
+      window.setTimeout(() => {
+        document.getElementById(idQuadro(instrucao, instFilial))?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }, 50);
+    } catch (cause) {
+      setErroRecebido(`${recebido.nome}: ${cause instanceof Error ? cause.message : 'não consegui carregar o PDF'}`);
+    } finally {
+      setCarregando(null);
+    }
+  };
+
+  const procurarAgora = async () => {
+    setProcurando(true);
+    setErroRecebido(null);
+    try {
+      const resposta = await api.emissorJbsSincronizarInstrucoes();
+      setDrive(resposta.drive);
+    } catch (cause) {
+      setErroRecebido(cause instanceof Error ? cause.message : 'não consegui procurar PDFs novos');
+    } finally {
+      setProcurando(false);
+      void carregarLista();
+    }
   };
 
   const pendentes = (salvas ?? []).filter((i) => i.status.tipo !== 'gerado').length;
+  const chegaram = (salvas ?? []).filter((i) => i.recebido && i.status.tipo !== 'gerado').length;
 
   return (
     <div className="jbs-etapa">
@@ -450,17 +557,57 @@ function Instrucoes({
         <summary>
           Lista de instruções guardadas ({salvas?.length ?? '…'})
           {pendentes > 0 ? ` · ${pendentes} sem pedido confirmado` : ''}
+          {chegaram > 0 ? ` · ${chegaram} PDF(s) chegaram` : ''}
         </summary>
         {erroLista && <p className="alert">{erroLista}</p>}
         {salvas && salvas.length > 0 ? (
           <>
             <ContagemStatus statuses={salvas.map((i) => i.status)} />
-            <TabelaInstrucoes instrucoes={salvas} />
+            <TabelaInstrucoes instrucoes={salvas} onCarregarRecebido={carregarRecebido} carregando={carregando} />
           </>
         ) : (
           salvas && <p className="hint">Importe o relatório de pedidos JBS para montar a lista.</p>
         )}
       </details>
+
+      {drive?.configurado && (
+        <div className="jbs-procurar">
+          <button type="button" className="btn ghost" disabled={procurando || drive.sincronizando} onClick={() => void procurarAgora()}>
+            {procurando ? 'Procurando…' : 'Procurar agora'}
+          </button>
+          <span className="hint">
+            PDFs que o Leandro responde no Gmail chegam sozinhos
+            {drive.ultima ? ` · última procura ${textoChegou(drive.ultima).replace('PDF chegou ', '')}` : ''}
+          </span>
+        </div>
+      )}
+      {drive?.erro && <p className="alert">Pasta do Drive: {drive.erro}</p>}
+      {erroRecebido && <p className="alert">{erroRecebido}</p>}
+
+      {foraDaLista.length > 0 && (
+        <div className="jbs-recebidos">
+          <strong>Recebidos sem instrução na lista</strong>
+          <ul>
+            {foraDaLista.map((r) => (
+              <li key={`${r.driveId}|${r.instrucao}|${r.instFilial}`}>
+                <span className="codigo">
+                  Instrução {r.instrucao} · Inst. Filial {r.instFilial}
+                </span>
+                <BotaoRecebido
+                  recebido={r}
+                  carregando={carregando === r.driveId + r.instrucao + r.instFilial}
+                  onCarregar={() => void carregarRecebido(r, r.instrucao ?? '', r.instFilial ?? '')}
+                />
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      {comErro.map((r) => (
+        <p key={r.driveId} className="alert">
+          {r.nome}: {r.erro}
+        </p>
+      ))}
 
       <p className="hint">
         Monta o pedido pela Escala. Pedidos de outros representantes entram como ESC, só com o peso bruto.
@@ -477,8 +624,14 @@ function Instrucoes({
         </p>
       ))}
 
-      {enviadas.map(({ arquivo, montado, erro }) => (
-        <section key={montado ? `${montado.instrucao}|${montado.instFilial}` : arquivo} className="jbs-instrucao">
+      {enviadas.map((enviada) => {
+        const { arquivo, montado, erro } = enviada;
+        return (
+        <section
+          key={chaveEnviada(enviada)}
+          id={montado ? idQuadro(montado.instrucao, montado.instFilial) : undefined}
+          className="jbs-instrucao"
+        >
           {!montado ? (
             <p className="alert">{erro ? `${arquivo}: ${erro}` : `${arquivo}: não encontrei instrução JBS neste PDF.`}</p>
           ) : (
@@ -503,7 +656,8 @@ function Instrucoes({
             </>
           )}
         </section>
-      ))}
+        );
+      })}
     </div>
   );
 }
