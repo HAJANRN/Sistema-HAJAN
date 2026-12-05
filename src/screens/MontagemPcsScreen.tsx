@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type PointerEvent as PointerDoReact, type ReactNode } from 'react';
 import { sugerirCostume, type Costume } from '../montagem/costume';
 import { filtrarLojas, lojasDoCadastro } from '../montagem/lojasDoCadastro';
-import { moverParaPosicao, posicaoPeloPonteiro } from '../montagem/arrastarParada';
+import { moverParaPosicao, passoDeRolagem, posicaoPeloPonteiro } from '../montagem/arrastarParada';
 import { ChevronDown, FilePlus2, GripVertical, Layers, Package, Pencil, Plus, Repeat, Save, Search, Sparkles, Trash2, Truck, X } from 'lucide-react';
 import {
   api,
@@ -355,20 +355,27 @@ export function MontagemPcsScreen({ pedidoInicial, onPedidoAberto, onGerarPedido
     const alca = evento.currentTarget;
     const ponteiro = evento.pointerId;
     setArrastando(chave);
-    // Na lista, perto da borda de cima/baixo a tela rola, para levar a parada além do que está à vista.
+    // Perto da borda do contêiner que rola (cima/baixo na lista, esquerda/direita no caminhão) ele rola,
+    // para levar a parada além do que está à vista.
+    const rola = (el: HTMLElement) =>
+      eixo === 'y'
+        ? el.scrollHeight > el.clientHeight && /(auto|scroll)/.test(getComputedStyle(el).overflowY)
+        : el.scrollWidth > el.clientWidth && /(auto|scroll)/.test(getComputedStyle(el).overflowX);
     let rolagem: HTMLElement | null = alca.parentElement;
-    while (rolagem && !(rolagem.scrollHeight > rolagem.clientHeight && /(auto|scroll)/.test(getComputedStyle(rolagem).overflowY))) {
-      rolagem = rolagem.parentElement;
-    }
+    while (rolagem && !rola(rolagem)) rolagem = rolagem.parentElement;
     const seguir = (ev: PointerEvent) => {
       if (ev.pointerId !== ponteiro) return;
       if (eixo === 'y') {
         const caixaTela = rolagem?.getBoundingClientRect() ?? { top: 0, bottom: window.innerHeight };
-        const passo = ev.clientY < caixaTela.top + 60 ? -24 : ev.clientY > caixaTela.bottom - 60 ? 24 : 0;
+        const passo = passoDeRolagem(ev.clientY, caixaTela.top, caixaTela.bottom);
         if (passo) {
           if (rolagem) rolagem.scrollBy(0, passo);
           else window.scrollBy(0, passo);
         }
+      } else if (rolagem) {
+        const caixaTela = rolagem.getBoundingClientRect();
+        const passo = passoDeRolagem(ev.clientX, caixaTela.left, caixaTela.right);
+        if (passo) rolagem.scrollBy(passo, 0);
       }
       const meios = [...document.querySelectorAll<HTMLElement>(seletor)]
         .filter((el) => el.dataset.chave !== chave)
