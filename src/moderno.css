@@ -650,18 +650,6 @@
 .mpcs-resumo > div { display: flex; align-items: center; gap: 8px; padding: 9px 12px; border-radius: 10px; background: var(--surface-2); border: 1px solid var(--line); }
 .mpcs-resumo strong { font-size: 15px; font-variant-numeric: tabular-nums; }
 .mpcs-resumo span { font-size: 12px; color: var(--muted); }
-.mpcs-veiculo { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) 54px; align-items: stretch; gap: 0; padding: 6px 0 0; }
-.mpcs-bau { display: flex; min-height: 92px; padding: 6px; gap: 2px; border: 2px solid var(--ink-2); border-right-width: 1px; border-radius: 8px 0 0 8px; min-width: 0; background: repeating-linear-gradient(90deg, var(--surface-2) 0 22px, var(--surface) 22px 24px); overflow: hidden; }
-.mpcs-bau-vazio { margin: auto; font-size: 12.5px; color: var(--muted); }
-.mpcs-cabine { border: 2px solid var(--ink-2); border-left: 0; border-radius: 0 18px 8px 0; background: linear-gradient(180deg, var(--blue-soft) 0 38%, var(--surface-3) 38%); }
-.mpcs-bloco { flex: 0 1 auto; min-width: 18px; display: flex; flex-direction: column; justify-content: space-between; gap: 4px; padding: 6px 7px; border-radius: 5px; background: var(--cor); color: #fff; overflow: hidden; }
-.mpcs-bloco b { font-size: 13px; font-variant-numeric: tabular-nums; }
-.mpcs-bau:has(.mpcs-bloco:nth-child(13)) .mpcs-bloco span { display: none; }
-.mpcs-bloco span { font-size: 10.5px; line-height: 1.25; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
-.mpcs-bloco.sem-peso { flex: 0 1 54px; width: auto; background: repeating-linear-gradient(135deg, var(--cor) 0 6px, color-mix(in srgb, var(--cor) 55%, white) 6px 12px); }
-.mpcs-livre { flex: 0 1 auto; min-width: 0; display: flex; align-items: center; justify-content: center; border: 1px dashed var(--line-strong); border-radius: 5px; font-size: 11.5px; color: var(--muted); white-space: nowrap; overflow: hidden; }
-.mpcs-legenda { grid-column: 1 / -1; display: flex; justify-content: space-between; gap: 10px; margin: 6px 0 0; font-size: 11px; color: var(--muted); }
-.mpcs-excesso { grid-column: 1 / -1; margin: 6px 0 0; font-size: 12.5px; font-weight: 600; color: var(--bad); }
 .mpcs-dica > span { flex: 1; min-width: 0; }
 .mpcs-dica { display: flex; align-items: center; gap: 8px; margin: 10px 0 0; padding: 8px 10px; border-radius: 9px; background: var(--warn-soft); color: #6d4208; font-size: 12.5px; }
 .mpcs-paradas-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 18px; }
@@ -770,7 +758,6 @@
 @media (max-width: 640px) {
   .mpcs-paradas li { flex-wrap: wrap; }
   .mpcs-kg-input { width: 90px; }
-  .mpcs-bloco span { display: none; }
 }
 /* Montagem PÇS: etapas numeradas, carreta como diagrama de carregamento e barra fixa de ações. */
 .mpcs-intro { max-width: 68ch; }
@@ -796,11 +783,6 @@
 .mpcs-ocupacao.excesso .mpcs-ocupacao-peso strong { color: var(--bad); }
 .mpcs-ocupacao-faturado strong { font-size: 14px; font-variant-numeric: tabular-nums; }
 
-.mpcs-carga .mpcs-bau { min-height: 128px; padding: 8px; gap: 3px; }
-.mpcs-carga .mpcs-bloco { padding: 8px; border-radius: 6px; box-shadow: inset 0 -3px 0 rgba(0, 0, 0, 0.14); }
-.mpcs-bloco b { font-size: 15px; }
-.mpcs-bloco i { font-style: normal; font-size: 11px; font-weight: 600; font-variant-numeric: tabular-nums; opacity: 0.9; white-space: nowrap; }
-.mpcs-bau:has(.mpcs-bloco:nth-child(13)) .mpcs-bloco i { display: none; }
 
 .mpcs-paradas li { transition: background 0.15s; }
 .mpcs-paradas li.mpcs-aberta { background: var(--surface-2); }

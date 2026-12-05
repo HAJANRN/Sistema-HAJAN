@@ -1,0 +1,103 @@
+/* ---- Montagem PÇS: o caminhão visto de lado ----
+   Portas à esquerda (1ª entrega, sai primeiro), cabine à direita (última entrega).
+   Cada bloco é uma parada, com largura proporcional ao peso; dá para arrastar. */
+.mpcs-veiculo { position: relative; margin-top: 6px; }
+.mpcs-caminhao {
+  position: relative; display: grid; grid-template-columns: minmax(0, 1fr) 72px; align-items: end;
+  column-gap: 4px; padding-bottom: 22px;
+}
+
+/* Baú */
+.mpcs-bau {
+  position: relative; z-index: 1; display: flex; gap: 3px; min-width: 0; min-height: 132px;
+  padding: 9px 9px 12px 18px; border: 2px solid var(--ink-2); border-radius: 7px; overflow: hidden;
+  background:
+    repeating-linear-gradient(90deg, transparent 0 46px, color-mix(in srgb, var(--line-strong) 45%, transparent) 46px 47px),
+    linear-gradient(180deg, var(--surface) 0%, var(--surface-2) 100%);
+  box-shadow: inset 0 -5px 0 var(--surface-3);
+}
+/* Duas folhas da porta traseira, com as dobradiças */
+.mpcs-portas {
+  position: absolute; left: 5px; top: 10px; bottom: 12px; width: 7px;
+  border-left: 2px solid var(--line-strong); border-right: 2px solid var(--line-strong);
+}
+.mpcs-portas::before, .mpcs-portas::after {
+  content: ''; position: absolute; left: -4px; width: 11px; height: 3px; border-radius: 2px; background: var(--muted);
+}
+.mpcs-portas::before { top: 18%; }
+.mpcs-portas::after { bottom: 18%; }
+.mpcs-bau-vazio { margin: auto; font-size: 12.5px; color: var(--muted); }
+
+/* Cabine: mais baixa que o baú, para frente à direita */
+.mpcs-cabine {
+  position: relative; z-index: 1; align-self: end; height: 80%; min-height: 100px;
+  border: 2px solid var(--ink-2); border-radius: 6px 28px 6px 6px;
+  background: linear-gradient(180deg, var(--blue) 0%, var(--blue-deep) 100%);
+}
+.mpcs-janela {
+  position: absolute; top: 9px; left: 9px; right: 8px; height: 34%;
+  border: 1.5px solid var(--ink-2); border-radius: 3px 18px 3px 3px;
+  background: linear-gradient(135deg, #eaf4fc 0%, #b9d7ee 100%);
+}
+.mpcs-farol {
+  position: absolute; right: -2px; bottom: 16px; width: 7px; height: 11px;
+  border: 1.5px solid var(--ink-2); border-radius: 3px 0 0 3px; background: #ffd34d;
+}
+
+/* Chassi e rodas (bitruck: dois eixos atrás, dois na frente) */
+.mpcs-chassi { position: absolute; left: 12px; right: 8px; bottom: 15px; height: 8px; border-radius: 3px; background: var(--ink-2); }
+.mpcs-rodas { position: absolute; inset: auto 0 0 0; height: 30px; z-index: 2; pointer-events: none; }
+.mpcs-rodas i {
+  position: absolute; bottom: 0; width: 30px; height: 30px; border-radius: 50%;
+  background: radial-gradient(circle, #eef0ed 0 5px, #8b938e 5.5px 8px, #1c221f 8.5px);
+  box-shadow: 0 0 0 3px var(--surface);
+}
+.mpcs-rodas i:nth-child(1) { left: 26px; }
+.mpcs-rodas i:nth-child(2) { left: 62px; }
+.mpcs-rodas i:nth-child(3) { right: 56px; }
+.mpcs-rodas i:nth-child(4) { right: 20px; }
+
+/* Blocos das paradas */
+.mpcs-bloco-item { flex: 0 1 auto; display: flex; min-width: 22px; }
+.mpcs-bloco-item.sem-peso { flex: 0 1 54px; }
+.mpcs-bloco {
+  flex: 1; min-width: 0; display: flex; flex-direction: column; justify-content: space-between; gap: 4px;
+  padding: 8px; border: 0; border-radius: 6px; background: var(--cor); color: #fff; font: inherit; text-align: left;
+  cursor: grab; touch-action: none; user-select: none; overflow: hidden;
+  box-shadow: inset 0 -3px 0 rgba(0, 0, 0, 0.18), inset 0 1px 0 rgba(255, 255, 255, 0.2);
+  transition: transform 0.15s var(--ease), box-shadow 0.15s var(--ease);
+}
+.mpcs-bloco:hover { transform: translateY(-2px); }
+.mpcs-bloco:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+.mpcs-bloco.arrastando {
+  position: relative; z-index: 3; cursor: grabbing; transform: translateY(-4px) scale(1.03);
+  box-shadow: 0 10px 20px rgba(15, 23, 19, 0.28), inset 0 -3px 0 rgba(0, 0, 0, 0.18);
+}
+.mpcs-veiculo-arrastando, .mpcs-veiculo-arrastando * { cursor: grabbing; }
+.mpcs-bloco.sem-peso { background: repeating-linear-gradient(135deg, var(--cor) 0 6px, color-mix(in srgb, var(--cor) 55%, white) 6px 12px); }
+.mpcs-bloco b { font-size: 15px; font-variant-numeric: tabular-nums; }
+.mpcs-bloco span { font-size: 10.5px; line-height: 1.25; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.mpcs-bloco i { font-style: normal; font-size: 11px; font-weight: 600; font-variant-numeric: tabular-nums; opacity: 0.92; white-space: nowrap; }
+/* Muitas paradas: só o número no bloco (o resto fica no título ao passar o mouse) */
+.mpcs-bau:has(.mpcs-bloco-item:nth-of-type(13)) .mpcs-bloco :is(span, i) { display: none; }
+
+.mpcs-livre {
+  flex: 0 1 auto; min-width: 0; display: flex; align-items: center; justify-content: center;
+  border: 1px dashed var(--line-strong); border-radius: 6px; font-size: 11.5px; color: var(--muted);
+  white-space: nowrap; overflow: hidden;
+}
+
+.mpcs-legenda { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; margin: 8px 0 0; font-size: 11px; color: var(--muted); }
+.mpcs-legenda-dica { color: var(--ink-2); font-weight: 600; text-align: center; }
+.mpcs-excesso { margin: 6px 0 0; font-size: 12.5px; font-weight: 600; color: var(--bad); }
+
+@media (max-width: 640px) {
+  .mpcs-caminhao { grid-template-columns: minmax(0, 1fr) 54px; }
+  .mpcs-bloco span { display: none; }
+  .mpcs-legenda { flex-wrap: wrap; }
+  .mpcs-legenda-dica { order: -1; flex-basis: 100%; text-align: left; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .mpcs-bloco { transition: none; }
+  .mpcs-bloco:hover, .mpcs-bloco.arrastando { transform: none; }
+}
