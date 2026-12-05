@@ -1,0 +1,67 @@
+/* ---- Pedidos emitidos: resumo, filtros, dias e destinos ---- */
+.emitidos-resumo h2 { font-variant-numeric: tabular-nums; }
+
+/* Contagem dentro dos botões de tipo */
+.emitidos-contagem {
+  margin-left: 7px; min-width: 20px; padding: 1px 6px; border-radius: 999px;
+  background: var(--surface-2); color: var(--muted); font-size: 11px; font-weight: 650;
+  font-variant-numeric: tabular-nums; text-align: center;
+}
+.segmented button.active .emitidos-contagem { background: var(--blue-soft); color: var(--blue-deep); }
+.segmented button:disabled { opacity: 0.45; cursor: default; }
+
+/* Cabeçalho de cada dia de entrega */
+.emitidos-tabela .emitidos-dia th {
+  padding: 14px 16px 8px; background: var(--surface); border-bottom: 1px solid var(--line);
+  text-transform: none; letter-spacing: 0; font-size: 13px; color: var(--ink);
+}
+.emitidos-tabela tbody + tbody .emitidos-dia th { border-top: 6px solid var(--surface-2); }
+.emitidos-dia-data { font-weight: 700; text-transform: capitalize; }
+.emitidos-dia-total { margin-left: 10px; color: var(--muted); font-weight: 500; font-size: 12.5px; }
+
+/* Linha do pedido: a linha inteira abre os destinos */
+.emitidos-linha { cursor: pointer; }
+.emitidos-linha td { vertical-align: middle; }
+.emitidos-linha.aberta, .emitidos-linha.aberta:hover { background: var(--blue-soft); }
+.emitidos-abrir {
+  display: inline-flex; align-items: center; gap: 4px; padding: 2px 4px 2px 0; border: 0; background: transparent;
+  color: inherit; cursor: pointer; border-radius: 6px;
+}
+.emitidos-abrir:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+.emitidos-seta { color: var(--muted); transition: transform 0.16s var(--ease); }
+.emitidos-linha.aberta .emitidos-seta { transform: rotate(90deg); color: var(--blue); }
+
+/* Clientes resumidos: primeiro nome e "+N" */
+.emitidos-clientes { display: inline-flex; align-items: center; gap: 8px; max-width: 420px; }
+.emitidos-cliente-nome { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink); font-size: 12.5px; }
+.emitidos-mais {
+  flex: none; padding: 1px 7px; border-radius: 999px; background: var(--surface-2); border: 1px solid var(--line);
+  color: var(--muted); font-size: 11px; font-weight: 650; font-variant-numeric: tabular-nums;
+}
+.emitidos-vazio { color: var(--muted); }
+
+/* Destinos do pedido aberto */
+.emitidos-detalhe td { padding: 4px 16px 16px 40px; background: var(--blue-soft); }
+.emitidos-destinos { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.emitidos-destinos li {
+  display: flex; align-items: center; gap: 12px; padding: 9px 12px;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 10px;
+}
+.emitidos-ordem {
+  flex: none; width: 22px; height: 22px; display: inline-grid; place-items: center; border-radius: 999px;
+  background: var(--blue); color: #fff; font-size: 11px; font-weight: 700; font-variant-numeric: tabular-nums;
+}
+.emitidos-destino-texto { display: flex; flex-direction: column; min-width: 0; flex: 1; }
+.emitidos-destino-texto strong { font-size: 13px; font-weight: 600; overflow-wrap: anywhere; }
+.emitidos-entrega-em { font-size: 12px; color: var(--muted); }
+.emitidos-cidade { flex: none; display: inline-flex; align-items: center; gap: 4px; font-size: 12px; color: var(--muted); }
+.emitidos-sem-destino { margin: 0; color: var(--muted); font-size: 12.5px; }
+
+@media (max-width: 640px) {
+  .emitidos-detalhe td { padding-left: 12px; }
+  .emitidos-destinos li { flex-wrap: wrap; }
+  .emitidos-cidade { margin-left: 34px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .emitidos-seta { transition: none; }
+}
