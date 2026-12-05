@@ -116,8 +116,8 @@ export function FinanceiroDashboardScreen() {
             </article>
             <article className="stat">
               <span>Ticket médio</span>
-              <strong className="stat-money">{fmtMoney(dados.ticket)}</strong>
-              <small>por nota fiscal</small>
+              <strong className="stat-money">{dados.notas ? fmtMoney(dados.ticket) : '—'}</strong>
+              <small>{dados.notas ? 'por nota fiscal' : 'sem notas no período'}</small>
             </article>
             <article className="stat warn">
               <span>Devoluções</span>
@@ -138,15 +138,26 @@ export function FinanceiroDashboardScreen() {
                 <h2 className="panel-title-sm">Faturamento por mês</h2>
               </div>
             </div>
-            <div className="fin-bars" role="img" aria-label="Faturamento dos últimos seis meses">
-              {dados.meses.map((mes) => (
-                <div key={mes.chave} className="fin-bar">
-                  <span className="fin-bar-value">{fmtMoney(mes.total)}</span>
-                  <i style={{ height: `${Math.max(2, (mes.total / dados.maiorMes) * 100)}%` }} />
-                  <span className="fin-bar-label">{mes.rotulo}</span>
-                </div>
-              ))}
-            </div>
+            {dados.meses.every((mes) => mes.total === 0) ? (
+              <p className="panel-sub fin-sem-dados">
+                Nenhuma nota de venda nos últimos seis meses. O gráfico aparece quando o faturamento do ERP for
+                importado para os pedidos.
+              </p>
+            ) : (
+              <div
+                className="fin-bars"
+                role="img"
+                aria-label={`Faturamento dos últimos seis meses: ${dados.meses.map((mes) => `${mes.rotulo} ${fmtMoney(mes.total)}`).join(', ')}`}
+              >
+                {dados.meses.map((mes) => (
+                  <div key={mes.chave} className="fin-bar">
+                    <span className="fin-bar-value">{fmtMoney(mes.total)}</span>
+                    <i style={{ height: `${Math.max(2, (mes.total / dados.maiorMes) * 100)}%` }} />
+                    <span className="fin-bar-label">{mes.rotulo}</span>
+                  </div>
+                ))}
+              </div>
+            )}
           </section>
 
           <section className="panel fin-panel">
