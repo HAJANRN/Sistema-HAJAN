@@ -1,3 +1,4 @@
+import { Search } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '../db';
@@ -18,7 +19,8 @@ interface Props {
 
 export function AnomaliasScreen({ onOpenOrder }: Props) {
   const inicial = limites('30d');
-  const [periodo, setPeriodo] = useState<Periodo>('30d');
+  // null quando as datas foram editadas à mão: nenhum atalho de período fica marcado
+  const [periodo, setPeriodo] = useState<Periodo | null>('30d');
   const [de, setDe] = useState(inicial.de);
   const [ate, setAte] = useState(inicial.ate);
   const [busca, setBusca] = useState('');
@@ -43,7 +45,7 @@ export function AnomaliasScreen({ onOpenOrder }: Props) {
         if (!delivery.reason) continue;
         if (
           termo &&
-          !`${order.number} ${order.route} ${delivery.name} ${delivery.city} ${delivery.uf}`
+          !`${order.number} ${order.route} ${delivery.name} ${delivery.city} ${delivery.uf} ${delivery.reason ? REASON_LABEL[delivery.reason] ?? delivery.reason : ''}`
             .toLowerCase()
             .includes(termo)
         ) {
@@ -102,31 +104,50 @@ export function AnomaliasScreen({ onOpenOrder }: Props) {
       </section>
 
       <section className="toolbar">
-        <label className="periodo-jump">
-          <span>Entregas de</span>
-          <input
-            type="date"
-            value={de}
-            max={ate}
-            onChange={(evento) => setDe(evento.target.value)}
-          />
-        </label>
-        <label className="periodo-jump">
-          <span>até</span>
-          <input
-            type="date"
-            value={ate}
-            min={de}
-            onChange={(evento) => setAte(evento.target.value)}
-          />
-        </label>
-        <input
-          type="search"
-          className="search"
-          placeholder="Pedido, cliente, cidade ou motivo"
-          value={busca}
-          onChange={(evento) => setBusca(evento.target.value)}
-        />
+        <div className="toolbar-linha">
+          <label className="search-campo">
+            <Search size={16} aria-hidden="true" />
+            <input
+              type="search"
+              className="search"
+              aria-label="Pesquisar anomalias"
+              placeholder="Pedido, cliente, cidade ou motivo"
+              value={busca}
+              onChange={(evento) => setBusca(evento.target.value)}
+            />
+          </label>
+        </div>
+        <div className="toolbar-linha toolbar-filtros">
+          <label className="periodo-jump">
+            <span>Entregas de</span>
+            <input
+              type="date"
+              value={de}
+              max={ate}
+              onChange={(evento) => {
+                setDe(evento.target.value);
+                setPeriodo(null);
+              }}
+            />
+          </label>
+          <label className="periodo-jump">
+            <span>até</span>
+            <input
+              type="date"
+              value={ate}
+              min={de}
+              onChange={(evento) => {
+                setAte(evento.target.value);
+                setPeriodo(null);
+              }}
+            />
+          </label>
+          {busca.trim() && (
+            <button type="button" className="limpar-filtros" onClick={() => setBusca('')}>
+              Limpar busca
+            </button>
+          )}
+        </div>
       </section>
 
       {periodoInvalido ? (

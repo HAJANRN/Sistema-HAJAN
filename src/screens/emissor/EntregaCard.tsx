@@ -184,6 +184,8 @@ export function EntregaCard({ entrega, indice, total, base, dispatch }: Props) {
         <p className="hint">Entrega ESC: sem produtos, o PDF imprime só a linha de peso.</p>
       ) : (
         <>
+          {/* no celular a tabela rola para os lados em vez de alargar a página inteira */}
+          <div className="emissor-tabela-rolagem">
           <table className="emissor-tabela">
             <thead>
               <tr>
@@ -353,6 +355,7 @@ export function EntregaCard({ entrega, indice, total, base, dispatch }: Props) {
               })}
             </tbody>
           </table>
+          </div>
           <div className="emissor-entrega-pe">
             <button
               type="button"

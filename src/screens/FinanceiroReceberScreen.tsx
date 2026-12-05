@@ -1,3 +1,4 @@
+import { Search } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '../db';
@@ -7,7 +8,8 @@ import { PERIODOS, limites, type Periodo } from '../periodo';
 
 export function FinanceiroReceberScreen() {
   const inicial = limites('30d');
-  const [periodo, setPeriodo] = useState<Periodo>('30d');
+  // null quando as datas foram editadas à mão: nenhum atalho de período fica marcado
+  const [periodo, setPeriodo] = useState<Periodo | null>('30d');
   const [de, setDe] = useState(inicial.de);
   const [ate, setAte] = useState(inicial.ate);
   const [busca, setBusca] = useState('');
@@ -85,44 +87,74 @@ export function FinanceiroReceberScreen() {
       </section>
 
       <section className="toolbar">
-        <label className="periodo-jump">
-          <span>Emissão de</span>
-          <input
-            type="date"
-            value={de}
-            max={ate}
-            onChange={(evento) => setDe(evento.target.value)}
-          />
-        </label>
-        <label className="periodo-jump">
-          <span>até</span>
-          <input
-            type="date"
-            value={ate}
-            min={de}
-            onChange={(evento) => setAte(evento.target.value)}
-          />
-        </label>
-        <input
-          type="search"
-          className="search"
-          placeholder="Nota, cliente ou pedido"
-          value={busca}
-          onChange={(evento) => setBusca(evento.target.value)}
-        />
+        <div className="toolbar-linha">
+          <label className="search-campo">
+            <Search size={16} aria-hidden="true" />
+            <input
+              type="search"
+              className="search"
+              aria-label="Pesquisar notas"
+              placeholder="Nota, cliente ou pedido"
+              value={busca}
+              onChange={(evento) => setBusca(evento.target.value)}
+            />
+          </label>
+        </div>
+        <div className="toolbar-linha toolbar-filtros">
+          <label className="periodo-jump">
+            <span>Emissão de</span>
+            <input
+              type="date"
+              value={de}
+              max={ate}
+              onChange={(evento) => {
+                setDe(evento.target.value);
+                setPeriodo(null);
+              }}
+            />
+          </label>
+          <label className="periodo-jump">
+            <span>até</span>
+            <input
+              type="date"
+              value={ate}
+              min={de}
+              onChange={(evento) => {
+                setAte(evento.target.value);
+                setPeriodo(null);
+              }}
+            />
+          </label>
+          {busca.trim() && (
+            <button type="button" className="limpar-filtros" onClick={() => setBusca('')}>
+              Limpar busca
+            </button>
+          )}
+        </div>
       </section>
 
-      {carregando ? (
+      {de > ate ? (
         <section className="empty">
-          <h3>Carregando…</h3>
+          <h3>A data final é anterior à inicial</h3>
+          <p>Ajuste o período para ver as notas.</p>
+        </section>
+      ) : carregando ? (
+        <section className="empty" aria-busy="true">
+          <h3>Carregando as notas…</h3>
         </section>
       ) : filtrados.length === 0 ? (
         <section className="empty">
-          <h3>Nenhuma nota de venda no período</h3>
+          <h3>{busca.trim() ? 'Nenhuma nota com essa busca' : 'Nenhuma nota de venda no período'}</h3>
           <p>
-            As notas aparecem aqui conforme o faturamento do ERP é importado para os pedidos da
-            expedição.
+            {busca.trim()
+              ? 'Confira o número da nota, o nome do cliente ou o pedido, ou limpe a busca.'
+              : 'As notas aparecem aqui conforme o faturamento do ERP é importado para os pedidos da expedição.'}
           </p>
+          {busca.trim() && (
+            <button type="button" className="btn" onClick={() => setBusca('')}>
+              Limpar busca
+            </button>
+          )}
         </section>
       ) : (
         <div className="pedidos-table-wrap">
