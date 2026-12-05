@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type PointerEvent as PointerDoReact, type ReactNode } from 'react';
 import { sugerirCostume, type Costume } from '../montagem/costume';
 import { filtrarLojas, lojasDoCadastro } from '../montagem/lojasDoCadastro';
+import { moverParaPosicao, posicaoPeloPonteiro } from '../montagem/arrastarParada';
 import { ChevronDown, FilePlus2, GripVertical, Layers, Package, Pencil, Plus, Repeat, Save, Search, Sparkles, Trash2, Truck, X } from 'lucide-react';
 import {
   api,
@@ -340,51 +341,58 @@ export function MontagemPcsScreen({ pedidoInicial, onPedidoAberto, onGerarPedido
       produtos: (p.produtos ?? []).map((item, i) => (i === indice ? trocarUnidade(item, produtoPorRotulo.get(item.codigo)) : item)),
     }));
 
-  // Arrastar a parada pela alça: segue o ponteiro (mouse ou dedo) e troca de lugar quando ele passa
-  // da metade da parada vizinha, para não ficar indo e voltando entre paradas de alturas diferentes.
+  // Arrastar a parada (pela alça da lista ou pelo bloco no caminhão): segue o ponteiro (mouse ou
+  // dedo) e troca de lugar quando ele passa da metade da parada vizinha, para não ficar indo e
+  // voltando entre paradas de tamanhos diferentes. Na lista o eixo é vertical; no caminhão, horizontal.
   const [arrastando, setArrastando] = useState<string | null>(null);
-  const iniciarArraste = (evento: PointerDoReact<HTMLButtonElement>, chave: string) => {
+  const iniciarArraste = (
+    evento: PointerDoReact<HTMLElement>,
+    chave: string,
+    { seletor, eixo }: { seletor: string; eixo: 'x' | 'y' } = { seletor: '.mpcs-paradas > li[data-chave]', eixo: 'y' },
+  ) => {
     if (evento.button !== 0) return;
     evento.preventDefault();
     const alca = evento.currentTarget;
-    alca.setPointerCapture(evento.pointerId);
+    const ponteiro = evento.pointerId;
     setArrastando(chave);
-    // Perto da borda de cima/baixo a tela rola, para levar a parada além do que está à vista.
+    // Na lista, perto da borda de cima/baixo a tela rola, para levar a parada além do que está à vista.
     let rolagem: HTMLElement | null = alca.parentElement;
     while (rolagem && !(rolagem.scrollHeight > rolagem.clientHeight && /(auto|scroll)/.test(getComputedStyle(rolagem).overflowY))) {
       rolagem = rolagem.parentElement;
     }
     const seguir = (ev: PointerEvent) => {
-      const caixaTela = rolagem?.getBoundingClientRect() ?? { top: 0, bottom: window.innerHeight };
-      const passo = ev.clientY < caixaTela.top + 60 ? -24 : ev.clientY > caixaTela.bottom - 60 ? 24 : 0;
-      if (passo) {
-        if (rolagem) rolagem.scrollBy(0, passo);
-        else window.scrollBy(0, passo);
+      if (ev.pointerId !== ponteiro) return;
+      if (eixo === 'y') {
+        const caixaTela = rolagem?.getBoundingClientRect() ?? { top: 0, bottom: window.innerHeight };
+        const passo = ev.clientY < caixaTela.top + 60 ? -24 : ev.clientY > caixaTela.bottom - 60 ? 24 : 0;
+        if (passo) {
+          if (rolagem) rolagem.scrollBy(0, passo);
+          else window.scrollBy(0, passo);
+        }
       }
-      // Nova posição = quantas outras paradas têm o meio acima do ponteiro.
-      const outras = [...document.querySelectorAll<HTMLElement>('.mpcs-paradas > li[data-chave]')].filter((li) => li.dataset.chave !== chave);
-      const posicao = outras.filter((li) => {
-        const caixa = li.getBoundingClientRect();
-        return caixa.top + caixa.height / 2 < ev.clientY;
-      }).length;
-      alterarParadas((paradas) => {
-        const de = paradas.findIndex((p) => p.chave === chave);
-        if (de < 0 || de === posicao) return paradas;
-        const nova = [...paradas];
-        const [item] = nova.splice(de, 1);
-        nova.splice(posicao, 0, item);
-        return nova;
-      });
+      const meios = [...document.querySelectorAll<HTMLElement>(seletor)]
+        .filter((el) => el.dataset.chave !== chave)
+        .map((el) => {
+          const caixa = el.getBoundingClientRect();
+          return eixo === 'y' ? caixa.top + caixa.height / 2 : caixa.left + caixa.width / 2;
+        });
+      const posicao = posicaoPeloPonteiro(meios, eixo === 'y' ? ev.clientY : ev.clientX);
+      alterarParadas((paradas) => moverParaPosicao(paradas, chave, posicao));
     };
-    const soltar = () => {
-      alca.removeEventListener('pointermove', seguir);
-      alca.removeEventListener('pointerup', soltar);
-      alca.removeEventListener('pointercancel', soltar);
+    // Ouve a janela, não o elemento: ao trocar de lugar o React tira o elemento do DOM por um
+    // instante e a captura do ponteiro se perde, e com ela os movimentos e o soltar seguintes.
+    const soltar = (ev: PointerEvent) => {
+      if (ev.pointerId !== ponteiro) return;
+      // Onde o ponteiro foi solto vale, mesmo que o último movimento não tenha chegado a tempo.
+      if (ev.type === 'pointerup') seguir(ev);
+      window.removeEventListener('pointermove', seguir);
+      window.removeEventListener('pointerup', soltar);
+      window.removeEventListener('pointercancel', soltar);
       setArrastando(null);
     };
-    alca.addEventListener('pointermove', seguir);
-    alca.addEventListener('pointerup', soltar);
-    alca.addEventListener('pointercancel', soltar);
+    window.addEventListener('pointermove', seguir);
+    window.addEventListener('pointerup', soltar);
+    window.addEventListener('pointercancel', soltar);
   };
 
   const abrirProdutos = (chave: string) =>
@@ -411,6 +419,18 @@ export function MontagemPcsScreen({ pedidoInicial, onPedidoAberto, onGerarPedido
       [nova[indice], nova[destino]] = [nova[destino], nova[indice]];
       return nova;
     });
+
+  // Mover pelo teclado tira o elemento do lugar no DOM e o navegador perde o foco: devolve depois.
+  const focoPendente = useRef<string | null>(null);
+  useEffect(() => {
+    if (!focoPendente.current) return;
+    document.querySelector<HTMLElement>(focoPendente.current)?.focus();
+    focoPendente.current = null;
+  }, [carga.paradas]);
+  const moverComFoco = (indice: number, passo: number, seletorDoFoco: string) => {
+    focoPendente.current = seletorDoFoco;
+    mover(indice, passo);
+  };
 
   const ordenarPeloHistorico = () =>
     alterarParadas((paradas) =>
@@ -785,35 +805,62 @@ export function MontagemPcsScreen({ pedidoInicial, onPedidoAberto, onGerarPedido
               )}
             </div>
 
-            <div className="mpcs-veiculo" aria-label={`${veiculo} com ${carga.paradas.length} paradas, ${fmtKg(total)}`}>
-              <div className="mpcs-bau">
-                {carga.paradas.length === 0 && <span className="mpcs-bau-vazio">Ponha grupos ou lojas na carga</span>}
-                {carga.paradas.map((parada, indice) => {
-                  const grupo = parada.grupo_id != null ? grupoPorId.get(parada.grupo_id) : grupoDaLoja.get(parada.chave);
-                  const largura = parada.kg ? (parada.kg / escala) * 100 : 0;
-                  return (
-                    <div
-                      key={parada.chave}
-                      className={`mpcs-bloco${parada.kg == null ? ' sem-peso' : ''}`}
-                      style={{ ['--cor' as string]: corDoGrupo(grupo), flexBasis: parada.kg ? `${largura}%` : undefined }}
-                      title={`${indice + 1}ª entrega · ${parada.nome} · ${parada.kg != null ? fmtKg(parada.kg) : 'sem peso'}`}
-                    >
-                      <b>{indice + 1}</b>
-                      <span>{curtos[indice]}</span>
-                      {parada.kg != null && <i>{fmtKg(parada.kg)}</i>}
+            <div className={`mpcs-veiculo${arrastando ? ' mpcs-veiculo-arrastando' : ''}`}>
+              <div className="mpcs-caminhao">
+                <div className="mpcs-bau" role="list" aria-label={`${veiculo} com ${carga.paradas.length} paradas, ${fmtKg(total)}`}>
+                  <span className="mpcs-portas" aria-hidden="true" />
+                  {carga.paradas.length === 0 && <span className="mpcs-bau-vazio">Ponha grupos ou lojas na carga</span>}
+                  {carga.paradas.map((parada, indice) => {
+                    const grupo = parada.grupo_id != null ? grupoPorId.get(parada.grupo_id) : grupoDaLoja.get(parada.chave);
+                    const largura = parada.kg ? (parada.kg / escala) * 100 : 0;
+                    const peso = parada.kg != null ? fmtKg(parada.kg) : 'sem peso';
+                    const classes = ['mpcs-bloco', parada.kg == null && 'sem-peso', arrastando === parada.chave && 'arrastando'].filter(Boolean).join(' ');
+                    return (
+                      <div key={parada.chave} role="listitem" className={`mpcs-bloco-item${parada.kg == null ? ' sem-peso' : ''}`} style={{ flexBasis: parada.kg ? `${largura}%` : undefined }}>
+                        <button
+                          type="button"
+                          data-chave={parada.chave}
+                          className={classes}
+                          style={{ ['--cor' as string]: corDoGrupo(grupo) }}
+                          title={`${indice + 1}ª entrega · ${parada.nome} · ${peso}\nArraste para mudar a ordem`}
+                          aria-label={`${indice + 1}ª entrega: ${parada.nome}, ${peso}. Arraste ou use as setas para os lados para mudar a ordem.`}
+                          onPointerDown={(e) => iniciarArraste(e, parada.chave, { seletor: '.mpcs-bau .mpcs-bloco[data-chave]', eixo: 'x' })}
+                          onKeyDown={(e) => {
+                            if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+                              e.preventDefault();
+                              moverComFoco(indice, e.key === 'ArrowLeft' ? -1 : 1, `.mpcs-bau .mpcs-bloco[data-chave="${CSS.escape(parada.chave)}"]`);
+                            }
+                          }}
+                        >
+                          <b>{indice + 1}</b>
+                          <span>{curtos[indice]}</span>
+                          {parada.kg != null && <i>{fmtKg(parada.kg)}</i>}
+                        </button>
+                      </div>
+                    );
+                  })}
+                  {capacidade != null && total < capacidade && carga.paradas.length > 0 && (
+                    <div className="mpcs-livre" style={{ flexBasis: `${((capacidade - total) / escala) * 100}%` }}>
+                      livre {fmtKg(capacidade - total)}
                     </div>
-                  );
-                })}
-                {capacidade != null && total < capacidade && carga.paradas.length > 0 && (
-                  <div className="mpcs-livre" style={{ flexBasis: `${((capacidade - total) / escala) * 100}%` }}>
-                    livre {fmtKg(capacidade - total)}
-                  </div>
-                )}
+                  )}
+                </div>
+                <div className="mpcs-cabine" aria-hidden="true">
+                  <span className="mpcs-janela" />
+                  <span className="mpcs-farol" />
+                </div>
+                <span className="mpcs-chassi" aria-hidden="true" />
+                <span className="mpcs-rodas" aria-hidden="true">
+                  <i />
+                  <i />
+                  <i />
+                  <i />
+                </span>
               </div>
-              <div className="mpcs-cabine" aria-hidden="true" />
               {capacidade != null && total > capacidade && <p className="mpcs-excesso">Passou {fmtKg(total - capacidade)} da capacidade.</p>}
               <p className="mpcs-legenda">
                 <span>← Portas: 1ª entrega, carrega por último</span>
+                {carga.paradas.length > 1 && <span className="mpcs-legenda-dica">Arraste os blocos para mudar a ordem</span>}
                 <span>Cabine: última entrega, carrega primeiro →</span>
               </p>
             </div>
@@ -1065,7 +1112,7 @@ export function MontagemPcsScreen({ pedidoInicial, onPedidoAberto, onGerarPedido
                       onKeyDown={(e) => {
                         if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
                           e.preventDefault();
-                          mover(indice, e.key === 'ArrowUp' ? -1 : 1);
+                          moverComFoco(indice, e.key === 'ArrowUp' ? -1 : 1, `.mpcs-paradas > li[data-chave="${CSS.escape(parada.chave)}"] .mpcs-alca`);
                         }
                       }}
                     >
