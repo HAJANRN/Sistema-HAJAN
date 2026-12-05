@@ -7,8 +7,8 @@ import { gerarPdf } from '../server/emissorPdf.js';
 const CLIENTE = 'MERCADO CENTRAL LTDA';
 
 const produtos = [
-  { descricao: 'PATINHO', qtd: 10, unidade: 'CX', preco: 19.5, prazo: '30' },
-  { descricao: 'COXAO MOLE', qtd: 5, unidade: 'CX', preco: 42.75, prazo: '45' },
+  { codigo: '90101', descricao: 'PATINHO', qtd: 10, unidade: 'CX', preco: 19.5, prazo: '30' },
+  { codigo: '90202', descricao: 'COXAO MOLE', qtd: 5, unidade: 'CX', preco: 42.75, prazo: '45' },
 ];
 
 type Pedido = Record<string, unknown>;
@@ -165,8 +165,10 @@ test('gera PDF com cliente, produtos, totais do pedido e rodapé numerado', asyn
   assert.ok(text.includes('Operação 3: SEM DESTINO'), 'falta a faixa da operação');
 
   // pelo menos dois produtos, com quantidade e valor na mesma linha da tabela
-  assert.match(text, /PATINHO\s+10\s+CX\s+19\.50\s+30/, 'linha do PATINHO divergente');
-  assert.match(text, /COXAO MOLE\s+5\s+CX\s+42\.75\s+45/, 'linha do COXAO MOLE divergente');
+  // cada linha começa pelo código do produto
+  assert.match(text, /Cód\.\s+Produto\s+Qtde\.\s+Unid\.\s+Preço\s+Prazo/, 'cabeçalho sem a coluna Cód.');
+  assert.match(text, /90101\s+PATINHO\s+10\s+CX\s+19\.50\s+30/, 'linha do PATINHO divergente');
+  assert.match(text, /90202\s+COXAO MOLE\s+5\s+CX\s+42\.75\s+45/, 'linha do COXAO MOLE divergente');
 
   // totais de peso do pedido e da entrega, e o resumo
   assert.ok(text.includes('Peso Total da Entrega: 155 kg'), 'falta o peso da entrega');
@@ -199,11 +201,11 @@ test('faixa da operação tem 4mm, o cabeçalho fica abaixo dela e o rótulo é 
   );
   const topoDaFaixa = faixa.y + faixa.altura;
 
-  // cabeçalho da tabela (linha de 160mm com fundo #EDEDED) não invade a faixa
+  // cabeçalho da tabela (linha de 180mm com fundo #EDEDED) não invade a faixa
   const cabecalho = lista.find(
     (op) =>
       op.tipo === 'retangulo' &&
-      Math.abs(op.largura - 160 * PT) < 0.05 &&
+      Math.abs(op.largura - 180 * PT) < 0.05 &&
       mesmaCor(op.cor, corDe('#EDEDED')),
   );
   assert.ok(cabecalho?.tipo === 'retangulo', 'cabeçalho da tabela não foi desenhado');
@@ -261,7 +263,7 @@ test('entrega ESC sai com peso manual, sem produtos e como Operação 9', async 
   assert.ok(text.includes('Cliente: ESC - FRIGORIFICO'), 'falta o cliente ESC');
   assert.ok(text.includes('Operação 9'), 'falta a faixa Operação 9');
   assert.doesNotMatch(text, /Operação 3/, 'ESC não pode sair como Operação 3');
-  assert.match(text, /PESO\s+120\s+KG\s+0,00\s+30/, 'linha de peso manual divergente');
+  assert.match(text, /Prazo\s+PESO\s+120\s+KG\s+0,00\s+30/, 'linha de peso manual divergente');
   assert.ok(text.includes('Peso Total da Entrega: 120 kg'), 'falta o peso da entrega ESC');
   assert.ok(text.includes('Peso Carga (Total - Kg): 120'), 'falta o peso do pedido');
   assert.ok(text.includes('Quantidade de Entregas (NFs): 1'), 'faltam as NFs de entrega');
@@ -313,7 +315,7 @@ test('entrega com 60 produtos quebra página, mantém todos os itens e o total',
   assert.ok(text.includes('Quantidade de Entregas (NFs): 1'), 'faltam as NFs de entrega');
 
   // cabeçalho da tabela redesenhado e rodapé correto em todas as páginas
-  assert.equal((text.match(/Produto\s+Qtde\.\s+Unid\.\s+Preço\s+Prazo/g) ?? []).length, total);
+  assert.equal((text.match(/Cód\.\s+Produto\s+Qtde\.\s+Unid\.\s+Preço\s+Prazo/g) ?? []).length, total);
   conferirRodapes({ total, pages });
   assert.ok(pages[total - 1].text.includes(`Página ${total}/${total}`), 'rodapé da última página');
 });

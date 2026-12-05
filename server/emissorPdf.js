@@ -31,17 +31,20 @@ const texto = (valor) => (valor === null || valor === undefined ? '' : String(va
 const moeda = (valor) => numero(valor).toFixed(2);
 const milhar = (valor) => Math.round(numero(valor)).toLocaleString('pt-BR');
 
+// Cód. | Produto | Qtde. | Unid. | Preço | Prazo — em mm a partir da margem
 const COLUNAS = [
-  { x: 0, largura: 80, align: 'left' },
-  { x: 80, largura: 15, align: 'right' },
-  { x: 95, largura: 15, align: 'center' },
-  { x: 110, largura: 20, align: 'right' },
-  { x: 130, largura: 30, align: 'right' },
+  { x: 0, largura: 20, align: 'left' },
+  { x: 20, largura: 80, align: 'left' },
+  { x: 100, largura: 15, align: 'right' },
+  { x: 115, largura: 15, align: 'center' },
+  { x: 130, largura: 20, align: 'right' },
+  { x: 150, largura: 30, align: 'right' },
 ];
+const LARGURA_TABELA = 180 * MM;
 
 function linhaTabela(doc, y, valores, { negrito = false, fundo = null } = {}) {
   const altura = ALTURA_LINHA;
-  if (fundo) doc.rect(MARGEM, y, 160 * MM, altura).fill(fundo);
+  if (fundo) doc.rect(MARGEM, y, LARGURA_TABELA, altura).fill(fundo);
   doc.font(negrito ? 'Helvetica-Bold' : 'Helvetica').fontSize(7).fillColor('#000000');
   COLUNAS.forEach((coluna, indice) => {
     doc.text(String(valores[indice] ?? ''), MARGEM + coluna.x * MM, y + 1.3 * MM, {
@@ -60,7 +63,7 @@ function linhaTabela(doc, y, valores, { negrito = false, fundo = null } = {}) {
 }
 
 function cabecalhoTabela(doc) {
-  linhaTabela(doc, doc.y, ['Produto', 'Qtde.', 'Unid.', 'Preço', 'Prazo'], {
+  linhaTabela(doc, doc.y, ['Cód.', 'Produto', 'Qtde.', 'Unid.', 'Preço', 'Prazo'], {
     negrito: true,
     fundo: '#EDEDED',
   });
@@ -228,6 +231,7 @@ function desenhar(doc, pedido, contexto) {
 
     if (ehEsc(item.cliente) || ehEsc(item.destino)) {
       linhaTabela(doc, doc.y, [
+        '',
         'PESO',
         milhar(item.pesoManual),
         'KG',
@@ -238,6 +242,7 @@ function desenhar(doc, pedido, contexto) {
       for (const produto of item.produtos ?? []) {
         if (espacoPara(doc, ALTURA_LINHA)) cabecalhoTabela(doc);
         linhaTabela(doc, doc.y, [
+          texto(produto.codigo),
           texto(produto.descricao),
           milhar(produto.qtd),
           texto(produto.unidade),
