@@ -121,6 +121,12 @@ router.get('/pedidos', (req, res) => {
         criadoEm: registro.criado_em,
         destinos: linhas.length,
         clientes,
+        paradas: linhas.map((linha) => ({
+          destino: String(linha.destino ?? '').trim(),
+          cliente: String(linha.cliente ?? '').trim(),
+          // cidade-UF do cliente da linha; `localizacao_cliente` vem do histórico antigo do Streamlit
+          cidade: String(linha.localizacao || linha.localizacao_cliente || '').trim() || null,
+        })),
       };
     });
 

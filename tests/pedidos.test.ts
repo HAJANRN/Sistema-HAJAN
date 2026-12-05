@@ -71,6 +71,17 @@ test('gera PDF, grava histórico e clone, e serve o download', async () => {
   assert.match(download.headers.get('content-type') ?? '', /application\/pdf/);
 });
 
+test('a lista de pedidos emitidos traz os destinos de cada pedido', async () => {
+  const resposta = await api.get('/api/emissor/pedidos?de=2026-12-01&ate=2026-12-01');
+  assert.equal(resposta.status, 200);
+  const { pedidos } = await resposta.json();
+  const pedido = pedidos.find((p: { numero: string }) => p.numero === '7001');
+  assert.ok(pedido, 'pedido 7001 não veio na lista');
+  assert.equal(pedido.destinos, pedido.paradas.length);
+  assert.deepEqual(pedido.paradas[0], { destino: 'SEM DESTINO', cliente: 'Cliente A', cidade: pedido.paradas[0].cidade });
+  assert.ok(pedido.paradas[0].cidade === null || typeof pedido.paradas[0].cidade === 'string');
+});
+
 test('produto do cadastro vendido em caixa lançado em kg: a quantidade já é o peso', async () => {
   const escrita = new DatabaseSync(api.db);
   escrita.exec("DELETE FROM emissor_produtos WHERE codigo IN ('TSTKG1', 'TSTKG2')");

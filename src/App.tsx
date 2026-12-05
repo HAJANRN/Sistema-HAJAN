@@ -29,7 +29,6 @@ import { FinanceiroReceberScreen } from './screens/FinanceiroReceberScreen';
 import { FinanceiroDashboardScreen } from './screens/FinanceiroDashboardScreen';
 import { EmissorPedidoScreen } from './screens/EmissorPedidoScreen';
 import type { PedidoDaMontagem } from './emissor/tipos';
-import { ImportarPlanilhasScreen } from './screens/ImportarPlanilhasScreen';
 import { CadastrosScreen } from './screens/CadastrosScreen';
 import { MontagemPcsScreen } from './screens/MontagemPcsScreen';
 import { api } from './api';
@@ -38,7 +37,6 @@ import { relativeTime, todayISO } from './utils';
 
 type Rota =
   | 'novo-pedido'
-  | 'importar-planilhas'
   | 'pedidos-emitidos'
   | 'cargas'
   | 'montagem-pcs'
@@ -58,7 +56,6 @@ const MENU: { grupo: string; itens: { rota: Rota; label: string; icone: LucideIc
     itens: [
       { rota: 'novo-pedido', label: 'Novo pedido', icone: FilePlus2 },
       { rota: 'montagem-pcs', label: 'Montagem PÇS', icone: Container },
-      { rota: 'importar-planilhas', label: 'Importar dados', icone: Upload },
       { rota: 'pedidos-emitidos', label: 'Pedidos emitidos', icone: FileText },
     ],
   },
@@ -370,7 +367,6 @@ export default function App() {
           {rota === 'novo-pedido' && (
             <EmissorPedidoScreen montagem={montagemParaPedido} onMontagemAplicada={limparMontagemParaPedido} />
           )}
-          {rota === 'importar-planilhas' && <ImportarPlanilhasScreen />}
           {rota === 'cadastros' && <CadastrosScreen />}
           {rota === 'montagem-pcs' && openOrderId === null && (
             <MontagemPcsScreen

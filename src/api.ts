@@ -68,6 +68,8 @@ export interface EmissorPedido {
   criadoEm: string | null;
   destinos: number;
   clientes: string[];
+  /** Uma por destino do pedido; servidores antigos não mandam. */
+  paradas?: { destino: string; cliente: string; cidade: string | null }[];
 }
 
 export interface EmissorLista {
@@ -119,9 +121,6 @@ export interface EmissaoResultado {
   avisos: string[];
 }
 
-/** Planilhas que a importação aceita — cada uma é uma tabela da base. */
-export type TipoImportacao = 'clientes' | 'produtos' | 'limites' | 'unidades';
-
 /** Nota fiscal guardada a partir da pasta do Google Drive (GET /api/notas). */
 export interface NotaDrive {
   chave: string;
@@ -142,13 +141,6 @@ export interface NotaDrive {
   situacao: string | null;
   temXml: boolean;
   temPdf: boolean;
-}
-
-export interface ImportacaoResultado {
-  backup: string;
-  contagens: Record<TipoImportacao, number>;
-  /** Linhas descartadas por falta de código/nome/descrição/sigla (campo aditivo do servidor). */
-  ignoradas: Record<TipoImportacao, number>;
 }
 
 /**
@@ -183,15 +175,6 @@ async function lerResposta<T>(response: Response): Promise<T> {
     throw new Error(body?.error ?? `falha na comunicação (${response.status})`);
   }
   return (await response.json()) as T;
-}
-
-async function requestForm<T>(path: string, form: FormData): Promise<T> {
-  const response = await fetch(path, {
-    method: 'POST',
-    body: form,
-    signal: AbortSignal.timeout(UPLOAD_TIMEOUT_MS),
-  });
-  return lerResposta<T>(response);
 }
 
 /** PDF no corpo da requisição (sem multipart): o servidor lê o arquivo inteiro. */
@@ -496,11 +479,4 @@ export const api = {
     }),
   montagemPcsApagar: (id: number) => request<{ ok: boolean }>(`/api/montagem-pcs/montagens/${id}`, { method: 'DELETE' }),
   pdfsDrive: () => request<{ configurado: boolean; pdfs: Record<string, string> }>('/api/notas/pdfs'),
-  importarPlanilhas: (arquivos: Partial<Record<TipoImportacao, File>>) => {
-    const form = new FormData();
-    for (const [tipo, arquivo] of Object.entries(arquivos)) {
-      if (arquivo) form.append(tipo, arquivo);
-    }
-    return requestForm<ImportacaoResultado>('/api/emissor/importar', form);
-  },
 };

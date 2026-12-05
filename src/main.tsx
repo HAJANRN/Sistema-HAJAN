@@ -6,6 +6,7 @@ import '@fontsource-variable/inter/wght.css';
 import '@fontsource-variable/jetbrains-mono/wght.css';
 import './styles.css';
 import './moderno.css';
+import './emitidos.css';
 
 const hadController = Boolean(navigator.serviceWorker?.controller);
 
