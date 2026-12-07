@@ -110,6 +110,17 @@ function bloco(xml, tag) {
   return re.exec(xml)?.[1] ?? null;
 }
 
+/** <obsCont xCampo="PLACA"><xTexto>…</xTexto></obsCont> → { PLACA: '…' } (nome do campo em maiúsculas). */
+function camposObservacao(infAdic) {
+  const campos = {};
+  const padrao = /<(?:\w+:)?obsCont\b[^>]*\bxCampo\s*=\s*["']([^"']+)["'][^>]*>([\s\S]*?)<\/(?:\w+:)?obsCont>/gi;
+  for (const [, nome, conteudo] of String(infAdic ?? '').matchAll(padrao)) {
+    const texto = /<(?:\w+:)?xTexto>([\s\S]*?)<\/(?:\w+:)?xTexto>/i.exec(conteudo)?.[1]?.trim();
+    if (texto) campos[nome.trim().toUpperCase()] = texto;
+  }
+  return campos;
+}
+
 function blocos(xml, tag) {
   if (!xml) return [];
   const re = new RegExp(`<(?:\\w+:)?${tag}(?:\\s[^>]*)?>([\\s\\S]*?)</(?:\\w+:)?${tag}>`, 'gi');
@@ -229,6 +240,8 @@ export function lerXmlNota(conteudo) {
     protocolo: valor(prot, 'nProt'),
     situacao: status,
     chaveDeCasamento: chaveDeCasamento(valor(ide, 'nNF'), valor(ide, 'serie')),
+    transportadora: valor(bloco(bloco(inf, 'transp'), 'transporta'), 'xNome'),
+    camposObservacao: camposObservacao(bloco(inf, 'infAdic')),
   };
 }
 

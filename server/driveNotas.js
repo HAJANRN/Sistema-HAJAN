@@ -79,12 +79,20 @@ const TABELA = `CREATE TABLE IF NOT EXISTS notas_drive (
   atualizado_em TEXT NOT NULL
 )`;
 
+/** Dados de transporte lidos do XML, acrescentados depois da tabela original. */
+const COLUNAS_TRANSPORTE = ['transportadora', 'cpf_motorista', 'placa_veiculo', 'instrucao'];
+
 /** Cria as tabelas das notas do Drive no banco dado (idempotente). */
 export function prepararTabelas(db) {
   db.exec(TABELA);
+  const existentes = new Set(db.prepare('PRAGMA table_info(notas_drive)').all().map((c) => c.name));
+  const faltando = COLUNAS_TRANSPORTE.filter((c) => !existentes.has(c));
+  for (const coluna of faltando) db.exec(`ALTER TABLE notas_drive ADD COLUMN ${coluna} TEXT`);
   db.exec('CREATE INDEX IF NOT EXISTS notas_drive_casamento ON notas_drive (casamento)');
   db.exec('CREATE INDEX IF NOT EXISTS notas_drive_inst ON notas_drive (inst_filial)');
   db.exec('CREATE TABLE IF NOT EXISTS notas_drive_meta (chave TEXT PRIMARY KEY, valor TEXT)');
+  // Colunas novas: a próxima sincronização relê todas as notas para preenchê-las.
+  if (faltando.length && existentes.size) db.prepare('DELETE FROM notas_drive_meta WHERE chave = ?').run(META_DESDE);
   return db;
 }
 
@@ -234,15 +242,18 @@ export async function sincronizarNotas(cliente, pastaRaiz, { db = banco(), log =
   const agora = new Date().toISOString();
   const inserirXml = db.prepare(`
     INSERT INTO notas_drive (chave, numero, serie, casamento, inst_filial, pasta_id, emissao, natureza,
-      destinatario, documento, cidade, uf, valor, peso_liquido, peso_bruto, placa, situacao, xml_id, atualizado_em)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      destinatario, documento, cidade, uf, valor, peso_liquido, peso_bruto, placa, situacao, xml_id, atualizado_em,
+      transportadora, cpf_motorista, placa_veiculo, instrucao)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     ON CONFLICT(chave) DO UPDATE SET numero = excluded.numero, serie = excluded.serie,
       casamento = excluded.casamento, inst_filial = excluded.inst_filial, pasta_id = excluded.pasta_id,
       emissao = excluded.emissao, natureza = excluded.natureza, destinatario = excluded.destinatario,
       documento = excluded.documento, cidade = excluded.cidade, uf = excluded.uf, valor = excluded.valor,
       peso_liquido = excluded.peso_liquido, peso_bruto = excluded.peso_bruto, placa = excluded.placa,
       situacao = CASE WHEN notas_drive.situacao = 'cancelada' THEN 'cancelada' ELSE excluded.situacao END,
-      xml_id = excluded.xml_id, atualizado_em = excluded.atualizado_em`);
+      xml_id = excluded.xml_id, atualizado_em = excluded.atualizado_em,
+      transportadora = excluded.transportadora, cpf_motorista = excluded.cpf_motorista,
+      placa_veiculo = excluded.placa_veiculo, instrucao = excluded.instrucao`);
   const inserirPdf = db.prepare(`
     INSERT INTO notas_drive (chave, numero, serie, casamento, inst_filial, pasta_id, pdf_id, atualizado_em)
     VALUES (?, ?, ?, ?, ?, ?, ?, ?)
@@ -315,6 +326,10 @@ export async function sincronizarNotas(cliente, pastaRaiz, { db = banco(), log =
         nota.autorizada === false ? 'nao_autorizada' : 'autorizada',
         arquivo.id,
         agora,
+        nota.transportadora ?? null,
+        soDigitos(nota.camposObservacao?.CPFMOTORISTA) || null,
+        placaDasObservacoes(`PLACA ${nota.camposObservacao?.PLACA ?? ''}`),
+        soDigitos(nota.camposObservacao?.NCDINSTRUCAO) || null,
       );
       resumo.xml += 1;
     } catch (erro) {
@@ -450,3 +465,79 @@ export function situacaoNotasDrive() {
 }
 
 export const clienteDrive = () => estado.cliente;
+
+const LIMITE_HISTORICO = 300;
+const DATA_ISO = /^\d{4}-\d{2}-\d{2}$/;
+const distintos = (valores) => [...new Set(valores.filter(Boolean))];
+const formatarCpf = (cpf) => cpf.replace(/^(\d{3})(\d{3})(\d{3})(\d{2})$/, '$1.$2.$3-$4');
+const semAcento = (texto) => String(texto ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+
+/** CPF (só dígitos) → nome, pelo cadastro de motoristas; vazio se o cadastro não existir. */
+function nomesDosMotoristas(db) {
+  try {
+    const linhas = db.prepare('SELECT nome, cpf FROM cad_motoristas').all();
+    return new Map(linhas.map((m) => [soDigitos(m.cpf), m.nome]));
+  } catch {
+    return new Map();
+  }
+}
+
+function validarData(valor, campo) {
+  const data = String(valor ?? '').trim();
+  if (data && !DATA_ISO.test(data)) throw Object.assign(new Error(`${campo}: use a data no formato AAAA-MM-DD`), { status: 400 });
+  return data;
+}
+
+/**
+ * Histórico de cargas montado das notas: uma carga por Inst. Filial, com data da primeira
+ * emissão, placas, transportadoras, motoristas (nome do cadastro pelo CPF), notas, kg e valor.
+ * Notas canceladas ficam de fora. Filtros: de/ate (AAAA-MM-DD) e busca em placa, transportadora,
+ * motorista, Inst. Filial, instrução ou cliente.
+ */
+export function historicoCargas({ de, ate, q } = {}, db = banco()) {
+  const inicio = validarData(de, 'de');
+  const fim = validarData(ate, 'ate');
+  const notas = db
+    .prepare(
+      `SELECT inst_filial, instrucao, substr(emissao, 1, 10) AS dia, destinatario, peso_liquido, valor,
+              placa, placa_veiculo, transportadora, cpf_motorista
+         FROM notas_drive
+        WHERE inst_filial IS NOT NULL AND inst_filial <> '' AND emissao IS NOT NULL
+          AND COALESCE(situacao, '') <> 'cancelada'
+        ORDER BY emissao`,
+    )
+    .all();
+  const nomes = nomesDosMotoristas(db);
+  const cargas = new Map();
+  for (const n of notas) {
+    const carga = cargas.get(n.inst_filial) ?? { instFilial: n.inst_filial, notas: [] };
+    carga.notas.push(n);
+    cargas.set(n.inst_filial, carga);
+  }
+  const busca = semAcento(q).trim();
+  const lista = [];
+  for (const { instFilial, notas: doGrupo } of cargas.values()) {
+    const motoristas = distintos(doGrupo.map((n) => n.cpf_motorista)).map((cpf) => nomes.get(cpf) ?? `CPF ${formatarCpf(cpf)}`);
+    const carga = {
+      instFilial,
+      instrucao: doGrupo.find((n) => n.instrucao)?.instrucao ?? null,
+      data: doGrupo[0].dia,
+      placas: distintos(doGrupo.flatMap((n) => [n.placa_veiculo, n.placa])),
+      transportadoras: distintos(doGrupo.map((n) => n.transportadora)),
+      motoristas,
+      notas: doGrupo.length,
+      clientes: distintos(doGrupo.map((n) => n.destinatario)).length,
+      kg: Math.round(doGrupo.reduce((s, n) => s + (n.peso_liquido ?? 0), 0) * 1000) / 1000,
+      valor: Math.round(doGrupo.reduce((s, n) => s + (n.valor ?? 0), 0) * 100) / 100,
+    };
+    if (inicio && carga.data < inicio) continue;
+    if (fim && carga.data > fim) continue;
+    if (busca) {
+      const alvo = semAcento([instFilial, carga.instrucao, ...carga.placas, ...carga.transportadoras, ...motoristas, ...doGrupo.map((n) => n.destinatario)].join(' '));
+      if (!alvo.includes(busca)) continue;
+    }
+    lista.push(carga);
+  }
+  lista.sort((a, b) => (a.data === b.data ? b.instFilial.localeCompare(a.instFilial) : b.data.localeCompare(a.data)));
+  return lista.slice(0, LIMITE_HISTORICO);
+}

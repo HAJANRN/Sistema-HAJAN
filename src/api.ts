@@ -336,6 +336,20 @@ export type AnomaliaEnvio = Partial<
 /** Prazos em horas por etapa (null = sem prazo) e dias de alerta do título. */
 export type AnomaliaPrazos = Partial<Record<Etapa, number | null>> & { alerta_titulo_dias: number };
 
+/** Carga do histórico, montada das notas da mesma Inst. Filial (GET /api/notas/cargas). */
+export interface CargaHistorico {
+  instFilial: string;
+  instrucao: string | null;
+  data: string;
+  placas: string[];
+  transportadoras: string[];
+  motoristas: string[];
+  notas: number;
+  clientes: number;
+  kg: number;
+  valor: number;
+}
+
 /** Nota sugerida na busca de NF da anomalia (GET /api/anomalias/notas). */
 export interface AnomaliaNotaBusca {
   chave: string;
@@ -548,5 +562,10 @@ export const api = {
     request<AnomaliaPrazos>('/api/anomalias/prazos', { method: 'PUT', body: JSON.stringify(prazos) }),
   anomaliaNotas: (q: string, signal?: AbortSignal) =>
     request<AnomaliaNotaBusca[]>(`/api/anomalias/notas?q=${encodeURIComponent(q)}`, { signal }),
+  historicoCargas: (filtros: { de?: string; ate?: string; q?: string }, signal?: AbortSignal) => {
+    const busca = new URLSearchParams();
+    for (const [chave, valor] of Object.entries(filtros)) if (valor) busca.set(chave, valor);
+    return request<CargaHistorico[]>(`/api/notas/cargas?${busca}`, { signal });
+  },
   pdfsDrive: () => request<{ configurado: boolean; pdfs: Record<string, string> }>('/api/notas/pdfs'),
 };
