@@ -1,3 +1,5 @@
+import type { ItemCe } from './ce';
+
 export type Etapa =
   | 'aviso'
   | 'ce_enviada'
@@ -62,6 +64,15 @@ export interface Anomalia {
   motivo_cancelamento: string;
   observacoes: string;
   criado_em: string;
+  /** Campos da CE (bancos antigos podem não ter). */
+  pedido?: string;
+  transportadora?: string;
+  nf_devolucao?: string;
+  data_devolucao?: string;
+  valor_devolucao?: number | null;
+  itens_ce?: ItemCe[];
+  /** Quebra (kg) que a JBS reconheceu na resposta. */
+  peso_aceito?: number | null;
 }
 
 const MS_POR_HORA = 3_600_000;

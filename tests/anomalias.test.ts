@@ -195,6 +195,36 @@ test('buscar notas por número ou destinatário, limitado a 20', () => {
   assert.equal(a.buscarNotas('muitos', db).length, 20);
 });
 
+test('campos da CE: pedido, devolução, itens e resposta da JBS', () => {
+  const db = banco();
+  const { id } = a.criarAnomalia(entradaMinima(), db);
+  const itens = [{ produto: ' PRODUTO A ', faturado_kg: '100,5', quebra_kg: 1, preco: '10' }];
+  const r = a.atualizarAnomalia(
+    id,
+    { pedido: '77', transportadora: 'T', nf_devolucao: '900', data_devolucao: '2026-12-02', valor_devolucao: '20,5', itens_ce: itens, peso_aceito: '0,8' },
+    db,
+  );
+  assert.equal(r.pedido, '77');
+  assert.equal(r.data_devolucao, '2026-12-02');
+  assert.equal(r.valor_devolucao, 20.5);
+  assert.equal(r.peso_aceito, 0.8);
+  assert.deepEqual(r.itens_ce, [{ produto: 'PRODUTO A', faturado_kg: 100.5, quebra_kg: 1, preco: 10 }]);
+  assert.deepEqual(a.criarAnomalia(entradaMinima(), db).itens_ce, []);
+  assert.equal(statusDe(() => a.atualizarAnomalia(id, { itens_ce: 'x' }, db)), 400);
+  assert.equal(statusDe(() => a.atualizarAnomalia(id, { itens_ce: [{ produto: 'A', quebra_kg: -1 }] }, db)), 400);
+  assert.equal(statusDe(() => a.atualizarAnomalia(id, { data_devolucao: '02/12/2026' }, db)), 400);
+});
+
+test('banco antigo ganha as colunas novas', () => {
+  const db = new DatabaseSync(':memory:');
+  drive.prepararTabelas(db);
+  db.exec("CREATE TABLE anomalias (id INTEGER PRIMARY KEY AUTOINCREMENT, nf TEXT NOT NULL, chave_nf TEXT NOT NULL DEFAULT '', cliente TEXT NOT NULL, planta TEXT NOT NULL DEFAULT '', placa TEXT NOT NULL DEFAULT '', motorista TEXT NOT NULL DEFAULT '', rota TEXT NOT NULL DEFAULT '', tipo TEXT NOT NULL, peso_faturado REAL, peso_faltante REAL, valor_faturado REAL, valor_pedido REAL, valor_aprovado REAL, ce TEXT NOT NULL DEFAULT '', ra TEXT NOT NULL DEFAULT '', ap TEXT NOT NULL DEFAULT '', vencimento_titulo TEXT NOT NULL DEFAULT '', etapa TEXT NOT NULL, datas TEXT NOT NULL, motivo_cancelamento TEXT NOT NULL DEFAULT '', observacoes TEXT NOT NULL DEFAULT '', criado_em TEXT NOT NULL)");
+  a.prepararAnomalias(db);
+  a.prepararAnomalias(db);
+  const cols = db.prepare('PRAGMA table_info(anomalias)').all().map((c) => (c as { name: string }).name);
+  for (const c of ['pedido', 'transportadora', 'nf_devolucao', 'data_devolucao', 'valor_devolucao', 'itens_ce', 'peso_aceito']) assert.ok(cols.includes(c), c);
+});
+
 test('editar não troca NF nem cliente vindos do banco', () => {
   const db = banco();
   const { id } = a.criarAnomalia(entradaMinima(), db);

@@ -39,9 +39,21 @@ const LIMITE_LISTA = 500;
 const LIMITE_TEXTO = 120;
 const LIMITE_OBSERVACOES = 2000;
 
-const TEXTOS = ['nf', 'cliente', 'planta', 'placa', 'motorista', 'rota', 'ce', 'ra', 'ap'];
-const NUMEROS = ['peso_faturado', 'peso_faltante', 'valor_faturado', 'valor_pedido', 'valor_aprovado'];
-const EDITAVEIS = [...TEXTOS.filter((c) => c !== 'nf' && c !== 'cliente'), ...NUMEROS, 'tipo', 'vencimento_titulo', 'observacoes'];
+const TEXTOS = ['nf', 'cliente', 'planta', 'placa', 'motorista', 'rota', 'ce', 'ra', 'ap', 'pedido', 'transportadora', 'nf_devolucao'];
+const NUMEROS = ['peso_faturado', 'peso_faltante', 'valor_faturado', 'valor_pedido', 'valor_aprovado', 'valor_devolucao', 'peso_aceito'];
+const DATAS = ['vencimento_titulo', 'data_devolucao'];
+const EDITAVEIS = [...TEXTOS.filter((c) => c !== 'nf' && c !== 'cliente'), ...NUMEROS, ...DATAS, 'tipo', 'observacoes', 'itens_ce'];
+const LIMITE_ITENS = 50;
+/** Colunas da CE acrescentadas depois da tabela original. */
+const COLUNAS_NOVAS = {
+  pedido: "TEXT NOT NULL DEFAULT ''",
+  transportadora: "TEXT NOT NULL DEFAULT ''",
+  nf_devolucao: "TEXT NOT NULL DEFAULT ''",
+  data_devolucao: "TEXT NOT NULL DEFAULT ''",
+  valor_devolucao: 'REAL',
+  itens_ce: "TEXT NOT NULL DEFAULT '[]'",
+  peso_aceito: 'REAL',
+};
 
 export function prepararAnomalias(db) {
   db.exec(`
@@ -72,6 +84,10 @@ export function prepararAnomalias(db) {
     );
     CREATE TABLE IF NOT EXISTS anomalias_prazos (chave TEXT PRIMARY KEY, valor REAL);
   `);
+  const existentes = new Set(db.prepare('PRAGMA table_info(anomalias)').all().map((c) => c.name));
+  for (const [nome, tipo] of Object.entries(COLUNAS_NOVAS)) {
+    if (!existentes.has(nome)) db.exec(`ALTER TABLE anomalias ADD COLUMN ${nome} ${tipo}`);
+  }
   const inserir = db.prepare('INSERT OR IGNORE INTO anomalias_prazos (chave, valor) VALUES (?, ?)');
   for (const [chave, valor] of Object.entries(PRAZOS_PADRAO)) inserir.run(chave, valor);
   inserir.run(CHAVE_ALERTA, ALERTA_PADRAO_DIAS);
@@ -105,11 +121,11 @@ function numeroOuNulo(valor, campo) {
   return n;
 }
 
-function dataIso(valor) {
+function dataIso(valor, campo = 'vencimento_titulo') {
   const data = String(valor ?? '').trim();
   if (data === '') return '';
   const valida = /^\d{4}-\d{2}-\d{2}$/.test(data) && new Date(`${data}T00:00:00Z`).toISOString().startsWith(data);
-  if (!valida) throw erro('vencimento_titulo: use a data no formato AAAA-MM-DD');
+  if (!valida) throw erro(`${campo}: use a data no formato AAAA-MM-DD`);
   return data;
 }
 
@@ -120,15 +136,30 @@ function validarCampo(campo, valor) {
     if (!tipoValido(valor)) throw erro('tipo de anomalia inválido');
     return valor;
   }
-  if (campo === 'vencimento_titulo') return dataIso(valor);
+  if (DATAS.includes(campo)) return dataIso(valor, campo);
+  if (campo === 'itens_ce') return JSON.stringify(validarItens(valor));
   if (campo === 'observacoes') return texto(valor, LIMITE_OBSERVACOES);
   if (NUMEROS.includes(campo)) return numeroOuNulo(valor, campo);
   return texto(valor);
 }
 
+function validarItens(valor) {
+  if (!Array.isArray(valor)) throw erro('itens_ce: informe uma lista de itens');
+  if (valor.length > LIMITE_ITENS) throw erro(`itens_ce: no máximo ${LIMITE_ITENS} itens`);
+  return valor.map((item) => {
+    if (!item || typeof item !== 'object' || Array.isArray(item)) throw erro('itens_ce: item inválido');
+    return {
+      produto: texto(item.produto),
+      faturado_kg: numeroOuNulo(item.faturado_kg, 'faturado_kg'),
+      quebra_kg: numeroOuNulo(item.quebra_kg, 'quebra_kg'),
+      preco: numeroOuNulo(item.preco, 'preco'),
+    };
+  });
+}
+
 function deLinha(linha) {
-  const { chave_nf: _chave, datas, ...resto } = linha;
-  return { ...resto, datas: JSON.parse(datas) };
+  const { chave_nf: _chave, datas, itens_ce, ...resto } = linha;
+  return { ...resto, datas: JSON.parse(datas), itens_ce: JSON.parse(itens_ce || '[]') };
 }
 
 export function obterAnomalia(id, db = banco()) {
