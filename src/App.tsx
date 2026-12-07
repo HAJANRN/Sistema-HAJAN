@@ -55,8 +55,8 @@ const MENU: { grupo: string; itens: { rota: Rota; label: string; icone: LucideIc
     grupo: 'Digitação de pedidos',
     itens: [
       { rota: 'novo-pedido', label: 'Novo pedido', icone: FilePlus2 },
-      { rota: 'montagem-pcs', label: 'Montagem PÇS', icone: Container },
-      { rota: 'pedidos-emitidos', label: 'Pedidos emitidos', icone: FileText },
+      { rota: 'montagem-pcs', label: 'Montagem do carro de peças', icone: Container },
+      { rota: 'pedidos-emitidos', label: 'Histórico de pedidos', icone: FileText },
     ],
   },
   {
