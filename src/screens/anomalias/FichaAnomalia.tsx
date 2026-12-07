@@ -5,6 +5,7 @@ import { dataHoraBr, emAndamento, ROTULO_ETAPA } from '../../anomalias/rotulos';
 import { diferencaAprovado, ETAPAS, percentualQuebra, proximaEtapa, quebraTolerada, TIPOS, type Anomalia } from '../../anomalias/regras';
 import { fmtMoney } from '../../utils';
 import { CancelarDialogo } from './CancelarDialogo';
+import { CeAnomalia } from './CeAnomalia';
 
 interface Props {
   /** null abre a ficha em branco para uma nova anomalia. */
@@ -28,6 +29,13 @@ export function FichaAnomalia({ id, onVoltar, onMudou }: Props) {
   const [cancelando, setCancelando] = useState(false);
   const [sugestoes, setSugestoes] = useState<AnomaliaNotaBusca[]>([]);
   const [nfEscolhida, setNfEscolhida] = useState('');
+
+  /** CE e RA também estão na ficha: copia só esses dois para não desfazer edições em aberto. */
+  function ceGravada(salva: Anomalia) {
+    setAtual(salva);
+    setForm((f) => ({ ...f, ce: salva.ce, ra: salva.ra }));
+    onMudou();
+  }
 
   useEffect(() => {
     if (id === null) return;
@@ -343,6 +351,8 @@ export function FichaAnomalia({ id, onVoltar, onMudou }: Props) {
           <textarea value={form.observacoes} onChange={(event) => mudar('observacoes', event.target.value)} rows={3} />
         </label>
       </fieldset>
+
+      {atual && <CeAnomalia key={atual.id} anomalia={atual} onSalva={ceGravada} />}
 
       {atual && (
         <section className="card anomalia-bloco" aria-labelledby="anomalia-linha-titulo">
