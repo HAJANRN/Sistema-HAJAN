@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { TransporteCartao } from './TransporteCartao';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { CalendarDays, ChevronRight, FileDown, MapPin, Search, SlidersHorizontal, Truck, Weight, X } from 'lucide-react';
 import { db } from '../db';
@@ -1011,26 +1012,12 @@ function OrderCard({
         )}
       </div>
 
-      {(order.plates || placasNotas) && (
-        <p className="plate-line">
-          <span className="field-label">Placas</span> {order.plates || placasNotas}
-        </p>
-      )}
-      {transporte && (transporte.transportadoras.length > 0 || transporte.motoristas.length > 0) && (
-        <p className="plate-line">
-          {transporte.transportadoras.length > 0 && (
-            <>
-              <span className="field-label">Transportadora</span> {transporte.transportadoras.join(', ')}{' '}
-            </>
-          )}
-          {transporte.motoristas.length > 0 && (
-            <>
-              <span className="field-label">Motorista</span> {transporte.motoristas.join(', ')}
-            </>
-          )}
-        </p>
-      )}
-      {order.branchInstruction && <p className="branch-note">{order.branchInstruction}</p>}
+      <TransporteCartao
+        placas={order.plates || placasNotas || null}
+        instrucao={order.branchInstruction || null}
+        transportadoras={transporte?.transportadoras ?? []}
+        motoristas={transporte?.motoristas ?? []}
+      />
       {billing && (
         <p className="billing-line">
           <span className="field-label">Faturamento</span>
