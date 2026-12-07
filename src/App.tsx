@@ -57,9 +57,9 @@ const MENU: { grupo: string; itens: { rota: Rota; label: string; icone: LucideIc
   {
     grupo: 'Digitação de pedidos',
     itens: [
-      { rota: 'novo-pedido', label: 'Novo pedido', icone: FilePlus2 },
-      { rota: 'montagem-pcs', label: 'Montagem do carro de peças', icone: Container },
-      { rota: 'vendas-jbs', label: 'Vendas para a JBS', icone: ShoppingCart },
+      { rota: 'novo-pedido', label: 'Revisor de pedidos', icone: FilePlus2 },
+      { rota: 'montagem-pcs', label: 'Montagem do carro', icone: Container },
+      { rota: 'vendas-jbs', label: 'Vendas', icone: ShoppingCart },
       { rota: 'pedidos-emitidos', label: 'Histórico de pedidos', icone: FileText },
     ],
   },
