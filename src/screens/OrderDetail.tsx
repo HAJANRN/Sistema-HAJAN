@@ -42,7 +42,6 @@ import {
   type DeliveryProduct,
   type DeliveryStatus,
   type Order,
-  type OrderBilling,
   type OrderPatch,
   type RefusalReason,
 } from '../types';
@@ -136,8 +135,6 @@ export function OrderDetail({ orderId, onBack, onVerCarreta }: Props) {
 
         <OrderFields order={order} />
         <OrderHistory order={order} />
-
-        {order.billing && <BillingSummary billing={order.billing} />}
 
         <div className="detail-progress">
           <div className="progress" aria-hidden="true">
@@ -400,7 +397,6 @@ function OrderFields({ order }: { order: Order }) {
         field="branchInstruction"
         label="Instrução filial"
         maxLength={500}
-        multiline
       />
     </div>
   );
@@ -473,95 +469,6 @@ function OrderTextField({
 }
 
 /** Resumo do ERP; informativo, não mexe no status das entregas. */
-function BillingSummary({ billing }: { billing: OrderBilling }) {
-  const notas = billing.invoices.length;
-  const devolucoes = billing.invoices.filter((invoice) => invoiceKindOf(invoice) === 'devolucao');
-  const revendas = billing.invoices.filter((invoice) => invoiceKindOf(invoice) === 'revenda');
-  const temVenda = billing.invoices.some((invoice) => invoiceKindOf(invoice) === 'venda');
-  const porCliente = new Map<string, BillingInvoice[]>();
-  for (const invoice of billing.invoices) {
-    const cliente = invoice.client ?? '';
-    porCliente.set(cliente, [...(porCliente.get(cliente) ?? []), invoice]);
-  }
-  return (
-    <section className="billing-block">
-      <header className="billing-head">
-        <div>
-          <span className="field-label">Faturamento do ERP</span>
-          <strong>{billing.status ?? 'Faturado'}</strong>
-          {billing.billedAt && (
-            <span className="billing-date">em {fmtFullDate(billing.billedAt)}</span>
-          )}
-        </div>
-        <div className="billing-totals">
-          {temVenda ? (
-            <>
-              <strong>{fmtMoney(billing.value)}</strong>
-              <span>{fmtKg(billing.kg)}</span>
-            </>
-          ) : (
-            <span>sem venda faturada</span>
-          )}
-          <span>
-            {notas} NF{notas === 1 ? '' : 's'}
-          </span>
-          {devolucoes.length > 0 && (
-            <span className="invoice-chip devolucao" title="Este pedido teve nota de devolução">
-              {devolucoes.length} {devolucoes.length === 1 ? 'devolução' : 'devoluções'}
-            </span>
-          )}
-          {revendas.length > 0 && (
-            <span className="invoice-chip revenda" title="Mercadoria devolvida e revendida a outro cliente">
-              {revendas.length} revenda{revendas.length === 1 ? '' : 's'}
-            </span>
-          )}
-        </div>
-      </header>
-
-      {notas > 0 && (
-        <ul className="invoice-groups">
-          {[...porCliente].map(([cliente, invoices]) => {
-            const vendas = invoices.filter((invoice) => invoiceKindOf(invoice) === 'venda');
-            const kg = vendas.reduce((soma, invoice) => soma + invoice.kg, 0);
-            const valor = vendas.reduce((soma, invoice) => soma + invoice.value, 0);
-            return (
-              <li className="invoice-group" key={cliente || 'sem-cliente'}>
-                <div className="invoice-client">
-                  <span>{cliente || 'Cliente não informado no ERP'}</span>
-                  {(() => {
-                    const oficial = invoices.find(
-                      (invoice) => invoice.clientOfficial && invoice.clientOfficial !== cliente,
-                    )?.clientOfficial;
-                    return oficial ? <em className="invoice-alias">Cadastro: {oficial}</em> : null;
-                  })()}
-                  {vendas.length > 0 && (
-                    <em>
-                      {fmtMoney(valor)} · {fmtKg(kg)}
-                    </em>
-                  )}
-                </div>
-                <div className="invoice-chips">
-                  {invoices.map((invoice, index) => (
-                    <InvoiceChip invoice={invoice} key={`${invoice.number}-${index}`} />
-                  ))}
-                </div>
-              </li>
-            );
-          })}
-        </ul>
-      )}
-
-      <p className="billing-note">
-        {notas === 0 && billing.clients.length > 0 && (
-          <>Cliente no ERP: {billing.clients.join(' · ')}. </>
-        )}
-        {billing.deliveryAt && <>Entrega no ERP: {fmtFullDate(billing.deliveryAt)}. </>}
-        {billing.sourceFile && <>Fonte: {billing.sourceFile}. </>}
-        O faturamento é só informativo e não altera o status das entregas.
-      </p>
-    </section>
-  );
-}
 
 /** Data sem re-render a cada tecla: o input só é sincronizado quando não está em edição. */
 function DateInput({
