@@ -661,7 +661,8 @@ const server = app.listen(PORT, HOST, () => {
   if (!tunel) console.log('  (instale o Tailscale neste computador para o link funcionar)');
   startWatch();
   startBillingWatch();
-  iniciarNotasDrive();
+  // notas novas podem trazer a instrução filial e as placas de pedidos ainda sem faturamento
+  iniciarNotasDrive({ aposSincronizar: refreshAutoFields });
   iniciarInstrucoesDrive();
   iniciarCadastros();
   try {

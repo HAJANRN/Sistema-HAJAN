@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import { instrucoesPelasNotas } from './instrucaoDasNotas.js';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { DB_FILE } from './config.js';
@@ -1136,6 +1137,25 @@ const billingOf = (orderIds) => {
  * Placas e instrução filial vindas do ERP. Só preenche campos vazios ou que já são automáticos:
  * o que o escritório digitou à mão nunca é sobrescrito e volta a aparecer se o faturamento sumir.
  */
+/** Instrução e placas tiradas das notas do Drive, para pedidos ainda sem faturamento. */
+function instrucoesDasNotasDrive(orders) {
+  try {
+    const notas = db
+      .prepare(`SELECT inst_filial, emissao, destinatario, placa_veiculo FROM notas_drive
+        WHERE COALESCE(situacao, '') <> 'cancelada' AND inst_filial IS NOT NULL AND emissao >= date('now', '-60 days')`)
+      .all();
+    if (!notas.length) return new Map();
+    const nomes = new Map();
+    for (const row of db.prepare('SELECT order_id, name FROM deliveries').all()) {
+      nomes.set(row.order_id, [...(nomes.get(row.order_id) ?? []), row.name]);
+    }
+    return instrucoesPelasNotas(orders, nomes, notas, matchedNames);
+  } catch (erro) {
+    if (/no such table/i.test(String(erro?.message))) return new Map();
+    throw erro;
+  }
+}
+
 export function refreshAutoFields() {
   const billingRows = db
     .prepare('SELECT * FROM billing ORDER BY data_date DESC, updated_at DESC')
@@ -1143,7 +1163,7 @@ export function refreshAutoFields() {
   const billingByOrder = billingByOrderFromRows(billingRows);
   const orders = db
     .prepare(
-      `SELECT id, plates, plates_auto, branch_instruction, branch_instruction_auto FROM orders`,
+      `SELECT id, number, ship_date, delivery_date, plates, plates_auto, branch_instruction, branch_instruction_auto FROM orders`,
     )
     .all();
   const update = db.prepare(`
@@ -1151,13 +1171,15 @@ export function refreshAutoFields() {
     WHERE id = ?
   `);
 
+  const pelasNotas = instrucoesDasNotasDrive(orders.filter((o) => !instructionTextOf(billingByOrder.get(o.id))));
   let changed = false;
   db.exec('BEGIN');
   try {
     for (const order of orders) {
       const billing = billingByOrder.get(order.id);
-      const desiredPlates = billing?.plates?.length ? billing.plates.join(', ') : null;
-      const desiredInstruction = instructionTextOf(billing);
+      const daNota = pelasNotas.get(order.id);
+      const desiredPlates = billing?.plates?.length ? billing.plates.join(', ') : (daNota?.placas ?? null);
+      const desiredInstruction = instructionTextOf(billing) ?? daNota?.instrucao ?? null;
 
       let plates = order.plates;
       let platesAuto = order.plates_auto;
