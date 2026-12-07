@@ -41,7 +41,7 @@ const LIMITE_OBSERVACOES = 2000;
 
 const TEXTOS = ['nf', 'cliente', 'planta', 'placa', 'motorista', 'rota', 'ce', 'ra', 'ap'];
 const NUMEROS = ['peso_faturado', 'peso_faltante', 'valor_faturado', 'valor_pedido', 'valor_aprovado'];
-const EDITAVEIS = [...TEXTOS, ...NUMEROS, 'tipo', 'vencimento_titulo', 'observacoes'];
+const EDITAVEIS = [...TEXTOS.filter((c) => c !== 'nf' && c !== 'cliente'), ...NUMEROS, 'tipo', 'vencimento_titulo', 'observacoes'];
 
 export function prepararAnomalias(db) {
   db.exec(`
@@ -154,16 +154,16 @@ export function criarAnomalia(entrada, db = banco()) {
   dados.vencimento_titulo = validarCampo('vencimento_titulo', entrada?.vencimento_titulo);
   dados.observacoes = validarCampo('observacoes', entrada?.observacoes);
 
-  if (nota) {
-    dados.nf = dados.nf || texto(nota.numero);
-    dados.cliente = dados.cliente || texto(nota.destinatario);
-    dados.planta = dados.planta || texto(nota.inst_filial);
-    dados.placa = dados.placa || texto(nota.placa);
-    dados.peso_faturado ??= Number.isFinite(nota.peso_liquido) ? nota.peso_liquido : null;
-    dados.valor_faturado ??= Number.isFinite(nota.valor) ? nota.valor : null;
-  }
-  if (!dados.nf) throw erro('informe a NF');
-  if (!dados.cliente) throw erro('informe o cliente');
+  // NF e cliente vêm sempre do banco: sem nota importada não há anomalia.
+  if (!nota) throw erro('escolha uma NF do banco');
+  dados.nf = texto(nota.numero);
+  dados.cliente = texto(nota.destinatario);
+  dados.planta = dados.planta || texto(nota.inst_filial);
+  dados.placa = dados.placa || texto(nota.placa);
+  dados.peso_faturado ??= Number.isFinite(nota.peso_liquido) ? nota.peso_liquido : null;
+  dados.valor_faturado ??= Number.isFinite(nota.valor) ? nota.valor : null;
+  if (!dados.nf) throw erro('a NF escolhida não tem número');
+  if (!dados.cliente) throw erro('a NF escolhida não tem cliente');
 
   const quando = agora();
   const { lastInsertRowid } = db
@@ -174,7 +174,7 @@ export function criarAnomalia(entrada, db = banco()) {
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'aviso', ?, ?, ?)`,
     )
     .run(
-      dados.nf, nota ? chaveNf : '', dados.cliente, dados.planta, dados.placa, dados.motorista, dados.rota, tipo,
+      dados.nf, chaveNf, dados.cliente, dados.planta, dados.placa, dados.motorista, dados.rota, tipo,
       dados.peso_faturado, dados.peso_faltante, dados.valor_faturado, dados.valor_pedido, dados.valor_aprovado,
       dados.ce, dados.ra, dados.ap, dados.vencimento_titulo, JSON.stringify({ aviso: quando }), dados.observacoes, quando,
     );
