@@ -415,9 +415,10 @@ export function arquivoDaNota(chave, formato, db = banco()) {
 // Estado do serviço (uma instância por servidor)
 // ---------------------------------------------------------------------------
 
-const estado = { configurado: false, sincronizando: false, erro: null, cliente: null, pasta: null };
+const estado = { configurado: false, sincronizando: false, erro: null, cliente: null, pasta: null, aposSincronizar: null };
 
-export function iniciarNotasDrive({ log = console.log } = {}) {
+export function iniciarNotasDrive({ log = console.log, aposSincronizar = null } = {}) {
+  estado.aposSincronizar = aposSincronizar;
   try {
     const credenciais = lerCredenciais();
     const pasta = String(process.env.FRIBOI_DRIVE_NOTAS_PASTA ?? '').trim();
@@ -444,6 +445,11 @@ export async function sincronizarAgora({ log = console.log } = {}) {
   try {
     const resumo = await sincronizarNotas(estado.cliente, estado.pasta, { log });
     estado.erro = null;
+    try {
+      estado.aposSincronizar?.();
+    } catch (erro) {
+      log(`notas do Drive: falha ao preencher pedidos: ${erro.message}`);
+    }
     if (resumo.vistos) log(`notas do Drive: ${resumo.xml} XML, ${resumo.pdf} DANFE, ${resumo.erros} com erro`);
     return resumo;
   } catch (erro) {
