@@ -60,8 +60,8 @@ const MENU: { grupo: string; itens: { rota: Rota; label: string; icone: LucideIc
     itens: [
       { rota: 'novo-pedido', label: 'Novo pedido', icone: FilePlus2 },
       { rota: 'montagem-pcs', label: 'Montagem do carro de peças', icone: Container },
-      { rota: 'pedidos-emitidos', label: 'Histórico de pedidos', icone: FileText },
       { rota: 'vendas-jbs', label: 'Vendas para a JBS', icone: ShoppingCart },
+      { rota: 'pedidos-emitidos', label: 'Histórico de pedidos', icone: FileText },
     ],
   },
   {
