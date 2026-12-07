@@ -241,7 +241,19 @@ export function lerXmlNota(conteudo) {
     situacao: status,
     chaveDeCasamento: chaveDeCasamento(valor(ide, 'nNF'), valor(ide, 'serie')),
     transportadora: valor(bloco(bloco(inf, 'transp'), 'transporta'), 'xNome'),
+    transportadoraDados: dadosTransportadora(bloco(bloco(inf, 'transp'), 'transporta')),
     camposObservacao: camposObservacao(bloco(inf, 'infAdic')),
+  };
+}
+
+/** CNPJ, IE, cidade e UF do bloco <transporta>; null sem transportadora. */
+function dadosTransportadora(transporta) {
+  if (!transporta) return null;
+  return {
+    cnpj: valor(transporta, 'CNPJ'),
+    ie: valor(transporta, 'IE'),
+    cidade: valor(transporta, 'xMun'),
+    uf: valor(transporta, 'UF'),
   };
 }
 
