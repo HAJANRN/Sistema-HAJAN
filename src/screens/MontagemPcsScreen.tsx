@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type PointerEvent as PointerDoReact, type ReactNode } from 'react';
 import { sugerirCostume, type Costume } from '../montagem/costume';
 import { filtrarLojas, lojasDoCadastro } from '../montagem/lojasDoCadastro';
-import { moverParaPosicao, posicaoPeloPonteiro } from '../montagem/arrastarParada';
+import { moverParaPosicao, passoDeRolagem, posicaoPeloPonteiro } from '../montagem/arrastarParada';
 import { ChevronDown, FilePlus2, GripVertical, Layers, Package, Pencil, Plus, Repeat, Save, Search, Sparkles, Trash2, Truck, X } from 'lucide-react';
 import {
   api,
@@ -355,20 +355,27 @@ export function MontagemPcsScreen({ pedidoInicial, onPedidoAberto, onGerarPedido
     const alca = evento.currentTarget;
     const ponteiro = evento.pointerId;
     setArrastando(chave);
-    // Na lista, perto da borda de cima/baixo a tela rola, para levar a parada além do que está à vista.
+    // Perto da borda do contêiner que rola (cima/baixo na lista, esquerda/direita no caminhão) ele rola,
+    // para levar a parada além do que está à vista.
+    const rola = (el: HTMLElement) =>
+      eixo === 'y'
+        ? el.scrollHeight > el.clientHeight && /(auto|scroll)/.test(getComputedStyle(el).overflowY)
+        : el.scrollWidth > el.clientWidth && /(auto|scroll)/.test(getComputedStyle(el).overflowX);
     let rolagem: HTMLElement | null = alca.parentElement;
-    while (rolagem && !(rolagem.scrollHeight > rolagem.clientHeight && /(auto|scroll)/.test(getComputedStyle(rolagem).overflowY))) {
-      rolagem = rolagem.parentElement;
-    }
+    while (rolagem && !rola(rolagem)) rolagem = rolagem.parentElement;
     const seguir = (ev: PointerEvent) => {
       if (ev.pointerId !== ponteiro) return;
       if (eixo === 'y') {
         const caixaTela = rolagem?.getBoundingClientRect() ?? { top: 0, bottom: window.innerHeight };
-        const passo = ev.clientY < caixaTela.top + 60 ? -24 : ev.clientY > caixaTela.bottom - 60 ? 24 : 0;
+        const passo = passoDeRolagem(ev.clientY, caixaTela.top, caixaTela.bottom);
         if (passo) {
           if (rolagem) rolagem.scrollBy(0, passo);
           else window.scrollBy(0, passo);
         }
+      } else if (rolagem) {
+        const caixaTela = rolagem.getBoundingClientRect();
+        const passo = passoDeRolagem(ev.clientX, caixaTela.left, caixaTela.right);
+        if (passo) rolagem.scrollBy(passo, 0);
       }
       const meios = [...document.querySelectorAll<HTMLElement>(seletor)]
         .filter((el) => el.dataset.chave !== chave)
@@ -424,7 +431,10 @@ export function MontagemPcsScreen({ pedidoInicial, onPedidoAberto, onGerarPedido
   const focoPendente = useRef<string | null>(null);
   useEffect(() => {
     if (!focoPendente.current) return;
-    document.querySelector<HTMLElement>(focoPendente.current)?.focus();
+    const alvo = document.querySelector<HTMLElement>(focoPendente.current);
+    alvo?.focus();
+    // Bloco movido pelo teclado ja pode ter foco: focus() nao rola, entao garante que fique visivel.
+    alvo?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
     focoPendente.current = null;
   }, [carga.paradas]);
   const moverComFoco = (indice: number, passo: number, seletorDoFoco: string) => {
@@ -812,11 +822,11 @@ export function MontagemPcsScreen({ pedidoInicial, onPedidoAberto, onGerarPedido
                   {carga.paradas.length === 0 && <span className="mpcs-bau-vazio">Ponha grupos ou lojas na carga</span>}
                   {carga.paradas.map((parada, indice) => {
                     const grupo = parada.grupo_id != null ? grupoPorId.get(parada.grupo_id) : grupoDaLoja.get(parada.chave);
-                    const largura = parada.kg ? (parada.kg / escala) * 100 : 0;
+                    const cidade = [parada.cidade, parada.uf].map((s) => s?.trim()).filter(Boolean).join('/');
                     const peso = parada.kg != null ? fmtKg(parada.kg) : 'sem peso';
                     const classes = ['mpcs-bloco', parada.kg == null && 'sem-peso', arrastando === parada.chave && 'arrastando'].filter(Boolean).join(' ');
                     return (
-                      <div key={parada.chave} role="listitem" className={`mpcs-bloco-item${parada.kg == null ? ' sem-peso' : ''}`} style={{ flexBasis: parada.kg ? `${largura}%` : undefined }}>
+                      <div key={parada.chave} role="listitem" className={`mpcs-bloco-item${parada.kg == null ? ' sem-peso' : ''}`} style={{ flexGrow: parada.kg ? parada.kg / escala : 0 }}>
                         <button
                           type="button"
                           data-chave={parada.chave}
@@ -833,14 +843,15 @@ export function MontagemPcsScreen({ pedidoInicial, onPedidoAberto, onGerarPedido
                           }}
                         >
                           <b>{indice + 1}</b>
-                          <span>{curtos[indice]}</span>
+                          <span className="mpcs-bloco-nome">{curtos[indice]}</span>
+                          {cidade && <small className="mpcs-bloco-cidade">{cidade}</small>}
                           {parada.kg != null && <i>{fmtKg(parada.kg)}</i>}
                         </button>
                       </div>
                     );
                   })}
                   {capacidade != null && total < capacidade && carga.paradas.length > 0 && (
-                    <div className="mpcs-livre" style={{ flexBasis: `${((capacidade - total) / escala) * 100}%` }}>
+                    <div className="mpcs-livre" style={{ flexGrow: (capacidade - total) / escala }}>
                       livre {fmtKg(capacidade - total)}
                     </div>
                   )}

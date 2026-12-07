@@ -1,6 +1,7 @@
 /* ---- Montagem PÇS: o caminhão visto de lado ----
    Portas à esquerda (1ª entrega, sai primeiro), cabine à direita (última entrega).
-   Cada bloco é uma parada, com largura proporcional ao peso; dá para arrastar. */
+   Cada bloco é uma parada, com largura mínima legível que cresce com o peso; o baú rola na horizontal
+   quando há muitas paradas; dá para arrastar. */
 .mpcs-veiculo { position: relative; margin-top: 6px; }
 .mpcs-caminhao {
   position: relative; display: grid; grid-template-columns: minmax(0, 1fr) 72px; align-items: end;
@@ -10,7 +11,7 @@
 /* Baú */
 .mpcs-bau {
   position: relative; z-index: 1; display: flex; gap: 3px; min-width: 0; min-height: 132px;
-  padding: 9px 9px 12px 18px; border: 2px solid var(--ink-2); border-radius: 7px; overflow: hidden;
+  padding: 9px 9px 12px 18px; border: 2px solid var(--ink-2); border-radius: 7px; overflow-x: auto; overflow-y: hidden; scroll-padding-inline: 18px;
   background:
     repeating-linear-gradient(90deg, transparent 0 46px, color-mix(in srgb, var(--line-strong) 45%, transparent) 46px 47px),
     linear-gradient(180deg, var(--surface) 0%, var(--surface-2) 100%);
@@ -58,8 +59,8 @@
 .mpcs-rodas i:nth-child(4) { right: 20px; }
 
 /* Blocos das paradas */
-.mpcs-bloco-item { flex: 0 1 auto; display: flex; min-width: 22px; }
-.mpcs-bloco-item.sem-peso { flex: 0 1 54px; }
+.mpcs-bloco-item { flex: 0 0 120px; display: flex; min-width: 120px; }
+.mpcs-bloco-item.sem-peso { flex: 0 0 120px; }
 .mpcs-bloco {
   flex: 1; min-width: 0; display: flex; flex-direction: column; justify-content: space-between; gap: 4px;
   padding: 8px; border: 0; border-radius: 6px; background: var(--cor); color: #fff; font: inherit; text-align: left;
@@ -74,15 +75,14 @@
   box-shadow: 0 10px 20px rgba(15, 23, 19, 0.28), inset 0 -3px 0 rgba(0, 0, 0, 0.18);
 }
 .mpcs-veiculo-arrastando, .mpcs-veiculo-arrastando * { cursor: grabbing; }
-.mpcs-bloco.sem-peso { background: repeating-linear-gradient(135deg, var(--cor) 0 6px, color-mix(in srgb, var(--cor) 55%, white) 6px 12px); }
+.mpcs-bloco.sem-peso { background: repeating-linear-gradient(135deg, var(--cor) 0 6px, color-mix(in srgb, var(--cor) 55%, white) 6px 12px); text-shadow: 0 1px 2px rgba(0, 0, 0, 0.55); }
 .mpcs-bloco b { font-size: 15px; font-variant-numeric: tabular-nums; }
-.mpcs-bloco span { font-size: 10.5px; line-height: 1.25; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.mpcs-bloco-nome { font-size: 12.5px; font-weight: 700; line-height: 1.25; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.mpcs-bloco-cidade { font-size: 11px; opacity: 0.9; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .mpcs-bloco i { font-style: normal; font-size: 11px; font-weight: 600; font-variant-numeric: tabular-nums; opacity: 0.92; white-space: nowrap; }
-/* Muitas paradas: só o número no bloco (o resto fica no título ao passar o mouse) */
-.mpcs-bau:has(.mpcs-bloco-item:nth-of-type(13)) .mpcs-bloco :is(span, i) { display: none; }
 
 .mpcs-livre {
-  flex: 0 1 auto; min-width: 0; display: flex; align-items: center; justify-content: center;
+  flex: 1 0 auto; min-width: 64px; display: flex; align-items: center; justify-content: center;
   border: 1px dashed var(--line-strong); border-radius: 6px; font-size: 11.5px; color: var(--muted);
   white-space: nowrap; overflow: hidden;
 }
@@ -93,7 +93,8 @@
 
 @media (max-width: 640px) {
   .mpcs-caminhao { grid-template-columns: minmax(0, 1fr) 54px; }
-  .mpcs-bloco span { display: none; }
+  .mpcs-bloco-nome, .mpcs-bloco-cidade, .mpcs-bloco i { display: none; }
+  .mpcs-bloco-item, .mpcs-bloco-item.sem-peso { flex-basis: 44px; min-width: 44px; }
   .mpcs-legenda { flex-wrap: wrap; }
   .mpcs-legenda-dica { order: -1; flex-basis: 100%; text-align: left; }
 }
