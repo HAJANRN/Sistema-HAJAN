@@ -894,3 +894,15 @@
 .historico-btn.secundario { padding: 0; background: none; color: var(--muted); text-decoration: underline; text-underline-offset: 2px; }
 @media (max-width: 720px) { .historico-lista li { grid-template-columns: 70px 1fr; } .historico-lista li p { grid-column: 1 / -1; } }
 @media (min-width: 721px) and (max-width: 1040px) { .order-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); } .order-fields .field.order-field:last-child { grid-column: auto; } }
+
+/* Cartão do pedido: transporte em uma ficha só */
+.transporte { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 14px; margin: 0; padding: 2px 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+.transporte > div { display: contents; }
+.transporte dt, .transporte dd { padding: 6px 0; border-top: 1px solid var(--line); }
+.transporte > div:first-child dt, .transporte > div:first-child dd { border-top: 0; }
+.transporte dt { font-family: var(--font-ui); font-size: 9.5px; font-weight: 600; letter-spacing: 0.12em; text-transform: uppercase; color: var(--muted); align-self: center; }
+.transporte dd { margin: 0; font-family: var(--font-ui); font-size: 13px; color: var(--ink); min-width: 0; overflow-wrap: anywhere; }
+.transporte .placa { font-family: var(--font-data); font-weight: 700; letter-spacing: 0.06em; }
+.transporte .instrucao { font-family: var(--font-data); font-weight: 600; font-variant-numeric: tabular-nums; }
+.transporte .provisorio { color: var(--muted); }
+.transporte .provisorio small { margin-left: 6px; font-size: 10.5px; }
