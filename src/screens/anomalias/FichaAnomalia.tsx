@@ -102,6 +102,10 @@ export function FichaAnomalia({ id, onVoltar, onMudou }: Props) {
   };
 
   const salvar = async (): Promise<Anomalia | null> => {
+    if (!atual && !form.chave_nf) {
+      setErro('Escolha a NF na lista de notas do banco.');
+      return null;
+    }
     const invalido = primeiroNumeroInvalido(form);
     if (invalido) {
       setErro(invalido);
@@ -220,9 +224,9 @@ export function FichaAnomalia({ id, onVoltar, onMudou }: Props) {
                 // Editou o número depois de escolher uma nota: a chave antiga não vale mais.
                 setForm((f) => ({ ...f, nf: digitado, chave_nf: digitado === nfEscolhida ? f.chave_nf : '' }));
               }}
-              required autoComplete="off" aria-describedby="anomalia-nf-dica" />
+              required autoComplete="off" aria-describedby="anomalia-nf-dica" readOnly={Boolean(atual)} />
             <small id="anomalia-nf-dica" className="hint">
-              {atual ? 'Número da NF desta anomalia.' : 'Digite para buscar nas notas; pode digitar livremente se não achar.'}
+              {atual ? 'Número da NF desta anomalia.' : 'Digite o número ou o cliente e escolha a nota na lista.'}
             </small>
             {sugestoes.length > 0 && (
               <ul className="anomalia-sugestoes" aria-label="Notas encontradas">
@@ -239,7 +243,7 @@ export function FichaAnomalia({ id, onVoltar, onMudou }: Props) {
           </div>
           <label>
             <span>Cliente</span>
-            <input {...campo('cliente')} required />
+            <input value={form.cliente} readOnly placeholder="vem da NF escolhida" />
           </label>
           <label>
             <span>Tipo de anomalia</span>

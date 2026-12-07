@@ -45,7 +45,6 @@ type Rota =
   | 'montagem-pcs'
   | 'vendas-jbs'
   | 'anomalias'
-  | 'anomalias-nf'
   | 'logistica-dashboard'
   | 'contas-pagar'
   | 'contas-receber'
@@ -61,8 +60,8 @@ const MENU: { grupo: string; itens: { rota: Rota; label: string; icone: LucideIc
     itens: [
       { rota: 'novo-pedido', label: 'Novo pedido', icone: FilePlus2 },
       { rota: 'montagem-pcs', label: 'Montagem do carro de peças', icone: Container },
-      { rota: 'pedidos-emitidos', label: 'Histórico de pedidos', icone: FileText },
       { rota: 'vendas-jbs', label: 'Vendas para a JBS', icone: ShoppingCart },
+      { rota: 'pedidos-emitidos', label: 'Histórico de pedidos', icone: FileText },
     ],
   },
   {
@@ -70,7 +69,6 @@ const MENU: { grupo: string; itens: { rota: Rota; label: string; icone: LucideIc
     itens: [
       { rota: 'cargas', label: 'Cargas', icone: Truck },
       { rota: 'anomalias', label: 'Anomalias', icone: TriangleAlert },
-      { rota: 'anomalias-nf', label: 'Anomalias de NF', icone: TriangleAlert },
       { rota: 'logistica-dashboard', label: 'Dashboard', icone: LayoutDashboard },
     ],
   },
@@ -108,6 +106,7 @@ export default function App() {
     () => localStorage.getItem(MENU_RECOLHIDO_KEY) === '1',
   );
   const [openOrderId, setOpenOrderId] = useState<string | null>(null);
+  const [visaoAnomalia, setVisaoAnomalia] = useState<'nf' | 'entregas'>('nf');
   const [showImport, setShowImport] = useState(false);
   const [sessao, setSessao] = useState<{
     carregada: boolean;
@@ -354,7 +353,17 @@ export default function App() {
             />
           </div>
           {rota === 'anomalias' && openOrderId === null && (
-            <AnomaliasScreen onOpenOrder={abrirPedido} />
+            <>
+              <div className="anomalia-abas anomalia-visoes" role="group" aria-label="Tipo de anomalia">
+                <button type="button" className={`btn small${visaoAnomalia === 'nf' ? '' : ' ghost'}`} aria-pressed={visaoAnomalia === 'nf'} onClick={() => setVisaoAnomalia('nf')}>
+                  Notas fiscais
+                </button>
+                <button type="button" className={`btn small${visaoAnomalia === 'entregas' ? '' : ' ghost'}`} aria-pressed={visaoAnomalia === 'entregas'} onClick={() => setVisaoAnomalia('entregas')}>
+                  Entregas
+                </button>
+              </div>
+              {visaoAnomalia === 'nf' ? <AnomaliasNfScreen /> : <AnomaliasScreen onOpenOrder={abrirPedido} />}
+            </>
           )}
           {rota === 'logistica-dashboard' && <LogisticaDashboardScreen />}
           {rota === 'pedidos-emitidos' && <PedidosScreen />}
@@ -376,7 +385,6 @@ export default function App() {
           )}
           {rota === 'cadastros' && <CadastrosScreen />}
           {rota === 'vendas-jbs' && <VendasJbsScreen />}
-          {rota === 'anomalias-nf' && <AnomaliasNfScreen />}
           {rota === 'montagem-pcs' && openOrderId === null && (
             <MontagemPcsScreen
               pedidoInicial={pedidoMontagem}
