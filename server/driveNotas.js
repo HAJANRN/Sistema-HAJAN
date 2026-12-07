@@ -12,6 +12,7 @@
  */
 import crypto from 'node:crypto';
 import fs from 'node:fs';
+import { cadastrosDasNotas } from './cadastrosDasNotas.js';
 import { gravar } from './emissorBanco.js';
 import { chaveDeCasamento, decodificarChave, encontrarChave, lerDanfe, lerXmlNota } from './parsers/notaFiscal.js';
 
@@ -80,7 +81,10 @@ const TABELA = `CREATE TABLE IF NOT EXISTS notas_drive (
 )`;
 
 /** Dados de transporte lidos do XML, acrescentados depois da tabela original. */
-const COLUNAS_TRANSPORTE = ['transportadora', 'cpf_motorista', 'placa_veiculo', 'instrucao'];
+const COLUNAS_TRANSPORTE = [
+  'transportadora', 'cpf_motorista', 'placa_veiculo', 'instrucao',
+  'transp_cnpj', 'transp_ie', 'transp_cidade', 'transp_uf',
+];
 
 /** Cria as tabelas das notas do Drive no banco dado (idempotente). */
 export function prepararTabelas(db) {
@@ -243,8 +247,8 @@ export async function sincronizarNotas(cliente, pastaRaiz, { db = banco(), log =
   const inserirXml = db.prepare(`
     INSERT INTO notas_drive (chave, numero, serie, casamento, inst_filial, pasta_id, emissao, natureza,
       destinatario, documento, cidade, uf, valor, peso_liquido, peso_bruto, placa, situacao, xml_id, atualizado_em,
-      transportadora, cpf_motorista, placa_veiculo, instrucao)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      transportadora, cpf_motorista, placa_veiculo, instrucao, transp_cnpj, transp_ie, transp_cidade, transp_uf)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     ON CONFLICT(chave) DO UPDATE SET numero = excluded.numero, serie = excluded.serie,
       casamento = excluded.casamento, inst_filial = excluded.inst_filial, pasta_id = excluded.pasta_id,
       emissao = excluded.emissao, natureza = excluded.natureza, destinatario = excluded.destinatario,
@@ -253,7 +257,9 @@ export async function sincronizarNotas(cliente, pastaRaiz, { db = banco(), log =
       situacao = CASE WHEN notas_drive.situacao = 'cancelada' THEN 'cancelada' ELSE excluded.situacao END,
       xml_id = excluded.xml_id, atualizado_em = excluded.atualizado_em,
       transportadora = excluded.transportadora, cpf_motorista = excluded.cpf_motorista,
-      placa_veiculo = excluded.placa_veiculo, instrucao = excluded.instrucao`);
+      placa_veiculo = excluded.placa_veiculo, instrucao = excluded.instrucao,
+      transp_cnpj = excluded.transp_cnpj, transp_ie = excluded.transp_ie,
+      transp_cidade = excluded.transp_cidade, transp_uf = excluded.transp_uf`);
   const inserirPdf = db.prepare(`
     INSERT INTO notas_drive (chave, numero, serie, casamento, inst_filial, pasta_id, pdf_id, atualizado_em)
     VALUES (?, ?, ?, ?, ?, ?, ?, ?)
@@ -330,6 +336,10 @@ export async function sincronizarNotas(cliente, pastaRaiz, { db = banco(), log =
         soDigitos(nota.camposObservacao?.CPFMOTORISTA) || null,
         placaDasObservacoes(`PLACA ${nota.camposObservacao?.PLACA ?? ''}`),
         soDigitos(nota.camposObservacao?.NCDINSTRUCAO) || null,
+        soDigitos(nota.transportadoraDados?.cnpj) || null,
+        nota.transportadoraDados?.ie ?? null,
+        nota.transportadoraDados?.cidade ?? null,
+        nota.transportadoraDados?.uf ?? null,
       );
       resumo.xml += 1;
     } catch (erro) {
@@ -341,6 +351,11 @@ export async function sincronizarNotas(cliente, pastaRaiz, { db = banco(), log =
   // Só avança a marca se nada falhou: com erro, a próxima rodada tenta os mesmos arquivos de novo.
   if (maisNovo && resumo.erros === 0) gravarMeta(db, META_DESDE, maisNovo);
   gravarMeta(db, 'drive_notas_ultima', agora);
+  try {
+    resumo.cadastros = cadastrosDasNotas(db, agora);
+  } catch (erro) {
+    log(`cadastros das notas: ${erro.message}`);
+  }
   gravarMeta(db, 'drive_notas_resumo', JSON.stringify(resumo));
   return resumo;
 }

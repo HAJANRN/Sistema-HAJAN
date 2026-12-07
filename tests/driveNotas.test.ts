@@ -94,7 +94,9 @@ test('sincroniza: XML com dados, DANFE pela chave do nome, cancelamento e só ar
   const db = prepararTabelas(new DatabaseSync(':memory:'));
   const drive = driveFalso();
   const resumo = await sincronizarNotas(drive.cliente, drive.raiz, { db });
-  assert.deepEqual(resumo, { vistos: 5, xml: 3, pdf: 2, ignorados: 0, erros: 0 });
+  const { cadastros, ...contagem } = resumo;
+  assert.deepEqual(contagem, { vistos: 5, xml: 3, pdf: 2, ignorados: 0, erros: 0 });
+  assert.ok(cadastros, "resumo traz o que mudou nos cadastros");
   // DANFE com a chave no nome não é baixado; o arquivo de fora da pasta também não.
   assert.deepEqual(drive.baixados.sort(), ['c2', 'x1', 'x2']);
 
