@@ -39,6 +39,7 @@ import { router as notasRouter } from './notasRoutes.js';
 import { router as cadastrosRouter } from './cadastrosRoutes.js';
 import { router as montagemPcsRouter } from './montagemPcsRoutes.js';
 import { router as vendasJbsRouter } from './vendasJbsRoutes.js';
+import { router as anomaliasRouter } from './anomaliasRoutes.js';
 import { criarRouterSincronia } from './sincronia.js';
 import { iniciarCadastros } from './cadastros.js';
 import { gravar as gravarEmissor } from './emissorBanco.js';
@@ -273,6 +274,9 @@ app.use('/api/montagem-pcs', montagemPcsRouter);
 
 /** Vendas de grandes contas: o time de vendas registra e baixa a planilha da JBS. */
 app.use('/api/vendas-jbs', vendasJbsRouter);
+
+/** Anomalias de entrega: substitui o quadro do Trello (etapas, prazos e alerta de título). */
+app.use('/api/anomalias', anomaliasRouter);
 
 /** Primeira vez define; depois disso só quem já está dentro troca a senha. */
 app.post('/api/senha', (req, res) => {

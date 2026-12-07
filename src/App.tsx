@@ -33,6 +33,7 @@ import type { PedidoDaMontagem } from './emissor/tipos';
 import { CadastrosScreen } from './screens/CadastrosScreen';
 import { MontagemPcsScreen } from './screens/MontagemPcsScreen';
 import { VendasJbsScreen } from './screens/VendasJbsScreen';
+import { AnomaliasNfScreen } from './screens/AnomaliasNfScreen';
 import { api } from './api';
 import { initSync, sair, subscribeSync, syncNow, syncSnapshot } from './sync';
 import { relativeTime, todayISO } from './utils';
@@ -44,6 +45,7 @@ type Rota =
   | 'montagem-pcs'
   | 'vendas-jbs'
   | 'anomalias'
+  | 'anomalias-nf'
   | 'logistica-dashboard'
   | 'contas-pagar'
   | 'contas-receber'
@@ -68,6 +70,7 @@ const MENU: { grupo: string; itens: { rota: Rota; label: string; icone: LucideIc
     itens: [
       { rota: 'cargas', label: 'Cargas', icone: Truck },
       { rota: 'anomalias', label: 'Anomalias', icone: TriangleAlert },
+      { rota: 'anomalias-nf', label: 'Anomalias de NF', icone: TriangleAlert },
       { rota: 'logistica-dashboard', label: 'Dashboard', icone: LayoutDashboard },
     ],
   },
@@ -373,6 +376,7 @@ export default function App() {
           )}
           {rota === 'cadastros' && <CadastrosScreen />}
           {rota === 'vendas-jbs' && <VendasJbsScreen />}
+          {rota === 'anomalias-nf' && <AnomaliasNfScreen />}
           {rota === 'montagem-pcs' && openOrderId === null && (
             <MontagemPcsScreen
               pedidoInicial={pedidoMontagem}
