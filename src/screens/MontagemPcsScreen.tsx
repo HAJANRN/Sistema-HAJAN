@@ -819,11 +819,11 @@ export function MontagemPcsScreen({ pedidoInicial, onPedidoAberto, onGerarPedido
                   {carga.paradas.length === 0 && <span className="mpcs-bau-vazio">Ponha grupos ou lojas na carga</span>}
                   {carga.paradas.map((parada, indice) => {
                     const grupo = parada.grupo_id != null ? grupoPorId.get(parada.grupo_id) : grupoDaLoja.get(parada.chave);
-                    const largura = parada.kg ? (parada.kg / escala) * 100 : 0;
+                    const cidade = [parada.cidade, parada.uf].filter(Boolean).join('/');
                     const peso = parada.kg != null ? fmtKg(parada.kg) : 'sem peso';
                     const classes = ['mpcs-bloco', parada.kg == null && 'sem-peso', arrastando === parada.chave && 'arrastando'].filter(Boolean).join(' ');
                     return (
-                      <div key={parada.chave} role="listitem" className={`mpcs-bloco-item${parada.kg == null ? ' sem-peso' : ''}`} style={{ flexBasis: parada.kg ? `${largura}%` : undefined }}>
+                      <div key={parada.chave} role="listitem" className={`mpcs-bloco-item${parada.kg == null ? ' sem-peso' : ''}`} style={{ flexGrow: parada.kg ? parada.kg / escala : 0 }}>
                         <button
                           type="button"
                           data-chave={parada.chave}
@@ -840,14 +840,15 @@ export function MontagemPcsScreen({ pedidoInicial, onPedidoAberto, onGerarPedido
                           }}
                         >
                           <b>{indice + 1}</b>
-                          <span>{curtos[indice]}</span>
+                          <span className="mpcs-bloco-nome">{curtos[indice]}</span>
+                          {cidade && <small className="mpcs-bloco-cidade">{cidade}</small>}
                           {parada.kg != null && <i>{fmtKg(parada.kg)}</i>}
                         </button>
                       </div>
                     );
                   })}
                   {capacidade != null && total < capacidade && carga.paradas.length > 0 && (
-                    <div className="mpcs-livre" style={{ flexBasis: `${((capacidade - total) / escala) * 100}%` }}>
+                    <div className="mpcs-livre" style={{ flexGrow: (capacidade - total) / escala }}>
                       livre {fmtKg(capacidade - total)}
                     </div>
                   )}
