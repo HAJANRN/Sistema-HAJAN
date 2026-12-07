@@ -1,4 +1,5 @@
 import { exec, spawn } from 'node:child_process';
+import { LIMITE_HISTORICO } from './historicoPedido.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import express from 'express';
@@ -12,6 +13,7 @@ import {
   ANEXO_MAX_BYTES,
   AUTH_MODO,
   VISITA_TOKEN,
+  USUARIO_AMBIENTE,
 } from './config.js';
 import { papelDoToken } from './firebaseAuth.js';
 import {
@@ -379,7 +381,7 @@ app.get('/api/orders/:id', (req, res) => {
 
 /** Placas e instrução filial: digitadas no acompanhamento, sem senha, como o status da entrega. */
 app.patch('/api/orders/:id', (req, res) => {
-  const { plates, branchInstruction } = req.body ?? {};
+  const { plates, branchInstruction, history } = req.body ?? {};
   const optionalText = (value, max) =>
     value === null || (typeof value === 'string' && value.length <= max);
 
@@ -389,11 +391,14 @@ app.patch('/api/orders/:id', (req, res) => {
   if (branchInstruction !== undefined && !optionalText(branchInstruction, 500)) {
     return res.status(400).json({ error: 'instrução filial inválida (até 500 caracteres)' });
   }
-  if (plates === undefined && branchInstruction === undefined) {
+  if (history !== undefined && !optionalText(history, LIMITE_HISTORICO)) {
+    return res.status(400).json({ error: 'histórico inválido (até 20000 caracteres)' });
+  }
+  if (plates === undefined && branchInstruction === undefined && history === undefined) {
     return res.status(400).json({ error: 'nenhuma alteração informada' });
   }
 
-  const updated = updateOrderFields(req.params.id, { plates, branchInstruction });
+  const updated = updateOrderFields(req.params.id, { plates, branchInstruction, history }, USUARIO_AMBIENTE);
   if (!updated) return res.status(404).json({ error: 'pedido não encontrado' });
   res.json(updated);
 });
@@ -448,7 +453,7 @@ app.patch('/api/orders/:id/deliveries/:seq', async (req, res) => {
     resale,
     resaleDate,
     lombador,
-  });
+  }, USUARIO_AMBIENTE);
   if (!updated) return res.status(404).json({ error: 'entrega não encontrada' });
 
   if (updated.status === 'recusado' || updated.reason) {
