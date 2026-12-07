@@ -11,6 +11,7 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   RefreshCw,
+  ShoppingCart,
   TriangleAlert,
   Truck,
   Upload,
@@ -31,6 +32,7 @@ import { EmissorPedidoScreen } from './screens/EmissorPedidoScreen';
 import type { PedidoDaMontagem } from './emissor/tipos';
 import { CadastrosScreen } from './screens/CadastrosScreen';
 import { MontagemPcsScreen } from './screens/MontagemPcsScreen';
+import { VendasJbsScreen } from './screens/VendasJbsScreen';
 import { api } from './api';
 import { initSync, sair, subscribeSync, syncNow, syncSnapshot } from './sync';
 import { relativeTime, todayISO } from './utils';
@@ -40,6 +42,7 @@ type Rota =
   | 'pedidos-emitidos'
   | 'cargas'
   | 'montagem-pcs'
+  | 'vendas-jbs'
   | 'anomalias'
   | 'logistica-dashboard'
   | 'contas-pagar'
@@ -57,6 +60,7 @@ const MENU: { grupo: string; itens: { rota: Rota; label: string; icone: LucideIc
       { rota: 'novo-pedido', label: 'Novo pedido', icone: FilePlus2 },
       { rota: 'montagem-pcs', label: 'Montagem do carro de peças', icone: Container },
       { rota: 'pedidos-emitidos', label: 'Histórico de pedidos', icone: FileText },
+      { rota: 'vendas-jbs', label: 'Vendas para a JBS', icone: ShoppingCart },
     ],
   },
   {
@@ -368,6 +372,7 @@ export default function App() {
             <EmissorPedidoScreen montagem={montagemParaPedido} onMontagemAplicada={limparMontagemParaPedido} />
           )}
           {rota === 'cadastros' && <CadastrosScreen />}
+          {rota === 'vendas-jbs' && <VendasJbsScreen />}
           {rota === 'montagem-pcs' && openOrderId === null && (
             <MontagemPcsScreen
               pedidoInicial={pedidoMontagem}

@@ -38,6 +38,7 @@ import { router as emissorJbsRouter } from './emissorJbs.js';
 import { router as notasRouter } from './notasRoutes.js';
 import { router as cadastrosRouter } from './cadastrosRoutes.js';
 import { router as montagemPcsRouter } from './montagemPcsRoutes.js';
+import { router as vendasJbsRouter } from './vendasJbsRoutes.js';
 import { criarRouterSincronia } from './sincronia.js';
 import { iniciarCadastros } from './cadastros.js';
 import { gravar as gravarEmissor } from './emissorBanco.js';
@@ -269,6 +270,9 @@ app.use('/api/cadastros', cadastrosRouter);
 
 /** Montagem de carga PÇS: grupos de clientes e carreta montada por parada. */
 app.use('/api/montagem-pcs', montagemPcsRouter);
+
+/** Vendas de grandes contas: o time de vendas registra e baixa a planilha da JBS. */
+app.use('/api/vendas-jbs', vendasJbsRouter);
 
 /** Primeira vez define; depois disso só quem já está dentro troca a senha. */
 app.post('/api/senha', (req, res) => {
