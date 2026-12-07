@@ -431,7 +431,10 @@ export function MontagemPcsScreen({ pedidoInicial, onPedidoAberto, onGerarPedido
   const focoPendente = useRef<string | null>(null);
   useEffect(() => {
     if (!focoPendente.current) return;
-    document.querySelector<HTMLElement>(focoPendente.current)?.focus();
+    const alvo = document.querySelector<HTMLElement>(focoPendente.current);
+    alvo?.focus();
+    // Bloco movido pelo teclado ja pode ter foco: focus() nao rola, entao garante que fique visivel.
+    alvo?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
     focoPendente.current = null;
   }, [carga.paradas]);
   const moverComFoco = (indice: number, passo: number, seletorDoFoco: string) => {
@@ -819,7 +822,7 @@ export function MontagemPcsScreen({ pedidoInicial, onPedidoAberto, onGerarPedido
                   {carga.paradas.length === 0 && <span className="mpcs-bau-vazio">Ponha grupos ou lojas na carga</span>}
                   {carga.paradas.map((parada, indice) => {
                     const grupo = parada.grupo_id != null ? grupoPorId.get(parada.grupo_id) : grupoDaLoja.get(parada.chave);
-                    const cidade = [parada.cidade, parada.uf].filter(Boolean).join('/');
+                    const cidade = [parada.cidade, parada.uf].map((s) => s?.trim()).filter(Boolean).join('/');
                     const peso = parada.kg != null ? fmtKg(parada.kg) : 'sem peso';
                     const classes = ['mpcs-bloco', parada.kg == null && 'sem-peso', arrastando === parada.chave && 'arrastando'].filter(Boolean).join(' ');
                     return (
