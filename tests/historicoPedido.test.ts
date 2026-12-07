@@ -52,3 +52,15 @@ test('mudanças de placas e instrução do pedido', () => {
   ]);
   assert.deepEqual(mudancasPedido({ plates: 'AAA1B22', branch_instruction: 'X' }, { plates: 'AAA1B22' }), []);
 });
+
+test('tela lê o histórico do mais novo para o mais antigo e marca o automático', async () => {
+  const { lerHistorico } = await import('../src/screens/historicoTexto.ts');
+  const texto = 'Anotação solta\n07/12/2026 14:20 · ana · Ligar para o comprador\n07/12/2026 14:30 · ana · Entrega 1 (X): pendente → entregue';
+  const [auto, manual, solta] = lerHistorico(texto);
+  assert.equal(auto.automatico, true);
+  assert.equal(manual.autor, 'ana');
+  assert.equal(manual.hora, '14:20');
+  assert.equal(manual.texto, 'Ligar para o comprador');
+  assert.equal(solta.data, null);
+  assert.deepEqual(lerHistorico(null), []);
+});
