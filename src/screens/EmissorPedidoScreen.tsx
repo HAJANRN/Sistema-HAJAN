@@ -147,7 +147,7 @@ function Formulario({
       <header className="emissor-cabecalho">
         <div>
           <span className="eyebrow">Digitação de pedidos</span>
-          <h1>Novo pedido</h1>
+          <h1>Revisor de pedidos</h1>
         </div>
         <ResumoCarga estado={estado} />
       </header>

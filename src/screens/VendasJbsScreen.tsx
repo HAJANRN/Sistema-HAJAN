@@ -98,7 +98,7 @@ export function VendasJbsScreen() {
     <section className="vendas-screen">
       <div className="card vendas-topo">
         <div>
-          <h2>Vendas para a JBS</h2>
+          <h2>Vendas</h2>
           <p className="hint">Registre a venda e baixe a planilha "Pedidos - Grandes Contas" para enviar à JBS.</p>
         </div>
         <button type="button" className="btn" onClick={() => setEdicao({ id: null, venda: vendaVazia(todayISO()) })}>
