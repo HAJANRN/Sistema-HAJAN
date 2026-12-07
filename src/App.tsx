@@ -10,11 +10,9 @@ import {
   LogOut,
   PanelLeftClose,
   PanelLeftOpen,
-  RefreshCw,
   ShoppingCart,
   TriangleAlert,
   Truck,
-  Upload,
   type LucideIcon,
 } from 'lucide-react';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
@@ -36,7 +34,7 @@ import { VendasJbsScreen } from './screens/VendasJbsScreen';
 import { AnomaliasNfScreen } from './screens/AnomaliasNfScreen';
 import { CargasHistoricoScreen } from './screens/CargasHistoricoScreen';
 import { api } from './api';
-import { initSync, sair, subscribeSync, syncNow, syncSnapshot } from './sync';
+import { initSync, sair, subscribeSync, syncSnapshot } from './sync';
 import { relativeTime, todayISO } from './utils';
 
 type Rota =
@@ -316,25 +314,6 @@ export default function App() {
           <div className="topbar-title">
             <span>{TITULOS[rota].grupo}</span>
             <h1>{TITULOS[rota].titulo}</h1>
-          </div>
-          <div className="topbar-actions">
-            {logistica && (
-              <>
-                <button
-                  type="button"
-                  className="btn ghost"
-                  onClick={() => void syncNow()}
-                  disabled={sync.syncing}
-                >
-                  <RefreshCw size={15} className={sync.syncing ? 'girando' : undefined} aria-hidden="true" />
-                  Atualizar
-                </button>
-                <button type="button" className="btn" onClick={() => setShowImport(true)}>
-                  <Upload size={15} aria-hidden="true" />
-                  Importação
-                </button>
-              </>
-            )}
           </div>
         </header>
 

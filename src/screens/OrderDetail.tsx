@@ -72,7 +72,6 @@ export function OrderDetail({ orderId, onBack, onVerCarreta }: Props) {
   const controlaveis = order.deliveries.filter((d) => !isEscDelivery(order, d.name));
   const semControle = order.deliveries.length - controlaveis.length;
   const total = controlaveis.length;
-  const entregues = controlaveis.filter((d) => d.status === 'entregue').length;
   const finalizadas = controlaveis.filter((d) => FINAL_STATUSES.includes(d.status)).length;
   const percent = total ? Math.round((finalizadas / total) * 100) : 0;
   const isCaixaria = order.type === 'CXS';
@@ -104,34 +103,6 @@ export function OrderDetail({ orderId, onBack, onVerCarreta }: Props) {
           {TYPE_LABEL[order.type]} · entrega {fmtFullDate(order.deliveryDate)} · embarque{' '}
           {fmtFullDate(order.shipDate)}
         </p>
-
-        <dl className="meta-grid">
-          <div>
-            <dt>Cliente</dt>
-            <dd>{order.client ?? '—'}</dd>
-          </div>
-          <div>
-            <dt>Peso total</dt>
-            <dd>{fmtKg(order.totalKg)}</dd>
-          </div>
-          <div>
-            <dt>Entregas</dt>
-            <dd>
-              {entregues} de {total} entregues
-            </dd>
-          </div>
-          <div>
-            <dt>Arquivo</dt>
-            <dd className="file-cell" title={order.sourceFile ?? ''}>
-              {order.sourceFile ?? '—'}
-              {order.pdfFile && (
-                <span className="file-extra" title={order.pdfFile}>
-                  pesos do PDF
-                </span>
-              )}
-            </dd>
-          </div>
-        </dl>
 
         <OrderFields order={order} />
         <OrderHistory order={order} />
