@@ -1,9 +1,12 @@
 import { useState } from 'react';
+import { api } from '../../api';
 import type { BaseEmissor } from '../../emissor/tipos';
+import { CadastroRapido, type Cadastrado, type TipoCadastro } from './CadastroRapido';
 import {
   adicionarCliente,
   adicionarItem,
   clientePeloCodigo,
+  codigoDigitado,
   CODIGOS_UNIDADE,
   MAX_CLIENTES,
   MAX_PRODUTOS,
@@ -34,36 +37,81 @@ const numero = (texto: string) => {
 };
 const mostrar = (n: number) => (n ? String(n) : '');
 
+
+/** Procura o código exato no Cadastros base (clientes e produtos criados no sistema). */
+async function buscarNoCadastro(tipo: TipoCadastro, codigo: string): Promise<Cadastrado | null> {
+  try {
+    const lista = await api.cadastrosListar(tipo === 'cliente' ? 'clientes' : 'produtos', { q: codigo, limite: 50 });
+    const achado = lista.itens.find((r) => String(r.codigo ?? '').trim() === codigo);
+    if (!achado) return null;
+    return {
+      codigo,
+      nome: String((tipo === 'cliente' ? achado.nome : achado.descricao) ?? ''),
+      unidade: String(achado.unidade ?? ''),
+    };
+  } catch {
+    // Sem resposta do cadastro: deixa o operador cadastrar pelo pop-up (o servidor recusa duplicado).
+    return null;
+  }
+}
+
 export function FormularioVenda({ inicial, editando, base, onSalvar, onCancelar }: Props) {
   const [venda, setVenda] = useState<VendaForm>(inicial);
   const [erro, setErro] = useState<string | null>(null);
   const [salvando, setSalvando] = useState(false);
+  const [pendente, setPendente] = useState<{ tipo: TipoCadastro; indice: number; codigo: string } | null>(null);
 
   const campo = (nome: 'embarque' | 'empresa' | 'pedido_mae' | 'vendedor') => ({
     value: venda[nome],
     onChange: (event: React.ChangeEvent<HTMLInputElement>) => setVenda({ ...venda, [nome]: event.target.value }),
   });
 
+  // Atualizações funcionais: a busca no Cadastros base termina depois do blur, com outro estado.
   const mudarCliente = (indice: number, mudanca: Partial<ClienteVenda>) =>
-    setVenda({ ...venda, clientes: venda.clientes.map((c, i) => (i === indice ? { ...c, ...mudanca } : c)) });
+    setVenda((atual) => ({ ...atual, clientes: atual.clientes.map((c, i) => (i === indice ? { ...c, ...mudanca } : c)) }));
 
   const mudarItem = (indice: number, mudanca: Partial<ItemVenda>) =>
-    setVenda({ ...venda, itens: venda.itens.map((item, i) => (i === indice ? { ...item, ...mudanca } : item)) });
+    setVenda((atual) => ({ ...atual, itens: atual.itens.map((item, i) => (i === indice ? { ...item, ...mudanca } : item)) }));
+
+  const aplicarCliente = (indice: number, achado: Cadastrado) =>
+    mudarCliente(indice, { terceiro: achado.codigo, nome: achado.nome });
+
+  const aplicarProduto = (indice: number, achado: Cadastrado) =>
+    setVenda((atual) => ({
+      ...atual,
+      itens: atual.itens.map((item, i) =>
+        i === indice ? { ...item, codigo: achado.codigo, nome: achado.nome, unidade: item.unidade || achado.unidade } : item,
+      ),
+    }));
+
+  /** Código fora da base do emissor: procura no Cadastros base e, se não achar, abre o pop-up. */
+  const procurarOuCadastrar = async (tipo: TipoCadastro, indice: number, codigo: string) => {
+    const achado = await buscarNoCadastro(tipo, codigo);
+    if (achado) {
+      if (tipo === 'cliente') aplicarCliente(indice, achado);
+      else aplicarProduto(indice, achado);
+      return;
+    }
+    setPendente({ tipo, indice, codigo });
+  };
 
   const confirmarCliente = (indice: number, digitado: string) => {
+    const codigo = codigoDigitado(digitado);
+    if (!codigo || (codigo === venda.clientes[indice].terceiro && venda.clientes[indice].nome)) return;
     const achado = base ? clientePeloCodigo(base.clientes, digitado) : null;
-    mudarCliente(indice, achado ? { terceiro: achado.codigo, nome: achado.nome } : { terceiro: digitado.trim() });
+    if (achado) return aplicarCliente(indice, { codigo: achado.codigo, nome: achado.nome, unidade: '' });
+    mudarCliente(indice, { terceiro: codigo, nome: '' });
+    void procurarOuCadastrar('cliente', indice, codigo);
   };
 
   const confirmarProduto = (indice: number, digitado: string) => {
-    const achado = base ? produtoPeloCodigo(base.produtos, digitado) : null;
-    if (!achado) return mudarItem(indice, { codigo: digitado.trim() });
+    const codigo = codigoDigitado(digitado);
     const atual = venda.itens[indice];
-    return mudarItem(indice, {
-      codigo: achado.codigo,
-      nome: achado.descricao,
-      unidade: atual.unidade || achado.unidade,
-    });
+    if (!codigo || (codigo === atual.codigo && atual.nome)) return;
+    const achado = base ? produtoPeloCodigo(base.produtos, digitado) : null;
+    if (achado) return aplicarProduto(indice, { codigo: achado.codigo, nome: achado.descricao, unidade: achado.unidade });
+    mudarItem(indice, { codigo });
+    void procurarOuCadastrar('produto', indice, codigo);
   };
 
   const salvar = async () => {
@@ -76,6 +124,7 @@ export function FormularioVenda({ inicial, editando, base, onSalvar, onCancelar 
   };
 
   return (
+    <>
     <form
       className="vendas-form"
       onSubmit={(event) => {
@@ -208,7 +257,7 @@ export function FormularioVenda({ inicial, editando, base, onSalvar, onCancelar 
                       list="vendas-produtos"
                       aria-label={`Cód JBS do produto ${i + 1}`}
                       value={item.codigo}
-                      onChange={(event) => mudarItem(i, { codigo: event.target.value })}
+                      onChange={(event) => mudarItem(i, { codigo: event.target.value, nome: '' })}
                       onBlur={(event) => confirmarProduto(i, event.target.value)}
                     />
                   </td>
@@ -329,5 +378,19 @@ export function FormularioVenda({ inicial, editando, base, onSalvar, onCancelar 
         </button>
       </div>
     </form>
+    {pendente && (
+      <CadastroRapido
+        key={`${pendente.tipo}-${pendente.indice}-${pendente.codigo}`}
+        tipo={pendente.tipo}
+        codigo={pendente.codigo}
+        onFechar={() => setPendente(null)}
+        onCadastrado={(item) => {
+          if (pendente.tipo === 'cliente') aplicarCliente(pendente.indice, item);
+          else aplicarProduto(pendente.indice, item);
+          setPendente(null);
+        }}
+      />
+    )}
+    </>
   );
 }

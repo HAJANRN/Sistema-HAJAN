@@ -95,6 +95,9 @@ export const totalCliente = (venda: VendaForm, indice: number) =>
 
 export const totalVenda = (venda: VendaForm) => venda.itens.reduce((soma, item) => soma + totalItem(item), 0);
 
+/** "815 - NOME" (sugestão da lista) ou "815" → "815". */
+export const codigoDigitado = (digitado: string) => digitado.trim().split(/\s+-\s+|\s/)[0] ?? '';
+
 /** Cód JBS digitado → produto da base (nome e unidade). Aceita "815" ou "815 - NOME". */
 export function produtoPeloCodigo(produtos: ProdutoBase[], digitado: string): ProdutoBase | null {
   const codigo = digitado.trim().split(/\s|-/)[0];

@@ -37,3 +37,19 @@
 .vendas-nome-produto { width: 100%; min-width: 220px !important; }
 .vendas-num { width: 90px; text-align: right; font-variant-numeric: tabular-nums; }
 .vendas-curto { width: 56px; }
+
+/* Pop-up de cadastro rápido (código que não está no banco) */
+.vendas-dialogo {
+  width: min(420px, calc(100vw - 32px)); padding: 20px 22px; border: 1px solid var(--line);
+  border-radius: 14px; background: var(--surface); color: var(--ink); box-shadow: 0 18px 48px rgba(15, 23, 20, 0.22);
+}
+.vendas-dialogo::backdrop { background: rgba(15, 23, 20, 0.35); }
+.vendas-dialogo form { display: flex; flex-direction: column; gap: 12px; }
+.vendas-dialogo h2 { margin: 0; font-size: 17px; }
+.vendas-dialogo .hint { margin: 0; }
+.vendas-dialogo label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--muted); }
+.vendas-dialogo input {
+  padding: 8px 10px; border: 1px solid var(--line-strong); border-radius: 8px;
+  background: var(--surface); color: var(--ink); font: inherit;
+}
+.vendas-dialogo input:focus-visible { outline: 2px solid var(--blue-soft); border-color: var(--blue); }

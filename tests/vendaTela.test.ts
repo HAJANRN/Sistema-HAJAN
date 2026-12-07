@@ -4,6 +4,7 @@ import {
   adicionarCliente,
   adicionarItem,
   clientePeloCodigo,
+  codigoDigitado,
   MAX_CLIENTES,
   paraFormulario,
   produtoPeloCodigo,
@@ -69,4 +70,10 @@ test('venda salva volta ao formulário com quantidades completas', () => {
     itens: [{ codigo: '815', nome: 'X', preco: 1, unidade_cod: '1', unidade: 'kg', min: 1, max: 150, qtds: [5] }],
   };
   assert.deepEqual(paraFormulario(salva).itens[0].qtds, [5, 0]);
+});
+
+test('código digitado: aceita a sugestão da lista ou só o número', () => {
+  assert.equal(codigoDigitado('815 - PRODUTO TESTE'), '815');
+  assert.equal(codigoDigitado('  777777 '), '777777');
+  assert.equal(codigoDigitado(''), '');
 });
