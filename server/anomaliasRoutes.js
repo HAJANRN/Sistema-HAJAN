@@ -1,0 +1,57 @@
+/**
+ * Rotas das anomalias (ver anomalias.js). Todas passam pelo login do /api.
+ *
+ * - GET  /api/anomalias            lista (?etapa=&tipo=&q=)
+ * - GET  /api/anomalias/prazos     prazos por etapa e dias de alerta do título
+ * - PUT  /api/anomalias/prazos     altera prazos
+ * - GET  /api/anomalias/notas?q=   busca NFs (notas do Drive) por número ou destinatário
+ * - GET  /api/anomalias/:id        uma anomalia
+ * - POST /api/anomalias            cria
+ * - PUT  /api/anomalias/:id        altera campos editáveis
+ * - POST /api/anomalias/:id/avancar    passa para a próxima etapa
+ * - POST /api/anomalias/:id/cancelar   cancela (exige motivo)
+ */
+import express from 'express';
+import {
+  atualizarAnomalia,
+  avancarEtapa,
+  buscarNotas,
+  cancelarAnomalia,
+  criarAnomalia,
+  lerPrazos,
+  listarAnomalias,
+  obterAnomalia,
+  salvarPrazos,
+} from './anomalias.js';
+
+export const router = express.Router();
+
+const id = (valor) => {
+  const numero = Number(valor);
+  if (!Number.isInteger(numero) || numero <= 0) throw Object.assign(new Error('id inválido'), { status: 400 });
+  return numero;
+};
+
+const falhar = (res, erro, contexto) => {
+  if (erro.status) return res.status(erro.status).json({ error: erro.message });
+  console.error(`anomalias (${contexto}):`, erro);
+  return res.status(500).json({ error: 'não consegui concluir a operação com a anomalia' });
+};
+
+const responder = (contexto, fn) => (req, res) => {
+  try {
+    res.json(fn(req));
+  } catch (erro) {
+    falhar(res, erro, contexto);
+  }
+};
+
+router.get('/', responder('listar', (req) => listarAnomalias(req.query ?? {})));
+router.get('/prazos', responder('prazos', () => lerPrazos()));
+router.put('/prazos', responder('salvar prazos', (req) => salvarPrazos(req.body ?? {})));
+router.get('/notas', responder('notas', (req) => buscarNotas(req.query?.q)));
+router.get('/:id', responder('abrir', (req) => obterAnomalia(id(req.params.id))));
+router.post('/', responder('criar', (req) => criarAnomalia(req.body ?? {})));
+router.put('/:id', responder('alterar', (req) => atualizarAnomalia(id(req.params.id), req.body ?? {})));
+router.post('/:id/avancar', responder('avançar', (req) => avancarEtapa(id(req.params.id))));
+router.post('/:id/cancelar', responder('cancelar', (req) => cancelarAnomalia(id(req.params.id), req.body?.motivo)));

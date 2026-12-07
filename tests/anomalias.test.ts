@@ -1,0 +1,189 @@
+import assert from 'node:assert/strict';
+import { DatabaseSync } from 'node:sqlite';
+import { test } from 'node:test';
+import { ETAPAS, proximaEtapa, TIPOS } from '../src/anomalias/regras.ts';
+
+const a = await import('../server/anomalias.js' as string);
+const drive = await import('../server/driveNotas.js' as string);
+
+const CHAVE = '35000000000000000000550010000000011000000011';
+
+/** Banco em memória com uma nota fictícia. */
+function banco() {
+  const db = new DatabaseSync(':memory:');
+  drive.prepararTabelas(db);
+  a.prepararAnomalias(db);
+  db.prepare(
+    `INSERT INTO notas_drive (chave, numero, destinatario, inst_filial, valor, peso_liquido, placa, emissao, atualizado_em)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+  ).run(CHAVE, '1001', 'CLIENTE TESTE LTDA', 'PLANTA X', 5000, 1000, 'ABC1D23', '2026-12-01', '2026-12-01T00:00:00Z');
+  return db;
+}
+
+const entradaMinima = (extra = {}) => ({ tipo: 'quebra_peso', nf: '777', cliente: 'CLIENTE FICTICIO', ...extra });
+
+function statusDe(fn: () => unknown): number | undefined {
+  try {
+    fn();
+  } catch (e) {
+    return (e as { status?: number }).status;
+  }
+  return undefined;
+}
+
+test('constantes do servidor iguais às de src/anomalias/regras.ts', () => {
+  assert.deepEqual(a.ETAPAS, ETAPAS);
+  assert.deepEqual(a.TIPOS, TIPOS);
+  for (const e of [...ETAPAS, 'cancelada']) assert.equal(a.proximaEtapa(e), proximaEtapa(e as never));
+});
+
+test('cria a partir de NF existente e herda dados da nota', () => {
+  const db = banco();
+  const r = a.criarAnomalia({ tipo: 'quebra_peso', chave_nf: CHAVE, peso_faltante: '15' }, db);
+  assert.equal(r.nf, '1001');
+  assert.equal(r.cliente, 'CLIENTE TESTE LTDA');
+  assert.equal(r.planta, 'PLANTA X');
+  assert.equal(r.placa, 'ABC1D23');
+  assert.equal(r.peso_faturado, 1000);
+  assert.equal(r.valor_faturado, 5000);
+  assert.equal(r.peso_faltante, 15);
+  assert.equal(r.etapa, 'aviso');
+  assert.ok(r.datas.aviso);
+  assert.equal('chave_nf' in r, false);
+});
+
+test('cria com NF digitada que não existe', () => {
+  const db = banco();
+  const r = a.criarAnomalia(entradaMinima({ chave_nf: 'inexistente', planta: 'P', peso_faturado: 200 }), db);
+  assert.equal(r.nf, '777');
+  assert.equal(r.cliente, 'CLIENTE FICTICIO');
+  assert.equal(r.planta, 'P');
+  assert.equal(r.peso_faturado, 200);
+  assert.equal(r.valor_pedido, null);
+});
+
+test('validação de entrada', () => {
+  const db = banco();
+  assert.equal(statusDe(() => a.criarAnomalia(entradaMinima({ tipo: 'inventado' }), db)), 400);
+  assert.equal(statusDe(() => a.criarAnomalia(entradaMinima({ nf: '' }), db)), 400);
+  assert.equal(statusDe(() => a.criarAnomalia(entradaMinima({ cliente: '  ' }), db)), 400);
+  assert.equal(statusDe(() => a.criarAnomalia(entradaMinima({ peso_faltante: 'abc' }), db)), 400);
+  assert.equal(statusDe(() => a.criarAnomalia(entradaMinima({ peso_faltante: Infinity }), db)), 400);
+  assert.equal(statusDe(() => a.criarAnomalia(entradaMinima({ vencimento_titulo: '2026-02-31' }), db)), 400);
+  assert.equal(statusDe(() => a.criarAnomalia(entradaMinima({ vencimento_titulo: '09/12/2026' }), db)), 400);
+  assert.equal(a.criarAnomalia(entradaMinima({ vencimento_titulo: '' }), db).vencimento_titulo, '');
+  assert.equal(a.criarAnomalia(entradaMinima({ vencimento_titulo: '2026-12-09' }), db).vencimento_titulo, '2026-12-09');
+  assert.equal(a.criarAnomalia(entradaMinima({ cliente: ` ${'x'.repeat(300)} ` }), db).cliente.length, 120);
+});
+
+test('números: só número ou texto decimal, nunca negativo, hex, lista ou objeto', () => {
+  const db = banco();
+  for (const ruim of [-1, '-5', '0x10', [5], { a: 1 }, true, '1e3', '1,2,3']) {
+    assert.equal(statusDe(() => a.criarAnomalia(entradaMinima({ peso_faltante: ruim }), db)), 400, String(JSON.stringify(ruim)));
+  }
+  assert.equal(a.criarAnomalia(entradaMinima({ peso_faltante: ' 12,5 ' }), db).peso_faltante, 12.5);
+  assert.equal(a.criarAnomalia(entradaMinima({ peso_faltante: 0 }), db).peso_faltante, 0);
+});
+
+test('vencimento_titulo é validado inteiro antes de truncar', () => {
+  const db = banco();
+  assert.equal(statusDe(() => a.criarAnomalia(entradaMinima({ vencimento_titulo: '2026-12-09garbage' }), db)), 400);
+  assert.equal(a.criarAnomalia(entradaMinima({ vencimento_titulo: ' 2026-12-09 ' }), db).vencimento_titulo, '2026-12-09');
+});
+
+test('lista traz no máximo 500, mais recentes primeiro', () => {
+  const db = banco();
+  for (let i = 1; i <= 502; i += 1) a.criarAnomalia(entradaMinima({ nf: String(i) }), db);
+  const lista = a.listarAnomalias({}, db);
+  assert.equal(lista.length, 500);
+  assert.equal(lista[0].nf, '502');
+});
+
+test('avançar grava a data da nova etapa e respeita a ordem', () => {
+  const db = banco();
+  const { id } = a.criarAnomalia(entradaMinima(), db);
+  const r = a.avancarEtapa(id, db);
+  assert.equal(r.etapa, 'ce_enviada');
+  assert.ok(r.datas.ce_enviada);
+  for (let i = 0; i < ETAPAS.length - 2; i += 1) a.avancarEtapa(id, db);
+  assert.equal(a.obterAnomalia(id, db).etapa, 'encerrada');
+  assert.equal(statusDe(() => a.avancarEtapa(id, db)), 400);
+});
+
+test('avançar a partir de cancelada é 400', () => {
+  const db = banco();
+  const { id } = a.criarAnomalia(entradaMinima(), db);
+  a.cancelarAnomalia(id, 'duplicada', db);
+  assert.equal(statusDe(() => a.avancarEtapa(id, db)), 400);
+  assert.equal(statusDe(() => a.cancelarAnomalia(id, 'de novo', db)), 400);
+});
+
+test('cancelar exige motivo', () => {
+  const db = banco();
+  const { id } = a.criarAnomalia(entradaMinima(), db);
+  assert.equal(statusDe(() => a.cancelarAnomalia(id, '   ', db)), 400);
+  assert.equal(statusDe(() => a.cancelarAnomalia(id, undefined, db)), 400);
+  const r = a.cancelarAnomalia(id, 'lançada por engano', db);
+  assert.equal(r.etapa, 'cancelada');
+  assert.equal(r.motivo_cancelamento, 'lançada por engano');
+});
+
+test('atualizar só mexe em campos editáveis e valida', () => {
+  const db = banco();
+  const { id, datas } = a.criarAnomalia(entradaMinima(), db);
+  const r = a.atualizarAnomalia(id, { etapa: 'encerrada', datas: {}, id: 99, ce: ' CE-1 ', valor_aprovado: '420,5' }, db);
+  assert.equal(r.etapa, 'aviso');
+  assert.deepEqual(r.datas, datas);
+  assert.equal(r.id, id);
+  assert.equal(r.ce, 'CE-1');
+  assert.equal(r.valor_aprovado, 420.5);
+  assert.equal(statusDe(() => a.atualizarAnomalia(id, { tipo: 'x' }, db)), 400);
+  assert.equal(statusDe(() => a.atualizarAnomalia(id, { cliente: '' }, db)), 400);
+  assert.equal(statusDe(() => a.atualizarAnomalia(9999, {}, db)), 404);
+});
+
+test('listar filtra por etapa, tipo e busca', () => {
+  const db = banco();
+  const um = a.criarAnomalia(entradaMinima({ nf: '1', cliente: 'ALFA' }), db);
+  a.criarAnomalia(entradaMinima({ nf: '2', cliente: 'BETA', tipo: 'qualidade' }), db);
+  a.avancarEtapa(um.id, db);
+  assert.equal(a.listarAnomalias({}, db).length, 2);
+  assert.equal(a.listarAnomalias({ etapa: 'ce_enviada' }, db).length, 1);
+  assert.equal(a.listarAnomalias({ tipo: 'qualidade' }, db)[0].cliente, 'BETA');
+  assert.equal(a.listarAnomalias({ q: 'alf' }, db)[0].nf, '1');
+  assert.equal(a.listarAnomalias({ q: '%' }, db).length, 0);
+});
+
+test('prazos: padrões, edição e validação', () => {
+  const db = banco();
+  const p = a.lerPrazos(db);
+  assert.equal(p.aviso, 24);
+  assert.equal(p.ce_enviada, 24);
+  assert.equal(p.ra_recebida, null);
+  assert.equal(p.ap_recebida, null);
+  assert.equal(p.desconto_solicitado, 24);
+  assert.equal(p.alerta_titulo_dias, 3);
+  const novo = a.salvarPrazos({ ra_recebida: 48, aviso: null, alerta_titulo_dias: 5 }, db);
+  assert.equal(novo.ra_recebida, 48);
+  assert.equal(novo.aviso, null);
+  assert.equal(novo.alerta_titulo_dias, 5);
+  a.prepararAnomalias(db);
+  assert.equal(a.lerPrazos(db).aviso, null);
+  assert.equal(statusDe(() => a.salvarPrazos({ inventado: 1 }, db)), 400);
+  assert.equal(statusDe(() => a.salvarPrazos({ aviso: -1 }, db)), 400);
+  assert.equal(statusDe(() => a.salvarPrazos({ aviso: 'x' }, db)), 400);
+  assert.equal(statusDe(() => a.salvarPrazos({ alerta_titulo_dias: null }, db)), 400);
+});
+
+test('buscar notas por número ou destinatário, limitado a 20', () => {
+  const db = banco();
+  assert.equal(a.buscarNotas('1001', db)[0].chave, CHAVE);
+  assert.equal(a.buscarNotas('teste', db).length, 1);
+  assert.equal(a.buscarNotas('', db).length, 0);
+  assert.equal(a.buscarNotas('zzz', db).length, 0);
+  const inserir = db.prepare(
+    "INSERT INTO notas_drive (chave, numero, destinatario, atualizado_em) VALUES (?, ?, 'MUITOS LTDA', 'x')",
+  );
+  for (let i = 0; i < 30; i += 1) inserir.run(`k${i}`, `9${i}`);
+  assert.equal(a.buscarNotas('muitos', db).length, 20);
+});

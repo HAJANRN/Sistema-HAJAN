@@ -1,4 +1,5 @@
 import type { VendaForm } from './vendas/venda';
+import type { Anomalia, Etapa } from './anomalias/regras';
 import type {
   AnomalySaveResult,
   Attachment,
@@ -327,6 +328,32 @@ export interface VendaJbsResumo {
 
 export type VendaJbs = Omit<VendaJbsResumo, 'clientes' | 'produtos'> & Pick<VendaForm, 'clientes' | 'itens'>;
 
+/** Campos que a ficha de anomalia envia (criar usa também `chave_nf` da NF escolhida). */
+export type AnomaliaEnvio = Partial<
+  Omit<Anomalia, 'id' | 'etapa' | 'datas' | 'motivo_cancelamento' | 'criado_em'>
+> & { chave_nf?: string };
+
+/** Prazos em horas por etapa (null = sem prazo) e dias de alerta do título. */
+export type AnomaliaPrazos = Partial<Record<Etapa, number | null>> & { alerta_titulo_dias: number };
+
+/** Nota sugerida na busca de NF da anomalia (GET /api/anomalias/notas). */
+export interface AnomaliaNotaBusca {
+  chave: string;
+  numero: string;
+  destinatario: string | null;
+  inst_filial: string | null;
+  valor: number | null;
+  peso_liquido: number | null;
+  placa: string | null;
+  emissao: string | null;
+}
+
+export interface AnomaliaFiltros {
+  etapa?: string;
+  tipo?: string;
+  q?: string;
+}
+
 export const api = {
   orders: (from: string, to: string, revision?: number) =>
     request<{ orders?: Order[]; revision: number; unchanged?: boolean }>(
@@ -503,5 +530,23 @@ export const api = {
     }),
   vendaJbsApagar: (id: number) => request<{ ok: boolean }>(`/api/vendas-jbs/${id}`, { method: 'DELETE' }),
   vendaJbsPlanilhaUrl: (id: number) => `/api/vendas-jbs/${id}/planilha`,
+  anomalias: (filtros: AnomaliaFiltros = {}) => {
+    const busca = new URLSearchParams();
+    for (const [chave, valor] of Object.entries(filtros)) if (valor) busca.set(chave, valor);
+    return request<Anomalia[]>(`/api/anomalias?${busca}`);
+  },
+  anomalia: (id: number) => request<Anomalia>(`/api/anomalias/${id}`),
+  anomaliaCriar: (dados: AnomaliaEnvio) =>
+    request<Anomalia>('/api/anomalias', { method: 'POST', body: JSON.stringify(dados) }),
+  anomaliaSalvar: (id: number, dados: AnomaliaEnvio) =>
+    request<Anomalia>(`/api/anomalias/${id}`, { method: 'PUT', body: JSON.stringify(dados) }),
+  anomaliaAvancar: (id: number) => request<Anomalia>(`/api/anomalias/${id}/avancar`, { method: 'POST' }),
+  anomaliaCancelar: (id: number, motivo: string) =>
+    request<Anomalia>(`/api/anomalias/${id}/cancelar`, { method: 'POST', body: JSON.stringify({ motivo }) }),
+  anomaliaPrazos: () => request<AnomaliaPrazos>('/api/anomalias/prazos'),
+  anomaliaPrazosSalvar: (prazos: Partial<AnomaliaPrazos>) =>
+    request<AnomaliaPrazos>('/api/anomalias/prazos', { method: 'PUT', body: JSON.stringify(prazos) }),
+  anomaliaNotas: (q: string, signal?: AbortSignal) =>
+    request<AnomaliaNotaBusca[]>(`/api/anomalias/notas?q=${encodeURIComponent(q)}`, { signal }),
   pdfsDrive: () => request<{ configurado: boolean; pdfs: Record<string, string> }>('/api/notas/pdfs'),
 };

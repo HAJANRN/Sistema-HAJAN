@@ -1,0 +1,273 @@
+/**
+ * Anomalias de entrega (quebra de peso, troca, qualidade...). Cada anomalia nasce de uma NF e
+ * anda pelas etapas de ETAPAS, registrando a data de cada uma.
+ *
+ * O servidor roda em node puro e não importa de src/, então ETAPAS/TIPOS/proximaEtapa são
+ * repetidos aqui; tests/anomalias.test.ts confere que continuam iguais aos de
+ * src/anomalias/regras.ts.
+ */
+import { gravar } from './emissorBanco.js';
+
+export const ETAPAS = ['aviso', 'ce_enviada', 'ra_recebida', 'ap_recebida', 'desconto_solicitado', 'boleto_enviado', 'encerrada'];
+export const TIPOS = [
+  { valor: 'quebra_peso', rotulo: 'Quebra de peso' },
+  { valor: 'troca_falta_peca', rotulo: 'Troca / falta de peça' },
+  { valor: 'sobra_peso', rotulo: 'Sobra de peso' },
+  { valor: 'sobra_peca', rotulo: 'Sobra de peça' },
+  { valor: 'qualidade', rotulo: 'Qualidade' },
+  { valor: 'validade', rotulo: 'Validade' },
+  { valor: 'prorrogacao', rotulo: 'Prorrogação' },
+];
+
+export function proximaEtapa(etapa) {
+  const i = ETAPAS.indexOf(etapa);
+  return i < 0 || i >= ETAPAS.length - 1 ? null : ETAPAS[i + 1];
+}
+
+/** Prazo padrão (horas) para sair de cada etapa; null = ainda não definido pela operação. */
+const PRAZOS_PADRAO = {
+  aviso: 24,
+  ce_enviada: 24,
+  ra_recebida: null,
+  ap_recebida: null,
+  desconto_solicitado: 24,
+};
+const CHAVE_ALERTA = 'alerta_titulo_dias';
+const ALERTA_PADRAO_DIAS = 3;
+const MAX_NOTAS_BUSCA = 20;
+const LIMITE_LISTA = 500;
+const LIMITE_TEXTO = 120;
+const LIMITE_OBSERVACOES = 2000;
+
+const TEXTOS = ['nf', 'cliente', 'planta', 'placa', 'motorista', 'rota', 'ce', 'ra', 'ap'];
+const NUMEROS = ['peso_faturado', 'peso_faltante', 'valor_faturado', 'valor_pedido', 'valor_aprovado'];
+const EDITAVEIS = [...TEXTOS, ...NUMEROS, 'tipo', 'vencimento_titulo', 'observacoes'];
+
+export function prepararAnomalias(db) {
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS anomalias (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      nf TEXT NOT NULL,
+      chave_nf TEXT NOT NULL DEFAULT '',
+      cliente TEXT NOT NULL,
+      planta TEXT NOT NULL DEFAULT '',
+      placa TEXT NOT NULL DEFAULT '',
+      motorista TEXT NOT NULL DEFAULT '',
+      rota TEXT NOT NULL DEFAULT '',
+      tipo TEXT NOT NULL,
+      peso_faturado REAL,
+      peso_faltante REAL,
+      valor_faturado REAL,
+      valor_pedido REAL,
+      valor_aprovado REAL,
+      ce TEXT NOT NULL DEFAULT '',
+      ra TEXT NOT NULL DEFAULT '',
+      ap TEXT NOT NULL DEFAULT '',
+      vencimento_titulo TEXT NOT NULL DEFAULT '',
+      etapa TEXT NOT NULL,
+      datas TEXT NOT NULL,
+      motivo_cancelamento TEXT NOT NULL DEFAULT '',
+      observacoes TEXT NOT NULL DEFAULT '',
+      criado_em TEXT NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS anomalias_prazos (chave TEXT PRIMARY KEY, valor REAL);
+  `);
+  const inserir = db.prepare('INSERT OR IGNORE INTO anomalias_prazos (chave, valor) VALUES (?, ?)');
+  for (const [chave, valor] of Object.entries(PRAZOS_PADRAO)) inserir.run(chave, valor);
+  inserir.run(CHAVE_ALERTA, ALERTA_PADRAO_DIAS);
+  return db;
+}
+
+let pronto = false;
+function banco() {
+  const db = gravar();
+  if (!pronto) {
+    prepararAnomalias(db);
+    pronto = true;
+  }
+  return db;
+}
+
+const erro = (mensagem, status = 400) => Object.assign(new Error(mensagem), { status });
+const agora = () => new Date().toISOString();
+const texto = (valor, limite = LIMITE_TEXTO) => String(valor ?? '').trim().slice(0, limite);
+
+const NUMERO_DECIMAL = /^-?\d+(?:[.,]\d+)?$/;
+
+/** Vazio vira null; só aceita número ou texto decimal (vírgula ok), finito e não negativo. */
+function numeroOuNulo(valor, campo) {
+  if (valor === null || valor === undefined || (typeof valor === 'string' && valor.trim() === '')) return null;
+  let n = NaN;
+  if (typeof valor === 'number') n = valor;
+  else if (typeof valor === 'string' && NUMERO_DECIMAL.test(valor.trim())) n = Number(valor.trim().replace(',', '.'));
+  if (!Number.isFinite(n)) throw erro(`${campo}: informe um número válido`);
+  if (n < 0) throw erro(`${campo}: não pode ser negativo`);
+  return n;
+}
+
+function dataIso(valor) {
+  const data = String(valor ?? '').trim();
+  if (data === '') return '';
+  const valida = /^\d{4}-\d{2}-\d{2}$/.test(data) && new Date(`${data}T00:00:00Z`).toISOString().startsWith(data);
+  if (!valida) throw erro('vencimento_titulo: use a data no formato AAAA-MM-DD');
+  return data;
+}
+
+const tipoValido = (tipo) => TIPOS.some((t) => t.valor === tipo);
+
+function validarCampo(campo, valor) {
+  if (campo === 'tipo') {
+    if (!tipoValido(valor)) throw erro('tipo de anomalia inválido');
+    return valor;
+  }
+  if (campo === 'vencimento_titulo') return dataIso(valor);
+  if (campo === 'observacoes') return texto(valor, LIMITE_OBSERVACOES);
+  if (NUMEROS.includes(campo)) return numeroOuNulo(valor, campo);
+  return texto(valor);
+}
+
+function deLinha(linha) {
+  const { chave_nf: _chave, datas, ...resto } = linha;
+  return { ...resto, datas: JSON.parse(datas) };
+}
+
+export function obterAnomalia(id, db = banco()) {
+  const linha = db.prepare('SELECT * FROM anomalias WHERE id = ?').get(id);
+  if (!linha) throw erro('anomalia não encontrada', 404);
+  return deLinha(linha);
+}
+
+function notaDaChave(chave, db) {
+  if (!chave) return null;
+  return db.prepare('SELECT * FROM notas_drive WHERE chave = ?').get(chave) ?? null;
+}
+
+export function criarAnomalia(entrada, db = banco()) {
+  const tipo = entrada?.tipo;
+  if (!tipoValido(tipo)) throw erro('tipo de anomalia inválido');
+  const chaveNf = texto(entrada?.chave_nf, 60);
+  const nota = notaDaChave(chaveNf, db);
+
+  const dados = {};
+  for (const campo of TEXTOS) dados[campo] = validarCampo(campo, entrada?.[campo]);
+  for (const campo of NUMEROS) dados[campo] = validarCampo(campo, entrada?.[campo]);
+  dados.vencimento_titulo = validarCampo('vencimento_titulo', entrada?.vencimento_titulo);
+  dados.observacoes = validarCampo('observacoes', entrada?.observacoes);
+
+  if (nota) {
+    dados.nf = dados.nf || texto(nota.numero);
+    dados.cliente = dados.cliente || texto(nota.destinatario);
+    dados.planta = dados.planta || texto(nota.inst_filial);
+    dados.placa = dados.placa || texto(nota.placa);
+    dados.peso_faturado ??= Number.isFinite(nota.peso_liquido) ? nota.peso_liquido : null;
+    dados.valor_faturado ??= Number.isFinite(nota.valor) ? nota.valor : null;
+  }
+  if (!dados.nf) throw erro('informe a NF');
+  if (!dados.cliente) throw erro('informe o cliente');
+
+  const quando = agora();
+  const { lastInsertRowid } = db
+    .prepare(
+      `INSERT INTO anomalias (nf, chave_nf, cliente, planta, placa, motorista, rota, tipo,
+         peso_faturado, peso_faltante, valor_faturado, valor_pedido, valor_aprovado,
+         ce, ra, ap, vencimento_titulo, etapa, datas, observacoes, criado_em)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'aviso', ?, ?, ?)`,
+    )
+    .run(
+      dados.nf, nota ? chaveNf : '', dados.cliente, dados.planta, dados.placa, dados.motorista, dados.rota, tipo,
+      dados.peso_faturado, dados.peso_faltante, dados.valor_faturado, dados.valor_pedido, dados.valor_aprovado,
+      dados.ce, dados.ra, dados.ap, dados.vencimento_titulo, JSON.stringify({ aviso: quando }), dados.observacoes, quando,
+    );
+  return obterAnomalia(Number(lastInsertRowid), db);
+}
+
+export function atualizarAnomalia(id, campos, db = banco()) {
+  obterAnomalia(id, db);
+  const novos = {};
+  for (const campo of EDITAVEIS) {
+    if (campos && Object.hasOwn(campos, campo)) novos[campo] = validarCampo(campo, campos[campo]);
+  }
+  if ('nf' in novos && !novos.nf) throw erro('informe a NF');
+  if ('cliente' in novos && !novos.cliente) throw erro('informe o cliente');
+  const nomes = Object.keys(novos);
+  if (nomes.length > 0) {
+    db.prepare(`UPDATE anomalias SET ${nomes.map((n) => `${n} = ?`).join(', ')} WHERE id = ?`).run(...Object.values(novos), id);
+  }
+  return obterAnomalia(id, db);
+}
+
+export function avancarEtapa(id, db = banco()) {
+  const atual = obterAnomalia(id, db);
+  const proxima = proximaEtapa(atual.etapa);
+  if (!proxima) throw erro(`não é possível avançar a partir de "${atual.etapa}"`);
+  const datas = { ...atual.datas, [proxima]: agora() };
+  db.prepare('UPDATE anomalias SET etapa = ?, datas = ? WHERE id = ?').run(proxima, JSON.stringify(datas), id);
+  return obterAnomalia(id, db);
+}
+
+export function cancelarAnomalia(id, motivo, db = banco()) {
+  const atual = obterAnomalia(id, db);
+  const justificativa = texto(motivo, LIMITE_OBSERVACOES);
+  if (!justificativa) throw erro('informe o motivo do cancelamento');
+  if (atual.etapa === 'encerrada' || atual.etapa === 'cancelada') throw erro(`anomalia já está "${atual.etapa}"`);
+  db.prepare("UPDATE anomalias SET etapa = 'cancelada', motivo_cancelamento = ? WHERE id = ?").run(justificativa, id);
+  return obterAnomalia(id, db);
+}
+
+export function listarAnomalias(filtros = {}, db = banco()) {
+  const condicoes = [];
+  const valores = [];
+  const etapa = texto(filtros?.etapa, 30);
+  if (etapa) {
+    condicoes.push('etapa = ?');
+    valores.push(etapa);
+  }
+  const tipo = texto(filtros?.tipo, 30);
+  if (tipo) {
+    condicoes.push('tipo = ?');
+    valores.push(tipo);
+  }
+  const busca = texto(filtros?.q, 60);
+  if (busca) {
+    condicoes.push("(nf LIKE ? ESCAPE '\\' OR cliente LIKE ? ESCAPE '\\')");
+    const padrao = `%${busca.replace(/[\\%_]/g, '\\$&')}%`;
+    valores.push(padrao, padrao);
+  }
+  const onde = condicoes.length ? `WHERE ${condicoes.join(' AND ')}` : '';
+  return db.prepare(`SELECT * FROM anomalias ${onde} ORDER BY id DESC LIMIT ${LIMITE_LISTA}`).all(...valores).map(deLinha);
+}
+
+export function lerPrazos(db = banco()) {
+  const prazos = {};
+  for (const { chave, valor } of db.prepare('SELECT chave, valor FROM anomalias_prazos').all()) prazos[chave] = valor;
+  return prazos;
+}
+
+export function salvarPrazos(prazos, db = banco()) {
+  const chavesValidas = [...Object.keys(PRAZOS_PADRAO), CHAVE_ALERTA];
+  const gravarPrazo = db.prepare('INSERT INTO anomalias_prazos (chave, valor) VALUES (?, ?) ON CONFLICT(chave) DO UPDATE SET valor = excluded.valor');
+  const novos = [];
+  for (const [chave, valor] of Object.entries(prazos ?? {})) {
+    if (!chavesValidas.includes(chave)) throw erro(`prazo desconhecido: ${texto(chave, 40)}`);
+    const n = numeroOuNulo(valor, chave);
+    if (n !== null && n < 0) throw erro(`${chave}: não pode ser negativo`);
+    if (n === null && chave === CHAVE_ALERTA) throw erro(`${chave}: informe um número`);
+    novos.push([chave, n]);
+  }
+  for (const [chave, n] of novos) gravarPrazo.run(chave, n);
+  return lerPrazos(db);
+}
+
+export function buscarNotas(q, db = banco()) {
+  const busca = texto(q, 60);
+  if (!busca) return [];
+  const padrao = `%${busca.replace(/[\\%_]/g, '\\$&')}%`;
+  return db
+    .prepare(
+      `SELECT chave, numero, destinatario, inst_filial, valor, peso_liquido, placa, emissao
+       FROM notas_drive
+       WHERE numero LIKE ? ESCAPE '\\' OR destinatario LIKE ? ESCAPE '\\'
+       ORDER BY emissao DESC LIMIT ?`,
+    )
+    .all(padrao, padrao, MAX_NOTAS_BUSCA);
+}
