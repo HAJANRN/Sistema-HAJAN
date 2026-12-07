@@ -854,14 +854,18 @@
 .mpcs-costume-aviso span { color: var(--warn); font-weight: 600; }
 
 /* ---- Pedido: placas, instrução e histórico ---- */
-.order-fields { grid-template-columns: minmax(180px, 0.8fr) minmax(260px, 1.6fr); gap: 12px; }
-.order-fields .field.order-field { display: flex; flex-direction: column; align-items: stretch; gap: 6px; margin: 0; padding: 12px 14px; background: var(--surface); border-color: var(--line); transition: border-color 0.15s var(--ease), box-shadow 0.15s var(--ease); }
+.order-fields { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+.order-fields .field.order-field { display: inline-flex; flex-direction: row; align-items: center; gap: 8px; flex: 0 1 auto; margin: 0; padding: 4px 6px 4px 12px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); transition: border-color 0.15s var(--ease), box-shadow 0.15s var(--ease); }
+.order-fields .field.order-field:first-child { width: 230px; }
+.order-fields .field.order-field:last-child { flex: 1 1 280px; max-width: 520px; }
+.order-fields .field.order-field:hover { border-color: var(--line-strong); }
 .order-fields .field.order-field:focus-within { border-color: var(--blue); box-shadow: 0 0 0 3px var(--blue-soft); }
-.order-fields .order-input { border: 0; padding: 2px 0; min-height: 26px; background: transparent; font-size: 14px; box-shadow: none; outline: none; }
-.order-fields .order-input:focus { box-shadow: none; }
-.order-fields input.order-input { text-transform: uppercase; letter-spacing: 0.06em; font-weight: 600; }
-.order-fields textarea.order-input { resize: vertical; min-height: 44px; line-height: 1.45; }
-@media (max-width: 720px) { .order-fields { grid-template-columns: 1fr; } }
+.order-fields .field-label { flex: none; font-size: 9.5px; }
+.order-fields .order-input { flex: 1; min-width: 0; min-height: 28px; padding: 3px 8px; border: 0; border-radius: 999px; background: var(--surface-2); font-size: 13px; box-shadow: none; outline: none; }
+.order-fields .order-input:focus { background: transparent; box-shadow: none; }
+.order-fields .order-input::placeholder { color: var(--muted); opacity: 0.6; }
+.order-fields .field.order-field:first-child .order-input { text-transform: uppercase; letter-spacing: 0.08em; font-weight: 600; }
+@media (max-width: 720px) { .order-fields .field.order-field, .order-fields .field.order-field:first-child { width: 100%; max-width: none; flex: 1 1 100%; } }
 
 .historico { margin-top: 14px; padding: 16px 18px 6px; border: 1px solid var(--line); border-radius: var(--radius); background: linear-gradient(180deg, var(--surface), var(--surface-2)); }
 .historico-topo { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
