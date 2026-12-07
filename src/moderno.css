@@ -288,6 +288,8 @@
 .sidebar-foot .pending-badge { text-align: center; }
 
 @media (min-width: 901px) {
+  /* nomes longos ("Montagem do carro de peças") quebram em duas linhas em vez de cortar */
+  .sidebar:not(.recolhido) .side-label { white-space: normal; line-height: 1.25; }
   .sidebar.recolhido { width: 76px; padding-left: 12px; padding-right: 12px; overflow: visible; }
   .sidebar.recolhido .side-brand { flex-direction: column; gap: 12px; padding: 4px 0 2px; }
   .sidebar.recolhido .side-brand-text { display: none; }
