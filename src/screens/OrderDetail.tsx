@@ -4,6 +4,7 @@ import { Container, FileDown } from 'lucide-react';
 import { attachmentUrl } from '../api';
 import { db } from '../db';
 import { linkDanfe, usePdfsDrive } from './NotasDrive';
+import { OrderHistory } from './OrderHistory';
 import {
   deleteAnomalyFile,
   patchDelivery,
@@ -405,15 +406,6 @@ function OrderFields({ order }: { order: Order }) {
   );
 }
 
-/** Histórico editável do pedido; o servidor carimba cada linha nova com data e quem alterou. */
-function OrderHistory({ order }: { order: Order }) {
-  return (
-    <section className="order-fields" aria-label="Histórico do pedido">
-      <OrderTextField order={order} field="history" label="Histórico do pedido" maxLength={20000} multiline rows={7} />
-      <p className="hint">Cada linha nova ganha data, hora e quem alterou. Mudanças nas entregas, placas e instrução entram sozinhas. Salva ao sair do campo.</p>
-    </section>
-  );
-}
 
 function OrderTextField({
   order,
