@@ -1,3 +1,4 @@
+import type { VendaForm } from './vendas/venda';
 import type {
   AnomalySaveResult,
   Attachment,
@@ -311,6 +312,21 @@ export interface MontagemPcs {
   atualizado_em?: string;
 }
 
+export interface VendaJbsResumo {
+  id: number;
+  embarque: string;
+  empresa: string;
+  pedido_mae: string;
+  vendedor: string;
+  clientes: number;
+  produtos: number;
+  total_qtd: number;
+  criado_em: string;
+  atualizado_em: string;
+}
+
+export type VendaJbs = Omit<VendaJbsResumo, 'clientes' | 'produtos'> & Pick<VendaForm, 'clientes' | 'itens'>;
+
 export const api = {
   orders: (from: string, to: string, revision?: number) =>
     request<{ orders?: Order[]; revision: number; unchanged?: boolean }>(
@@ -478,5 +494,14 @@ export const api = {
       body: JSON.stringify(dados),
     }),
   montagemPcsApagar: (id: number) => request<{ ok: boolean }>(`/api/montagem-pcs/montagens/${id}`, { method: 'DELETE' }),
+  vendasJbs: () => request<VendaJbsResumo[]>('/api/vendas-jbs'),
+  vendaJbs: (id: number) => request<VendaJbs>(`/api/vendas-jbs/${id}`),
+  vendaJbsSalvar: (dados: VendaForm, id?: number | null) =>
+    request<VendaJbs>(id ? `/api/vendas-jbs/${id}` : '/api/vendas-jbs', {
+      method: id ? 'PUT' : 'POST',
+      body: JSON.stringify(dados),
+    }),
+  vendaJbsApagar: (id: number) => request<{ ok: boolean }>(`/api/vendas-jbs/${id}`, { method: 'DELETE' }),
+  vendaJbsPlanilhaUrl: (id: number) => `/api/vendas-jbs/${id}/planilha`,
   pdfsDrive: () => request<{ configurado: boolean; pdfs: Record<string, string> }>('/api/notas/pdfs'),
 };
