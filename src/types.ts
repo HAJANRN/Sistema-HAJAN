@@ -142,6 +142,8 @@ export interface Order {
   pdfFile: string | null;
   plates: string | null;
   branchInstruction: string | null;
+  /** Histórico do pedido: texto da equipe e linhas automáticas com data e autor. */
+  history?: string | null;
   billing?: OrderBilling | null;
   updatedAt: string;
   deliveries: Delivery[];
@@ -152,6 +154,7 @@ export interface Order {
 export interface OrderPatch {
   plates?: string | null;
   branchInstruction?: string | null;
+  history?: string | null;
 }
 
 export interface OutboxEntry {
@@ -161,6 +164,7 @@ export interface OutboxEntry {
   kind?: 'pedido';
   plates?: string | null;
   branchInstruction?: string | null;
+  history?: string | null;
   status?: DeliveryStatus;
   note?: string | null;
   observation?: string | null;

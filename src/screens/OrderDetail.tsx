@@ -134,6 +134,7 @@ export function OrderDetail({ orderId, onBack, onVerCarreta }: Props) {
         </dl>
 
         <OrderFields order={order} />
+        <OrderHistory order={order} />
 
         {order.billing && <BillingSummary billing={order.billing} />}
 
@@ -404,18 +405,30 @@ function OrderFields({ order }: { order: Order }) {
   );
 }
 
+/** Histórico editável do pedido; o servidor carimba cada linha nova com data e quem alterou. */
+function OrderHistory({ order }: { order: Order }) {
+  return (
+    <section className="order-fields" aria-label="Histórico do pedido">
+      <OrderTextField order={order} field="history" label="Histórico do pedido" maxLength={20000} multiline rows={7} />
+      <p className="hint">Cada linha nova ganha data, hora e quem alterou. Mudanças nas entregas, placas e instrução entram sozinhas. Salva ao sair do campo.</p>
+    </section>
+  );
+}
+
 function OrderTextField({
   order,
   field,
   label,
   maxLength,
   multiline = false,
+  rows = 2,
 }: {
   order: Order;
-  field: 'plates' | 'branchInstruction';
+  field: 'plates' | 'branchInstruction' | 'history';
   label: string;
   maxLength: number;
   multiline?: boolean;
+  rows?: number;
 }) {
   const server = order[field] ?? '';
   const [draft, setDraft] = useState(server);
@@ -426,11 +439,10 @@ function OrderTextField({
   }, [server]);
 
   const save = () => {
-    const text = draft.trim().slice(0, maxLength);
+    const text = (field === 'history' ? draft.replace(/s+$/, '') : draft.trim()).slice(0, maxLength);
     setDraft(text);
     if (text === server) return;
-    const patch: OrderPatch =
-      field === 'plates' ? { plates: text || null } : { branchInstruction: text || null };
+    const patch: OrderPatch = { [field]: text || null };
     void patchOrderFields(order, patch);
   };
 
@@ -454,7 +466,7 @@ function OrderTextField({
     <label className="field order-field">
       <span className="field-label">{label}</span>
       {multiline ? (
-        <textarea rows={2} {...shared} />
+        <textarea rows={rows} {...shared} />
       ) : (
         <input
           type="text"

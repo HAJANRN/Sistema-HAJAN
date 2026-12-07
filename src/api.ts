@@ -382,7 +382,7 @@ export const api = {
     ),
   order: (id: string) => request<Order>(`/api/orders/${id}`),
   patchOrder: (id: string, patch: OrderPatch) =>
-    request<{ id: string; plates: string | null; branchInstruction: string | null }>(
+    request<{ id: string; plates: string | null; branchInstruction: string | null; history?: string | null }>(
       `/api/orders/${id}`,
       { method: 'PATCH', body: JSON.stringify(patch) },
     ),

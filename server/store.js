@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { DB_FILE } from './config.js';
+import { acrescentar, carimbarLinhasNovas, linhaHistorico, mudancasEntrega, mudancasPedido } from './historicoPedido.js';
 import { REFUSAL_REASONS } from './reasons.js';
 
 export const STATUSES = ['pendente', 'em_rota', 'no_cliente', 'entregue', 'recusado'];
@@ -26,6 +27,8 @@ const ORDER_COLUMNS = [
   // 1 = preenchido pelo ERP; 0 = editado à mão; NULL = nunca preenchido
   ['plates_auto', 'INTEGER'],
   ['branch_instruction_auto', 'INTEGER'],
+  // histórico do pedido: texto da equipe + linhas automáticas com data e autor
+  ['history', 'TEXT'],
 ];
 
 let db = null;
@@ -1088,6 +1091,7 @@ function mapOrder(row, deliveries, attachments = [], billing = null) {
     pdfFile: row.pdf_file,
     plates: row.plates ?? null,
     branchInstruction: row.branch_instruction ?? null,
+    history: row.history ?? null,
     billing: billing ?? null,
     updatedAt: row.updated_at,
     deliveries: list,
@@ -1307,9 +1311,19 @@ export function getDeliveryForPath(orderId, seq) {
   };
 }
 
-export function updateDelivery(orderId, seq, patch) {
+/** Acrescenta frases ao histórico do pedido, com data de Brasília e autor. */
+function registrarHistorico(orderId, frases, autor) {
+  if (!frases.length) return;
+  const agora = new Date();
+  const atual = db.prepare('SELECT history FROM orders WHERE id = ?').get(orderId);
+  if (!atual) return;
+  const novo = acrescentar(atual.history, frases.map((f) => linhaHistorico(f, agora, autor)));
+  db.prepare('UPDATE orders SET history = ? WHERE id = ?').run(novo, orderId);
+}
+
+export function updateDelivery(orderId, seq, patch, autor = '') {
   const alvo = db
-    .prepare('SELECT name, reason FROM deliveries WHERE order_id = ? AND seq = ?')
+    .prepare('SELECT * FROM deliveries WHERE order_id = ? AND seq = ?')
     .get(orderId, seq);
   if (!alvo) return null;
 
@@ -1366,11 +1380,14 @@ export function updateDelivery(orderId, seq, patch) {
   if (result.changes === 0) return null;
   bump();
 
+  const depois = db.prepare('SELECT * FROM deliveries WHERE order_id = ? AND seq = ?').get(orderId, seq);
+  const frases = mudancasEntrega(alvo, depois, seq, alvo.name);
+
   let advanced = null;
   if (!restrito && (status === 'entregue' || status === 'recusado')) {
     const next = db
       .prepare(
-        "SELECT seq FROM deliveries WHERE order_id = ? AND seq > ? AND status = 'pendente' AND NOT (upper(name) = 'ESC' OR upper(name) LIKE 'ESC %') ORDER BY seq ASC LIMIT 1",
+        "SELECT seq, name FROM deliveries WHERE order_id = ? AND seq > ? AND status = 'pendente' AND NOT (upper(name) = 'ESC' OR upper(name) LIKE 'ESC %') ORDER BY seq ASC LIMIT 1",
       )
       .get(orderId, seq);
     if (next) {
@@ -1378,8 +1395,10 @@ export function updateDelivery(orderId, seq, patch) {
         'UPDATE deliveries SET status = ?, status_at = ? WHERE order_id = ? AND seq = ?',
       ).run('em_rota', nowISO(), orderId, next.seq);
       advanced = next.seq;
+      frases.push(`Entrega ${next.seq} (${next.name}): pendente → em rota (automático)`);
     }
   }
+  registrarHistorico(orderId, frases, autor);
 
   const row = db
     .prepare('SELECT * FROM deliveries WHERE order_id = ? AND seq = ?')
@@ -1388,11 +1407,13 @@ export function updateDelivery(orderId, seq, patch) {
 }
 
 /** Placas e instrução da filial: digitadas no app, mantidas quando a planilha é reimportada. */
-export function updateOrderFields(orderId, patch) {
+export function updateOrderFields(orderId, patch, autor = '') {
   const clean = (value) => {
     const text = String(value ?? '').trim();
     return text || null;
   };
+  const antes = db.prepare('SELECT plates, branch_instruction, history FROM orders WHERE id = ?').get(orderId);
+  if (!antes) return null;
   const sets = [];
   const values = [];
   if (patch.plates !== undefined) {
@@ -1403,16 +1424,21 @@ export function updateOrderFields(orderId, patch) {
     sets.push('branch_instruction = ?', 'branch_instruction_auto = 0');
     values.push(clean(patch.branchInstruction));
   }
+  if (patch.history !== undefined) {
+    sets.push('history = ?');
+    values.push(carimbarLinhasNovas(antes.history, patch.history, new Date(), autor));
+  }
   if (!sets.length) return null;
   const result = db
     .prepare(`UPDATE orders SET ${sets.join(', ')} WHERE id = ?`)
     .run(...values, orderId);
   if (result.changes === 0) return null;
+  registrarHistorico(orderId, mudancasPedido(antes, patch), autor);
   bump();
   const row = db
-    .prepare('SELECT id, plates, branch_instruction FROM orders WHERE id = ?')
+    .prepare('SELECT id, plates, branch_instruction, history FROM orders WHERE id = ?')
     .get(orderId);
-  return { id: row.id, plates: row.plates, branchInstruction: row.branch_instruction };
+  return { id: row.id, plates: row.plates, branchInstruction: row.branch_instruction, history: row.history ?? null };
 }
 
 export function getFile(filePath) {
