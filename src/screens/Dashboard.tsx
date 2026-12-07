@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks';
 import { CalendarDays, ChevronRight, FileDown, MapPin, Search, SlidersHorizontal, Truck, Weight, X } from 'lucide-react';
 import { db } from '../db';
+import { useTransporteNotas } from '../cargas/transporte';
 import {
   FINAL_STATUSES,
   REASON_LABEL,
@@ -930,6 +931,8 @@ function OrderCard({
   const agendadas = controlaveis.filter((d) => d.scheduledAt).length;
   const percent = controlaveis.length ? Math.round((finalizadas / controlaveis.length) * 100) : 0;
   const billing = order.billing ?? null;
+  const transporte = useTransporteNotas(billing?.instructionCode ?? order.branchInstruction);
+  const placasNotas = transporte?.placas.join(', ') ?? '';
   const notas = billing?.invoices.length ?? 0;
   const devolucoes = billing?.invoices.filter((invoice) => invoice.kind === 'devolucao').length ?? 0;
   const revendas = billing?.invoices.filter((invoice) => invoice.kind === 'revenda').length ?? 0;
@@ -1008,9 +1011,23 @@ function OrderCard({
         )}
       </div>
 
-      {order.plates && (
+      {(order.plates || placasNotas) && (
         <p className="plate-line">
-          <span className="field-label">Placas</span> {order.plates}
+          <span className="field-label">Placas</span> {order.plates || placasNotas}
+        </p>
+      )}
+      {transporte && (transporte.transportadoras.length > 0 || transporte.motoristas.length > 0) && (
+        <p className="plate-line">
+          {transporte.transportadoras.length > 0 && (
+            <>
+              <span className="field-label">Transportadora</span> {transporte.transportadoras.join(', ')}{' '}
+            </>
+          )}
+          {transporte.motoristas.length > 0 && (
+            <>
+              <span className="field-label">Motorista</span> {transporte.motoristas.join(', ')}
+            </>
+          )}
         </p>
       )}
       {order.branchInstruction && <p className="branch-note">{order.branchInstruction}</p>}

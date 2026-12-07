@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { DatabaseSync } from 'node:sqlite';
-import { historicoCargas, prepararTabelas, sincronizarNotas } from '../server/driveNotas.js';
+import { historicoCargas, prepararTabelas, sincronizarNotas, transportePorInstFilial } from '../server/driveNotas.js';
 
 /** Chave com dígito verificador (dados fictícios). */
 function chave(numero: number) {
@@ -112,4 +112,16 @@ test('banco antigo ganha as colunas e relê as notas na próxima sincronização
   const cols = db.prepare('PRAGMA table_info(notas_drive)').all().map((c) => (c as { name: string }).name);
   for (const c of ['transportadora', 'cpf_motorista', 'placa_veiculo', 'instrucao']) assert.ok(cols.includes(c), c);
   assert.equal(db.prepare("SELECT valor FROM notas_drive_meta WHERE chave = 'drive_notas_desde'").get(), undefined);
+});
+
+test('transporte por Inst. Filial para as cargas do dia', async () => {
+  const db = await bancoComNotas();
+  const mapa = transportePorInstFilial(['500.001', '500002', '999999', ''], db);
+  assert.deepEqual(Object.keys(mapa).sort(), ['500001', '500002']);
+  assert.deepEqual(mapa['500001'], {
+    placas: ['BBB2C33', 'AAA1B22'],
+    transportadoras: ['TRANSPORTES TESTE LTDA'],
+    motoristas: ['MOTORISTA TESTE'],
+  });
+  assert.deepEqual(transportePorInstFilial([], db), {});
 });
