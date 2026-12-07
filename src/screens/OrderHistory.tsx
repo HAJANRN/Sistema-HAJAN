@@ -1,5 +1,4 @@
 import { useState, type FormEvent } from 'react';
-import { History, PencilLine, Send } from 'lucide-react';
 import { patchOrderFields } from '../sync';
 import type { Order } from '../types';
 import { LIMITE_HISTORICO, lerHistorico } from './historicoTexto';
@@ -38,14 +37,12 @@ export function OrderHistory({ order }: { order: Order }) {
     <section className="historico" aria-labelledby={`historico-${order.id}`}>
       <header className="historico-topo">
         <h3 id={`historico-${order.id}`}>
-          <History size={15} aria-hidden="true" />
-          Histórico do pedido
+          Histórico
           {registros.length > 0 && <span className="historico-conta">{registros.length}</span>}
         </h3>
         {!editando && (
           <button type="button" className="historico-editar" onClick={abrirEdicao}>
-            <PencilLine size={13} aria-hidden="true" />
-            Editar texto
+            Editar
           </button>
         )}
       </header>
@@ -67,7 +64,7 @@ export function OrderHistory({ order }: { order: Order }) {
               Cancelar
             </button>
             <button type="button" className="historico-btn" onClick={salvarEdicao}>
-              Salvar histórico
+              Salvar
             </button>
           </div>
         </div>
@@ -78,33 +75,25 @@ export function OrderHistory({ order }: { order: Order }) {
               type="text"
               value={nota}
               maxLength={2000}
-              placeholder="Escreva uma anotação e tecle Enter…"
+              placeholder="Adicionar nota"
               aria-label="Nova anotação no histórico"
               onChange={(event) => setNota(event.target.value)}
             />
-            <button type="submit" className="historico-btn" disabled={!nota.trim()} aria-label="Adicionar anotação">
-              <Send size={14} aria-hidden="true" />
-            </button>
+            {nota.trim() && (
+              <button type="submit" className="historico-enviar">
+                Salvar ↵
+              </button>
+            )}
           </form>
 
           {registros.length === 0 ? (
-            <p className="historico-vazio">
-              Nada registrado ainda. Anotações e mudanças nas entregas, placas e instrução aparecem aqui.
-            </p>
+            <p className="historico-vazio">Sem registros.</p>
           ) : (
             <ol className="historico-lista">
               {registros.map((r) => (
                 <li key={r.chave} className={r.automatico ? 'auto' : 'manual'}>
-                  <span className="historico-ponto" aria-hidden="true" />
-                  <div className="historico-meta">
-                    {r.data && (
-                      <time>
-                        {r.data} <strong>{r.hora}</strong>
-                      </time>
-                    )}
-                    {r.autor && <span className="historico-autor">{r.autor}</span>}
-                    {r.automatico && <span className="historico-tag">automático</span>}
-                  </div>
+                  <time>{r.data ? `${r.data.slice(0, 5)} ${r.hora}` : ''}</time>
+                  <span className="historico-autor">{r.automatico ? 'sistema' : (r.autor ?? '')}</span>
                   <p>{r.texto}</p>
                 </li>
               ))}
