@@ -482,6 +482,37 @@ function nomesDosMotoristas(db) {
   }
 }
 
+/** Placas (veículo e a das observações), transportadoras e motoristas de um grupo de notas. */
+function resumoTransporte(notas, nomes) {
+  return {
+    placas: distintos(notas.flatMap((n) => [n.placa_veiculo, n.placa])),
+    transportadoras: distintos(notas.map((n) => n.transportadora)),
+    motoristas: distintos(notas.map((n) => n.cpf_motorista)).map((cpf) => nomes.get(cpf) ?? `CPF ${formatarCpf(cpf)}`),
+  };
+}
+
+const LIMITE_FILIAIS = 200;
+
+/** Inst. Filial → placas, transportadoras e motoristas das notas (não canceladas) dela. */
+export function transportePorInstFilial(instFiliais, db = banco()) {
+  const insts = distintos(instFiliais.map(soDigitos)).slice(0, LIMITE_FILIAIS);
+  if (!insts.length) return {};
+  const notas = db
+    .prepare(
+      `SELECT inst_filial, placa, placa_veiculo, transportadora, cpf_motorista FROM notas_drive
+        WHERE inst_filial IN (${insts.map(() => '?').join(',')}) AND COALESCE(situacao, '') <> 'cancelada'
+        ORDER BY emissao`,
+    )
+    .all(...insts);
+  const nomes = nomesDosMotoristas(db);
+  const mapa = {};
+  for (const inst of insts) {
+    const doGrupo = notas.filter((n) => n.inst_filial === inst);
+    if (doGrupo.length) mapa[inst] = resumoTransporte(doGrupo, nomes);
+  }
+  return mapa;
+}
+
 function validarData(valor, campo) {
   const data = String(valor ?? '').trim();
   if (data && !DATA_ISO.test(data)) throw Object.assign(new Error(`${campo}: use a data no formato AAAA-MM-DD`), { status: 400 });
@@ -517,14 +548,13 @@ export function historicoCargas({ de, ate, q } = {}, db = banco()) {
   const busca = semAcento(q).trim();
   const lista = [];
   for (const { instFilial, notas: doGrupo } of cargas.values()) {
-    const motoristas = distintos(doGrupo.map((n) => n.cpf_motorista)).map((cpf) => nomes.get(cpf) ?? `CPF ${formatarCpf(cpf)}`);
+    const transporte = resumoTransporte(doGrupo, nomes);
+    const { motoristas } = transporte;
     const carga = {
       instFilial,
       instrucao: doGrupo.find((n) => n.instrucao)?.instrucao ?? null,
       data: doGrupo[0].dia,
-      placas: distintos(doGrupo.flatMap((n) => [n.placa_veiculo, n.placa])),
-      transportadoras: distintos(doGrupo.map((n) => n.transportadora)),
-      motoristas,
+      ...transporte,
       notas: doGrupo.length,
       clientes: distintos(doGrupo.map((n) => n.destinatario)).length,
       kg: Math.round(doGrupo.reduce((s, n) => s + (n.peso_liquido ?? 0), 0) * 1000) / 1000,
