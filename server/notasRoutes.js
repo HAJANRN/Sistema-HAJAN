@@ -4,6 +4,7 @@
  * - GET  /api/notas/situacao        configurado? última leitura, total de notas, erro
  * - POST /api/notas/sincronizar     procura notas novas agora
  * - GET  /api/notas?nf=107096-1,...&inst=362688   notas que casam com o pedido
+ * - GET  /api/notas/cargas?de=&ate=&q=  histórico de cargas montado das notas
  * - GET  /api/notas/pdfs            { "107096-1": chave } das notas que têm DANFE
  * - GET  /api/notas/:chave/pdf|xml  abre o DANFE/XML (o servidor baixa do Drive e repassa)
  */
@@ -11,6 +12,7 @@ import express from 'express';
 import {
   arquivoDaNota,
   clienteDrive,
+  historicoCargas,
   notasDoPedido,
   pdfsPorCasamento,
   situacaoNotasDrive,
@@ -48,6 +50,16 @@ router.get('/', (req, res) => {
   } catch (erro) {
     console.error('notas do pedido:', erro);
     res.status(500).json({ error: 'não consegui ler as notas do Drive' });
+  }
+});
+
+router.get('/cargas', (req, res) => {
+  try {
+    res.json(historicoCargas({ de: req.query.de, ate: req.query.ate, q: String(req.query.q ?? '').slice(0, 60) }));
+  } catch (erro) {
+    if (erro.status === 400) return res.status(400).json({ error: erro.message });
+    console.error('histórico de cargas:', erro);
+    res.status(500).json({ error: 'não consegui montar o histórico de cargas' });
   }
 });
 

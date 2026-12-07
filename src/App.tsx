@@ -34,6 +34,7 @@ import { CadastrosScreen } from './screens/CadastrosScreen';
 import { MontagemPcsScreen } from './screens/MontagemPcsScreen';
 import { VendasJbsScreen } from './screens/VendasJbsScreen';
 import { AnomaliasNfScreen } from './screens/AnomaliasNfScreen';
+import { CargasHistoricoScreen } from './screens/CargasHistoricoScreen';
 import { api } from './api';
 import { initSync, sair, subscribeSync, syncNow, syncSnapshot } from './sync';
 import { relativeTime, todayISO } from './utils';
@@ -107,6 +108,7 @@ export default function App() {
   );
   const [openOrderId, setOpenOrderId] = useState<string | null>(null);
   const [visaoAnomalia, setVisaoAnomalia] = useState<'nf' | 'entregas'>('nf');
+  const [visaoCargas, setVisaoCargas] = useState<'dia' | 'historico'>('dia');
   const [showImport, setShowImport] = useState(false);
   const [sessao, setSessao] = useState<{
     carregada: boolean;
@@ -343,7 +345,18 @@ export default function App() {
         )}
 
         <main className="content">
-          <div className="painel-shell" hidden={rota !== 'cargas' || openOrderId !== null}>
+          {rota === 'cargas' && openOrderId === null && (
+            <div className="anomalia-abas anomalia-visoes" role="group" aria-label="Visão das cargas">
+              <button type="button" className={`btn small${visaoCargas === 'dia' ? '' : ' ghost'}`} aria-pressed={visaoCargas === 'dia'} onClick={() => setVisaoCargas('dia')}>
+                Do dia
+              </button>
+              <button type="button" className={`btn small${visaoCargas === 'historico' ? '' : ' ghost'}`} aria-pressed={visaoCargas === 'historico'} onClick={() => setVisaoCargas('historico')}>
+                Histórico
+              </button>
+            </div>
+          )}
+          {rota === 'cargas' && openOrderId === null && visaoCargas === 'historico' && <CargasHistoricoScreen />}
+          <div className="painel-shell" hidden={rota !== 'cargas' || openOrderId !== null || visaoCargas !== 'dia'}>
             <Dashboard
               date={date}
               onDateChange={setDate}
