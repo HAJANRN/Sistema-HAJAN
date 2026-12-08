@@ -15,7 +15,6 @@ const mensagem = (cause: unknown, padrao: string) => (cause instanceof Error ? c
 
 type Edicao = { id: number | null; venda: VendaForm };
 
-/** Vendas de grandes contas: registra a venda e baixa a planilha que vai para a JBS. */
 /** Dispara um download sem sair da tela (dois seguidos funcionam, diferente de location.assign). */
 function baixar(url: string) {
   const a = document.createElement('a');
@@ -26,6 +25,7 @@ function baixar(url: string) {
   a.remove();
 }
 
+/** Vendas para grandes contas: cadastra a venda e baixa a planilha e o PI para enviar à JBS. */
 export function VendasJbsScreen() {
   const [lista, setLista] = useState<VendaJbsResumo[] | null>(null);
   const [base, setBase] = useState<BaseEmissor | null>(null);
@@ -110,7 +110,7 @@ export function VendasJbsScreen() {
       <div className="card vendas-topo">
         <div>
           <h2>Vendas</h2>
-          <p className="hint">Registre a venda e baixe a planilha "Pedidos - Grandes Contas" para enviar à JBS.</p>
+          <p className="hint">Cadastre cada venda para a JBS. Ao salvar, o sistema baixa a planilha e o PI para você enviar.</p>
         </div>
         <button type="button" className="btn" onClick={() => setEdicao({ id: null, venda: vendaVazia(todayISO()) })}>
           Nova venda
@@ -155,17 +155,17 @@ export function VendasJbsScreen() {
                   <td className="num">{venda.produtos}</td>
                   <td className="num">{numeroBr(venda.total_qtd)}</td>
                   <td className="vendas-acoes">
-                    <a className="btn small" href={api.vendaJbsPlanilhaUrl(venda.id)}>
-                      Baixar Excel
+                    <a className="btn small" href={api.vendaJbsPlanilhaUrl(venda.id)} title="Baixar a planilha para enviar à JBS">
+                      Planilha
                     </a>
-                    <a className="btn ghost small" href={api.vendaJbsPiUrl(venda.id)}>
+                    <a className="btn ghost small" href={api.vendaJbsPiUrl(venda.id)} title="Baixar o pedido comercial (PI) de cada cliente">
                       PI
                     </a>
                     <button type="button" className="btn ghost small" onClick={() => void abrir(venda.id)}>
-                      Abrir
+                      Editar
                     </button>
-                    <button type="button" className="btn ghost small" onClick={() => void abrir(venda.id, true)}>
-                      Duplicar
+                    <button type="button" className="btn ghost small" title="Cria uma venda nova com os mesmos dados" onClick={() => void abrir(venda.id, true)}>
+                      Copiar venda
                     </button>
                     <button type="button" className="btn ghost small" onClick={() => void apagar(venda)}>
                       Apagar
