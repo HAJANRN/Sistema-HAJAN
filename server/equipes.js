@@ -17,9 +17,22 @@ const SO_GESTAO = ['/emissor/importar', '/cadastros/importar', '/usuarios', '/re
 
 const dentro = (caminho, base) => caminho === base || caminho.startsWith(`${base}/`);
 
-export function podeAcessarApi(papel, metodo, caminho) {
+/** Mesmo caminho que o Express casa: sem diferença de maiúsculas, barras repetidas ou barra final. */
+function canonico(caminho) {
+  let texto = String(caminho ?? '');
+  try {
+    texto = decodeURIComponent(texto);
+  } catch {
+    return null;
+  }
+  return texto.toLowerCase().replace(/\/{2,}/g, '/').replace(/(.)\/+$/, '$1');
+}
+
+export function podeAcessarApi(papel, metodo, caminhoBruto) {
   if (!ehEquipe(papel)) return false;
   if (gereSistema(papel)) return true;
+  const caminho = canonico(caminhoBruto);
+  if (caminho === null) return false;
   const leitura = LEITURA.has(String(metodo).toUpperCase());
   if (SO_GESTAO.some((base) => dentro(caminho, base))) return false;
   if (dentro(caminho, '/vendas-jbs')) return papel === 'vendas';

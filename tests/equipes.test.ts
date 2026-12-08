@@ -27,6 +27,11 @@ const casos: [string, string, string, boolean][] = [
   ['administracao', 'PUT', '/settings', true],
   ['administracao', 'GET', '/rota-que-nao-existe', true],
   ['operacao', 'GET', '/orders', false],
+  ['logistica', 'GET', '/Usuarios', false],
+  ['logistica', 'GET', '/VENDAS-JBS/', false],
+  ['vendas', 'POST', '//cadastros//importar', false],
+  ['vendas', 'POST', '/Cadastros/Importar/', false],
+  ['logistica', 'GET', '/%55suarios', false],
 ];
 
 for (const [papel, metodo, caminho, esperado] of casos) {
