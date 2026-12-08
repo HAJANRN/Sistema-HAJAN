@@ -17,6 +17,8 @@ Drive com os endereços encontrados e a unidade que cada um parece ser. Você co
 ## Como conferir
 - Aba **Por unidade**: o que copiar para o cadastro, uma linha por unidade.
 - Aba **Todos os endereços**: inclui os que ficaram sem unidade e mostra como cada um foi
-  identificado. "Pelo endereço" é mais confiável que "pelo assunto".
+  identificado. "Pelo endereço" é o mais confiável. Confira os "pelo nome do contato" (pode ser
+  um sobrenome) e os "pelo assunto".
+- Unidades com o mesmo nome (como Campo Grande) só são separadas pela sigla.
 
 Os endereços ficam só na planilha e no banco do sistema, nunca no GitHub.

@@ -30,11 +30,19 @@ test('lê nome e endereço do cabeçalho, inclusive com vírgula no nome', () =>
   ]);
 });
 
-test('acha a unidade pelo endereço ou nome do contato; o nome mais longo vence', () => {
-  assert.equal(contexto.unidadeNoContato('faturamento.mrb@x.test', '', UNIDADES), 'MRB');
-  assert.equal(contexto.unidadeNoContato('expedicao@x.test', 'Expedição Marabá', UNIDADES), 'MRB');
-  assert.equal(contexto.unidadeNoContato('pcp.novaandradina@x.test', '', UNIDADES), 'NAD');
-  assert.equal(contexto.unidadeNoContato('joao@x.test', 'João', UNIDADES), '');
+test('diz se achou a unidade no endereço ou só no nome do contato; o nome mais longo vence', () => {
+  const achar = (email: string, nome: string) => naTela(contexto.unidadeNoContato(email, nome, UNIDADES));
+  assert.deepEqual(achar('faturamento.mrb@x.test', ''), { sigla: 'MRB', como: 'pelo endereço' });
+  assert.deepEqual(achar('pcp.novaandradina@x.test', ''), { sigla: 'NAD', como: 'pelo endereço' });
+  assert.deepEqual(achar('expedicao@x.test', 'Expedição Marabá'), { sigla: 'MRB', como: 'pelo nome do contato' });
+  assert.deepEqual(achar('joao@x.test', 'João'), { sigla: '', como: '' });
+});
+
+test('duas unidades com o mesmo nome só se distinguem pela sigla', () => {
+  const gemeas = [['CGR', 'CAMPO GRANDE'], ['CPG', 'CAMPO GRANDE']];
+  assert.equal(contexto.unidadeNoContato('expedicao@x.test', 'Campo Grande', gemeas).sigla, '');
+  assert.equal(contexto.unidadeNoContato('expedicao.cpg@x.test', 'Campo Grande', gemeas).sigla, 'CPG');
+  assert.deepEqual(naTela(contexto.unidadesNoAssunto('Carga Campo Grande', gemeas)), []);
 });
 
 test('no assunto só vale sigla em maiúsculas ou o nome da unidade', () => {
@@ -44,7 +52,8 @@ test('no assunto só vale sigla em maiúsculas ou o nome da unidade', () => {
 });
 
 test('sugere pelo contato; pelo assunto só quando uma unidade domina', () => {
-  assert.deepEqual(naTela(contexto.sugerir({ contato: 'MRB', assuntos: {} })), { sigla: 'MRB', como: 'pelo endereço' });
-  assert.deepEqual(naTela(contexto.sugerir({ contato: '', assuntos: { NAD: 5, MRB: 1 } })), { sigla: 'NAD', como: 'pelo assunto (5 de 6)' });
-  assert.deepEqual(naTela(contexto.sugerir({ contato: '', assuntos: { NAD: 3, MRB: 3 } })), { sigla: '', como: '' });
+  const doContato = { sigla: 'MRB', como: 'pelo nome do contato' };
+  assert.deepEqual(naTela(contexto.sugerir({ contato: doContato, assuntos: {} })), doContato);
+  assert.deepEqual(naTela(contexto.sugerir({ contato: null, assuntos: { NAD: 5, MRB: 1 } })), { sigla: 'NAD', como: 'pelo assunto (5 de 6)' });
+  assert.deepEqual(naTela(contexto.sugerir({ contato: null, assuntos: { NAD: 3, MRB: 3 } })), { sigla: '', como: '' });
 });

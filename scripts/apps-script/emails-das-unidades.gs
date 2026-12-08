@@ -15,7 +15,7 @@ var CONFIG = {
   // Endereços que não interessam (os da própria equipe, por exemplo).
   IGNORAR: [],
   // Quantos dias para trás procurar.
-  DIAS: 365,
+  DIAS: 90,
 };
 
 // O Apps Script corta a execução em 6 minutos: para antes e grava o que já leu.
@@ -58,11 +58,16 @@ function anotar(achados, mensagem) {
   enderecos(cabecalhos).forEach(function (contato) {
     var dominio = contato.email.split('@')[1];
     if (vistos[contato.email] || ignorar.indexOf(contato.email) !== -1) return;
-    if (CONFIG.DOMINIOS.indexOf(dominio) === -1) return;
+    var dasUnidades = CONFIG.DOMINIOS.map(function (d) {
+      return String(d).trim().toLowerCase();
+    });
+    if (dasUnidades.indexOf(dominio) === -1) return;
     vistos[contato.email] = true;
-    var item = achados[contato.email] || { nome: '', contato: '', assuntos: {}, total: 0, ultima: 0 };
+    var item = achados[contato.email] || { nome: '', contato: null, assuntos: {}, total: 0, ultima: 0 };
     item.nome = item.nome || contato.nome;
-    item.contato = item.contato || unidadeNoContato(contato.email, contato.nome, CONFIG.UNIDADES);
+    var pista = unidadeNoContato(contato.email, contato.nome, CONFIG.UNIDADES);
+    // A pista do endereço vale mais que a do nome, que pode ser um sobrenome.
+    if (pista.sigla && (!item.contato || pista.como === 'pelo endereço')) item.contato = pista;
     // Assunto com duas unidades não diz de qual é o endereço.
     if (assunto.length === 1) item.assuntos[assunto[0]] = (item.assuntos[assunto[0]] || 0) + 1;
     item.total += 1;
@@ -89,9 +94,16 @@ function semAcento(texto) {
     .toUpperCase();
 }
 
-/** Nomes de unidade presentes no texto; "NOVA ANDRADINA" não conta também como "ANDRADINA". */
+function soLetras(texto) {
+  return semAcento(texto).replace(/[^A-Z0-9]/g, '');
+}
+
+/**
+ * Nomes de unidade presentes no texto; "NOVA ANDRADINA" não conta também como "ANDRADINA".
+ * Nome dividido por duas unidades não identifica nenhuma: aí só a sigla resolve.
+ */
 function nomesNoTexto(texto, unidades) {
-  var resto = semAcento(texto).replace(/[^A-Z0-9]/g, '');
+  var resto = soLetras(texto);
   var achadas = [];
   unidades
     .slice()
@@ -99,17 +111,19 @@ function nomesNoTexto(texto, unidades) {
       return b[1].length - a[1].length;
     })
     .forEach(function (unidade) {
-      var nome = semAcento(unidade[1]).replace(/[^A-Z0-9]/g, '');
-      if (!nome || resto.indexOf(nome) === -1) return;
+      var nome = soLetras(unidade[1]);
+      var repetido = unidades.filter(function (u) {
+        return soLetras(u[1]) === nome;
+      }).length > 1;
+      if (!nome || repetido || resto.indexOf(nome) === -1) return;
       achadas.push(unidade[0]);
       resto = resto.split(nome).join(' ');
     });
   return achadas;
 }
 
-/** Unidade escrita no endereço (antes do @) ou no nome do contato. */
-function unidadeNoContato(email, nome, unidades) {
-  var texto = email.split('@')[0] + ' ' + nome;
+/** Unidade escrita em um texto: pela sigla solta ou, na falta dela, pelo nome. */
+function unidadeNoTexto(texto, unidades) {
   var partes = semAcento(texto).split(/[^A-Z0-9]+/);
   var porSigla = unidades.filter(function (u) {
     return partes.indexOf(u[0]) !== -1;
@@ -117,6 +131,14 @@ function unidadeNoContato(email, nome, unidades) {
   if (porSigla.length === 1) return porSigla[0][0];
   var porNome = nomesNoTexto(texto, unidades);
   return porNome.length === 1 ? porNome[0] : '';
+}
+
+/** Unidade no endereço (antes do @) ou, com menos certeza, no nome do contato. */
+function unidadeNoContato(email, nome, unidades) {
+  var noEndereco = unidadeNoTexto(email.split('@')[0], unidades);
+  if (noEndereco) return { sigla: noEndereco, como: 'pelo endereço' };
+  var noNome = unidadeNoTexto(nome, unidades);
+  return noNome ? { sigla: noNome, como: 'pelo nome do contato' } : { sigla: '', como: '' };
 }
 
 /** No assunto a sigla precisa estar em maiúsculas: "red" ou "sen" soltos são palavras comuns. */
@@ -133,7 +155,7 @@ function unidadesNoAssunto(assunto, unidades) {
 }
 
 function sugerir(item) {
-  if (item.contato) return { sigla: item.contato, como: 'pelo endereço' };
+  if (item.contato) return item.contato;
   var siglas = Object.keys(item.assuntos);
   var total = siglas.reduce(function (soma, s) {
     return soma + item.assuntos[s];
