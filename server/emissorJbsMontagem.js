@@ -84,7 +84,9 @@ export function entregaDePedidoJbs(cadastro, pedido, carga = null) {
     }
     // Preço como veio da JBS: por kg nos itens em kg/peça e por caixa nos itens SPG (cx).
     const unidadeItem = UNIDADES_JBS[item.un] ?? item.un;
-    if (normalizarBusca(doCatalogo.unidade) !== normalizarBusca(unidadeItem)) {
+    // Produto em peça pedido em kg: a quantidade já é o peso (peso por unidade 1).
+    const pecaEmKg = unidadeItem === 'kg' && normalizarBusca(doCatalogo.unidade) === 'pc';
+    if (!pecaEmKg && normalizarBusca(doCatalogo.unidade) !== normalizarBusca(unidadeItem)) {
       avisos.push(
         `${numero}: produto ${item.codigo} veio em ${item.un} e o cadastro usa ${doCatalogo.unidade}; confira a quantidade.`,
       );
@@ -93,8 +95,8 @@ export function entregaDePedidoJbs(cadastro, pedido, carga = null) {
       codigo: doCatalogo.codigo,
       descricao: doCatalogo.descricao,
       qtd: arredondarPar(Number(item.qtde) || 0),
-      unidade: doCatalogo.unidade || 'kg',
-      peso: Number(doCatalogo.peso) || 1,
+      unidade: pecaEmKg ? 'kg' : doCatalogo.unidade || 'kg',
+      peso: pecaEmKg ? 1 : Number(doCatalogo.peso) || 1,
       preco: Number(item.preco) || 0,
       prazo,
     });
