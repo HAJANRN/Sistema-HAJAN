@@ -47,6 +47,7 @@ import { router as montagemPcsRouter } from './montagemPcsRoutes.js';
 import { router as vendasJbsRouter } from './vendasJbsRoutes.js';
 import { router as anomaliasRouter } from './anomaliasRoutes.js';
 import { bancoUsuarios, contaAtiva, router as usuariosRouter } from './usuariosRoutes.js';
+import { router as notificacoesRouter } from './notificacoesRoutes.js';
 import { autenticarUsuario, trocarPropriaSenha } from './usuarios.js';
 import { ehEquipe, podeAcessarApi } from './equipes.js';
 import { criarRouterSincronia } from './sincronia.js';
@@ -292,6 +293,9 @@ app.use('/api/anomalias', anomaliasRouter);
 
 /** Contas das equipes (só Administração e TI passam pelo gate). */
 app.use('/api/usuarios', usuariosRouter);
+
+/** Central de notificações de cada pessoa. */
+app.use('/api/notificacoes', notificacoesRouter);
 
 /** Primeira vez define; depois disso só quem já está dentro troca a senha. */
 /** Quem está logado troca a própria senha (conta da equipe ou login mestre do escritório). */

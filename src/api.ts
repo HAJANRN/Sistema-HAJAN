@@ -118,6 +118,20 @@ export interface UsuarioEquipe {
   atualizadoEm: string;
 }
 
+export interface Notificacao {
+  id: number;
+  titulo: string;
+  mensagem: string;
+  rota: string | null;
+  criadaEm: string;
+  lida: boolean;
+}
+
+export interface ListaNotificacoes {
+  itens: Notificacao[];
+  naoLidas: number;
+}
+
 export interface DestinatariosEmail {
   para: string[];
   cc: string[];
@@ -499,6 +513,9 @@ export const api = {
   usuarios: () => request<UsuarioEquipe[]>('/api/usuarios'),
   usuarioCriar: (dados: { usuario: string; nome: string; senha: string; papel: Equipe }) =>
     request<UsuarioEquipe>('/api/usuarios', { method: 'POST', body: JSON.stringify(dados) }),
+  notificacoes: () => request<ListaNotificacoes>('/api/notificacoes'),
+  marcarNotificacoesLidas: (ids: number[] | null) =>
+    request<ListaNotificacoes>('/api/notificacoes/lidas', { method: 'POST', body: JSON.stringify({ ids }) }),
   trocarMinhaSenha: (atual: string, nova: string) =>
     request<{ ok: boolean }>('/api/minha-senha', { method: 'POST', body: JSON.stringify({ atual, nova }) }),
   usuarioAtualizar: (id: number, dados: Partial<{ nome: string; senha: string; papel: Equipe; ativo: boolean }>) =>
