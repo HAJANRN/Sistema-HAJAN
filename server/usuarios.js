@@ -19,6 +19,7 @@ export function prepararUsuarios(db) {
       papel TEXT NOT NULL,
       senha_hash TEXT NOT NULL,
       ativo INTEGER NOT NULL DEFAULT 1,
+      sessao INTEGER NOT NULL DEFAULT 1,
       criado_em TEXT NOT NULL,
       atualizado_em TEXT NOT NULL
     );
@@ -104,21 +105,26 @@ export function atualizarUsuario(db, id, dados, quem = null) {
   const papel = dados?.papel !== undefined ? conferirPapel(dados.papel) : atual.papel;
   const ativo = dados?.ativo !== undefined ? (dados.ativo ? 1 : 0) : atual.ativo;
   const senhaHash = dados?.senha ? hashSenha(dados.senha) : atual.senha_hash;
+  // Senha nova derruba as sessões abertas com a antiga.
+  const sessao = Number(atual.sessao) + (dados?.senha ? 1 : 0);
   db.prepare(
-    'UPDATE usuarios SET nome = ?, papel = ?, ativo = ?, senha_hash = ?, atualizado_em = ? WHERE id = ?',
-  ).run(nome, papel, ativo, senhaHash, new Date().toISOString(), atual.id);
+    'UPDATE usuarios SET nome = ?, papel = ?, ativo = ?, senha_hash = ?, sessao = ?, atualizado_em = ? WHERE id = ?',
+  ).run(nome, papel, ativo, senhaHash, sessao, new Date().toISOString(), atual.id);
   return publico(porId(db, atual.id));
 }
 
 export function autenticarUsuario(db, usuario, senha) {
   const linha = db.prepare('SELECT * FROM usuarios WHERE usuario = ?').get(normalizarUsuario(usuario));
   if (!linha || !linha.ativo || !ehEquipe(linha.papel)) return null;
-  return senhaConfere(senha, linha.senha_hash) ? { id: Number(linha.id), papel: linha.papel } : null;
+  return senhaConfere(senha, linha.senha_hash)
+    ? { id: Number(linha.id), papel: linha.papel, sessao: Number(linha.sessao) }
+    : null;
 }
 
-/** Conferido a cada requisição: conta desativada ou trocada de equipe vale na hora. */
-export function buscarAtivo(db, id) {
+/** Conferido a cada requisição: conta desativada, trocada de equipe ou com senha nova vale na hora. */
+export function buscarAtivo(db, id, sessao) {
   const linha = porId(db, id);
   if (!linha || !linha.ativo || !ehEquipe(linha.papel)) return null;
+  if (Number(sessao) !== Number(linha.sessao)) return null;
   return { id: Number(linha.id), papel: linha.papel };
 }
