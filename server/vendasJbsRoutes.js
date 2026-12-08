@@ -7,10 +7,13 @@
  * - PUT    /api/vendas-jbs/:id            altera
  * - DELETE /api/vendas-jbs/:id            apaga
  * - GET    /api/vendas-jbs/:id/planilha   baixa o .xlsx no modelo "Pedidos - Grandes Contas"
+ * - GET    /api/vendas-jbs/:id/pi         baixa o PI (Pedido Comercial): uma página por cliente
  */
 import express from 'express';
 import { gerarPlanilha, nomeDoArquivo } from './planilhaGrandesContas.js';
 import { apagarVenda, listarVendas, obterVenda, salvarVenda } from './vendasJbs.js';
+import { gravar } from './emissorBanco.js';
+import { baseDoEmissor, gerarPisPdf, montarPis } from './piVendas.js';
 
 export const router = express.Router();
 
@@ -50,5 +53,20 @@ router.get('/:id/planilha', (req, res) => {
     res.send(arquivo);
   } catch (erro) {
     falhar(res, erro, 'planilha');
+  }
+});
+
+router.get('/:id/pi', async (req, res) => {
+  try {
+    const venda = obterVenda(id(req.params.id));
+    const pis = montarPis(venda, baseDoEmissor(gravar()));
+    if (!pis.length) return res.status(400).json({ error: 'a venda não tem quantidade para nenhum cliente' });
+    const pdf = await gerarPisPdf(pis, venda);
+    const nome = `PI ${venda.empresa} ${venda.embarque}.pdf`;
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Content-Disposition', `attachment; filename="${nome.replace(/[^\x20-\x7e]/g, '_')}"; filename*=UTF-8''${encodeURIComponent(nome)}`);
+    res.send(pdf);
+  } catch (erro) {
+    falhar(res, erro, 'pi');
   }
 });

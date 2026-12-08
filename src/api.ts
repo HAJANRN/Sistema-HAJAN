@@ -551,6 +551,7 @@ export const api = {
     }),
   vendaJbsApagar: (id: number) => request<{ ok: boolean }>(`/api/vendas-jbs/${id}`, { method: 'DELETE' }),
   vendaJbsPlanilhaUrl: (id: number) => `/api/vendas-jbs/${id}/planilha`,
+  vendaJbsPiUrl: (id: number) => `/api/vendas-jbs/${id}/pi`,
   anomalias: (filtros: AnomaliaFiltros = {}) => {
     const busca = new URLSearchParams();
     for (const [chave, valor] of Object.entries(filtros)) if (valor) busca.set(chave, valor);
