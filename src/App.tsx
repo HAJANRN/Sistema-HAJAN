@@ -53,35 +53,35 @@ type Rota =
 const ROTA_KEY = 'hajan-rota';
 const MENU_RECOLHIDO_KEY = 'hajan-menu-recolhido';
 
-const MENU: { grupo: string; itens: { rota: Rota; label: string; icone: LucideIcon }[] }[] = [
+const MENU: { grupo: string; itens: { rota: Rota; label: string; icone: LucideIcon; ajuda: string }[] }[] = [
   {
     grupo: 'Digitação de pedidos',
     itens: [
-      { rota: 'novo-pedido', label: 'Revisor de pedidos', icone: FilePlus2 },
-      { rota: 'montagem-pcs', label: 'Montagem do carro', icone: Container },
-      { rota: 'vendas-jbs', label: 'Vendas', icone: ShoppingCart },
-      { rota: 'pedidos-emitidos', label: 'Histórico de pedidos', icone: FileText },
+      { rota: 'novo-pedido', label: 'Revisor de pedidos', icone: FilePlus2, ajuda: 'Confira e revise os pedidos que chegaram para liberar' },
+      { rota: 'montagem-pcs', label: 'Montagem do carro', icone: Container, ajuda: 'Monte o carro: organize as peças e cargas do dia' },
+      { rota: 'vendas-jbs', label: 'Vendas', icone: ShoppingCart, ajuda: 'Registre uma venda para a JBS e baixe a planilha e o PI' },
+      { rota: 'pedidos-emitidos', label: 'Histórico de pedidos', icone: FileText, ajuda: 'Veja os pedidos que já foram emitidos' },
     ],
   },
   {
     grupo: 'Logística',
     itens: [
-      { rota: 'cargas', label: 'Cargas', icone: Truck },
-      { rota: 'anomalias', label: 'Anomalias', icone: TriangleAlert },
-      { rota: 'logistica-dashboard', label: 'Dashboard', icone: LayoutDashboard },
+      { rota: 'cargas', label: 'Cargas', icone: Truck, ajuda: 'Acompanhe as cargas e as notas de cada uma' },
+      { rota: 'anomalias', label: 'Anomalias', icone: TriangleAlert, ajuda: 'Pedidos com problema que precisam de atenção' },
+      { rota: 'logistica-dashboard', label: 'Dashboard', icone: LayoutDashboard, ajuda: 'Resumo da logística: entregas e andamento' },
     ],
   },
   {
     grupo: 'Financeiro',
     itens: [
-      { rota: 'contas-pagar', label: 'Contas a pagar', icone: CircleArrowUp },
-      { rota: 'contas-receber', label: 'Contas a receber', icone: CircleArrowDown },
-      { rota: 'financeiro-dashboard', label: 'Dashboard', icone: ChartColumn },
+      { rota: 'contas-pagar', label: 'Contas a pagar', icone: CircleArrowUp, ajuda: 'Contas que a empresa precisa pagar' },
+      { rota: 'contas-receber', label: 'Contas a receber', icone: CircleArrowDown, ajuda: 'Valores que os clientes precisam pagar à empresa' },
+      { rota: 'financeiro-dashboard', label: 'Dashboard', icone: ChartColumn, ajuda: 'Resumo financeiro: pagar, receber e saldo' },
     ],
   },
   {
     grupo: 'Cadastros',
-    itens: [{ rota: 'cadastros', label: 'Cadastros base', icone: Database }],
+    itens: [{ rota: 'cadastros', label: 'Cadastros base', icone: Database, ajuda: 'Clientes, produtos, transportadoras e motoristas' }],
   },
 ];
 
@@ -267,6 +267,7 @@ export default function App() {
                   type="button"
                   className={`side-item ${rota === item.rota ? 'active' : ''}`}
                   aria-current={rota === item.rota ? 'page' : undefined}
+                  title={item.ajuda}
                   data-dica={menuRecolhido ? `${grupo.grupo} · ${item.label}` : undefined}
                   onClick={() => navegar(item.rota)}
                 >
