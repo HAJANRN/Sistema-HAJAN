@@ -88,7 +88,6 @@ const COLS = [
   { t: 'Valor total', w: 26, a: 'right' },
 ];
 const brl = (v) => v.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-const dataBr = (iso) => (/^\d{4}-\d{2}-\d{2}/.test(iso ?? '') ? iso.slice(0, 10).split('-').reverse().join('/') : txt(iso));
 
 function linha(doc, y, valores, negrito = false) {
   let x = M;
@@ -101,7 +100,7 @@ function linha(doc, y, valores, negrito = false) {
   return y + 7 * MM;
 }
 
-function desenharPi(doc, pi, venda, hoje) {
+function desenharPi(doc, pi, hoje) {
   const logo = path.join(ROOT, 'public', 'images', 'hajan-logo.png');
   if (fs.existsSync(logo)) doc.image(logo, M, M, { width: 36 * MM });
   doc.font('Helvetica-Bold').fontSize(16).text('Pedido Comercial', M, M + 2, { width: LARGURA, align: 'center' });
@@ -115,7 +114,6 @@ function desenharPi(doc, pi, venda, hoje) {
   campo('CNPJ', pi.cliente.cnpj);
   campo('Prazo', pi.cliente.prazo);
   campo('Data do pedido', hoje);
-  campo('Embarque', dataBr(venda.embarque));
   if (pi.cliente.pedidoCliente) campo('Pedido do cliente', pi.cliente.pedidoCliente);
   y += 3 * MM;
   y = linha(doc, y, COLS.map((c) => c.t), true);
@@ -136,7 +134,7 @@ function desenharPi(doc, pi, venda, hoje) {
 }
 
 /** Um PDF com uma página (ou mais) por cliente. */
-export function gerarPisPdf(pis, venda, agora = new Date()) {
+export function gerarPisPdf(pis, agora = new Date()) {
   const hoje = agora.toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo' });
   return new Promise((resolve, reject) => {
     const doc = new PDFDocument({ size: 'A4', margin: M, autoFirstPage: false, info: { Title: 'Pedido Comercial' } });
@@ -146,7 +144,7 @@ export function gerarPisPdf(pis, venda, agora = new Date()) {
     doc.on('error', reject);
     for (const pi of pis) {
       doc.addPage();
-      desenharPi(doc, pi, venda, hoje);
+      desenharPi(doc, pi, hoje);
     }
     doc.end();
   });
