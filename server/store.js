@@ -823,6 +823,35 @@ function mergeBillings(list, { combine = 'max' } = {}) {
   };
 }
 
+/**
+ * Linha sem número de nota é um retrato antigo da instrução. Quando as notas dela já estão em
+ * outro pedido da mesma unidade, o retrato apontava para o pedido errado e sai.
+ */
+function dropStaleSnapshots() {
+  const rows = db
+    .prepare('SELECT b.order_id, b.source_file, b.data, o.type, o.number, o.route FROM billing b JOIN orders o ON o.id = b.order_id')
+    .all()
+    .map((row) => {
+      const data = JSON.parse(row.data);
+      return {
+        ...row,
+        load: `${row.route} ${data.instructionCode ?? ''}`,
+        truck: `${row.type} ${row.number}`,
+        code: data.instructionCode,
+        invoiced: Boolean(data.invoices?.length),
+      };
+    });
+  const remove = db.prepare('DELETE FROM billing WHERE order_id = ? AND source_file = ?');
+  let removed = 0;
+  for (const row of rows) {
+    if (row.invoiced || !row.code) continue;
+    const invoiced = rows.filter((other) => other.invoiced && other.load === row.load);
+    if (!invoiced.length || invoiced.some((other) => other.truck === row.truck)) continue;
+    removed += remove.run(row.order_id, row.source_file).changes;
+  }
+  return removed;
+}
+
 /** Grava o resumo do faturamento por pedido, sem tocar no status das entregas. */
 export function applyBilling(sourceFile, parsed) {
   const orders = db
@@ -991,6 +1020,7 @@ export function applyBilling(sourceFile, parsed) {
           .run(sourceFile, ...keep)
       : db.prepare('DELETE FROM billing WHERE source_file = ?').run(sourceFile);
     if (removed.changes) changed = true;
+    if (dropStaleSnapshots()) changed = true;
     db.exec('COMMIT');
   } catch (error) {
     db.exec('ROLLBACK');

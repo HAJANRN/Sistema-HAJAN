@@ -118,3 +118,38 @@ test('planilhas parcial e completa vão para o mesmo pedido, em qualquer ordem d
   }
   db.close();
 });
+
+test('retrato sem número de nota sai quando as notas da instrução estão em outro pedido', () => {
+  const db = new DatabaseSync(process.env.FRIBOI_DB!);
+  const inserir = (id: string, number: number, data: string) => {
+    db.prepare(`INSERT INTO orders (id, type, number, revision, route, ship_date, delivery_date, updated_at)
+      VALUES (?, 'CXS', ?, 'R0', 'SMG', ?, ?, 'x')`).run(id, number, data, data);
+    db.prepare('INSERT INTO deliveries (order_id, seq, name) VALUES (?, 0, ?)').run(id, 'HORTENSIA');
+  };
+  inserir('velho', 3788, '2026-09-04');
+  inserir('novo', 3814, '2026-09-19');
+  const planilha = (data: string, notas: string[]) => ({
+    rows: 1,
+    dataDate: data,
+    groups: [{
+      planNumber: null, company: 'SMG', rows: 1,
+      billing: {
+        kg: 100, value: 1000, rows: 1, hasSales: true, hasReturns: false, instruction: 'INSTRUCAO TESTE',
+        instructionCode: '777000', invoices: notas.map((n) => venda(n)), clients: ['HORTENSIA'], cities: [],
+        erpOrders: [], plates: [], deliveryDates: [data], shipDates: [data],
+      },
+    }],
+  });
+  const semNota = () => store.applyBilling('retrato', planilha('2026-09-04', []));
+  const comNota = () => store.applyBilling('completa', planilha('2026-09-19', ['777']));
+  const vinculos = () => db.prepare("SELECT order_id o FROM billing WHERE order_id IN ('velho', 'novo')").all().map((l) => l.o);
+  for (const ordem of [[semNota, comNota], [comNota, semNota]]) {
+    db.exec("DELETE FROM billing WHERE order_id IN ('velho', 'novo')");
+    ordem.forEach((aplicar) => aplicar());
+    assert.deepEqual(vinculos(), ['novo']);
+  }
+  db.exec("DELETE FROM billing WHERE order_id IN ('velho', 'novo')");
+  semNota();
+  assert.deepEqual(vinculos(), ['velho'], 'sem notas em outro pedido, o retrato fica');
+  db.close();
+});
