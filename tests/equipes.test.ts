@@ -43,3 +43,8 @@ for (const [papel, metodo, caminho, esperado] of casos) {
 test('só as quatro equipes valem como login', () => {
   assert.deepEqual(['administracao', 'ti', 'logistica', 'vendas', 'operacao', ''].map(ehEquipe), [true, true, true, true, false, false]);
 });
+
+test('qualquer equipe pode trocar a própria senha', () => {
+  assert.equal(podeAcessarApi('vendas', 'POST', '/minha-senha'), true);
+  assert.equal(podeAcessarApi('logistica', 'POST', '/minha-senha'), true);
+});

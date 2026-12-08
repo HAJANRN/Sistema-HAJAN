@@ -128,3 +128,12 @@ export function buscarAtivo(db, id, sessao) {
   if (Number(sessao) !== Number(linha.sessao)) return null;
   return { id: Number(linha.id), papel: linha.papel };
 }
+
+/** A própria pessoa troca a senha: confere a atual, grava a nova e derruba as outras sessões. */
+export function trocarPropriaSenha(db, id, atual, nova) {
+  const linha = porId(db, id);
+  if (!linha || !linha.ativo) throw Object.assign(new Error('conta não encontrada'), { status: 404 });
+  if (!senhaConfere(atual, linha.senha_hash)) throw erro400('senha atual incorreta');
+  atualizarUsuario(db, id, { senha: nova });
+  return { id: Number(linha.id), papel: linha.papel, sessao: Number(linha.sessao) + 1 };
+}
