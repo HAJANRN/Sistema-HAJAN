@@ -12,8 +12,24 @@ export const router = express.Router();
 let banco = null;
 const bancoRegistro = () => (banco ??= prepararRegistro(gravar()));
 
-function quemFez(req, papelAtual) {
-  if (String(req.originalUrl ?? '').startsWith('/api/sincronia')) return 'sincronia do escritório';
+/** Usuário digitado no login, só se for uma conta que existe (senha digitada no campo errado não vai pro registro). */
+function contaDigitada(req) {
+  const digitado = typeof req.body?.usuario === 'string' ? req.body.usuario.trim().toLowerCase() : '';
+  if (!digitado) return '—';
+  if (digitado === String(USUARIO_AMBIENTE).toLowerCase()) return `${USUARIO_AMBIENTE} (login)`;
+  try {
+    const existe = bancoUsuarios().prepare('SELECT 1 FROM usuarios WHERE usuario = ?').get(digitado);
+    return existe ? `${digitado} (login)` : 'usuário desconhecido (login)';
+  } catch {
+    return 'usuário desconhecido (login)';
+  }
+}
+
+function quemFez(req, res, papelAtual) {
+  if (String(req.originalUrl ?? '').startsWith('/api/sincronia')) {
+    // A sincronia recusa token errado com 401: só aí não é o agente do escritório.
+    return res.statusCode === 401 ? 'sincronia (token inválido)' : 'sincronia do escritório';
+  }
   const id = usuarioDaSessao(req);
   if (id !== null) {
     try {
@@ -23,9 +39,7 @@ function quemFez(req, papelAtual) {
     }
   }
   if (papelAtual === 'administracao') return USUARIO_AMBIENTE;
-  // Login: ainda sem sessão, vale o usuário digitado (nunca a senha).
-  const digitado = typeof req.body?.usuario === 'string' ? req.body.usuario.trim() : '';
-  return digitado ? `${digitado} (login)` : '—';
+  return contaDigitada(req);
 }
 
 /** Middleware: anota cada alteração, login e acesso negado quando a resposta termina. */
@@ -37,7 +51,7 @@ export function registrarAtividade(req, res, next) {
     try {
       const papelAtual = papel(req);
       gravarRegistro(bancoRegistro(), {
-        quem: quemFez(req, papelAtual),
+        quem: quemFez(req, res, papelAtual),
         papel: papelAtual,
         metodo: req.method,
         caminho,
