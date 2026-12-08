@@ -252,7 +252,7 @@ app.post('/api/entrada', (req, res) => {
     return res.status(403).json({ error: 'usuário ou senha incorretos' });
   }
   limparFaltas(ip);
-  res.set('Set-Cookie', headerCookieUsuario(conta.id));
+  res.set('Set-Cookie', headerCookieUsuario(conta.id, conta.sessao));
   res.json({ role: conta.papel });
 });
 

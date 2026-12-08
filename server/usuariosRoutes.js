@@ -11,9 +11,9 @@ let banco = null;
 export const bancoUsuarios = () => (banco ??= prepararUsuarios(gravar()));
 
 /** Para o gate de cada requisição: conta ativa ou null (banco fora do ar = sem acesso). */
-export function contaAtiva(id) {
+export function contaAtiva(id, sessao) {
   try {
-    return buscarAtivo(bancoUsuarios(), id);
+    return buscarAtivo(bancoUsuarios(), id, sessao);
   } catch {
     return null;
   }

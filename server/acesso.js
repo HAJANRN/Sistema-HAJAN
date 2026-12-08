@@ -47,7 +47,8 @@ export const headerCookieSessao = (papelConferido) =>
   cookie(COOKIE_SESSAO, papelConferido, ADMIN_HORAS * 3600);
 
 /** Conta das equipes: o cookie guarda só o id; equipe e situação vêm do banco a cada requisição. */
-export const headerCookieUsuario = (id) => cookie(COOKIE_ADMIN, `u-${Number(id)}`, ADMIN_HORAS * 3600);
+export const headerCookieUsuario = (id, sessao = 1) =>
+  cookie(COOKIE_ADMIN, `u-${Number(id)}-${Number(sessao)}`, ADMIN_HORAS * 3600);
 
 let resolverUsuario = () => null;
 /** O servidor liga aqui a busca da conta ativa ({ id, papel } ou null). */
@@ -74,15 +75,17 @@ function lerCookie(req, nome) {
 const temCookieValido = (req, nome, prefixo) => lerCookie(req, nome) === prefixo;
 
 /** Id da conta da equipe logada; null para o login mestre ou sem sessão. */
+const contaDoCookie = (req) => /^u-(\d+)-(\d+)$/.exec(lerCookie(req, COOKIE_ADMIN) ?? '');
+
 export function usuarioDaSessao(req) {
-  const id = /^u-(\d+)$/.exec(lerCookie(req, COOKIE_ADMIN) ?? '')?.[1];
-  return id ? Number(id) : null;
+  const achado = contaDoCookie(req);
+  return achado ? Number(achado[1]) : null;
 }
 
 function papelDaConta(req) {
   if (temCookieValido(req, COOKIE_ADMIN, 'admin')) return 'administracao';
-  const id = usuarioDaSessao(req);
-  const conta = id === null ? null : resolverUsuario(id);
+  const achado = contaDoCookie(req);
+  const conta = achado ? resolverUsuario(Number(achado[1]), Number(achado[2])) : null;
   return conta && ehEquipe(conta.papel) ? conta.papel : 'operacao';
 }
 

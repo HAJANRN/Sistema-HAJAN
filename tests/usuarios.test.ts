@@ -13,7 +13,7 @@ test('cria, lista sem a senha e entra com usuário em qualquer caixa', () => {
   const lista = listarUsuarios(db);
   assert.equal(lista.length, 1);
   assert.equal('senha_hash' in lista[0], false);
-  assert.deepEqual(autenticarUsuario(db, 'MARIA.VENDAS', 'senha123'), { id: criado.id, papel: 'vendas' });
+  assert.deepEqual(autenticarUsuario(db, 'MARIA.VENDAS', 'senha123'), { id: criado.id, papel: 'vendas', sessao: 1 });
   assert.equal(autenticarUsuario(db, 'maria.vendas', 'errada'), null);
 });
 
@@ -30,9 +30,9 @@ test('desativar corta o login e a sessão; trocar equipe vale na hora', () => {
   const db = banco();
   const { id } = criarUsuario(db, novo);
   atualizarUsuario(db, id, { papel: 'logistica' });
-  assert.deepEqual(buscarAtivo(db, id), { id, papel: 'logistica' });
+  assert.deepEqual(buscarAtivo(db, id, 1), { id, papel: 'logistica' });
   atualizarUsuario(db, id, { ativo: false });
-  assert.equal(buscarAtivo(db, id), null);
+  assert.equal(buscarAtivo(db, id, 1), null);
   assert.equal(autenticarUsuario(db, 'maria.vendas', 'senha123'), null);
 });
 
@@ -40,6 +40,8 @@ test('nova senha substitui a antiga', () => {
   const db = banco();
   const { id } = criarUsuario(db, novo);
   atualizarUsuario(db, id, { senha: 'outra-senha' });
+  assert.equal(buscarAtivo(db, id, 1), null, 'sessão da senha antiga cai');
+  assert.ok(buscarAtivo(db, id, 2));
   assert.equal(autenticarUsuario(db, 'maria.vendas', 'senha123'), null);
   assert.ok(autenticarUsuario(db, 'maria.vendas', 'outra-senha'));
 });

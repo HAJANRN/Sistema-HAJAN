@@ -21,7 +21,7 @@ const req = (cookie?: string) => ({
   socket: { remoteAddress: '127.0.0.1', localAddress: '127.0.0.1' },
 });
 const contas = new Map<number, { id: number; papel: string }>();
-acesso.definirResolvedorUsuario((id: number) => contas.get(id) ?? null);
+acesso.definirResolvedorUsuario((id: number, sessao: number) => (sessao === 1 ? contas.get(id) ?? null : null));
 
 test('login mestre continua entrando como administração', () => {
   const cookie = acesso.headerCookieAdmin().split(';')[0];
@@ -48,6 +48,12 @@ test('conta desativada perde a sessão na hora', () => {
 
 test('cookie adulterado não vale', () => {
   contas.set(9, { id: 9, papel: 'vendas' });
-  const cookie = acesso.headerCookieUsuario(9).split(';')[0].replace('u-9', 'u-1');
+  const cookie = acesso.headerCookieUsuario(9).split(';')[0].replace('u-9-1', 'u-1-1');
+  assert.equal(acesso.decidir(req(cookie)), 'operacao');
+});
+
+test('sessão de senha antiga (versão diferente) não vale', () => {
+  contas.set(10, { id: 10, papel: 'vendas' });
+  const cookie = acesso.headerCookieUsuario(10, 2).split(';')[0];
   assert.equal(acesso.decidir(req(cookie)), 'operacao');
 });
