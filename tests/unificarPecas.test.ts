@@ -3,7 +3,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
 import { cadastro, pedidoNosso } from './jbsPdf.ts';
 
-const { paresDePecas, unificarPecas } = await import('../server/pesoPecas.js' as string);
+const { converterPecasSoEmKg, paresDePecas, pecasSoEmKg, unificarPecas } = await import('../server/pesoPecas.js' as string);
 const { entregaDePedidoJbs } = await import('../server/emissorJbsMontagem.js' as string);
 
 function bancoComDuplicatas() {
@@ -77,4 +77,24 @@ test('pedido JBS: depois de unificado, item em KG continua em kg e item em PC va
   };
   assert.deepEqual(linha('KG', 300), { codigo: '8000', qtd: 300, unidade: 'kg', peso: 1, aviso: false });
   assert.deepEqual(linha('PC', 6), { codigo: '8000', qtd: 6, unidade: 'pç', peso: 50, aviso: false });
+});
+
+test('peça que só existia em kg passa a ser vendida em peça, no peso definido pelo escritório', () => {
+  const db = new DatabaseSync(':memory:');
+  db.exec(`CREATE TABLE emissor_produtos (codigo TEXT, descricao TEXT, unidade TEXT, peso REAL);
+    INSERT INTO emissor_produtos VALUES ('205', 'Dianteiro Vaca', 'kg', 1), ('201', 'Traseiro Boi Capão', 'kg', 1),
+      ('1000', 'Patinho', 'kg', 1);
+    CREATE TABLE cad_produtos (codigo TEXT, unidade TEXT, peso_padrao REAL, atualizado_em TEXT);
+    INSERT INTO cad_produtos VALUES ('205', 'kg', 1, 'antes')`);
+  assert.equal(pecasSoEmKg(db).length, 2);
+  assert.equal(converterPecasSoEmKg(db), 2);
+  const linhas = db.prepare('SELECT codigo, unidade, peso FROM emissor_produtos ORDER BY codigo').all().map((l) => ({ ...l }));
+  assert.deepEqual(linhas, [
+    { codigo: '1000', unidade: 'kg', peso: 1 },
+    { codigo: '201', unidade: 'pç', peso: 70 },
+    { codigo: '205', unidade: 'pç', peso: 45 },
+  ]);
+  const cad = { ...db.prepare('SELECT unidade, peso_padrao FROM cad_produtos').get() };
+  assert.deepEqual(cad, { unidade: 'pç', peso_padrao: 45 });
+  assert.equal(converterPecasSoEmKg(db), 0);
 });

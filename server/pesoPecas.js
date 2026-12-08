@@ -179,3 +179,39 @@ export function unificarPecas(db) {
   }
   return pares.length;
 }
+
+// Peças que o sistema antigo só cadastrou em kg; peso por peça definido pelo escritório.
+const SO_EM_KG = new Map([
+  ['201', 70], // Traseiro Boi Capão
+  ['372672', 70], // Traseiro Boi Capão (1)
+  ['352120', 70], // Traseiro Boi Capão (2)
+  ['359458', 70], // Traseiro Boi Inteiro
+  ['368225', 70], // Traseiro Boi Sem Fralda
+  ['209', 50], // Traseiro Vaca c/ Fralda
+  ['203', 15], // P. Agulha Boi Capão
+  ['205', 45], // Dianteiro Vaca
+]);
+
+/** Produtos da lista acima que ainda estão em kg no cadastro. */
+export function pecasSoEmKg(db) {
+  if (!existeTabela(db, 'emissor_produtos')) return [];
+  return db
+    .prepare("SELECT codigo FROM emissor_produtos WHERE lower(unidade) = 'kg'")
+    .all()
+    .filter((linha) => SO_EM_KG.has(linha.codigo));
+}
+
+/** Passa essas peças para "pç", para a tela Carne com osso converter entre peça e kg. */
+export function converterPecasSoEmKg(db) {
+  const linhas = pecasSoEmKg(db);
+  if (!linhas.length) return 0;
+  const produto = db.prepare("UPDATE emissor_produtos SET unidade = 'pç', peso = ? WHERE codigo = ?");
+  const cadastro = existeTabela(db, 'cad_produtos')
+    ? db.prepare("UPDATE cad_produtos SET unidade = 'pç', peso_padrao = ?, atualizado_em = ? WHERE codigo = ?")
+    : null;
+  for (const { codigo } of linhas) {
+    produto.run(SO_EM_KG.get(codigo), codigo);
+    cadastro?.run(SO_EM_KG.get(codigo), new Date().toISOString(), codigo);
+  }
+  return linhas.length;
+}

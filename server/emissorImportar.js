@@ -5,7 +5,7 @@ import express from 'express';
 import XLSX from 'xlsx';
 import { BACKUP_DIR } from './config.js';
 import { gravar, responderSemBanco } from './emissorBanco.js';
-import { pesoPadraoDaPeca, unificarPecas } from './pesoPecas.js';
+import { converterPecasSoEmKg, pesoPadraoDaPeca, unificarPecas } from './pesoPecas.js';
 
 export const router = express.Router();
 
@@ -380,7 +380,10 @@ router.post('/importar', corpoDaImportacao, async (req, res) => {
         contagens[tipo] = registros.length;
       }
       // A planilha antiga traz a mesma peça duas vezes ("204" em kg e "-204" em pç).
-      if (planilhas.produtos) contagens.produtos -= unificarPecas(db);
+      if (planilhas.produtos) {
+        contagens.produtos -= unificarPecas(db);
+        converterPecasSoEmKg(db);
+      }
       db.exec('COMMIT');
     } catch (erro) {
       try {

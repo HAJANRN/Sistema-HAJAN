@@ -54,7 +54,14 @@ import { ehEquipe, podeAcessarApi } from './equipes.js';
 import { criarRouterSincronia } from './sincronia.js';
 import { iniciarCadastros } from './cadastros.js';
 import { gravar as gravarEmissor } from './emissorBanco.js';
-import { aplicarPesosNasMontagens, aplicarPesosPadrao, paresDePecas, unificarPecas } from './pesoPecas.js';
+import {
+  aplicarPesosNasMontagens,
+  aplicarPesosPadrao,
+  converterPecasSoEmKg,
+  paresDePecas,
+  pecasSoEmKg,
+  unificarPecas,
+} from './pesoPecas.js';
 import { iniciarNotasDrive } from './driveNotas.js';
 import { iniciarInstrucoesDrive } from './driveInstrucoes.js';
 import { getScanState, scanAll, startWatch } from './importer.js';
@@ -725,9 +732,10 @@ const server = app.listen(PORT, HOST, () => {
   iniciarInstrucoesDrive();
   // antes dos cadastros, para eles não receberem de volta os códigos com "-"
   try {
-    if (paresDePecas(gravarEmissor()).length) {
+    if (paresDePecas(gravarEmissor()).length || pecasSoEmKg(gravarEmissor()).length) {
       backupDoBanco(gravarEmissor());
       console.log(`Peças duplicadas unificadas: ${unificarPecas(gravarEmissor())} produto(s)`);
+      console.log(`Peças que estavam só em kg passadas para pç: ${converterPecasSoEmKg(gravarEmissor())}`);
     }
   } catch (erro) {
     console.warn('Peças duplicadas não unificadas:', erro.message);
