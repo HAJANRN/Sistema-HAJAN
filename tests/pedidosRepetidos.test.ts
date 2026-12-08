@@ -90,3 +90,31 @@ test('reexportação do faturamento mantém a instrução no mesmo pedido', () =
   assert.deepEqual(vinculos(), ['FATURAMENTO (5).xlsx:certo', 'FATURAMENTO (7).xlsx:certo']);
   db.close();
 });
+
+test('planilhas parcial e completa vão para o mesmo pedido, em qualquer ordem de leitura', () => {
+  const db = new DatabaseSync(process.env.FRIBOI_DB!);
+  const clients = ['ORQUIDEA', 'PITANGA', 'QUARESMA', 'SEMPAR'];
+  const planilha = (notas: string[]) => ({
+    rows: notas.length,
+    dataDate: '2026-11-25',
+    groups: [{
+      planNumber: null, company: 'RED', rows: notas.length,
+      billing: {
+        kg: 100, value: 1000, rows: notas.length, hasSales: true, hasReturns: false, instruction: 'INSTRUCAO TESTE',
+        instructionCode: '361024', invoices: notas.map((n) => venda(n)), clients, cities: [], erpOrders: [], plates: [],
+        deliveryDates: ['2026-11-19'], shipDates: ['2026-11-18'],
+      },
+    }],
+  });
+  db.prepare(`INSERT INTO orders (id, type, number, revision, route, ship_date, delivery_date, updated_at)
+    VALUES ('red', 'CXS', 3814, 'R0', 'RED', '2026-11-18', '2026-11-19', 'x')`).run();
+  ['ORQUIDEA', 'PITANGA'].forEach((nome, seq) =>
+    db.prepare('INSERT INTO deliveries (order_id, seq, name) VALUES (?, ?, ?)').run('red', seq, nome));
+  const vinculados = () => db.prepare("SELECT source_file f FROM billing WHERE order_id = 'red' ORDER BY f").all().map((l) => l.f);
+  for (const ordem of [['parcial', 'completa'], ['completa', 'parcial']]) {
+    db.exec("DELETE FROM billing WHERE order_id = 'red'");
+    for (const nome of ordem) store.applyBilling(nome, planilha(nome === 'parcial' ? ['1'] : ['1', '2']));
+    assert.deepEqual(vinculados(), ['completa', 'parcial'], `ordem ${ordem.join(' → ')}`);
+  }
+  db.close();
+});

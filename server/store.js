@@ -628,7 +628,7 @@ function zeroBillingTargetFor(group, orders, namesById, claimed, soldElsewhere) 
     if ((order.type === 'PCS') !== pcsStyle) continue;
     if (order.route.toUpperCase() !== company) continue;
     const elsewhere = soldElsewhere.get(`${order.type}\u0000${order.number}\u0000${order.route}`) ?? [];
-    if (elsewhere.some((key) => !own.has(key))) continue;
+    if (elsewhere.length && !elsewhere.some((key) => own.has(key))) continue;
     const pool = namesById.get(order.id) ?? [];
     const hits = matchedNames(clients, pool).length;
     if (!hits) continue;
@@ -853,8 +853,8 @@ export function applyBilling(sourceFile, parsed) {
     }
   }
 
-  // pedido com venda já faturada por outro arquivo fica fora da exceção de último recurso;
-  // guarda as notas, porque a reexportação das mesmas notas é a mesma venda, não outra
+  // pedido com venda de OUTRAS notas em outro arquivo fica fora da exceção de último recurso;
+  // exportação que repete alguma nota é a mesma venda (parcial ou completa, em qualquer ordem)
   const soldElsewhere = new Map();
   for (const row of db
     .prepare(
