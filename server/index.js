@@ -20,11 +20,13 @@ import {
   bloqueado,
   conferirCredenciais,
   decidir,
+  definirResolvedorUsuario,
   definirSenha,
   headerCookieAcesso,
   headerCookieAdmin,
   headerCookieSair,
   headerCookieSessao,
+  headerCookieUsuario,
   limparFaltas,
   modoFirebase,
   papel,
@@ -42,6 +44,9 @@ import { router as cadastrosRouter } from './cadastrosRoutes.js';
 import { router as montagemPcsRouter } from './montagemPcsRoutes.js';
 import { router as vendasJbsRouter } from './vendasJbsRoutes.js';
 import { router as anomaliasRouter } from './anomaliasRoutes.js';
+import { bancoUsuarios, contaAtiva, router as usuariosRouter } from './usuariosRoutes.js';
+import { autenticarUsuario } from './usuarios.js';
+import { ehEquipe, podeAcessarApi } from './equipes.js';
 import { criarRouterSincronia } from './sincronia.js';
 import { iniciarCadastros } from './cadastros.js';
 import { gravar as gravarEmissor } from './emissorBanco.js';
@@ -164,14 +169,7 @@ app.get('/api/visita', (req, res) => {
   res.redirect('/');
 });
 
-/** Rotas que mexem com a origem dos dados ou com o servidor: só com a senha do escritório. */
-const ROTAS_ADMIN = new Set([
-  '/settings',
-  '/rescan',
-  '/attachments/flush',
-  '/senha',
-  '/servidor/reiniciar',
-]);
+definirResolvedorUsuario(contaAtiva);
 
 app.use('/api', (req, res, next) => {
   if (req.path === '/visita') return next();
@@ -184,13 +182,12 @@ app.use('/api', (req, res, next) => {
   const rotasPublicas = new Set(['/health', '/sessao', '/entrada', '/entrada-firebase', '/saida']);
   if (!rotasPublicas.has(req.path)) {
     if (!senhaDefinida() && req.path === '/senha' && req.method === 'POST') return next();
-    if (!senhaDefinida() || decisao !== 'administracao') {
+    if (!senhaDefinida() || !ehEquipe(decisao)) {
       return res.status(401).json({ error: 'entre com usuário e senha para acessar o sistema' });
     }
-  }
-  const escreve = !['GET', 'HEAD', 'OPTIONS'].includes(req.method);
-  if (escreve && ROTAS_ADMIN.has(req.path) && decisao !== 'administracao') {
-    return res.status(403).json({ error: 'digite a senha do escritório para mexer aqui' });
+    if (!podeAcessarApi(decisao, req.method, req.path)) {
+      return res.status(403).json({ error: 'sua equipe não tem acesso a esta parte do sistema' });
+    }
   }
   return next();
 });
@@ -206,8 +203,8 @@ app.get('/api/sessao', (req, res) =>
 
 /**
  * Login do modo Firebase: o app entra no Firebase Authentication e manda o ID token. Conferido o
- * token, o servidor devolve o cookie `__session` com o papel da conta. Só a administração entra,
- * a mesma regra do login por senha (todas as telas pedem o acesso do escritório).
+ * token, o servidor devolve o cookie `__session` com o papel da conta. Entra quem tem uma
+ * das equipes (administração, TI, logística ou vendas); o gate da API limita o que cada uma usa.
  */
 app.post('/api/entrada-firebase', async (req, res) => {
   if (!modoFirebase()) {
@@ -222,7 +219,7 @@ app.post('/api/entrada-firebase', async (req, res) => {
     registrarFalta(ip);
     return res.status(403).json({ error: 'não foi possível confirmar o login — entre de novo' });
   }
-  if (conta.papel !== 'administracao') {
+  if (!ehEquipe(conta.papel)) {
     return res.status(403).json({ error: 'esta conta ainda não tem acesso ao sistema — fale com o escritório' });
   }
   limparFaltas(ip);
@@ -239,13 +236,24 @@ app.post('/api/entrada', (req, res) => {
   if (bloqueado(ip)) {
     return res.status(429).json({ error: 'muitas tentativas — espere 15 minutos' });
   }
-  if (!conferirCredenciais(req.body?.usuario, req.body?.senha)) {
+  if (conferirCredenciais(req.body?.usuario, req.body?.senha)) {
+    limparFaltas(ip);
+    res.set('Set-Cookie', headerCookieAdmin());
+    return res.json({ role: 'administracao' });
+  }
+  let conta = null;
+  try {
+    conta = autenticarUsuario(bancoUsuarios(), req.body?.usuario, req.body?.senha);
+  } catch (erro) {
+    console.error('login das equipes falhou:', erro.message);
+  }
+  if (!conta) {
     registrarFalta(ip);
     return res.status(403).json({ error: 'usuário ou senha incorretos' });
   }
   limparFaltas(ip);
-  res.set('Set-Cookie', headerCookieAdmin());
-  res.json({ role: 'administracao' });
+  res.set('Set-Cookie', headerCookieUsuario(conta.id, conta.sessao));
+  res.json({ role: conta.papel });
 });
 
 app.post('/api/saida', (req, res) => {
@@ -279,6 +287,9 @@ app.use('/api/vendas-jbs', vendasJbsRouter);
 
 /** Anomalias de entrega: substitui o quadro do Trello (etapas, prazos e alerta de título). */
 app.use('/api/anomalias', anomaliasRouter);
+
+/** Contas das equipes (só Administração e TI passam pelo gate). */
+app.use('/api/usuarios', usuariosRouter);
 
 /** Primeira vez define; depois disso só quem já está dentro troca a senha. */
 app.post('/api/senha', (req, res) => {

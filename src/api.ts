@@ -106,6 +106,18 @@ export type Carteira =
       media: Record<string, CarteiraMedia>;
     };
 
+export type Equipe = Exclude<Papel, 'operacao'>;
+
+export interface UsuarioEquipe {
+  id: number;
+  usuario: string;
+  nome: string;
+  papel: Equipe;
+  ativo: boolean;
+  criadoEm: string;
+  atualizadoEm: string;
+}
+
 export interface DestinatariosEmail {
   para: string[];
   cc: string[];
@@ -484,6 +496,11 @@ export const api = {
       payload?: ClonePayload;
       outroTipo?: string;
     }>(`/api/emissor/clones/${encodeURIComponent(numero)}?tipo=${encodeURIComponent(tipo)}`),
+  usuarios: () => request<UsuarioEquipe[]>('/api/usuarios'),
+  usuarioCriar: (dados: { usuario: string; nome: string; senha: string; papel: Equipe }) =>
+    request<UsuarioEquipe>('/api/usuarios', { method: 'POST', body: JSON.stringify(dados) }),
+  usuarioAtualizar: (id: number, dados: Partial<{ nome: string; senha: string; papel: Equipe; ativo: boolean }>) =>
+    request<UsuarioEquipe>(`/api/usuarios/${id}`, { method: 'PATCH', body: JSON.stringify(dados) }),
   emailCarro: () => request<DestinatariosEmail>('/api/emissor/email-carro'),
   salvarEmailCarro: (dados: { para: string; cc: string }) =>
     request<DestinatariosEmail>('/api/emissor/email-carro', { method: 'PUT', body: JSON.stringify(dados) }),

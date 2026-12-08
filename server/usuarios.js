@@ -1,0 +1,130 @@
+import { randomBytes, scryptSync, timingSafeEqual } from 'node:crypto';
+import { ehEquipe } from './equipes.js';
+
+/**
+ * Contas das equipes, guardadas no banco do sistema (só o hash da senha). O login mestre
+ * (FRIBOI_USUARIO + senha do escritório) continua fora daqui e entra como Administração.
+ */
+const USUARIO_VALIDO = /^[a-z0-9._-]{3,40}$/;
+const SENHA_MIN = 6;
+
+const erro400 = (mensagem) => Object.assign(new Error(mensagem), { status: 400 });
+
+export function prepararUsuarios(db) {
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS usuarios (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      usuario TEXT NOT NULL UNIQUE,
+      nome TEXT NOT NULL,
+      papel TEXT NOT NULL,
+      senha_hash TEXT NOT NULL,
+      ativo INTEGER NOT NULL DEFAULT 1,
+      sessao INTEGER NOT NULL DEFAULT 1,
+      criado_em TEXT NOT NULL,
+      atualizado_em TEXT NOT NULL
+    );
+  `);
+  return db;
+}
+
+function hashSenha(senha) {
+  const texto = String(senha ?? '');
+  if (texto.length < SENHA_MIN) throw erro400(`a senha precisa ter pelo menos ${SENHA_MIN} caracteres`);
+  const salt = randomBytes(16);
+  return `scrypt$${salt.toString('hex')}$${scryptSync(texto, salt, 64).toString('hex')}`;
+}
+
+function senhaConfere(senha, guardado) {
+  const [, salt, hash] = String(guardado).split('$');
+  if (!salt || !hash) return false;
+  const calculado = scryptSync(String(senha ?? ''), Buffer.from(salt, 'hex'), 64);
+  const esperado = Buffer.from(hash, 'hex');
+  return calculado.length === esperado.length && timingSafeEqual(calculado, esperado);
+}
+
+const publico = ({ id, usuario, nome, papel, ativo, criado_em, atualizado_em }) => ({
+  id: Number(id),
+  usuario,
+  nome,
+  papel,
+  ativo: Boolean(ativo),
+  criadoEm: criado_em,
+  atualizadoEm: atualizado_em,
+});
+
+const normalizarUsuario = (valor) => String(valor ?? '').trim().toLowerCase();
+
+function conferirPapel(papel) {
+  if (!ehEquipe(papel)) throw erro400('escolha uma equipe válida');
+  return papel;
+}
+
+function conferirNome(nome) {
+  const texto = String(nome ?? '').trim();
+  if (!texto || texto.length > 80) throw erro400('informe o nome (até 80 caracteres)');
+  return texto;
+}
+
+const porId = (db, id) => db.prepare('SELECT * FROM usuarios WHERE id = ?').get(Number(id));
+
+export const listarUsuarios = (db) =>
+  db.prepare('SELECT * FROM usuarios ORDER BY ativo DESC, nome COLLATE NOCASE').all().map(publico);
+
+/** `reservado`: nome do login mestre, que não pode ser reaproveitado. */
+export function criarUsuario(db, dados, { reservado } = {}) {
+  const usuario = normalizarUsuario(dados?.usuario);
+  if (!USUARIO_VALIDO.test(usuario)) {
+    throw erro400('usuário com 3 a 40 letras minúsculas, números, ponto, hífen ou sublinhado');
+  }
+  const repetido =
+    (reservado && usuario === normalizarUsuario(reservado)) ||
+    db.prepare('SELECT 1 FROM usuarios WHERE usuario = ?').get(usuario);
+  if (repetido) throw erro400('esse usuário já existe');
+  const nome = conferirNome(dados?.nome);
+  const papel = conferirPapel(dados?.papel);
+  const agora = new Date().toISOString();
+  const { lastInsertRowid } = db
+    .prepare(
+      'INSERT INTO usuarios (usuario, nome, papel, senha_hash, ativo, criado_em, atualizado_em) VALUES (?, ?, ?, ?, 1, ?, ?)',
+    )
+    .run(usuario, nome, papel, hashSenha(dados?.senha), agora, agora);
+  return publico(porId(db, lastInsertRowid));
+}
+
+/** `quem`: id de quem está editando; ninguém troca a própria equipe nem se desativa. */
+export function atualizarUsuario(db, id, dados, quem = null) {
+  const atual = porId(db, id);
+  if (!atual) throw Object.assign(new Error('usuário não encontrado'), { status: 404 });
+  const proprio = quem !== null && Number(quem) === Number(atual.id);
+  const mudaPapel = dados?.papel !== undefined && dados.papel !== atual.papel;
+  const desativa = dados?.ativo === false && Boolean(atual.ativo);
+  if (proprio && (mudaPapel || desativa)) {
+    throw erro400('não dá para mudar a própria equipe nem desativar a própria conta');
+  }
+  const nome = dados?.nome !== undefined ? conferirNome(dados.nome) : atual.nome;
+  const papel = dados?.papel !== undefined ? conferirPapel(dados.papel) : atual.papel;
+  const ativo = dados?.ativo !== undefined ? (dados.ativo ? 1 : 0) : atual.ativo;
+  const senhaHash = dados?.senha ? hashSenha(dados.senha) : atual.senha_hash;
+  // Senha nova derruba as sessões abertas com a antiga.
+  const sessao = Number(atual.sessao) + (dados?.senha ? 1 : 0);
+  db.prepare(
+    'UPDATE usuarios SET nome = ?, papel = ?, ativo = ?, senha_hash = ?, sessao = ?, atualizado_em = ? WHERE id = ?',
+  ).run(nome, papel, ativo, senhaHash, sessao, new Date().toISOString(), atual.id);
+  return publico(porId(db, atual.id));
+}
+
+export function autenticarUsuario(db, usuario, senha) {
+  const linha = db.prepare('SELECT * FROM usuarios WHERE usuario = ?').get(normalizarUsuario(usuario));
+  if (!linha || !linha.ativo || !ehEquipe(linha.papel)) return null;
+  return senhaConfere(senha, linha.senha_hash)
+    ? { id: Number(linha.id), papel: linha.papel, sessao: Number(linha.sessao) }
+    : null;
+}
+
+/** Conferido a cada requisição: conta desativada, trocada de equipe ou com senha nova vale na hora. */
+export function buscarAtivo(db, id, sessao) {
+  const linha = porId(db, id);
+  if (!linha || !linha.ativo || !ehEquipe(linha.papel)) return null;
+  if (Number(sessao) !== Number(linha.sessao)) return null;
+  return { id: Number(linha.id), papel: linha.papel };
+}
