@@ -132,6 +132,18 @@ export interface ListaNotificacoes {
   naoLidas: number;
 }
 
+export interface RegistroAtividade {
+  id: number;
+  quando: string;
+  quem: string;
+  papel: string;
+  metodo: string;
+  caminho: string;
+  status: number;
+  ip: string | null;
+  ms: number | null;
+}
+
 export interface DestinatariosEmail {
   para: string[];
   cc: string[];
@@ -516,6 +528,11 @@ export const api = {
   notificacoes: () => request<ListaNotificacoes>('/api/notificacoes'),
   marcarNotificacoesLidas: (ids: number[] | null) =>
     request<ListaNotificacoes>('/api/notificacoes/lidas', { method: 'POST', body: JSON.stringify({ ids }) }),
+  registro: (filtro: { depois?: number; antes?: number; equipe?: string; texto?: string }) => {
+    const busca = new URLSearchParams();
+    for (const [chave, valor] of Object.entries(filtro)) if (valor) busca.set(chave, String(valor));
+    return request<{ itens: RegistroAtividade[] }>(`/api/registro?${busca}`);
+  },
   trocarMinhaSenha: (atual: string, nova: string) =>
     request<{ ok: boolean }>('/api/minha-senha', { method: 'POST', body: JSON.stringify({ atual, nova }) }),
   usuarioAtualizar: (id: number, dados: Partial<{ nome: string; senha: string; papel: Equipe; ativo: boolean }>) =>

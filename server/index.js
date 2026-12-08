@@ -48,6 +48,7 @@ import { router as vendasJbsRouter } from './vendasJbsRoutes.js';
 import { router as anomaliasRouter } from './anomaliasRoutes.js';
 import { bancoUsuarios, contaAtiva, router as usuariosRouter } from './usuariosRoutes.js';
 import { router as notificacoesRouter } from './notificacoesRoutes.js';
+import { registrarAtividade, router as registroRouter } from './registroRoutes.js';
 import { autenticarUsuario, trocarPropriaSenha } from './usuarios.js';
 import { ehEquipe, podeAcessarApi } from './equipes.js';
 import { criarRouterSincronia } from './sincronia.js';
@@ -142,6 +143,9 @@ app.use('/api', (req, res, next) => {
   res.set('Cache-Control', 'private, no-store');
   next();
 });
+
+/** Registro de atividade para a TI (alterações, logins e acessos negados). */
+app.use('/api', registrarAtividade);
 
 app.get('/api/health', (req, res) => res.json({ ok: true, app: 'expedicao-carnes' }));
 
@@ -296,6 +300,9 @@ app.use('/api/usuarios', usuariosRouter);
 
 /** Central de notificações de cada pessoa. */
 app.use('/api/notificacoes', notificacoesRouter);
+
+/** Registro de atividade (só Administração e TI). */
+app.use('/api/registro', registroRouter);
 
 /** Primeira vez define; depois disso só quem já está dentro troca a senha. */
 /** Quem está logado troca a própria senha (conta da equipe ou login mestre do escritório). */

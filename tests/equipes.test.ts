@@ -53,3 +53,9 @@ test('qualquer equipe lê as próprias notificações', () => {
   assert.equal(podeAcessarApi('vendas', 'GET', '/notificacoes'), true);
   assert.equal(podeAcessarApi('logistica', 'POST', '/notificacoes/lidas'), true);
 });
+
+test('registro de atividade só para Administração e TI', () => {
+  assert.equal(podeAcessarApi('ti', 'GET', '/registro'), true);
+  assert.equal(podeAcessarApi('vendas', 'GET', '/registro'), false);
+  assert.equal(podeAcessarApi('logistica', 'GET', '/registro'), false);
+});
