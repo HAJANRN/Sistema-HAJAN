@@ -16,6 +16,7 @@ import {
   TriangleAlert,
   Truck,
   UsersRound,
+  ScrollText,
   type LucideIcon,
 } from 'lucide-react';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
@@ -39,6 +40,7 @@ import { CargasHistoricoScreen } from './screens/CargasHistoricoScreen';
 import { UsuariosScreen } from './screens/UsuariosScreen';
 import { TrocarSenha } from './screens/TrocarSenha';
 import { Notificacoes } from './screens/Notificacoes';
+import { RegistroScreen } from './screens/RegistroScreen';
 import { NOME_EQUIPE, podeAbrir, primeiraTela, type Rota } from './acessos';
 import type { Papel } from './types';
 import { api } from './api';
@@ -81,7 +83,10 @@ const MENU: { grupo: string; itens: { rota: Rota; label: string; icone: LucideIc
   },
   {
     grupo: 'Sistema',
-    itens: [{ rota: 'usuarios', label: 'Usuários', icone: UsersRound, ajuda: 'Contas das equipes e o que cada uma acessa' }],
+    itens: [
+      { rota: 'usuarios', label: 'Usuários', icone: UsersRound, ajuda: 'Contas das equipes e o que cada uma acessa' },
+      { rota: 'registro', label: 'Registro', icone: ScrollText, ajuda: 'Tudo o que é feito no sistema, em tempo real' },
+    ],
   },
 ];
 
@@ -405,6 +410,7 @@ export default function App() {
           {rota === 'cadastros' && <CadastrosScreen />}
           {rota === 'vendas-jbs' && <VendasJbsScreen />}
           {rota === 'usuarios' && <UsuariosScreen />}
+          {rota === 'registro' && <RegistroScreen />}
           {rota === 'montagem-pcs' && openOrderId === null && (
             <MontagemPcsScreen
               pedidoInicial={pedidoMontagem}

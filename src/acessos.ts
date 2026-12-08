@@ -14,7 +14,8 @@ export type Rota =
   | 'contas-receber'
   | 'financeiro-dashboard'
   | 'cadastros'
-  | 'usuarios';
+  | 'usuarios'
+  | 'registro';
 
 export const NOME_EQUIPE: Record<Exclude<Papel, 'operacao'>, string> = {
   administracao: 'Administração',

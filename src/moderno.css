@@ -964,3 +964,20 @@
 .notif-texto { font-size: 12px; }
 .notif-quando { font-size: 11px; color: var(--muted); }
 .notif-vazio { padding: 22px 14px; text-align: center; color: var(--muted); font-size: 13px; }
+
+/* Registro de atividade */
+.registro { display: grid; gap: 12px; }
+.registro-filtros { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.registro-filtros input[type="search"] { flex: 1 1 260px; }
+.registro-vivo { font-size: 12px; font-weight: 600; color: var(--muted); }
+.registro-vivo.ativo { color: #1f6b3a; }
+.registro-vivo.ativo::before { content: ''; display: inline-block; width: 8px; height: 8px; margin-right: 6px; border-radius: 50%; background: #1f9d4b; vertical-align: middle; animation: registro-pulso 1.6s ease-in-out infinite; }
+@keyframes registro-pulso { 50% { opacity: 0.3; } }
+.registro-lista { padding: 0; overflow-x: auto; }
+.registro-lista table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+.registro-lista th { text-align: left; font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); padding: 9px 12px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+.registro-lista td { padding: 7px 12px; border-bottom: 1px solid var(--line); vertical-align: top; }
+.registro-lista tr.falha td { background: #fff6f1; }
+.registro-status { display: inline-block; padding: 1px 7px; border-radius: 999px; font-size: 11px; font-weight: 700; }
+.registro-status.ok { background: #e3f1e6; color: #1f6b3a; }
+.registro-status.erro { background: #fde4d6; color: #9a3412; }

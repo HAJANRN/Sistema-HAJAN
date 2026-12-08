@@ -137,3 +137,8 @@ export function trocarPropriaSenha(db, id, atual, nova) {
   atualizarUsuario(db, id, { senha: nova });
   return { id: Number(linha.id), papel: linha.papel, sessao: Number(linha.sessao) + 1 };
 }
+
+/** Nome de login da conta, para o registro de atividade. */
+export function usuarioDeId(db, id) {
+  return db.prepare('SELECT usuario FROM usuarios WHERE id = ?').get(Number(id))?.usuario ?? null;
+}
