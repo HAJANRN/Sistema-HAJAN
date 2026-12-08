@@ -4,6 +4,7 @@ import { ehEsc } from '../../emissor/calculo';
 import { paraPayloadApi, pedidoDe } from '../../emissor/estado';
 import type { Estado } from '../../emissor/estado';
 import { entrar, syncNow, syncSnapshot, subscribeSync } from '../../sync';
+import { EmailCarro } from './EmailCarro';
 
 interface Props {
   estado: Estado;
@@ -163,6 +164,19 @@ export function GerarPedido({ estado, onNovo }: Props) {
               {novoBusy ? 'Abrindo…' : 'Novo pedido'}
             </button>
           </div>
+          {/PÇS/.test(resultado.pedido.categorias) && (
+            <EmailCarro
+              dados={{
+                numero: estado.dados.numero,
+                categorias: resultado.pedido.categorias,
+                arquivo: resultado.arquivo,
+                dataEmbarque: estado.dados.dataEmbarque,
+                veiculo: resultado.pedido.veiculo,
+                entregas: resultado.pedido.entregas,
+                sigla: estado.dados.unidade,
+              }}
+            />
+          )}
         </div>
       ) : (
         <div className="emissor-acoes">
