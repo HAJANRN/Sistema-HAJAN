@@ -16,6 +16,16 @@ const mensagem = (cause: unknown, padrao: string) => (cause instanceof Error ? c
 type Edicao = { id: number | null; venda: VendaForm };
 
 /** Vendas de grandes contas: registra a venda e baixa a planilha que vai para a JBS. */
+/** Dispara um download sem sair da tela (dois seguidos funcionam, diferente de location.assign). */
+function baixar(url: string) {
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = '';
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+}
+
 export function VendasJbsScreen() {
   const [lista, setLista] = useState<VendaJbsResumo[] | null>(null);
   const [base, setBase] = useState<BaseEmissor | null>(null);
@@ -70,9 +80,10 @@ export function VendasJbsScreen() {
   const salvar = async (venda: VendaForm): Promise<string | null> => {
     try {
       const salva = await api.vendaJbsSalvar(venda, edicao?.id);
-      window.location.assign(api.vendaJbsPlanilhaUrl(salva.id));
+      baixar(api.vendaJbsPlanilhaUrl(salva.id));
+      baixar(api.vendaJbsPiUrl(salva.id));
       setEdicao(null);
-      setAviso(`Venda salva. A planilha ${salva.empresa} de ${dataBr(salva.embarque)} está sendo baixada.`);
+      setAviso(`Venda salva. A planilha e o PI ${salva.empresa} de ${dataBr(salva.embarque)} estão sendo baixados.`);
       await carregar();
       return null;
     } catch (cause) {
@@ -146,6 +157,9 @@ export function VendasJbsScreen() {
                   <td className="vendas-acoes">
                     <a className="btn small" href={api.vendaJbsPlanilhaUrl(venda.id)}>
                       Baixar Excel
+                    </a>
+                    <a className="btn ghost small" href={api.vendaJbsPiUrl(venda.id)}>
+                      PI
                     </a>
                     <button type="button" className="btn ghost small" onClick={() => void abrir(venda.id)}>
                       Abrir
