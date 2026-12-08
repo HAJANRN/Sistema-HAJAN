@@ -61,7 +61,7 @@ router.get('/:id/pi', async (req, res) => {
     const venda = obterVenda(id(req.params.id));
     const pis = montarPis(venda, baseDoEmissor(gravar()));
     if (!pis.length) return res.status(400).json({ error: 'a venda não tem quantidade para nenhum cliente' });
-    const pdf = await gerarPisPdf(pis, venda);
+    const pdf = await gerarPisPdf(pis);
     const nome = `PI ${venda.empresa} ${venda.embarque}.pdf`;
     res.setHeader('Content-Type', 'application/pdf');
     res.setHeader('Content-Disposition', `attachment; filename="${nome.replace(/[^\x20-\x7e]/g, '_')}"; filename*=UTF-8''${encodeURIComponent(nome)}`);
