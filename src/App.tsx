@@ -6,6 +6,7 @@ import {
   Container,
   FilePlus2,
   FileText,
+  KeyRound,
   LayoutDashboard,
   LogOut,
   PanelLeftClose,
@@ -35,6 +36,7 @@ import { VendasJbsScreen } from './screens/VendasJbsScreen';
 import { AnomaliasNfScreen } from './screens/AnomaliasNfScreen';
 import { CargasHistoricoScreen } from './screens/CargasHistoricoScreen';
 import { UsuariosScreen } from './screens/UsuariosScreen';
+import { TrocarSenha } from './screens/TrocarSenha';
 import { NOME_EQUIPE, podeAbrir, primeiraTela, type Rota } from './acessos';
 import type { Papel } from './types';
 import { api } from './api';
@@ -103,6 +105,7 @@ export default function App() {
   const [visaoAnomalia, setVisaoAnomalia] = useState<'nf' | 'entregas'>('nf');
   const [visaoCargas, setVisaoCargas] = useState<'dia' | 'historico'>('dia');
   const [showImport, setShowImport] = useState(false);
+  const [trocandoSenha, setTrocandoSenha] = useState(false);
   const [sessao, setSessao] = useState<{
     carregada: boolean;
     autenticada: boolean;
@@ -305,6 +308,17 @@ export default function App() {
               <span className="side-label"> a enviar</span>
             </span>
           )}
+          {sessao.acesso === 'senha' && (
+            <button
+              type="button"
+              className="btn ghost"
+              data-dica={menuRecolhido ? 'Trocar senha' : undefined}
+              onClick={() => setTrocandoSenha(true)}
+            >
+              <KeyRound size={15} aria-hidden="true" />
+              <span className="side-label">Trocar senha</span>
+            </button>
+          )}
           <button
             type="button"
             className="btn ghost"
@@ -400,6 +414,7 @@ export default function App() {
       </div>
 
       {showImport && <ImportPanel onClose={() => setShowImport(false)} />}
+      {trocandoSenha && <TrocarSenha onFechar={() => setTrocandoSenha(false)} />}
     </div>
   );
 }

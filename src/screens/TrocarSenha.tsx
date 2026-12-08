@@ -1,0 +1,82 @@
+import { useState, type FormEvent } from 'react';
+import { api } from '../api';
+
+interface Props {
+  onFechar: () => void;
+}
+
+/** A pessoa logada troca a própria senha (confere a atual antes). */
+export function TrocarSenha({ onFechar }: Props) {
+  const [atual, setAtual] = useState('');
+  const [nova, setNova] = useState('');
+  const [repetida, setRepetida] = useState('');
+  const [erro, setErro] = useState<string | null>(null);
+  const [salvando, setSalvando] = useState(false);
+  const [pronto, setPronto] = useState(false);
+
+  const salvar = async (event: FormEvent) => {
+    event.preventDefault();
+    if (nova !== repetida) {
+      setErro('As duas senhas novas não são iguais.');
+      return;
+    }
+    setSalvando(true);
+    setErro(null);
+    try {
+      await api.trocarMinhaSenha(atual, nova);
+      setPronto(true);
+    } catch (cause) {
+      setErro(cause instanceof Error ? cause.message : 'Não consegui trocar a senha.');
+    } finally {
+      setSalvando(false);
+    }
+  };
+
+  return (
+    <div className="overlay" role="presentation" onMouseDown={(e) => e.target === e.currentTarget && onFechar()}>
+      <form className="modal trocar-senha" role="dialog" aria-modal="true" aria-label="Trocar senha" onSubmit={(e) => void salvar(e)}>
+        <div className="modal-head">
+          <h2>Trocar senha</h2>
+        </div>
+        {pronto ? (
+          <p className="hint" role="status">
+            Senha alterada.
+          </p>
+        ) : (
+          <>
+            <label>
+              <span>Senha atual</span>
+              <input type="password" value={atual} onChange={(e) => setAtual(e.target.value)} required autoComplete="current-password" autoFocus />
+            </label>
+            <label>
+              <span>Nova senha</span>
+              <input type="password" value={nova} onChange={(e) => setNova(e.target.value)} required minLength={6} autoComplete="new-password" />
+            </label>
+            <label>
+              <span>Repita a nova senha</span>
+              <input type="password" value={repetida} onChange={(e) => setRepetida(e.target.value)} required minLength={6} autoComplete="new-password" />
+            </label>
+          </>
+        )}
+        {erro && (
+          <p className="alert" role="alert">
+            {erro}
+          </p>
+        )}
+        <div className="modal-foot">
+          <span />
+          <div>
+            <button type="button" className="btn ghost" onClick={onFechar}>
+              {pronto ? 'Fechar' : 'Cancelar'}
+            </button>
+            {!pronto && (
+              <button type="submit" className="btn primary" disabled={salvando}>
+                {salvando ? 'Salvando…' : 'Salvar'}
+              </button>
+            )}
+          </div>
+        </div>
+      </form>
+    </div>
+  );
+}

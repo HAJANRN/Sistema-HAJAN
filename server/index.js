@@ -19,6 +19,7 @@ import { papelDoToken } from './firebaseAuth.js';
 import {
   bloqueado,
   conferirCredenciais,
+  conferirSenha,
   decidir,
   definirResolvedorUsuario,
   definirSenha,
@@ -33,6 +34,7 @@ import {
   registrarFalta,
   senhaDefinida,
   tokenOk,
+  usuarioDaSessao,
   usuarioOk,
 } from './acesso.js';
 import { router as emissorRouter } from './emissor.js';
@@ -45,7 +47,7 @@ import { router as montagemPcsRouter } from './montagemPcsRoutes.js';
 import { router as vendasJbsRouter } from './vendasJbsRoutes.js';
 import { router as anomaliasRouter } from './anomaliasRoutes.js';
 import { bancoUsuarios, contaAtiva, router as usuariosRouter } from './usuariosRoutes.js';
-import { autenticarUsuario } from './usuarios.js';
+import { autenticarUsuario, trocarPropriaSenha } from './usuarios.js';
 import { ehEquipe, podeAcessarApi } from './equipes.js';
 import { criarRouterSincronia } from './sincronia.js';
 import { iniciarCadastros } from './cadastros.js';
@@ -292,6 +294,41 @@ app.use('/api/anomalias', anomaliasRouter);
 app.use('/api/usuarios', usuariosRouter);
 
 /** Primeira vez define; depois disso só quem já está dentro troca a senha. */
+/** Quem está logado troca a própria senha (conta da equipe ou login mestre do escritório). */
+app.post('/api/minha-senha', (req, res) => {
+  if (modoFirebase()) {
+    return res.status(400).json({ error: 'as senhas ficam no Firebase neste servidor' });
+  }
+  const ip = req.socket.remoteAddress ?? 'desconhecido';
+  if (bloqueado(ip)) {
+    return res.status(429).json({ error: 'muitas tentativas — espere 15 minutos' });
+  }
+  const { atual, nova } = req.body ?? {};
+  const id = usuarioDaSessao(req);
+  try {
+    if (id === null) {
+      if (!conferirSenha(atual)) {
+        registrarFalta(ip);
+        return res.status(400).json({ error: 'senha atual incorreta' });
+      }
+      definirSenha(nova);
+      res.set('Set-Cookie', headerCookieAdmin());
+    } else {
+      const conta = trocarPropriaSenha(bancoUsuarios(), id, atual, nova);
+      res.set('Set-Cookie', headerCookieUsuario(conta.id, conta.sessao));
+    }
+  } catch (erro) {
+    if (erro?.message === 'senha atual incorreta') registrarFalta(ip);
+    if (erro?.status === 400 || erro?.status === 404 || /senha precisa/.test(erro?.message ?? '')) {
+      return res.status(400).json({ error: erro.message });
+    }
+    console.error('troca de senha falhou:', erro);
+    return res.status(500).json({ error: 'não consegui trocar a senha' });
+  }
+  limparFaltas(ip);
+  res.json({ ok: true });
+});
+
 app.post('/api/senha', (req, res) => {
   if (modoFirebase()) {
     return res.status(400).json({ error: 'as senhas ficam no Firebase neste servidor' });

@@ -53,3 +53,12 @@ test('ninguém muda a própria equipe nem se desativa', () => {
   assert.throws(() => atualizarUsuario(db, id, { ativo: false }, id), /própria/);
   assert.equal(atualizarUsuario(db, id, { nome: 'Novo Nome' }, id).nome, 'Novo Nome');
 });
+
+test('a pessoa troca a própria senha conferindo a atual', async () => {
+  const { trocarPropriaSenha } = await import('../server/usuarios.js');
+  const db = banco();
+  const { id } = criarUsuario(db, novo);
+  assert.throws(() => trocarPropriaSenha(db, id, 'errada', 'nova-senha'), /atual/);
+  assert.deepEqual(trocarPropriaSenha(db, id, 'senha123', 'nova-senha'), { id, papel: 'vendas', sessao: 2 });
+  assert.ok(autenticarUsuario(db, 'maria.vendas', 'nova-senha'));
+});

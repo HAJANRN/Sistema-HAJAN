@@ -499,6 +499,8 @@ export const api = {
   usuarios: () => request<UsuarioEquipe[]>('/api/usuarios'),
   usuarioCriar: (dados: { usuario: string; nome: string; senha: string; papel: Equipe }) =>
     request<UsuarioEquipe>('/api/usuarios', { method: 'POST', body: JSON.stringify(dados) }),
+  trocarMinhaSenha: (atual: string, nova: string) =>
+    request<{ ok: boolean }>('/api/minha-senha', { method: 'POST', body: JSON.stringify({ atual, nova }) }),
   usuarioAtualizar: (id: number, dados: Partial<{ nome: string; senha: string; papel: Equipe; ativo: boolean }>) =>
     request<UsuarioEquipe>(`/api/usuarios/${id}`, { method: 'PATCH', body: JSON.stringify(dados) }),
   emailCarro: () => request<DestinatariosEmail>('/api/emissor/email-carro'),

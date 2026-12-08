@@ -10,7 +10,7 @@ export const gereSistema = (papel) => papel === 'administracao' || papel === 'ti
 const LEITURA = new Set(['GET', 'HEAD', 'OPTIONS']);
 
 /** Áreas do dia a dia, abertas para logística e vendas. */
-const AREAS_COMUNS = ['/emissor', '/montagem-pcs', '/orders', '/attachments', '/notas', '/anomalias', '/status'];
+const AREAS_COMUNS = ['/emissor', '/montagem-pcs', '/orders', '/attachments', '/notas', '/anomalias', '/status', '/minha-senha'];
 
 /** Importações e ajustes do servidor: nem a leitura passa para as equipes de operação. */
 const SO_GESTAO = ['/emissor/importar', '/cadastros/importar', '/usuarios', '/rescan', '/attachments/flush', '/senha', '/servidor'];
