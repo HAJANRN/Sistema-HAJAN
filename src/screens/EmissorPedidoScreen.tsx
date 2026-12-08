@@ -111,6 +111,7 @@ function Formulario({
 }) {
   const [estado, dispatch] = useReducer(reduzir, base, estadoInicial);
   const [daMontagem, setDaMontagem] = useState<string | null>(null);
+  const [verJbs, setVerJbs] = useState(false);
   const aplicada = useRef(false);
 
   // A carga da montagem entra como um clone: número, A/C, local e unidade continuam os do
@@ -165,7 +166,15 @@ function Formulario({
       )}
 
       <Clonagem dispatch={dispatch} base={base} />
-      <ImportarJbs dispatch={dispatch} base={base} />
+      <div className="emissor-jbs-abrir">
+        <button type="button" className={`btn${verJbs ? '' : ' ghost'}`} aria-expanded={verJbs} onClick={() => setVerJbs((v) => !v)}>
+          {verJbs ? 'Fechar caixaria JBS' : 'Caixaria JBS'}
+        </button>
+      </div>
+      {/* Fica montado escondido: fechar não perde o PDF já lido. */}
+      <div hidden={!verJbs}>
+        <ImportarJbs dispatch={dispatch} base={base} />
+      </div>
       <DadosGerais estado={estado} dispatch={dispatch} base={base} />
 
       <div className="emissor-entregas">

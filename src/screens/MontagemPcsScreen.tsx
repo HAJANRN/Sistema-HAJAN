@@ -693,7 +693,7 @@ export function MontagemPcsScreen({ pedidoInicial, onPedidoAberto, onGerarPedido
       <section className="panel">
         <div className="panel-head">
           <div>
-            <h2>Montagem do carro de peças</h2>
+            <h2>Carne com osso</h2>
             <p className="panel-sub mpcs-intro">
               Ponha as lojas na ordem de entrega, distribua os produtos e gere o pedido. Até {fmtKg(limite)} vai de bitruck;
               acima disso, carreta.
