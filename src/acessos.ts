@@ -3,6 +3,7 @@ import type { Papel } from './types';
 /** Telas do menu. A API confere de novo no servidor (server/equipes.js). */
 export type Rota =
   | 'novo-pedido'
+  | 'caixaria'
   | 'pedidos-emitidos'
   | 'cargas'
   | 'montagem-pcs'
@@ -22,7 +23,7 @@ export const NOME_EQUIPE: Record<Exclude<Papel, 'operacao'>, string> = {
   vendas: 'Vendas',
 };
 
-const LOGISTICA: Rota[] = ['cargas', 'anomalias', 'logistica-dashboard', 'novo-pedido', 'montagem-pcs', 'pedidos-emitidos'];
+const LOGISTICA: Rota[] = ['cargas', 'anomalias', 'logistica-dashboard', 'novo-pedido', 'caixaria', 'montagem-pcs', 'pedidos-emitidos'];
 
 const TELAS: Record<'logistica' | 'vendas', ReadonlySet<Rota>> = {
   logistica: new Set(LOGISTICA),

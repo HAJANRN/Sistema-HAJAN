@@ -6,6 +6,7 @@ import {
   Container,
   FilePlus2,
   FileText,
+  Package,
   KeyRound,
   LayoutDashboard,
   LogOut,
@@ -51,7 +52,8 @@ const MENU: { grupo: string; itens: { rota: Rota; label: string; icone: LucideIc
     grupo: 'Digitação de pedidos',
     itens: [
       { rota: 'novo-pedido', label: 'Revisor de pedidos', icone: FilePlus2, ajuda: 'Confira e revise os pedidos que chegaram para liberar' },
-      { rota: 'montagem-pcs', label: 'Montagem do carro', icone: Container, ajuda: 'Monte o carro: organize as peças e cargas do dia' },
+      { rota: 'caixaria', label: 'Caixaria', icone: Package, ajuda: 'Importe os pedidos JBS de caixaria (PDF) e gere o pedido' },
+      { rota: 'montagem-pcs', label: 'Carne com osso', icone: Container, ajuda: 'Monte o carro de carne com osso: organize as peças e cargas do dia' },
       { rota: 'vendas-jbs', label: 'Vendas', icone: ShoppingCart, ajuda: 'Registre uma venda para a JBS e baixe a planilha e o PI' },
       { rota: 'pedidos-emitidos', label: 'Histórico de pedidos', icone: FileText, ajuda: 'Veja os pedidos que já foram emitidos' },
     ],
@@ -397,6 +399,7 @@ export default function App() {
           {rota === 'novo-pedido' && (
             <EmissorPedidoScreen montagem={montagemParaPedido} onMontagemAplicada={limparMontagemParaPedido} />
           )}
+          {rota === 'caixaria' && <EmissorPedidoScreen caixaria />}
           {rota === 'cadastros' && <CadastrosScreen />}
           {rota === 'vendas-jbs' && <VendasJbsScreen />}
           {rota === 'usuarios' && <UsuariosScreen />}

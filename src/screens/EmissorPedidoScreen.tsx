@@ -14,9 +14,11 @@ interface Props {
   /** Carga fechada na Montagem PÇS: entra no formulário uma vez e o App a descarta. */
   montagem?: PedidoDaMontagem | null;
   onMontagemAplicada?: () => void;
+  /** Tela Caixaria: o mesmo formulário, com a importação dos pedidos JBS em cima. */
+  caixaria?: boolean;
 }
 
-export function EmissorPedidoScreen({ montagem = null, onMontagemAplicada }: Props = {}) {
+export function EmissorPedidoScreen({ montagem = null, onMontagemAplicada, caixaria = false }: Props = {}) {
   const [base, setBase] = useState<BaseEmissor | null>(null);
   const [chave, setChave] = useState(0);
   const [erro, setErro] = useState<string | null>(null);
@@ -88,7 +90,7 @@ export function EmissorPedidoScreen({ montagem = null, onMontagemAplicada }: Pro
   }
 
   return (
-    <Formulario key={chave} base={base} onNovo={iniciarNovo} montagem={montagem} onMontagemAplicada={onMontagemAplicada} />
+    <Formulario key={chave} base={base} onNovo={iniciarNovo} montagem={montagem} onMontagemAplicada={onMontagemAplicada} caixaria={caixaria} />
   );
 }
 
@@ -103,7 +105,9 @@ function Formulario({
   onNovo,
   montagem,
   onMontagemAplicada,
+  caixaria,
 }: {
+  caixaria: boolean;
   montagem: PedidoDaMontagem | null;
   onMontagemAplicada?: () => void;
   base: BaseEmissor;
@@ -147,7 +151,7 @@ function Formulario({
       <header className="emissor-cabecalho">
         <div>
           <span className="eyebrow">Digitação de pedidos</span>
-          <h1>Revisor de pedidos</h1>
+          <h1>{caixaria ? 'Caixaria' : 'Revisor de pedidos'}</h1>
         </div>
         <ResumoCarga estado={estado} />
       </header>
@@ -165,7 +169,7 @@ function Formulario({
       )}
 
       <Clonagem dispatch={dispatch} base={base} />
-      <ImportarJbs dispatch={dispatch} base={base} />
+      {caixaria && <ImportarJbs dispatch={dispatch} base={base} />}
       <DadosGerais estado={estado} dispatch={dispatch} base={base} />
 
       <div className="emissor-entregas">
