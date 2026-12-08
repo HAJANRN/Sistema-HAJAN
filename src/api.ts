@@ -106,6 +106,11 @@ export type Carteira =
       media: Record<string, CarteiraMedia>;
     };
 
+export interface DestinatariosEmail {
+  para: string[];
+  cc: string[];
+}
+
 export interface EmissaoResultado {
   ok: boolean;
   pedido: {
@@ -479,6 +484,9 @@ export const api = {
       payload?: ClonePayload;
       outroTipo?: string;
     }>(`/api/emissor/clones/${encodeURIComponent(numero)}?tipo=${encodeURIComponent(tipo)}`),
+  emailCarro: () => request<DestinatariosEmail>('/api/emissor/email-carro'),
+  salvarEmailCarro: (dados: { para: string; cc: string }) =>
+    request<DestinatariosEmail>('/api/emissor/email-carro', { method: 'PUT', body: JSON.stringify(dados) }),
   emitirPedido: (corpo: PedidoEnvio) =>
     request<EmissaoResultado>('/api/emissor/pedidos', {
       method: 'POST',

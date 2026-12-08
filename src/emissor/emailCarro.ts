@@ -70,3 +70,22 @@ export function montarEmailCarro(dados: DadosEmailCarro): { assunto: string; cor
 
   return { assunto, corpo };
 }
+
+/** Link que abre a janela de novo e-mail do Gmail já preenchida. */
+export function linkGmail(email: { para: string; cc: string; assunto: string; corpo: string }): string {
+  const lista = (texto: string) =>
+    texto
+      .split(/[;,\n]+/)
+      .map((e) => e.trim())
+      .filter(Boolean)
+      .join(',');
+  const partes = [
+    'view=cm',
+    'fs=1',
+    `to=${encodeURIComponent(lista(email.para))}`,
+    `cc=${encodeURIComponent(lista(email.cc))}`,
+    `su=${encodeURIComponent(email.assunto)}`,
+    `body=${encodeURIComponent(email.corpo)}`,
+  ];
+  return `https://mail.google.com/mail/?${partes.join('&')}`;
+}

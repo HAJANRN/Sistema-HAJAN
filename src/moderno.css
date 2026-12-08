@@ -921,3 +921,7 @@
 }
 .email-carro textarea { resize: vertical; line-height: 1.5; }
 .email-carro input:focus-visible, .email-carro textarea:focus-visible { outline: 2px solid var(--blue-soft); border-color: var(--blue); }
+
+.email-carro-destinos { display: grid; grid-template-columns: 1fr; gap: 10px; }
+.email-carro-destinos .btn { justify-self: end; }
+
