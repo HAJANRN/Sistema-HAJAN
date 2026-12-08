@@ -13,6 +13,7 @@ import {
   ShoppingCart,
   TriangleAlert,
   Truck,
+  UsersRound,
   type LucideIcon,
 } from 'lucide-react';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
@@ -33,22 +34,12 @@ import { MontagemPcsScreen } from './screens/MontagemPcsScreen';
 import { VendasJbsScreen } from './screens/VendasJbsScreen';
 import { AnomaliasNfScreen } from './screens/AnomaliasNfScreen';
 import { CargasHistoricoScreen } from './screens/CargasHistoricoScreen';
+import { UsuariosScreen } from './screens/UsuariosScreen';
+import { NOME_EQUIPE, podeAbrir, primeiraTela, type Rota } from './acessos';
+import type { Papel } from './types';
 import { api } from './api';
 import { initSync, sair, subscribeSync, syncSnapshot } from './sync';
 import { relativeTime, todayISO } from './utils';
-
-type Rota =
-  | 'novo-pedido'
-  | 'pedidos-emitidos'
-  | 'cargas'
-  | 'montagem-pcs'
-  | 'vendas-jbs'
-  | 'anomalias'
-  | 'logistica-dashboard'
-  | 'contas-pagar'
-  | 'contas-receber'
-  | 'financeiro-dashboard'
-  | 'cadastros';
 
 const ROTA_KEY = 'hajan-rota';
 const MENU_RECOLHIDO_KEY = 'hajan-menu-recolhido';
@@ -83,6 +74,10 @@ const MENU: { grupo: string; itens: { rota: Rota; label: string; icone: LucideIc
     grupo: 'Cadastros',
     itens: [{ rota: 'cadastros', label: 'Cadastros base', icone: Database, ajuda: 'Clientes, produtos, transportadoras e motoristas' }],
   },
+  {
+    grupo: 'Sistema',
+    itens: [{ rota: 'usuarios', label: 'Usuários', icone: UsersRound, ajuda: 'Contas das equipes e o que cada uma acessa' }],
+  },
 ];
 
 const ROTAS = MENU.flatMap((grupo) => grupo.itens.map((item) => item.rota));
@@ -100,7 +95,7 @@ const lerRota = (): Rota => {
 
 export default function App() {
   const [date, setDate] = useState(todayISO());
-  const [rota, setRota] = useState<Rota>(lerRota);
+  const [rotaPedida, setRota] = useState<Rota>(lerRota);
   const [menuRecolhido, setMenuRecolhido] = useState(
     () => localStorage.getItem(MENU_RECOLHIDO_KEY) === '1',
   );
@@ -111,10 +106,16 @@ export default function App() {
   const [sessao, setSessao] = useState<{
     carregada: boolean;
     autenticada: boolean;
+    papel: Papel;
     senhaDefinida: boolean;
     acesso: 'senha' | 'firebase';
     erro: string | null;
-  }>({ carregada: false, autenticada: false, senhaDefinida: false, acesso: 'senha', erro: null });
+  }>({ carregada: false, autenticada: false, papel: 'operacao', senhaDefinida: false, acesso: 'senha', erro: null });
+  /** Tela guardada que a equipe não abre cai em Cargas. */
+  const rota = primeiraTela(sessao.papel, rotaPedida);
+  const menu = MENU.map((grupo) => ({ ...grupo, itens: grupo.itens.filter((item) => podeAbrir(sessao.papel, item.rota)) })).filter(
+    (grupo) => grupo.itens.length > 0,
+  );
   const [erroSaida, setErroSaida] = useState<string | null>(null);
   const sync = useSyncExternalStore(subscribeSync, syncSnapshot);
 
@@ -124,7 +125,8 @@ export default function App() {
       const resultado = await api.session();
       setSessao({
         carregada: true,
-        autenticada: resultado.senhaDefinida && resultado.role === 'administracao',
+        autenticada: resultado.senhaDefinida && resultado.role !== 'operacao',
+        papel: resultado.role,
         senhaDefinida: resultado.senhaDefinida,
         acesso: resultado.acesso === 'firebase' ? 'firebase' : 'senha',
         erro: null,
@@ -178,7 +180,7 @@ export default function App() {
     setErroSaida(null);
     try {
       await sair();
-      setSessao((atual) => ({ ...atual, autenticada: false }));
+      setSessao((atual) => ({ ...atual, autenticada: false, papel: 'operacao' }));
     } catch (cause) {
       setErroSaida(cause instanceof Error ? cause.message : 'Não foi possível encerrar a sessão.');
     }
@@ -219,8 +221,8 @@ export default function App() {
         acesso={sessao.acesso}
         erroSessao={sessao.erro}
         onAuthenticated={() => {
-          setSessao((atual) => ({ ...atual, autenticada: true, senhaDefinida: true }));
           setErroSaida(null);
+          void verificarSessao();
         }}
         onRetry={() => void verificarSessao()}
       />
@@ -258,7 +260,7 @@ export default function App() {
         </div>
 
         <nav className="side-nav" aria-label="Menu do sistema">
-          {MENU.map((grupo) => (
+          {menu.map((grupo) => (
             <div className="side-group" key={grupo.grupo}>
               <span className="side-group-title">{grupo.grupo}</span>
               {grupo.itens.map((item) => (
@@ -280,6 +282,11 @@ export default function App() {
         </nav>
 
         <div className="sidebar-foot">
+          {sessao.papel !== 'operacao' && (
+            <span className="equipe-badge" data-dica={menuRecolhido ? NOME_EQUIPE[sessao.papel] : undefined}>
+              <span className="side-label">{NOME_EQUIPE[sessao.papel]}</span>
+            </span>
+          )}
           {logistica && (
             <span
               className={`conn-badge ${sync.online ? 'online' : 'offline'}`}
@@ -378,6 +385,7 @@ export default function App() {
           )}
           {rota === 'cadastros' && <CadastrosScreen />}
           {rota === 'vendas-jbs' && <VendasJbsScreen />}
+          {rota === 'usuarios' && <UsuariosScreen />}
           {rota === 'montagem-pcs' && openOrderId === null && (
             <MontagemPcsScreen
               pedidoInicial={pedidoMontagem}

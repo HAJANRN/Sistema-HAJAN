@@ -1,4 +1,5 @@
 import { FIREBASE_PROJETO } from './config.js';
+import { EQUIPES } from './equipes.js';
 
 /**
  * Confere o ID token do Firebase Authentication e devolve o papel da pessoa.
@@ -20,7 +21,7 @@ export function definirVerificador(funcao) {
   verificador = funcao;
 }
 
-const PAPEIS = new Set(['administracao', 'operacao']);
+const PAPEIS = new Set(EQUIPES);
 
 /**
  * Papel de quem mandou o token: o da custom claim `papel`, ou 'operacao' para uma conta válida sem

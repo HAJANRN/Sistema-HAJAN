@@ -1,0 +1,40 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { ehEquipe, podeAcessarApi } from '../server/equipes.js';
+
+const casos: [string, string, string, boolean][] = [
+  ['vendas', 'GET', '/vendas-jbs', true],
+  ['logistica', 'GET', '/vendas-jbs', false],
+  ['logistica', 'GET', '/orders', true],
+  ['vendas', 'PATCH', '/orders/7/deliveries/1', true],
+  ['logistica', 'POST', '/emissor/pedidos', true],
+  ['vendas', 'GET', '/montagem-pcs', true],
+  ['logistica', 'GET', '/status', true],
+  ['vendas', 'GET', '/cadastros/clientes', true],
+  ['vendas', 'POST', '/cadastros/clientes', true],
+  ['vendas', 'PATCH', '/cadastros/clientes/3', false],
+  ['vendas', 'DELETE', '/cadastros/clientes/3', false],
+  ['logistica', 'POST', '/cadastros/importar', false],
+  ['logistica', 'POST', '/emissor/importar', false],
+  ['logistica', 'GET', '/settings', true],
+  ['logistica', 'PUT', '/settings', false],
+  ['vendas', 'POST', '/rescan', false],
+  ['vendas', 'POST', '/servidor/reiniciar', false],
+  ['logistica', 'GET', '/usuarios', false],
+  ['logistica', 'GET', '/rota-que-nao-existe', false],
+  ['ti', 'GET', '/usuarios', true],
+  ['ti', 'POST', '/servidor/reiniciar', true],
+  ['administracao', 'PUT', '/settings', true],
+  ['administracao', 'GET', '/rota-que-nao-existe', true],
+  ['operacao', 'GET', '/orders', false],
+];
+
+for (const [papel, metodo, caminho, esperado] of casos) {
+  test(`${papel} ${metodo} ${caminho} → ${esperado ? 'pode' : 'bloqueado'}`, () => {
+    assert.equal(podeAcessarApi(papel, metodo, caminho), esperado);
+  });
+}
+
+test('só as quatro equipes valem como login', () => {
+  assert.deepEqual(['administracao', 'ti', 'logistica', 'vendas', 'operacao', ''].map(ehEquipe), [true, true, true, true, false, false]);
+});

@@ -1,7 +1,7 @@
 export type OrderType = 'CXS' | 'PCS' | 'CHQ' | 'SPG';
 
 /** `operacao` marca entregas e registra anomalias; `administracao` abre importação, ajustes e servidor. */
-export type Papel = 'operacao' | 'administracao';
+export type Papel = 'operacao' | 'administracao' | 'ti' | 'logistica' | 'vendas';
 
 export type DeliveryStatus = 'pendente' | 'em_rota' | 'no_cliente' | 'entregue' | 'recusado';
 

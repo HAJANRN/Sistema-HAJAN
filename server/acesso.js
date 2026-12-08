@@ -11,6 +11,7 @@ import {
   VISITA_DIAS,
   VISITA_TOKEN,
 } from './config.js';
+import { ehEquipe } from './equipes.js';
 
 export const COOKIE_ACESSO = 'expedicao_acesso';
 export const COOKIE_ADMIN = 'expedicao_admin';
@@ -45,19 +46,44 @@ export const headerCookieSair = () =>
 export const headerCookieSessao = (papelConferido) =>
   cookie(COOKIE_SESSAO, papelConferido, ADMIN_HORAS * 3600);
 
-function temCookieValido(req, nome, prefixo) {
+/** Conta das equipes: o cookie guarda só o id; equipe e situação vêm do banco a cada requisição. */
+export const headerCookieUsuario = (id) => cookie(COOKIE_ADMIN, `u-${Number(id)}`, ADMIN_HORAS * 3600);
+
+let resolverUsuario = () => null;
+/** O servidor liga aqui a busca da conta ativa ({ id, papel } ou null). */
+export function definirResolvedorUsuario(funcao) {
+  resolverUsuario = funcao;
+}
+
+/** Cabeça do cookie assinado e dentro do prazo, ou null. */
+function lerCookie(req, nome) {
   const bruto = String(req.headers.cookie ?? '')
     .split(';')
     .map((parte) => parte.trim())
     .find((parte) => parte.startsWith(`${nome}=`))
     ?.slice(nome.length + 1);
-  if (!bruto) return false;
+  if (!bruto) return null;
   const corte = bruto.lastIndexOf('.');
-  if (corte <= 0) return false;
+  if (corte <= 0) return null;
   const conteudo = bruto.slice(0, corte);
-  if (!iguais(bruto.slice(corte + 1), assinar(conteudo))) return false;
+  if (!iguais(bruto.slice(corte + 1), assinar(conteudo))) return null;
   const [cabeca, expira] = conteudo.split('.');
-  return cabeca === prefixo && Number(expira) > Date.now();
+  return Number(expira) > Date.now() ? cabeca : null;
+}
+
+const temCookieValido = (req, nome, prefixo) => lerCookie(req, nome) === prefixo;
+
+/** Id da conta da equipe logada; null para o login mestre ou sem sessão. */
+export function usuarioDaSessao(req) {
+  const id = /^u-(\d+)$/.exec(lerCookie(req, COOKIE_ADMIN) ?? '')?.[1];
+  return id ? Number(id) : null;
+}
+
+function papelDaConta(req) {
+  if (temCookieValido(req, COOKIE_ADMIN, 'admin')) return 'administracao';
+  const id = usuarioDaSessao(req);
+  const conta = id === null ? null : resolverUsuario(id);
+  return conta && ehEquipe(conta.papel) ? conta.papel : 'operacao';
 }
 
 /** Confere o token do link sem vazar tempo de resposta proporcional ao acerto. */
@@ -120,15 +146,15 @@ const noTunel = (endereco) =>
 export function decidir(req) {
   // Modo Firebase: vale só o cookie de sessão emitido depois de conferir o token; IP não conta.
   if (modoFirebase()) {
-    if (temCookieValido(req, COOKIE_SESSAO, 'administracao')) return 'administracao';
-    return 'operacao';
+    const cabeca = lerCookie(req, COOKIE_SESSAO);
+    return ehEquipe(cabeca) ? cabeca : 'operacao';
   }
   if (TUNEL_TAILSCALE && (noTunel(req.socket?.localAddress) || noTunel(req.socket?.remoteAddress))) {
     if (!temCookieValido(req, COOKIE_ACESSO, 'acesso')) return 'negar';
     if (!senhaDefinida()) return 'operacao';
   }
   if (!senhaDefinida()) return 'administracao';
-  return temCookieValido(req, COOKIE_ADMIN, 'admin') ? 'administracao' : 'operacao';
+  return papelDaConta(req);
 }
 
 export function papel(req) {
