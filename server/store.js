@@ -180,10 +180,10 @@ export function initStore() {
   const matchVersion = db
     .prepare("SELECT value FROM meta WHERE key = 'billing_match_version'")
     .get()?.value;
-  if (matchVersion !== '10') {
+  if (matchVersion !== '11') {
     db.exec("UPDATE files SET mtime = -1 WHERE kind = 'faturamento'");
     db.prepare(
-      "INSERT INTO meta (key, value) VALUES ('billing_match_version', '10') ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+      "INSERT INTO meta (key, value) VALUES ('billing_match_version', '11') ON CONFLICT(key) DO UPDATE SET value = excluded.value",
     ).run();
   }
   // "recusada" era o status de anomalia; agora anomalia é só o motivo, independente do status.
@@ -606,6 +606,8 @@ function weightTargetFor(group, orders, namesById, countById, claimed) {
 
 const ZERO_BILLING_DAYS = 10;
 
+const invoiceKey = (invoice) => `${invoice.number}\u0000${invoice.series ?? ''}`;
+
 /**
  * Último recurso: o pedido ainda não tem nenhuma venda faturada e a instrução lista só parte
  * dos clientes da carga (ou o nome sai diferente). Exige rota, data a até 10 dias e ao menos
@@ -618,13 +620,15 @@ function zeroBillingTargetFor(group, orders, namesById, claimed, soldElsewhere) 
   const dates = [...(billing.deliveryDates ?? []), ...(billing.shipDates ?? [])];
   const clients = [...new Set(billing.clients ?? [])].filter(Boolean);
   if (!company || !dates.length || !clients.length) return null;
+  const own = new Set((billing.invoices ?? []).map(invoiceKey));
   const candidates = [];
   for (const order of orders) {
     if (claimed.has(order.id)) continue;
     if (order.type !== 'CXS' && order.type !== 'PCS') continue;
     if ((order.type === 'PCS') !== pcsStyle) continue;
     if (order.route.toUpperCase() !== company) continue;
-    if (soldElsewhere.has(`${order.type}\u0000${order.number}\u0000${order.route}`)) continue;
+    const elsewhere = soldElsewhere.get(`${order.type}\u0000${order.number}\u0000${order.route}`) ?? [];
+    if (elsewhere.length && !elsewhere.some((key) => own.has(key))) continue;
     const pool = namesById.get(order.id) ?? [];
     const hits = matchedNames(clients, pool).length;
     if (!hits) continue;
@@ -819,6 +823,35 @@ function mergeBillings(list, { combine = 'max' } = {}) {
   };
 }
 
+/**
+ * Linha sem número de nota é um retrato antigo da instrução. Quando as notas dela já estão em
+ * outro pedido da mesma unidade, o retrato apontava para o pedido errado e sai.
+ */
+function dropStaleSnapshots() {
+  const rows = db
+    .prepare('SELECT b.order_id, b.source_file, b.data, o.type, o.number, o.route FROM billing b JOIN orders o ON o.id = b.order_id')
+    .all()
+    .map((row) => {
+      const data = JSON.parse(row.data);
+      return {
+        ...row,
+        load: `${row.route} ${data.instructionCode ?? ''}`,
+        truck: `${row.type} ${row.number}`,
+        code: data.instructionCode,
+        invoiced: Boolean(data.invoices?.length),
+      };
+    });
+  const remove = db.prepare('DELETE FROM billing WHERE order_id = ? AND source_file = ?');
+  let removed = 0;
+  for (const row of rows) {
+    if (row.invoiced || !row.code) continue;
+    const invoiced = rows.filter((other) => other.invoiced && other.load === row.load);
+    if (!invoiced.length || invoiced.some((other) => other.truck === row.truck)) continue;
+    removed += remove.run(row.order_id, row.source_file).changes;
+  }
+  return removed;
+}
+
 /** Grava o resumo do faturamento por pedido, sem tocar no status das entregas. */
 export function applyBilling(sourceFile, parsed) {
   const orders = db
@@ -849,8 +882,9 @@ export function applyBilling(sourceFile, parsed) {
     }
   }
 
-  // pedido com venda já faturada por outro arquivo fica fora da exceção de último recurso
-  const soldElsewhere = new Set();
+  // pedido com venda de OUTRAS notas em outro arquivo fica fora da exceção de último recurso;
+  // exportação que repete alguma nota é a mesma venda (parcial ou completa, em qualquer ordem)
+  const soldElsewhere = new Map();
   for (const row of db
     .prepare(
       `SELECT o.type, o.number, o.route, b.data
@@ -865,7 +899,8 @@ export function applyBilling(sourceFile, parsed) {
       continue;
     }
     if (data?.hasSales && (data.kg ?? 0) > 0) {
-      soldElsewhere.add(`${row.type}\u0000${row.number}\u0000${row.route}`);
+      const key = `${row.type}\u0000${row.number}\u0000${row.route}`;
+      soldElsewhere.set(key, [...(soldElsewhere.get(key) ?? []), ...(data.invoices ?? []).map(invoiceKey)]);
     }
   }
 
@@ -985,6 +1020,7 @@ export function applyBilling(sourceFile, parsed) {
           .run(sourceFile, ...keep)
       : db.prepare('DELETE FROM billing WHERE source_file = ?').run(sourceFile);
     if (removed.changes) changed = true;
+    if (dropStaleSnapshots()) changed = true;
     db.exec('COMMIT');
   } catch (error) {
     db.exec('ROLLBACK');
@@ -1138,7 +1174,7 @@ const billingOf = (orderIds) => {
  * o que o escritório digitou à mão nunca é sobrescrito e volta a aparecer se o faturamento sumir.
  */
 /** Instrução e placas tiradas das notas do Drive, para pedidos ainda sem faturamento. */
-function instrucoesDasNotasDrive(orders) {
+function instrucoesDasNotasDrive(orders, usadas) {
   try {
     const notas = db
       .prepare(`SELECT inst_filial, emissao, destinatario, placa_veiculo FROM notas_drive
@@ -1149,7 +1185,7 @@ function instrucoesDasNotasDrive(orders) {
     for (const row of db.prepare('SELECT order_id, name FROM deliveries').all()) {
       nomes.set(row.order_id, [...(nomes.get(row.order_id) ?? []), row.name]);
     }
-    return instrucoesPelasNotas(orders, nomes, notas, matchedNames);
+    return instrucoesPelasNotas(orders, nomes, notas, matchedNames, usadas);
   } catch (erro) {
     if (/no such table/i.test(String(erro?.message))) return new Map();
     throw erro;
@@ -1163,7 +1199,7 @@ export function refreshAutoFields() {
   const billingByOrder = billingByOrderFromRows(billingRows);
   const orders = db
     .prepare(
-      `SELECT id, number, ship_date, delivery_date, plates, plates_auto, branch_instruction, branch_instruction_auto FROM orders`,
+      `SELECT id, type, number, route, ship_date, delivery_date, plates, plates_auto, branch_instruction, branch_instruction_auto FROM orders`,
     )
     .all();
   const update = db.prepare(`
@@ -1171,7 +1207,10 @@ export function refreshAutoFields() {
     WHERE id = ?
   `);
 
-  const pelasNotas = instrucoesDasNotasDrive(orders.filter((o) => !instructionTextOf(billingByOrder.get(o.id))));
+  const pelasNotas = instrucoesDasNotasDrive(
+    orders.filter((o) => !instructionTextOf(billingByOrder.get(o.id))),
+    new Set([...billingByOrder.values()].map(instructionTextOf).filter(Boolean)),
+  );
   let changed = false;
   db.exec('BEGIN');
   try {
