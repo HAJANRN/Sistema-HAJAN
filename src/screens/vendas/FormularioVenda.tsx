@@ -134,6 +134,7 @@ export function FormularioVenda({ inicial, editando, base, onSalvar, onCancelar 
     >
       <section className="card emissor-bloco">
         <h2>{editando ? 'Alterar venda' : 'Nova venda'}</h2>
+        <p className="hint">Preencha em três passos: dados da venda, clientes e, por último, os produtos com as quantidades.</p>
         <div className="emissor-grade">
           <label>
             <span>Embarque</span>
@@ -144,7 +145,7 @@ export function FormularioVenda({ inicial, editando, base, onSalvar, onCancelar 
             <input required placeholder="ITB" {...campo('empresa')} />
           </label>
           <label>
-            <span>Pedido mãe</span>
+            <span>Número do pedido mãe</span>
             <input inputMode="numeric" {...campo('pedido_mae')} />
           </label>
           <label>
@@ -166,7 +167,7 @@ export function FormularioVenda({ inicial, editando, base, onSalvar, onCancelar 
             + Cliente
           </button>
         </div>
-        <p className="hint">Até {MAX_CLIENTES} clientes por planilha. Digite o terceiro cód ou o nome e escolha na lista.</p>
+        <p className="hint">Até {MAX_CLIENTES} clientes por venda. Digite o código ou o nome e escolha na lista.</p>
         <datalist id="vendas-clientes">
           {base?.clientes.map((c) => <option key={c.codigo} value={`${c.codigo} - ${c.nome}`} />)}
         </datalist>
@@ -187,7 +188,7 @@ export function FormularioVenda({ inicial, editando, base, onSalvar, onCancelar 
                 )}
               </legend>
               <label>
-                <span>Terceiro cód</span>
+                <span>Código do cliente</span>
                 <input
                   list="vendas-clientes"
                   required
@@ -202,7 +203,7 @@ export function FormularioVenda({ inicial, editando, base, onSalvar, onCancelar 
                 <input value={cliente.loja} onChange={(event) => mudarCliente(i, { loja: event.target.value })} />
               </label>
               <label>
-                <span>Pedido cliente</span>
+                <span>Nº do pedido do cliente</span>
                 <input
                   value={cliente.pedido_cliente}
                   onChange={(event) => mudarCliente(i, { pedido_cliente: event.target.value })}
@@ -232,13 +233,13 @@ export function FormularioVenda({ inicial, editando, base, onSalvar, onCancelar 
           <table>
             <thead>
               <tr>
-                <th>Cód JBS</th>
+                <th>Código do produto</th>
                 <th>Nome</th>
                 <th>Preço (R$)</th>
-                <th>Cód un.</th>
+                <th title="Define como o preço e o volume são calculados">Tipo</th>
                 <th>Unidade</th>
-                <th>Mín</th>
-                <th>Máx</th>
+                <th>Mínimo</th>
+                <th>Máximo</th>
                 {venda.clientes.map((c, i) => (
                   <th key={i} className="num" title={c.nome || undefined}>
                     {c.terceiro || `Cliente ${i + 1}`}
@@ -255,7 +256,7 @@ export function FormularioVenda({ inicial, editando, base, onSalvar, onCancelar 
                     <input
                       className="vendas-codigo"
                       list="vendas-produtos"
-                      aria-label={`Cód JBS do produto ${i + 1}`}
+                      aria-label={`Código do produto ${i + 1}`}
                       value={item.codigo}
                       onChange={(event) => mudarItem(i, { codigo: event.target.value, nome: '' })}
                       onBlur={(event) => confirmarProduto(i, event.target.value)}
@@ -287,7 +288,7 @@ export function FormularioVenda({ inicial, editando, base, onSalvar, onCancelar 
                       <option value="">—</option>
                       {CODIGOS_UNIDADE.map((u) => (
                         <option key={u.valor} value={u.valor} title={u.rotulo}>
-                          {u.valor}
+                          {u.rotulo}
                         </option>
                       ))}
                     </select>
@@ -360,7 +361,7 @@ export function FormularioVenda({ inicial, editando, base, onSalvar, onCancelar 
           </table>
         </div>
         <p className="hint">
-          Cód un.: {CODIGOS_UNIDADE.map((u) => u.rotulo).join(' · ')}. Até {MAX_PRODUTOS} produtos por planilha.
+          O tipo define como o preço e o volume são calculados. Até {MAX_PRODUTOS} produtos por venda.
         </p>
       </section>
 
@@ -371,7 +372,7 @@ export function FormularioVenda({ inicial, editando, base, onSalvar, onCancelar 
       )}
       <div className="emissor-acoes">
         <button type="submit" className="btn" disabled={salvando}>
-          {salvando ? 'Salvando…' : 'Salvar e baixar Excel'}
+          {salvando ? 'Salvando…' : 'Salvar e baixar planilha e PI'}
         </button>
         <button type="button" className="btn ghost" onClick={onCancelar} disabled={salvando}>
           Cancelar
