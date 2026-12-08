@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { montarEmailCarro } from '../src/emissor/emailCarro.ts';
+import { linkGmail, montarEmailCarro } from '../src/emissor/emailCarro.ts';
 
 const base = {
   numero: '2657',
@@ -37,4 +37,12 @@ test('carreta e uma entrega só', () => {
 test('sem sigla no nome do arquivo usa a unidade informada', () => {
   const { assunto } = montarEmailCarro({ ...base, arquivo: 'pedido.pdf', sigla: 'TCM' });
   assert.equal(assunto, 'Vendedor 1677169 - Pedido Hajan PÇS nº 2657 Embarque TCM 05/12/26');
+});
+
+test('link do Gmail leva Para e Cc separados por vírgula', () => {
+  const url = new URL(linkGmail({ para: 'a@exemplo.com', cc: 'b@exemplo.com; c@exemplo.com', assunto: 'Assunto', corpo: 'Linha 1\nLinha 2' }));
+  assert.equal(url.searchParams.get('to'), 'a@exemplo.com');
+  assert.equal(url.searchParams.get('cc'), 'b@exemplo.com,c@exemplo.com');
+  assert.equal(url.searchParams.get('su'), 'Assunto');
+  assert.equal(url.searchParams.get('body'), 'Linha 1\nLinha 2');
 });

@@ -3,6 +3,7 @@ import path from 'node:path';
 import express from 'express';
 import { CLONES_DIR, DB_FILE, PDF_DIRS, PDF_LOCAL_DIR } from './config.js';
 import { gravar, ler, responderSemBanco } from './emissorBanco.js';
+import { lerDestinatarios, prepararEmailCarro, salvarDestinatarios } from './emailCarroDestinatarios.js';
 import { carteira } from './emissorCarteira.js';
 import { gerarPdf } from './emissorPdf.js';
 import {
@@ -81,6 +82,24 @@ router.get('/base', (req, res) => {
     });
   } catch (erro) {
     responderErro(res, erro, 'não consegui ler a base do emissor');
+  }
+});
+
+/** Destinatários fixos do e-mail do carro de peças. */
+router.get('/email-carro', (req, res) => {
+  try {
+    res.json(lerDestinatarios(prepararEmailCarro(gravar())));
+  } catch (erro) {
+    responderErro(res, erro, 'não consegui ler os destinatários');
+  }
+});
+
+router.put('/email-carro', (req, res) => {
+  try {
+    res.json(salvarDestinatarios(prepararEmailCarro(gravar()), req.body ?? {}));
+  } catch (erro) {
+    if (erro?.status === 400) return res.status(400).json({ error: erro.message });
+    responderErro(res, erro, 'não consegui gravar os destinatários');
   }
 });
 
