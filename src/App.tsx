@@ -38,6 +38,7 @@ import { AnomaliasNfScreen } from './screens/AnomaliasNfScreen';
 import { CargasHistoricoScreen } from './screens/CargasHistoricoScreen';
 import { UsuariosScreen } from './screens/UsuariosScreen';
 import { TrocarSenha } from './screens/TrocarSenha';
+import { Notificacoes } from './screens/Notificacoes';
 import { NOME_EQUIPE, podeAbrir, primeiraTela, type Rota } from './acessos';
 import type { Papel } from './types';
 import { api } from './api';
@@ -339,6 +340,7 @@ export default function App() {
             <span>{TITULOS[rota].grupo}</span>
             <h1>{TITULOS[rota].titulo}</h1>
           </div>
+          <Notificacoes onAbrir={(nova) => podeAbrir(sessao.papel, nova) && navegar(nova)} />
         </header>
 
         {erroSaida && (

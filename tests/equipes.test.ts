@@ -48,3 +48,8 @@ test('qualquer equipe pode trocar a própria senha', () => {
   assert.equal(podeAcessarApi('vendas', 'POST', '/minha-senha'), true);
   assert.equal(podeAcessarApi('logistica', 'POST', '/minha-senha'), true);
 });
+
+test('qualquer equipe lê as próprias notificações', () => {
+  assert.equal(podeAcessarApi('vendas', 'GET', '/notificacoes'), true);
+  assert.equal(podeAcessarApi('logistica', 'POST', '/notificacoes/lidas'), true);
+});
