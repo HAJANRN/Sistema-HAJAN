@@ -53,3 +53,13 @@
   background: var(--surface); color: var(--ink); font: inherit;
 }
 .vendas-dialogo input:focus-visible { outline: 2px solid var(--blue-soft); border-color: var(--blue); }
+
+/* Layout: segue os blocos do Emissor (emissor-bloco, emissor-grade, emissor-acoes) */
+.vendas-form .emissor-bloco { gap: 14px; }
+.vendas-lista tbody tr, .vendas-tabela tbody tr { transition: background 0.12s ease; }
+.vendas-lista tbody tr:hover, .vendas-tabela tbody tr:hover { background: var(--surface-2); }
+.vendas-lista td, .vendas-tabela td { padding: 9px 8px; }
+.vendas-tabela tfoot th.num { font-size: 13px; color: var(--ink); }
+.vendas-form .emissor-acoes { justify-content: flex-end; padding-top: 4px; }
+.vendas-form .emissor-acoes .btn { min-width: 180px; justify-content: center; }
+.vendas-topo .btn { min-width: 140px; justify-content: center; }

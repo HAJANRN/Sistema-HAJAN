@@ -110,7 +110,6 @@ export function VendasJbsScreen() {
       <div className="card vendas-topo">
         <div>
           <h2>Vendas</h2>
-          <p className="hint">Cadastre cada venda para a JBS. Ao salvar, o sistema baixa a planilha e o PI para você enviar.</p>
         </div>
         <button type="button" className="btn" onClick={() => setEdicao({ id: null, venda: vendaVazia(todayISO()) })}>
           Nova venda

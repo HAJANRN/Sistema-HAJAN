@@ -134,7 +134,6 @@ export function FormularioVenda({ inicial, editando, base, onSalvar, onCancelar 
     >
       <section className="card emissor-bloco">
         <h2>{editando ? 'Alterar venda' : 'Nova venda'}</h2>
-        <p className="hint">Preencha em três passos: dados da venda, clientes e, por último, os produtos com as quantidades.</p>
         <div className="emissor-grade">
           <label>
             <span>Embarque</span>
@@ -360,9 +359,6 @@ export function FormularioVenda({ inicial, editando, base, onSalvar, onCancelar 
             </tfoot>
           </table>
         </div>
-        <p className="hint">
-          O tipo define como o preço e o volume são calculados. Até {MAX_PRODUTOS} produtos por venda.
-        </p>
       </section>
 
       {erro && (
