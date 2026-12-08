@@ -14,9 +14,11 @@ interface Props {
   /** Carga fechada na Montagem PÇS: entra no formulário uma vez e o App a descarta. */
   montagem?: PedidoDaMontagem | null;
   onMontagemAplicada?: () => void;
+  /** Tela Caixaria: o mesmo formulário, com a importação dos pedidos JBS em cima. */
+  caixaria?: boolean;
 }
 
-export function EmissorPedidoScreen({ montagem = null, onMontagemAplicada }: Props = {}) {
+export function EmissorPedidoScreen({ montagem = null, onMontagemAplicada, caixaria = false }: Props = {}) {
   const [base, setBase] = useState<BaseEmissor | null>(null);
   const [chave, setChave] = useState(0);
   const [erro, setErro] = useState<string | null>(null);
@@ -88,7 +90,7 @@ export function EmissorPedidoScreen({ montagem = null, onMontagemAplicada }: Pro
   }
 
   return (
-    <Formulario key={chave} base={base} onNovo={iniciarNovo} montagem={montagem} onMontagemAplicada={onMontagemAplicada} />
+    <Formulario key={chave} base={base} onNovo={iniciarNovo} montagem={montagem} onMontagemAplicada={onMontagemAplicada} caixaria={caixaria} />
   );
 }
 
@@ -103,7 +105,9 @@ function Formulario({
   onNovo,
   montagem,
   onMontagemAplicada,
+  caixaria,
 }: {
+  caixaria: boolean;
   montagem: PedidoDaMontagem | null;
   onMontagemAplicada?: () => void;
   base: BaseEmissor;
@@ -111,7 +115,6 @@ function Formulario({
 }) {
   const [estado, dispatch] = useReducer(reduzir, base, estadoInicial);
   const [daMontagem, setDaMontagem] = useState<string | null>(null);
-  const [verJbs, setVerJbs] = useState(false);
   const aplicada = useRef(false);
 
   // A carga da montagem entra como um clone: número, A/C, local e unidade continuam os do
@@ -148,7 +151,7 @@ function Formulario({
       <header className="emissor-cabecalho">
         <div>
           <span className="eyebrow">Digitação de pedidos</span>
-          <h1>Revisor de pedidos</h1>
+          <h1>{caixaria ? 'Caixaria' : 'Revisor de pedidos'}</h1>
         </div>
         <ResumoCarga estado={estado} />
       </header>
@@ -166,15 +169,7 @@ function Formulario({
       )}
 
       <Clonagem dispatch={dispatch} base={base} />
-      <div className="emissor-jbs-abrir">
-        <button type="button" className={`btn${verJbs ? '' : ' ghost'}`} aria-expanded={verJbs} onClick={() => setVerJbs((v) => !v)}>
-          {verJbs ? 'Fechar caixaria JBS' : 'Caixaria JBS'}
-        </button>
-      </div>
-      {/* Fica montado escondido: fechar não perde o PDF já lido. */}
-      <div hidden={!verJbs}>
-        <ImportarJbs dispatch={dispatch} base={base} />
-      </div>
+      {caixaria && <ImportarJbs dispatch={dispatch} base={base} />}
       <DadosGerais estado={estado} dispatch={dispatch} base={base} />
 
       <div className="emissor-entregas">
