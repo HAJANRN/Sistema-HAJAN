@@ -28,7 +28,7 @@ import type {
 export interface CadastroCampo {
   nome: string;
   rotulo: string;
-  tipo: 'texto' | 'codigo' | 'enum' | 'numero' | 'inteiro' | 'booleano' | 'data' | 'uf' | 'cnpj' | 'cpf' | 'placa' | 'ncm' | 'email' | 'ref';
+  tipo: 'texto' | 'codigo' | 'enum' | 'numero' | 'inteiro' | 'booleano' | 'data' | 'uf' | 'cnpj' | 'cpf' | 'placa' | 'ncm' | 'email' | 'emails' | 'ref';
   obrigatorio: boolean;
   opcoes?: { valor: string; rotulo: string }[];
   ref?: string;
