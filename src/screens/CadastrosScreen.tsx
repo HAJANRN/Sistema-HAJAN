@@ -643,7 +643,7 @@ function CampoFormulario({
         ))}
       </select>
     );
-  } else if (campo.max != null && campo.max > 200 && campo.tipo === 'texto') {
+  } else if (campo.max != null && campo.max > 200 && (campo.tipo === 'texto' || campo.tipo === 'emails')) {
     controle = (
       <textarea id={id} value={valor} maxLength={campo.max} rows={3} onChange={(evento) => onChange(evento.target.value)} />
     );

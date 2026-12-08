@@ -129,6 +129,14 @@ function normalizarCampo(campo, valor) {
       if (ncm.length !== 8) throw erro400(`${campo.rotulo}: NCM tem 8 dígitos`);
       return ncm;
     }
+    case 'emails': {
+      const lista = [...new Set(texto.toLowerCase().split(/[;,\s]+/).filter(Boolean))];
+      const errado = lista.find((email) => !/^[^@<>]+@[^@<>]+\.[^@<>]+$/.test(email));
+      if (errado) throw erro400(`${campo.rotulo}: e-mail inválido: ${errado}`);
+      const junto = lista.join('; ');
+      if (junto.length > campo.max) throw erro400(`${campo.rotulo}: no máximo ${campo.max} caracteres`);
+      return junto || null;
+    }
     case 'email':
       if (texto.length > 120 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(texto)) throw erro400(`${campo.rotulo}: e-mail inválido`);
       return texto.toLowerCase();
@@ -251,9 +259,10 @@ export const ENTIDADES = {
       texto('cidade', 'Cidade', { max: 80 }),
       { nome: 'uf', rotulo: 'UF', tipo: 'uf' },
       texto('critica', 'Crítica (Emissor)', { max: 10 }),
+      { nome: 'emails', rotulo: 'E-mails (separe por ; ou um por linha)', tipo: 'emails', max: 1000 },
       texto('observacao', 'Observação', { max: 500 }),
     ],
-    busca: ['sigla', 'nome', 'cidade'],
+    busca: ['sigla', 'nome', 'cidade', 'emails'],
     ordem: 'nome COLLATE NOCASE',
     unicos: ['sigla', 'cnpj'],
   },
