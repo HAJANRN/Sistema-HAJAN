@@ -123,6 +123,8 @@ export function FormularioVenda({ inicial, editando, base, onSalvar, onCancelar 
     setSalvando(false);
   };
 
+  const nomeCurto = (nome: string): string => nome.replace(/\s*\(\d+\)\s*$/, '');
+
   return (
     <>
     <form
@@ -166,7 +168,6 @@ export function FormularioVenda({ inicial, editando, base, onSalvar, onCancelar 
             + Cliente
           </button>
         </div>
-        <p className="hint">Até {MAX_CLIENTES} clientes por venda. Digite o código ou o nome e escolha na lista.</p>
         <datalist id="vendas-clientes">
           {base?.clientes.map((c) => <option key={c.codigo} value={`${c.codigo} - ${c.nome}`} />)}
         </datalist>
@@ -197,6 +198,7 @@ export function FormularioVenda({ inicial, editando, base, onSalvar, onCancelar 
                 />
               </label>
               {cliente.nome && <small className="vendas-nome">{cliente.nome}</small>}
+              <div className="vendas-cliente-linha">
               <label>
                 <span>Loja</span>
                 <input value={cliente.loja} onChange={(event) => mudarCliente(i, { loja: event.target.value })} />
@@ -208,6 +210,7 @@ export function FormularioVenda({ inicial, editando, base, onSalvar, onCancelar 
                   onChange={(event) => mudarCliente(i, { pedido_cliente: event.target.value })}
                 />
               </label>
+              </div>
             </fieldset>
           ))}
         </div>
@@ -233,15 +236,16 @@ export function FormularioVenda({ inicial, editando, base, onSalvar, onCancelar 
             <thead>
               <tr>
                 <th>Código do produto</th>
-                <th>Nome</th>
+                <th className="vendas-col-nome">Nome</th>
                 <th>Preço (R$)</th>
                 <th title="Define como o preço e o volume são calculados">Tipo</th>
                 <th>Unidade</th>
                 <th>Mínimo</th>
                 <th>Máximo</th>
                 {venda.clientes.map((c, i) => (
-                  <th key={i} className="num" title={c.nome || undefined}>
-                    {c.terceiro || `Cliente ${i + 1}`}
+                  <th key={i} className="num vendas-th-cliente" title={c.nome || undefined}>
+                    {c.nome && <span className="vendas-th-nome">{nomeCurto(c.nome)}</span>}
+                    <span className="vendas-th-cod">{c.terceiro || `Cliente ${i + 1}`}</span>
                   </th>
                 ))}
                 <th className="num">Total</th>
@@ -280,6 +284,7 @@ export function FormularioVenda({ inicial, editando, base, onSalvar, onCancelar 
                   </td>
                   <td>
                     <select
+                      className="vendas-tipo"
                       aria-label={`Código da unidade do produto ${i + 1}`}
                       value={item.unidade_cod}
                       onChange={(event) => mudarItem(i, { unidade_cod: event.target.value })}
@@ -353,7 +358,7 @@ export function FormularioVenda({ inicial, editando, base, onSalvar, onCancelar 
                     {totalCliente(venda, ci).toLocaleString('pt-BR')}
                   </th>
                 ))}
-                <th className="num">{totalVenda(venda).toLocaleString('pt-BR')}</th>
+                <th className="num vendas-total-geral">{totalVenda(venda).toLocaleString('pt-BR')}</th>
                 <th />
               </tr>
             </tfoot>
