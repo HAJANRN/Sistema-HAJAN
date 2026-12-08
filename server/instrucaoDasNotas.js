@@ -33,17 +33,21 @@ function agruparNotas(notas) {
   return grupos;
 }
 
-/** Melhor pedido (por número) para uma instrução, ou null se não houver ou empatar. */
-function melhorNumero(grupo, pedidos, nomesPorPedido, casar) {
+// O número se repete entre séries e unidades; só as revisões (mesmo tipo e unidade) são o mesmo pedido.
+const chaveDoPedido = (p) => `${p.type}|${p.number}|${p.route}`;
+
+/** Melhor pedido para uma instrução, ou null se não houver ou empatar. */
+function melhorPedido(grupo, pedidos, nomesPorPedido, casar) {
   const clientes = [...grupo.clientes];
-  const porNumero = new Map();
+  const porPedido = new Map();
   for (const p of pedidos) {
     const dias = distanciaDias(grupo.emissao, p);
     if (dias > JANELA_DIAS) continue;
     if (casar(clientes, nomesPorPedido.get(p.id) ?? []).length !== clientes.length) continue;
-    porNumero.set(p.number, Math.min(porNumero.get(p.number) ?? Infinity, dias));
+    const chave = chaveDoPedido(p);
+    porPedido.set(chave, Math.min(porPedido.get(chave) ?? Infinity, dias));
   }
-  const ordenados = [...porNumero].sort((a, b) => a[1] - b[1]);
+  const ordenados = [...porPedido].sort((a, b) => a[1] - b[1]);
   if (!ordenados.length || (ordenados[1] && ordenados[1][1] === ordenados[0][1])) return null;
   return ordenados[0][0];
 }
@@ -51,17 +55,20 @@ function melhorNumero(grupo, pedidos, nomesPorPedido, casar) {
 /**
  * @returns {Map<string, {instrucao: string, placas: string|null}>} por id do pedido.
  * `casar(nomes, pool)` devolve os nomes encontrados no pool (mesma regra do resto do sistema).
+ * `usadas` são as instruções que o faturamento já deu a algum pedido.
  */
-export function instrucoesPelasNotas(pedidos, nomesPorPedido, notas, casar) {
-  const escolhas = new Map(); // número do pedido -> grupos candidatos
+export function instrucoesPelasNotas(pedidos, nomesPorPedido, notas, casar, usadas = new Set()) {
+  const ocupadas = new Set([...usadas].map((u) => Number(soDigitos(u))));
+  const escolhas = new Map(); // chave do pedido -> grupos candidatos
   for (const grupo of agruparNotas(notas).values()) {
-    const numero = melhorNumero(grupo, pedidos, nomesPorPedido, casar);
-    if (numero == null) continue;
-    escolhas.set(numero, [...(escolhas.get(numero) ?? []), grupo]);
+    if (ocupadas.has(Number(grupo.inst))) continue;
+    const chave = melhorPedido(grupo, pedidos, nomesPorPedido, casar);
+    if (chave == null) continue;
+    escolhas.set(chave, [...(escolhas.get(chave) ?? []), grupo]);
   }
   const resultado = new Map();
   for (const p of pedidos) {
-    const grupos = escolhas.get(p.number);
+    const grupos = escolhas.get(chaveDoPedido(p));
     if (grupos?.length !== 1) continue; // duas instruções para o mesmo pedido: ambíguo
     const [g] = grupos;
     resultado.set(p.id, { instrucao: formatarInstrucao(g.inst), placas: g.placas.size ? [...g.placas].join(' / ') : null });

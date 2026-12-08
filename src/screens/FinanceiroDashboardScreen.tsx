@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '../db';
-import { titulosDe } from '../financeiro';
+import { notasUnicas, titulosDe } from '../financeiro';
 import { fmtMoney } from '../utils';
 import { PERIODOS, limites, type Periodo } from '../periodo';
 
@@ -43,12 +43,10 @@ export function FinanceiroDashboardScreen() {
     }
 
     let devolvido = 0;
-    for (const pedido of pedidos ?? []) {
-      for (const nota of pedido.billing?.invoices ?? []) {
-        if (nota.kind !== 'devolucao') continue;
-        const data = nota.date ?? pedido.billing?.billedAt ?? null;
-        if (data && data >= de && data <= ate) devolvido += nota.value;
-      }
+    for (const { pedido, nota } of notasUnicas(pedidos ?? [])) {
+      if (nota.kind !== 'devolucao') continue;
+      const data = nota.date ?? pedido.billing?.billedAt ?? null;
+      if (data && data >= de && data <= ate) devolvido += nota.value;
     }
 
     const meses = ultimosMeses(6).map((mes) => {
