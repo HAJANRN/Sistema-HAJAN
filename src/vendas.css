@@ -63,3 +63,38 @@
 .vendas-form .emissor-acoes { justify-content: flex-end; padding-top: 4px; }
 .vendas-form .emissor-acoes .btn { min-width: 180px; justify-content: center; }
 .vendas-topo .btn { min-width: 140px; justify-content: center; }
+
+/* Formulário de venda: seções em cartão, no padrão dos painéis do sistema */
+.vendas-form > .card {
+  background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-lg);
+  box-shadow: var(--shadow); padding: 20px 22px;
+}
+.vendas-form > .card > h2, .vendas-form .vendas-titulo h2 { font-size: 15px; letter-spacing: -0.01em; }
+.vendas-form .emissor-grade label > span, .vendas-cliente label > span { font-size: 11.5px; font-weight: 600; color: var(--muted); }
+.vendas-form input, .vendas-form select { min-height: 36px; border-radius: 9px; transition: border-color 0.12s ease, background 0.12s ease; }
+.vendas-form input:hover, .vendas-form select:hover { border-color: var(--muted); }
+
+.vendas-clientes { grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); }
+.vendas-cliente { padding: 12px 14px 14px; background: var(--surface-2); border-radius: var(--radius-sm); transition: border-color 0.12s ease, box-shadow 0.12s ease; }
+.vendas-cliente:focus-within { border-color: var(--blue); box-shadow: 0 0 0 3px var(--blue-soft); }
+.vendas-cliente legend { padding: 2px 8px; border-radius: 6px; background: var(--surface); border: 1px solid var(--line); }
+.vendas-nome { margin-top: -2px; font-weight: 600; color: var(--ink); }
+.vendas-cliente-linha { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+
+.vendas-tabela { border: 1px solid var(--line); border-radius: var(--radius-sm); }
+.vendas-tabela thead th { background: var(--surface-2); vertical-align: bottom; }
+.vendas-col-nome { width: 100%; }
+.vendas-tipo { max-width: 190px; text-overflow: ellipsis; }
+.vendas-th-cliente { min-width: 100px; }
+.vendas-th-nome {
+  display: block; max-width: 140px; margin-left: auto; overflow: hidden; text-overflow: ellipsis;
+  white-space: nowrap; text-transform: none; letter-spacing: 0; color: var(--ink-2);
+}
+.vendas-th-cod { display: block; font-variant-numeric: tabular-nums; }
+.vendas-tabela tfoot th { background: var(--surface-2); padding: 10px 8px; }
+.vendas-tabela tfoot .vendas-total-geral { font-size: 15px; font-weight: 700; color: var(--ink); }
+
+.vendas-form .emissor-acoes {
+  position: sticky; bottom: 0; z-index: 5; margin: 0 -2px; padding: 12px 0;
+  background: linear-gradient(to top, var(--paper) 70%, transparent);
+}
