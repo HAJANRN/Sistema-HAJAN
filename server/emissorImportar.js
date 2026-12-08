@@ -5,7 +5,7 @@ import express from 'express';
 import XLSX from 'xlsx';
 import { BACKUP_DIR } from './config.js';
 import { gravar, responderSemBanco } from './emissorBanco.js';
-import { pesoPadraoDaPeca } from './pesoPecas.js';
+import { pesoPadraoDaPeca, unificarPecas } from './pesoPecas.js';
 
 export const router = express.Router();
 
@@ -281,7 +281,7 @@ const TABELAS = {
   },
 };
 
-function backupDoBanco(db) {
+export function backupDoBanco(db) {
   fs.mkdirSync(BACKUP_DIR, { recursive: true });
   // o timestamp com ms pode repetir em dois POSTs simultâneos e o VACUUM INTO recusa destino
   // existente; o sufixo aleatório desempata sem atrapalhar a ordem (o carimbo vem primeiro)
@@ -379,6 +379,8 @@ router.post('/importar', corpoDaImportacao, async (req, res) => {
         for (const registro of registros) inserir.run(...config.valores(registro));
         contagens[tipo] = registros.length;
       }
+      // A planilha antiga traz a mesma peça duas vezes ("204" em kg e "-204" em pç).
+      if (planilhas.produtos) contagens.produtos -= unificarPecas(db);
       db.exec('COMMIT');
     } catch (erro) {
       try {

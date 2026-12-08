@@ -39,7 +39,7 @@ import {
 } from './acesso.js';
 import { router as emissorRouter } from './emissor.js';
 import { router as emissorPedidosRouter } from './emissorPedidos.js';
-import { router as emissorImportarRouter } from './emissorImportar.js';
+import { backupDoBanco, router as emissorImportarRouter } from './emissorImportar.js';
 import { router as emissorJbsRouter } from './emissorJbs.js';
 import { router as notasRouter } from './notasRoutes.js';
 import { router as cadastrosRouter } from './cadastrosRoutes.js';
@@ -54,7 +54,7 @@ import { ehEquipe, podeAcessarApi } from './equipes.js';
 import { criarRouterSincronia } from './sincronia.js';
 import { iniciarCadastros } from './cadastros.js';
 import { gravar as gravarEmissor } from './emissorBanco.js';
-import { aplicarPesosNasMontagens, aplicarPesosPadrao } from './pesoPecas.js';
+import { aplicarPesosNasMontagens, aplicarPesosPadrao, paresDePecas, unificarPecas } from './pesoPecas.js';
 import { iniciarNotasDrive } from './driveNotas.js';
 import { iniciarInstrucoesDrive } from './driveInstrucoes.js';
 import { getScanState, scanAll, startWatch } from './importer.js';
@@ -723,6 +723,15 @@ const server = app.listen(PORT, HOST, () => {
   // notas novas podem trazer a instrução filial e as placas de pedidos ainda sem faturamento
   iniciarNotasDrive({ aposSincronizar: refreshAutoFields });
   iniciarInstrucoesDrive();
+  // antes dos cadastros, para eles não receberem de volta os códigos com "-"
+  try {
+    if (paresDePecas(gravarEmissor()).length) {
+      backupDoBanco(gravarEmissor());
+      console.log(`Peças duplicadas unificadas: ${unificarPecas(gravarEmissor())} produto(s)`);
+    }
+  } catch (erro) {
+    console.warn('Peças duplicadas não unificadas:', erro.message);
+  }
   iniciarCadastros();
   try {
     const pesos = aplicarPesosPadrao(gravarEmissor());
