@@ -37,6 +37,7 @@ import { MontagemPcsScreen } from './screens/MontagemPcsScreen';
 import { VendasJbsScreen } from './screens/VendasJbsScreen';
 import { AnomaliasNfScreen } from './screens/AnomaliasNfScreen';
 import { CargasHistoricoScreen } from './screens/CargasHistoricoScreen';
+import { CargasVisoes, type VisaoCargas } from './screens/cargas/CargasVisoes';
 import { UsuariosScreen } from './screens/UsuariosScreen';
 import { TrocarSenha } from './screens/TrocarSenha';
 import { Notificacoes } from './screens/Notificacoes';
@@ -103,6 +104,14 @@ const lerRota = (): Rota => {
   return salva && ROTAS.includes(salva) ? salva : 'cargas';
 };
 
+const VISOES_CARGAS = [
+  { id: 'dia', rotulo: 'Do dia' },
+  { id: 'lista', rotulo: 'Lista' },
+  { id: 'quadro', rotulo: 'Quadro' },
+  { id: 'calendario', rotulo: 'Calendário' },
+  { id: 'historico', rotulo: 'Histórico' },
+] as const;
+
 export default function App() {
   const [date, setDate] = useState(todayISO());
   const [rotaPedida, setRota] = useState<Rota>(lerRota);
@@ -111,7 +120,7 @@ export default function App() {
   );
   const [openOrderId, setOpenOrderId] = useState<string | null>(null);
   const [visaoAnomalia, setVisaoAnomalia] = useState<'nf' | 'entregas'>('nf');
-  const [visaoCargas, setVisaoCargas] = useState<'dia' | 'historico'>('dia');
+  const [visaoCargas, setVisaoCargas] = useState<'dia' | VisaoCargas | 'historico'>('dia');
   const [showImport, setShowImport] = useState(false);
   const [trocandoSenha, setTrocandoSenha] = useState(false);
   const [sessao, setSessao] = useState<{
@@ -357,15 +366,19 @@ export default function App() {
         <main className="content">
           {rota === 'cargas' && openOrderId === null && (
             <div className="anomalia-abas anomalia-visoes" role="group" aria-label="Visão das cargas">
-              <button type="button" className={`btn small${visaoCargas === 'dia' ? '' : ' ghost'}`} aria-pressed={visaoCargas === 'dia'} onClick={() => setVisaoCargas('dia')}>
-                Do dia
-              </button>
-              <button type="button" className={`btn small${visaoCargas === 'historico' ? '' : ' ghost'}`} aria-pressed={visaoCargas === 'historico'} onClick={() => setVisaoCargas('historico')}>
-                Histórico
-              </button>
+              {VISOES_CARGAS.map(({ id, rotulo }) => (
+                <button key={id} type="button" className={`btn small${visaoCargas === id ? '' : ' ghost'}`} aria-pressed={visaoCargas === id} onClick={() => setVisaoCargas(id)}>
+                  {rotulo}
+                </button>
+              ))}
             </div>
           )}
           {rota === 'cargas' && openOrderId === null && visaoCargas === 'historico' && <CargasHistoricoScreen />}
+          {(visaoCargas === 'lista' || visaoCargas === 'quadro' || visaoCargas === 'calendario') && (
+            <div hidden={rota !== 'cargas' || openOrderId !== null}>
+              <CargasVisoes visao={visaoCargas} date={date} onDateChange={setDate} onOpenOrder={abrirPedido} />
+            </div>
+          )}
           <div className="painel-shell" hidden={rota !== 'cargas' || openOrderId !== null || visaoCargas !== 'dia'}>
             <Dashboard
               date={date}
