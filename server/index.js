@@ -49,6 +49,9 @@ import { router as vendasJbsRouter } from './vendasJbsRoutes.js';
 import { router as anomaliasRouter } from './anomaliasRoutes.js';
 import { bancoUsuarios, contaAtiva, router as usuariosRouter } from './usuariosRoutes.js';
 import { router as notificacoesRouter } from './notificacoesRoutes.js';
+import { depsReais as depsPrevisaoMaps, router as previsaoMapsRouter } from './previsaoMapsRoutes.js';
+import { prepararPrevisaoMaps, recalcularPendentes } from './previsaoMaps.js';
+import { preencherOrigemDasUnidades } from './origemUnidade.js';
 import { registrarAtividade, router as registroRouter } from './registroRoutes.js';
 import { autenticarUsuario, trocarPropriaSenha } from './usuarios.js';
 import { ehEquipe, podeAcessarApi } from './equipes.js';
@@ -313,6 +316,7 @@ app.use('/api/usuarios', usuariosRouter);
 
 /** Central de notificações de cada pessoa. */
 app.use('/api/notificacoes', notificacoesRouter);
+app.use('/api/previsao-maps', previsaoMapsRouter);
 
 /** Registro de atividade (só Administração e TI). */
 app.use('/api/registro', registroRouter);
@@ -734,7 +738,18 @@ const server = app.listen(PORT, HOST, () => {
   startWatch();
   startBillingWatch();
   // notas novas podem trazer a instrução filial e as placas de pedidos ainda sem faturamento
-  iniciarNotasDrive({ aposSincronizar: refreshAutoFields });
+  try {
+    prepararPrevisaoMaps(gravarEmissor());
+    preencherOrigemDasUnidades(gravarEmissor());
+  } catch (erro) {
+    console.error('previsão Google Maps:', erro.message);
+  }
+  iniciarNotasDrive({
+    aposSincronizar: () => {
+      refreshAutoFields();
+      void recalcularPendentes(depsPrevisaoMaps());
+    },
+  });
   iniciarInstrucoesDrive();
   // antes dos cadastros, para eles não receberem de volta os códigos com "-"
   try {
