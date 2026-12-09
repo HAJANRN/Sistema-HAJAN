@@ -113,10 +113,7 @@
 .vendas-estoque-busca { flex: 1 1 200px; }
 
 /* ---- Montar mensagem (WhatsApp) ---- */
-.vendas-estoque-abas { display: inline-flex; gap: 4px; padding: 3px; margin: 4px 0 12px; background: var(--surface-3); border-radius: 11px; }
-.vendas-estoque-abas button { border: 0; background: transparent; padding: 7px 14px; border-radius: 8px; font-size: 13px; font-weight: 600; color: var(--muted); cursor: pointer; }
-.vendas-estoque-abas button.ativa { background: var(--surface); color: var(--ink); box-shadow: var(--shadow); }
-.vendas-estoque-abas button:focus-visible, .msg-chip:focus-visible, .msg-atalho:focus-visible, .msg-resultados button:focus-visible, .msg-remover:focus-visible, .msg-balao:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+.msg-chip:focus-visible, .msg-atalho:focus-visible, .msg-resultados button:focus-visible, .msg-remover:focus-visible, .msg-balao:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
 
 .msg-painel { display: grid; gap: 14px; }
 .msg-filtros { display: flex; flex-wrap: wrap; gap: 12px; align-items: end; }
@@ -166,3 +163,6 @@
   .msg-tabela { margin-left: 0; }
 }
 @media (prefers-reduced-motion: reduce) { .msg-chip { transition: none; } }
+.vendas-estoque-montar { margin-top: 22px; padding-top: 18px; border-top: 1px solid var(--line); display: grid; gap: 12px; }
+.vendas-estoque-montar h4 { margin: 0; font-size: 15px; }
+.msg-filtros { justify-content: flex-end; }
