@@ -108,9 +108,13 @@ export function agruparPorDia(itens: ItemAgenda[]): Map<string, ItemAgenda[]> {
   return grupos;
 }
 
-/** Dia em que soltar o card grava o agendamento; `null` quando não há o que gravar (cliente fora da lista, finalizado ou mesmo dia). */
+/**
+ * Dia em que soltar o card grava o agendamento; `null` quando não há o que gravar (cliente fora da lista ou finalizado, ou já agendado
+ * nesse mesmo dia). Quem ainda não tem data pode ser solto no dia da previsão: é assim que se confirma a data.
+ */
 export function alvoDoArraste(item: ItemAgenda, diaDestino: string): string | null {
-  return item.agendavel && diaDestino !== item.dia ? diaDestino : null;
+  if (!item.agendavel) return null;
+  return !item.agendado || diaDestino !== item.dia ? diaDestino : null;
 }
 
 export interface ResumoDoDia {
@@ -143,4 +147,17 @@ export function rotuloDoDia(dia: string): string {
   const semana = data.toLocaleDateString('pt-BR', { weekday: 'long' }).split('-')[0];
   const dataCurta = data.toLocaleDateString('pt-BR', { day: 'numeric', month: 'long' });
   return `${semana.charAt(0).toUpperCase()}${semana.slice(1)}, ${dataCurta}`;
+}
+
+/**
+ * Clientes que precisam de data neste mês, na mesma base da grade: os que a grade marca (cada um no dia em que aparece) e, no fim, os
+ * sem previsão de chegada, que a grade não consegue mostrar (ficam no dia de entrega do pedido).
+ */
+export function pendentesDoMes(pedidos: Order[], dias: string[], porDia: Map<string, ItemAgenda[]>): ItemAgenda[] {
+  const precisaDeData = (item: ItemAgenda) => item.agendavel && !item.agendado;
+  const chave = (item: ItemAgenda) => `${item.orderId}|${item.seq}`;
+  const naGrade = dias.flatMap((dia) => (porDia.get(dia) ?? []).filter(precisaDeData));
+  const jaPosicionados = new Set([...porDia.values()].flat().map(chave));
+  const semPrevisao = semAgendamento(pedidos, { de: dias[0], ate: dias[dias.length - 1] }).filter((item) => !jaPosicionados.has(chave(item)));
+  return [...naGrade, ...semPrevisao];
 }

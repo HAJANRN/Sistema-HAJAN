@@ -7,6 +7,7 @@ import {
   mesVizinho,
   semAgendamento,
   alvoDoArraste,
+  pendentesDoMes,
   diaInicial,
   resumoDoDia,
   rotuloDoDia,
@@ -151,7 +152,7 @@ test('alvoDoArraste só devolve dia diferente para item agendável', () => {
   });
   const [lista, comum] = entregasPrevistas([p]);
   assert.equal(alvoDoArraste(lista, '2026-12-14'), '2026-12-14');
-  assert.equal(alvoDoArraste(lista, '2026-12-10'), null);
+  assert.equal(alvoDoArraste(lista, '2026-12-10'), '2026-12-10');
   assert.equal(alvoDoArraste(comum, '2026-12-14'), null);
 });
 
@@ -190,4 +191,34 @@ test('diaInicial: hoje se for do mês; senão o primeiro dia com entregas; senã
 test('rotuloDoDia escreve o dia da semana e a data por extenso', () => {
   assert.equal(rotuloDoDia('2026-12-09'), 'Quarta, 9 de dezembro');
   assert.equal(rotuloDoDia('2026-12-12'), 'Sábado, 12 de dezembro');
+});
+
+test('soltar no mesmo dia confirma a data de quem ainda não tem agendamento, mas não regrava quem já tem', () => {
+  const p = pedido({
+    deliveries: [
+      entrega({ seq: 1, name: 'SUPERSHOW ATACADISTA', eta: '2026-12-10T08:00' }),
+      entrega({ seq: 2, name: 'MIRASSOL ATACADO', eta: '2026-12-10T09:00', scheduledAt: '2026-12-10' }),
+    ],
+  });
+  const [semData, comData] = entregasPrevistas([p]);
+  assert.equal(alvoDoArraste(semData, '2026-12-10'), '2026-12-10');
+  assert.equal(alvoDoArraste(comData, '2026-12-10'), null);
+});
+
+test('pendentesDoMes usa a mesma base da grade: o que a grade marca, mais quem não tem previsão', () => {
+  const dias = diasDoMes('2026-12');
+  const p = pedido({
+    deliveryDate: '2026-12-10',
+    deliveries: [
+      entrega({ seq: 1, name: 'SUPERSHOW ATACADISTA', eta: '2026-12-12T08:00' }),
+      entrega({ seq: 2, name: 'MIRASSOL ATACADO', eta: '2026-12-10T09:00', scheduledAt: '2026-12-10' }),
+      entrega({ seq: 3, name: 'SUPERCOP ATACADO', eta: null }),
+      entrega({ seq: 4, name: 'CLIENTE QUALQUER', eta: '2026-12-10T10:00' }),
+    ],
+  });
+  const porDia = agruparPorDia(entregasPrevistas([p]));
+  const itens = pendentesDoMes([p], dias, porDia);
+  assert.deepEqual(itens.map((item) => [item.seq, item.dia]), [[1, '2026-12-12'], [3, '2026-12-10']]);
+  const pontosDaGrade = dias.reduce((soma, dia) => soma + (porDia.get(dia) ?? []).filter((item) => item.agendavel && !item.agendado).length, 0);
+  assert.equal(pontosDaGrade, 1);
 });

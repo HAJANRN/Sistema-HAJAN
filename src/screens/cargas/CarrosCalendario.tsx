@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { agruparPorDia, alvoDoArraste, diaInicial, diasDoMes, entregasPrevistas, mesVizinho, semAgendamento, type ItemAgenda } from '../../cargas/calendario';
+import { agruparPorDia, alvoDoArraste, diaInicial, diasDoMes, entregasPrevistas, mesVizinho, pendentesDoMes, type ItemAgenda } from '../../cargas/calendario';
 import { mesDe, rotuloMes } from '../../filtros';
 import { patchDelivery } from '../../sync';
 import type { Order } from '../../types';
@@ -34,7 +34,7 @@ export function CarrosCalendario({ carros, mesInicial, onOpenOrder }: Props) {
   const [diaAlvo, setDiaAlvo] = useState<string | null>(null);
 
   const dias = useMemo(() => diasDoMes(mes), [mes]);
-  const pendentes = useMemo(() => semAgendamento(carros, { de: dias[0], ate: dias[dias.length - 1] }), [carros, dias]);
+  const pendentes = useMemo(() => pendentesDoMes(carros, dias, porDia), [carros, dias, porDia]);
 
   const irParaMes = (novoMes: string) => {
     setMes(novoMes);

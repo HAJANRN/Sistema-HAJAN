@@ -1,3 +1,4 @@
+import { TIPO_ARRASTE } from './PainelDoDia';
 import { resumoDoDia, rotuloDoDia, type ItemAgenda } from '../../cargas/calendario';
 
 const DIAS_DA_SEMANA = ['Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb', 'Dom'];
@@ -43,6 +44,7 @@ export function CalendarioMes({ dias, mes, hoje, porDia, selecionado, arrastando
         const classes = [
           'cargas-dia',
           dia.slice(0, 7) === mes ? '' : 'fora',
+          resumo.total === 0 ? 'vazio' : '',
           diaDaSemana === 0 || diaDaSemana === 6 ? 'fim-de-semana' : '',
           dia === hoje ? 'hoje' : '',
           dia === selecionado ? 'selecionado' : '',
@@ -59,7 +61,7 @@ export function CalendarioMes({ dias, mes, hoje, porDia, selecionado, arrastando
             aria-label={descricaoDoDia(dia, itens)}
             onClick={() => onSelecionar(dia)}
             onDragOver={(evento) => {
-              if (!arrastando) return;
+              if (!arrastando || !evento.dataTransfer.types.includes(TIPO_ARRASTE)) return;
               evento.preventDefault();
               if (diaAlvo !== dia) onAlvo(dia);
             }}
@@ -67,6 +69,7 @@ export function CalendarioMes({ dias, mes, hoje, porDia, selecionado, arrastando
               if (diaAlvo === dia) onAlvo(null);
             }}
             onDrop={(evento) => {
+              if (!evento.dataTransfer.types.includes(TIPO_ARRASTE)) return;
               evento.preventDefault();
               onSoltar(dia);
             }}

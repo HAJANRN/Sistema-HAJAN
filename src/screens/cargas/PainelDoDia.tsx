@@ -3,7 +3,7 @@ import { STATUS_LABEL } from '../../types';
 
 export type AbaDoPainel = 'dia' | 'agendar';
 
-const TIPO_ARRASTE = 'application/x-hajan-entrega';
+export const TIPO_ARRASTE = 'application/x-hajan-entrega';
 const DICA_ARRASTAR = 'cargas-dica-arrastar';
 export const ID_DO_PAINEL = 'cargas-painel';
 
@@ -88,11 +88,11 @@ export function PainelDoDia({ dia, itensDoDia, pendentes, aba, onAba, onOpenOrde
       <span id={DICA_ARRASTAR} hidden>
         Arraste para outro dia do calendário ou abra o pedido para informar a data.
       </span>
-      <div className="cargas-abas" role="tablist">
-        <button type="button" role="tab" className="cargas-aba" aria-selected={aba === 'dia'} onClick={() => onAba('dia')}>
+      <div className="cargas-abas">
+        <button type="button" className="cargas-aba" aria-pressed={aba === 'dia'} onClick={() => onAba('dia')}>
           Dia
         </button>
-        <button type="button" role="tab" className="cargas-aba" aria-selected={aba === 'agendar'} onClick={() => onAba('agendar')}>
+        <button type="button" className="cargas-aba" aria-pressed={aba === 'agendar'} onClick={() => onAba('agendar')}>
           A agendar ({pendentes.length})
         </button>
       </div>
