@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { api } from '../../api';
+import { MontarMensagem } from './MontarMensagem';
 import { todayISO } from '../../utils';
 import {
   dataBr,
@@ -17,6 +18,7 @@ const mensagem = (cause: unknown, padrao: string) => (cause instanceof Error ? c
 export function EstoqueDisponivel() {
   const [estoque, setEstoque] = useState<Estoque | null | undefined>(undefined);
   const [aberto, setAberto] = useState(true);
+  const [aba, setAba] = useState<'consultar' | 'mensagem'>('consultar');
   const [busca, setBusca] = useState('');
   const [aviso, setAviso] = useState<string | null>(null);
   const [erro, setErro] = useState<string | null>(null);
@@ -115,6 +117,25 @@ export function EstoqueDisponivel() {
       )}
       {aberto && estoque === null && <p className="hint">Nenhuma planilha de estoque recebida ainda.</p>}
       {aberto && estoque && (
+        <div className="vendas-estoque-abas" role="tablist" aria-label="Estoque">
+          <button type="button" role="tab" aria-selected={aba === 'consultar'} className={aba === 'consultar' ? 'ativa' : ''} onClick={() => setAba('consultar')}>
+            Consultar
+          </button>
+          <button type="button" role="tab" aria-selected={aba === 'mensagem'} className={aba === 'mensagem' ? 'ativa' : ''} onClick={() => setAba('mensagem')}>
+            Montar mensagem
+          </button>
+        </div>
+      )}
+      {aberto && estoque && aba === 'mensagem' && (
+        <MontarMensagem
+          data={estoque.selecionado.data}
+          temperatura={estoque.selecionado.temperatura}
+          datas={estoque.datas}
+          temperaturas={estoque.temperaturas}
+          aoEscolher={escolher}
+        />
+      )}
+      {aberto && estoque && aba === 'consultar' && (
         <>
           <div className="vendas-estoque-filtros">
             <label>

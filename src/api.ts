@@ -1,4 +1,4 @@
-import type { RespostaEstoque } from './vendas/estoque';
+import type { ProdutosDisponiveis, RespostaEstoque } from './vendas/estoque';
 import type { VendaForm } from './vendas/venda';
 import type { Anomalia, Etapa } from './anomalias/regras';
 import type {
@@ -617,6 +617,12 @@ export const api = {
   montagemPcsApagar: (id: number) => request<{ ok: boolean }>(`/api/montagem-pcs/montagens/${id}`, { method: 'DELETE' }),
   estoque: (filtro: Partial<{ data: string; unidade: string; temperatura: string }> = {}) =>
     request<RespostaEstoque>(`/api/estoque?${new URLSearchParams(Object.entries(filtro).filter(([, v]) => v) as [string, string][])}`),
+  estoqueDisponivel: (filtro: Partial<{ data: string; temperatura: string }> = {}) =>
+    request<ProdutosDisponiveis | { vazio: true }>(
+      `/api/estoque/disponivel?${new URLSearchParams(Object.entries(filtro).filter(([, v]) => v) as [string, string][])}`,
+    ),
+  estoquePrecosEnviar: (arquivo: File) =>
+    requestPlanilha<{ ok: boolean; itens: number; vigencia: string }>('/api/estoque/manual-precos', arquivo),
   estoqueEnviar: (arquivo: File) =>
     requestPlanilha<{ ok: boolean; data: string; itens: number; salvo: boolean }>('/api/estoque/manual', arquivo),
   vendasJbs: () => request<VendaJbsResumo[]>('/api/vendas-jbs'),
