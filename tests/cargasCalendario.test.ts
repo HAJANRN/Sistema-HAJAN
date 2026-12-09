@@ -96,3 +96,12 @@ test('agruparPorDia ordena por hora de chegada; sem hora vai depois; empate por 
     [[7, 4], [20, 1], [20, 2], [5, 9], [20, 3]],
   );
 });
+
+test('semAgendamento com período só traz entregas de pedidos com data dentro dele', () => {
+  const dentro = pedido({ id: 'a', number: 1, deliveryDate: '2026-12-10', deliveries: [entrega({ name: 'DENTRO' })] });
+  const antigo = pedido({ id: 'b', number: 2, deliveryDate: '2026-08-18', deliveries: [entrega({ name: 'ANTIGO' })] });
+  const semData = pedido({ id: 'c', number: 3, deliveryDate: null, deliveries: [entrega({ name: 'SEM DATA' })] });
+  const periodo = { de: '2026-11-30', ate: '2027-01-03' };
+  assert.deepEqual(semAgendamento([dentro, antigo, semData], periodo).map((item) => item.cliente), ['DENTRO']);
+  assert.equal(semAgendamento([dentro, antigo, semData]).length, 3, 'sem período traz tudo, como antes');
+});
