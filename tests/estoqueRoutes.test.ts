@@ -58,11 +58,12 @@ test('token certo grava e GET devolve a data e os itens; reenvio não duplica', 
   for (let i = 0; i < 2; i += 1) {
     const r = await s.enviar('/planilha', arquivo, { 'x-token-estoque': TOKEN });
     assert.equal(r.status, 200);
-    assert.deepEqual(await r.json(), { ok: true, data: '2026-12-10', itens: 1, salvo: true });
+    assert.deepEqual(await r.json(), { ok: true, data: '2026-12-10', itens: 1, origem: 'aba', salvo: true });
   }
   const atual = await (await fetch(s.url)).json();
-  assert.equal(atual.data, '2026-12-10');
+  assert.equal(atual.planilha, '2026-12-10');
   assert.equal(atual.itens.length, 1);
+  assert.deepEqual(atual.unidades, ['AFT']);
   assert.equal(atual.itens[0].codigo, '121');
   s.fechar();
 });
@@ -71,7 +72,7 @@ test('POST /manual grava', async () => {
   const s = await servir();
   const r = await s.enviar('/manual', xlsb('09/12/2026', [[1, 'A', 5, 5, 0]]));
   assert.equal(r.status, 200);
-  assert.equal((await (await fetch(s.url)).json()).data, '2026-12-09');
+  assert.equal((await (await fetch(s.url)).json()).planilha, '2026-12-09');
   s.fechar();
 });
 
@@ -80,7 +81,7 @@ test('planilha inválida dá 400 e mantém a anterior', async () => {
   await s.enviar('/manual', xlsb('10/12/2026', [[1, 'A', 5, 5, 0]]));
   const r = await s.enviar('/planilha', 'isto não é planilha', { 'x-token-estoque': TOKEN });
   assert.equal(r.status, 400);
-  assert.equal((await (await fetch(s.url)).json()).data, '2026-12-10');
+  assert.equal((await (await fetch(s.url)).json()).planilha, '2026-12-10');
   s.fechar();
 });
 
@@ -89,5 +90,15 @@ test('planilha mais antiga responde salvo false', async () => {
   await s.enviar('/manual', xlsb('10/12/2026', [[1, 'A', 5, 5, 0]]));
   const r = await s.enviar('/manual', xlsb('09/12/2026', [[2, 'B', 5, 5, 0]]));
   assert.equal((await r.json()).salvo, false);
+  s.fechar();
+});
+
+test('GET aceita filtros e ignora valores inválidos', async () => {
+  const s = await servir();
+  await s.enviar('/manual', xlsb('10/12/2026', [[1, 'A', 5, 5, 0]]));
+  const ok = await (await fetch(`${s.url}?unidade=AFT&temperatura=CONGELADO&data=2026-12-10`)).json();
+  assert.equal(ok.itens.length, 1);
+  const invalido = await (await fetch(`${s.url}?unidade=XXX&temperatura=%27%3B&data=ontem`)).json();
+  assert.deepEqual(invalido.selecionado, { data: '2026-12-10', unidade: 'AFT', temperatura: 'CONGELADO' });
   s.fechar();
 });

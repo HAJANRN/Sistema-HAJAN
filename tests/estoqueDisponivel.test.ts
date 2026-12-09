@@ -94,3 +94,44 @@ test('recusa data muito à frente de hoje (não trava a planilha mais recente)',
   assert.throws(() => lerPlanilhaEstoque(arquivo, new Date('2026-12-10T12:00:00Z')), { status: 400 });
   assert.equal(lerPlanilhaEstoque(arquivo, new Date('2030-12-09T12:00:00Z')).data, '2030-12-10');
 });
+
+const { lerEstoque } = await import('../server/estoqueDisponivel.js' as string);
+const HOJE = new Date('2026-12-10T12:00:00Z');
+
+test('lerEstoque sem base da tabela dinâmica usa a aba (AFT, congelado)', () => {
+  const r = lerEstoque(normal(), HOJE, { base: () => null });
+  assert.equal(r.origem, 'aba');
+  assert.equal(r.data, '2026-12-10');
+  assert.equal(r.linhas.length, 2);
+  assert.deepEqual(r.linhas[0], {
+    data: '2026-12-10',
+    unidade: 'AFT',
+    temperatura: 'CONGELADO',
+    codigo: '121',
+    descricao: 'RABO BOV CONG (121)',
+    disponibilidade: 16712.118,
+    estoquePronto: 17712.118,
+    estoqueChao: 0,
+  });
+});
+
+test('lerEstoque com a base usa todas as linhas dela e a data da aba', () => {
+  const base = [{ data: '2026-12-11', unidade: 'CPG', temperatura: 'RESFRIADO', codigo: '1', descricao: 'X', disponibilidade: 1, estoquePronto: 1, estoqueChao: 0 }];
+  const r = lerEstoque(normal(), HOJE, { base: () => base });
+  assert.equal(r.origem, 'base');
+  assert.equal(r.data, '2026-12-10');
+  assert.deepEqual(r.linhas, base);
+});
+
+test('lerEstoque volta para a aba quando a base não pode ser lida', () => {
+  const r = lerEstoque(normal(), HOJE, {
+    base: () => {
+      throw Object.assign(new Error('layout'), { layout: true });
+    },
+  });
+  assert.equal(r.origem, 'aba');
+});
+
+test('lerEstoque recusa arquivo inválido mesmo com base', () => {
+  assert.throws(() => lerEstoque(Buffer.from('lixo'), HOJE, { base: () => [] }), { status: 400 });
+});

@@ -29,7 +29,13 @@ Se o e-mail atrasar, na guia Vendas use **Enviar planilha** e escolha o arquivo 
 
 ## Observações
 
-- Vale só a aba `DISPONIBILIDADE GERAL` (unidade AFT). O sistema guarda as planilhas dos últimos 7 dias
-  e mostra a mais recente; uma planilha mais antiga não substitui a atual.
+- O sistema lê a **base completa** que o Excel guarda dentro do arquivo (a mesma que ele usa quando você
+  troca o filtro): todas as unidades, as datas (inclusive os próximos dias) e congelado/resfriado. Na
+  guia Vendas dá para escolher **Unidade**, **Data da disponibilidade** e **Tipo**. Só entra o estoque do
+  local `CB/CB-PROD`, como nas abas da planilha. Se o arquivo não tiver essa base (ou vier num formato
+  que o sistema não reconheça), ele usa só o que a aba `DISPONIBILIDADE GERAL` mostra (uma unidade,
+  congelado) e avisa no log do servidor.
+- O sistema guarda as planilhas dos últimos 7 dias e mostra a mais recente; uma planilha mais antiga não
+  substitui a atual.
 - O envio aparece em **Sistema → Registro** como "estoque (script do Gmail)"; token errado aparece como
   "estoque (token inválido)". O conteúdo do arquivo não é guardado no registro.

@@ -10,10 +10,20 @@ export interface ItemEstoque {
   producaoPrevista: number;
 }
 
-export interface EstoqueDisponivel {
+export interface FiltroEstoque {
   data: string;
   unidade: string;
+  temperatura: string;
+}
+
+/** Planilha mais recente, com as opções de filtro e os itens do filtro escolhido. */
+export interface EstoqueDisponivel {
+  planilha: string;
   recebidoEm: string;
+  datas: string[];
+  unidades: string[];
+  temperaturas: string[];
+  selecionado: FiltroEstoque;
   itens: ItemEstoque[];
 }
 
@@ -39,10 +49,15 @@ export function filtrarEstoque(itens: ItemEstoque[], busca: string): ItemEstoque
   return itens.filter((i) => semAcento(i.codigo).includes(termo) || semAcento(i.descricao).includes(termo));
 }
 
+export const nomeTemperatura = (t: string) => (t ? t.charAt(0).toUpperCase() + t.slice(1).toLowerCase() : t);
+
 /** Texto simples para colar no e-mail ou WhatsApp do cliente: só o que tem disponível. */
-export function textoParaCliente(estoque: { data: string; itens: ItemEstoque[] }): string {
+export function textoParaCliente(estoque: { data: string; unidade?: string; temperatura?: string; itens: ItemEstoque[] }): string {
   const linhas = estoque.itens
     .filter((i) => i.disponibilidade > 0)
     .map((i) => `${i.descricao}: ${kgBr(i.disponibilidade)} kg`);
-  return [`Disponível em ${dataBr(estoque.data)}`, ...linhas].join('\n');
+  const cabecalho = [`Disponível em ${dataBr(estoque.data)}`, estoque.unidade, estoque.temperatura && nomeTemperatura(estoque.temperatura)]
+    .filter(Boolean)
+    .join(' — ');
+  return [cabecalho, ...linhas].join('\n');
 }

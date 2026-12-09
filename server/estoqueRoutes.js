@@ -3,14 +3,14 @@
  *
  *  - POST /api/estoque/planilha  (script do Gmail, cabeçalho x-token-estoque = FRIBOI_TOKEN_ESTOQUE,
  *                                 32+ caracteres; sem a variável responde 404). Fica antes do login.
- *  - GET  /api/estoque           planilha mais recente (login das pessoas)
+ *  - GET  /api/estoque           planilha mais recente; filtros ?data=&unidade=&temperatura= (login das pessoas)
  *  - POST /api/estoque/manual    envio manual da mesma planilha (login das pessoas)
  */
 import { timingSafeEqual } from 'node:crypto';
 import express from 'express';
 import { gravar } from './emissorBanco.js';
 import { estoqueAtual, prepararEstoque, salvarEstoque } from './estoqueBanco.js';
-import { lerPlanilhaEstoque } from './estoqueDisponivel.js';
+import { lerEstoque } from './estoqueDisponivel.js';
 
 // O arquivo real tem ~14 MB; 40 MB deixa folga sem aceitar qualquer coisa.
 export const MAX_PLANILHA = 40 * 1024 * 1024;
@@ -27,9 +27,9 @@ function bancoPadrao() {
 }
 
 function receber(banco, arquivo) {
-  const planilha = lerPlanilhaEstoque(arquivo);
+  const planilha = lerEstoque(arquivo);
   const { salvo } = salvarEstoque(banco(), planilha, new Date().toISOString());
-  return { ok: true, data: planilha.data, itens: planilha.itens.length, salvo };
+  return { ok: true, data: planilha.data, itens: planilha.linhas.length, origem: planilha.origem, salvo };
 }
 
 const responderErro = (res, erro) => {
@@ -66,7 +66,8 @@ export function criarRouterEstoque({ banco = bancoPadrao } = {}) {
   const router = express.Router();
   router.get('/', (req, res) => {
     try {
-      res.json(estoqueAtual(banco()) ?? { vazio: true });
+      const { data, unidade, temperatura } = req.query;
+      res.json(estoqueAtual(banco(), { data, unidade, temperatura }) ?? { vazio: true });
     } catch (erro) {
       responderErro(res, erro);
     }
