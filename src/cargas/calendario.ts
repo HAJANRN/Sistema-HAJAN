@@ -11,8 +11,10 @@ export interface ItemAgenda {
   cidade: string;
   status: DeliveryStatus;
   tipo: OrderType;
-  /** Cliente que exige agendamento e ainda não foi finalizado: pode ser arrastado para outro dia. */
+  /** Cliente que exige agendamento e ainda não foi finalizado: precisa de data. */
   agendavel: boolean;
+  /** Entrega ainda não finalizada: pode ser arrastada para outro dia, de qualquer cliente. */
+  movel: boolean;
   /** Tem data de agendamento gravada. */
   agendado: boolean;
   /** O servidor avisa que o carro chega depois do agendado. */
@@ -51,6 +53,7 @@ const itemDe = (pedido: Order, entrega: Delivery, dia: string | null, hora: stri
   status: entrega.status,
   tipo: pedido.type,
   agendavel: exigeAgendamento(pedido.type, entrega.name) && !FINAL_STATUSES.includes(entrega.status),
+  movel: !FINAL_STATUSES.includes(entrega.status),
   agendado: Boolean(entrega.scheduledAt),
   atrasado: entrega.late === true,
   viaMaps: entrega.origemPrevisao === 'maps',
@@ -109,11 +112,12 @@ export function agruparPorDia(itens: ItemAgenda[]): Map<string, ItemAgenda[]> {
 }
 
 /**
- * Dia em que soltar o card grava o agendamento; `null` quando não há o que gravar (cliente fora da lista ou finalizado, ou já agendado
- * nesse mesmo dia). Quem ainda não tem data pode ser solto no dia da previsão: é assim que se confirma a data.
+ * Dia em que soltar o card grava a data; `null` quando não há o que gravar (entrega finalizada, ou já com data nesse mesmo dia).
+ * Qualquer entrega não finalizada pode ser movida, para acompanhar onde o carro está; quem ainda não tem data pode ser solto no dia
+ * da previsão, que é como se confirma a data.
  */
 export function alvoDoArraste(item: ItemAgenda, diaDestino: string): string | null {
-  if (!item.agendavel) return null;
+  if (!item.movel) return null;
   return !item.agendado || diaDestino !== item.dia ? diaDestino : null;
 }
 

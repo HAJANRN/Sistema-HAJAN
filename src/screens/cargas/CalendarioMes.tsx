@@ -1,7 +1,10 @@
-import { TIPO_ARRASTE } from './PainelDoDia';
 import { resumoDoDia, rotuloDoDia, type ItemAgenda } from '../../cargas/calendario';
+import { STATUS_LABEL } from '../../types';
+import { TIPO_ARRASTE } from './PainelDoDia';
 
 const DIAS_DA_SEMANA = ['Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb', 'Dom'];
+/** Clientes escritos dentro do dia; o resto aparece no painel, e o dia diz quantos faltam. */
+const CLIENTES_POR_DIA = 4;
 
 interface Props {
   dias: string[];
@@ -10,10 +13,12 @@ interface Props {
   hoje: string;
   porDia: Map<string, ItemAgenda[]>;
   selecionado: string;
-  /** Há uma entrega sendo arrastada: as células aceitam soltar. */
-  arrastando: boolean;
+  /** Entrega sendo arrastada agora: as células aceitam soltar. */
+  arrastando: ItemAgenda | null;
   diaAlvo: string | null;
   onSelecionar: (dia: string) => void;
+  onAbrirPedido: (id: string) => void;
+  onArrastar: (item: ItemAgenda | null) => void;
   onAlvo: (dia: string | null) => void;
   onSoltar: (dia: string) => void;
 }
@@ -28,8 +33,34 @@ function descricaoDoDia(dia: string, itens: ItemAgenda[]): string {
   return partes.join(', ');
 }
 
-/** O mês em volume: cada dia mostra o total de entregas, a barra das concluídas e, só quando existe, o que exige ação. */
-export function CalendarioMes({ dias, mes, hoje, porDia, selecionado, arrastando, diaAlvo, onSelecionar, onAlvo, onSoltar }: Props) {
+function Cliente({ item, onAbrirPedido, onArrastar }: { item: ItemAgenda; onAbrirPedido: Props['onAbrirPedido']; onArrastar: Props['onArrastar'] }) {
+  const precisaDeData = item.agendavel && !item.agendado;
+  const marca = item.atrasado ? ' atraso' : precisaDeData ? ' agendar' : '';
+  const dica = [`${item.hora ? `${item.hora} · ` : ''}${item.cliente} · ${item.cidade}`, `Pedido ${item.orderNumber} · ${STATUS_LABEL[item.status]}`, item.movel ? 'Arraste para outro dia para mudar a data' : '']
+    .filter(Boolean)
+    .join('\n');
+  return (
+    <button
+      type="button"
+      className={`cargas-cliente${marca}${item.movel ? ' arrastavel' : ''}`}
+      title={dica}
+      draggable={item.movel}
+      onClick={() => onAbrirPedido(item.orderId)}
+      onDragStart={(evento) => {
+        evento.dataTransfer.setData(TIPO_ARRASTE, `${item.orderId}|${item.seq}`);
+        evento.dataTransfer.effectAllowed = 'move';
+        onArrastar(item);
+      }}
+      onDragEnd={() => onArrastar(null)}
+    >
+      <i className={`cargas-ponto ${item.status}`} aria-hidden="true" />
+      <span className="cargas-cliente-nome">{item.cliente}</span>
+    </button>
+  );
+}
+
+/** O mês: cada dia escreve os nomes dos clientes, mostra o total e a barra das entregas concluídas; os clientes podem ser arrastados de um dia para outro. */
+export function CalendarioMes({ dias, mes, hoje, porDia, selecionado, arrastando, diaAlvo, onSelecionar, onAbrirPedido, onArrastar, onAlvo, onSoltar }: Props) {
   return (
     <div className="cargas-grade">
       {DIAS_DA_SEMANA.map((nome) => (
@@ -41,6 +72,7 @@ export function CalendarioMes({ dias, mes, hoje, porDia, selecionado, arrastando
         const itens = porDia.get(dia) ?? [];
         const resumo = resumoDoDia(itens);
         const diaDaSemana = new Date(`${dia}T12:00:00`).getDay();
+        const restantes = itens.length - CLIENTES_POR_DIA;
         const classes = [
           'cargas-dia',
           dia.slice(0, 7) === mes ? '' : 'fora',
@@ -53,20 +85,16 @@ export function CalendarioMes({ dias, mes, hoje, porDia, selecionado, arrastando
           .filter(Boolean)
           .join(' ');
         return (
-          <button
+          <div
             key={dia}
-            type="button"
             className={classes}
-            aria-pressed={dia === selecionado}
-            aria-label={descricaoDoDia(dia, itens)}
-            onClick={() => onSelecionar(dia)}
             onDragOver={(evento) => {
               if (!arrastando || !evento.dataTransfer.types.includes(TIPO_ARRASTE)) return;
               evento.preventDefault();
               if (diaAlvo !== dia) onAlvo(dia);
             }}
-            onDragLeave={() => {
-              if (diaAlvo === dia) onAlvo(null);
+            onDragLeave={(evento) => {
+              if (diaAlvo === dia && !evento.currentTarget.contains(evento.relatedTarget as Node | null)) onAlvo(null);
             }}
             onDrop={(evento) => {
               if (!evento.dataTransfer.types.includes(TIPO_ARRASTE)) return;
@@ -74,30 +102,35 @@ export function CalendarioMes({ dias, mes, hoje, porDia, selecionado, arrastando
               onSoltar(dia);
             }}
           >
-            <span className="cargas-dia-numero">{Number(dia.slice(8))}</span>
-            {resumo.total > 0 && <span className="cargas-dia-total">{resumo.total}</span>}
+            <button type="button" className="cargas-dia-topo" aria-pressed={dia === selecionado} aria-label={descricaoDoDia(dia, itens)} onClick={() => onSelecionar(dia)}>
+              <span className="cargas-dia-numero">{Number(dia.slice(8))}</span>
+              {resumo.total > 0 && <span className="cargas-dia-total">
+                  {resumo.total}
+                  <span className="cargas-dia-total-texto"> {resumo.total === 1 ? 'entrega' : 'entregas'}</span>
+                </span>}
+              {(resumo.aAgendar > 0 || resumo.atrasadas > 0) && (
+                <span className="cargas-alertas" aria-hidden="true">
+                  {resumo.aAgendar > 0 && <i className="cargas-marca agendar" />}
+                  {resumo.atrasadas > 0 && <i className="cargas-marca atraso" />}
+                </span>
+              )}
+            </button>
+            <div className="cargas-clientes">
+              {itens.slice(0, CLIENTES_POR_DIA).map((item) => (
+                <Cliente key={`${item.orderId}-${item.seq}`} item={item} onAbrirPedido={onAbrirPedido} onArrastar={onArrastar} />
+              ))}
+              {restantes > 0 && (
+                <button type="button" className="cargas-mais-dia" onClick={() => onSelecionar(dia)}>
+                  + {plural(restantes, 'cliente', 'clientes')}
+                </button>
+              )}
+            </div>
             {resumo.total > 0 && (
               <span className="cargas-barra" aria-hidden="true">
                 <span style={{ width: `${Math.round((resumo.concluidas / resumo.total) * 100)}%` }} />
               </span>
             )}
-            {(resumo.aAgendar > 0 || resumo.atrasadas > 0) && (
-              <span className="cargas-pontos" aria-hidden="true">
-                {resumo.aAgendar > 0 && (
-                  <span>
-                    <i className="cargas-ponto agendar" />
-                    {resumo.aAgendar}
-                  </span>
-                )}
-                {resumo.atrasadas > 0 && (
-                  <span>
-                    <i className="cargas-ponto atraso" />
-                    {resumo.atrasadas}
-                  </span>
-                )}
-              </span>
-            )}
-          </button>
+          </div>
         );
       })}
     </div>

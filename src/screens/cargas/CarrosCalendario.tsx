@@ -7,11 +7,8 @@ import { todayISO } from '../../utils';
 import { CalendarioMes } from './CalendarioMes';
 import { ID_DO_PAINEL, PainelDoDia, type AbaDoPainel } from './PainelDoDia';
 
-/** Abaixo disto o painel fica embaixo da grade e precisa entrar na tela ao escolher um dia. */
-const LARGURA_PAINEL_EMBAIXO = '(max-width: 1100px)';
-
+/** O painel fica embaixo da grade: ao escolher um dia ele precisa entrar na tela. */
 function mostrarPainel() {
-  if (!window.matchMedia(LARGURA_PAINEL_EMBAIXO).matches) return;
   const reduzido = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   document.getElementById(ID_DO_PAINEL)?.scrollIntoView({ behavior: reduzido ? 'auto' : 'smooth', block: 'start' });
 }
@@ -69,12 +66,12 @@ export function CarrosCalendario({ carros, mesInicial, onOpenOrder }: Props) {
       </div>
 
       <p className="cargas-legenda">
-        <span>Cada quadrado é um dia: o número mostra as entregas previstas e a barra, as já concluídas.</span>
+        <span>Cada dia mostra os clientes que chegam nele. Arraste um cliente para outro dia para mudar a data; a barra mostra as entregas já concluídas.</span>
         <span className="cargas-legenda-item">
-          <i className="cargas-ponto agendar" /> precisa de data
+          <i className="cargas-marca agendar" /> precisa de data
         </span>
         <span className="cargas-legenda-item">
-          <i className="cargas-ponto atraso" /> chega depois do agendado
+          <i className="cargas-marca atraso" /> chega depois do agendado
         </span>
       </p>
 
@@ -85,7 +82,9 @@ export function CarrosCalendario({ carros, mesInicial, onOpenOrder }: Props) {
           hoje={hoje}
           porDia={porDia}
           selecionado={selecionado}
-          arrastando={arrastando !== null}
+          arrastando={arrastando}
+          onAbrirPedido={onOpenOrder}
+          onArrastar={setArrastando}
           diaAlvo={diaAlvo}
           onSelecionar={(dia) => {
             setSelecionado(dia);

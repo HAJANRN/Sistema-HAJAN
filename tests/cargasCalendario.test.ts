@@ -41,7 +41,7 @@ test('entregasPrevistas usa o dia e a hora da previsão de chegada', () => {
     deliveries: [entrega({ seq: 1, name: 'LOJA A', city: 'NATAL', eta: '2026-12-16T09:30', status: 'em_rota' })],
   });
   assert.deepEqual(entregasPrevistas([carro]), [
-    { orderId: 'p1', orderNumber: 10, seq: 1, cliente: 'LOJA A', cidade: 'NATAL', status: 'em_rota', tipo: 'CXS', agendavel: false, agendado: false, atrasado: false, viaMaps: false, dia: '2026-12-16', hora: '09:30' },
+    { orderId: 'p1', orderNumber: 10, seq: 1, cliente: 'LOJA A', cidade: 'NATAL', status: 'em_rota', tipo: 'CXS', agendavel: false, movel: true, agendado: false, atrasado: false, viaMaps: false, dia: '2026-12-16', hora: '09:30' },
   ]);
 });
 
@@ -146,14 +146,14 @@ test('agendavel e atrasado vêm da lista, do status e do aviso do servidor', () 
   assert.deepEqual([c.agendavel, c.atrasado], [false, false]);
 });
 
-test('alvoDoArraste só devolve dia diferente para item agendável', () => {
+test('alvoDoArraste serve a qualquer entrega não finalizada, para acompanhar onde o carro está', () => {
   const p = pedido({
     deliveries: [entrega({ seq: 1, name: 'SUPERSHOW ATACADISTA', eta: '2026-12-10T08:00' }), entrega({ seq: 2, name: 'CLIENTE QUALQUER', eta: '2026-12-10T09:00' })],
   });
   const [lista, comum] = entregasPrevistas([p]);
   assert.equal(alvoDoArraste(lista, '2026-12-14'), '2026-12-14');
   assert.equal(alvoDoArraste(lista, '2026-12-10'), '2026-12-10');
-  assert.equal(alvoDoArraste(comum, '2026-12-14'), null);
+  assert.equal(alvoDoArraste(comum, '2026-12-14'), '2026-12-14');
 });
 
 test('viaMaps marca a entrega cuja previsão veio do Google Maps', () => {
@@ -221,4 +221,17 @@ test('pendentesDoMes usa a mesma base da grade: o que a grade marca, mais quem n
   assert.deepEqual(itens.map((item) => [item.seq, item.dia]), [[1, '2026-12-12'], [3, '2026-12-10']]);
   const pontosDaGrade = dias.reduce((soma, dia) => soma + (porDia.get(dia) ?? []).filter((item) => item.agendavel && !item.agendado).length, 0);
   assert.equal(pontosDaGrade, 1);
+});
+
+test('entrega finalizada não pode ser arrastada, nem de cliente que exige agendamento', () => {
+  const p = pedido({
+    deliveries: [
+      entrega({ seq: 1, name: 'SUPERSHOW ATACADISTA', eta: '2026-12-10T08:00', status: 'entregue' }),
+      entrega({ seq: 2, name: 'CLIENTE QUALQUER', eta: '2026-12-10T09:00', status: 'recusado' }),
+    ],
+  });
+  for (const item of entregasPrevistas([p])) {
+    assert.equal(item.movel, false);
+    assert.equal(alvoDoArraste(item, '2026-12-14'), null);
+  }
 });
