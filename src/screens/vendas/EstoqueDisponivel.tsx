@@ -22,9 +22,14 @@ export function EstoqueDisponivel() {
   const [erro, setErro] = useState<string | null>(null);
   const [enviando, setEnviando] = useState(false);
 
-  const carregar = useCallback(async (filtro: Partial<FiltroEstoque> = {}) => {
+  const carregar = useCallback(async (filtro: Partial<FiltroEstoque> = {}, abrirEmHoje = false) => {
     try {
-      const resposta = await api.estoque(filtro);
+      let resposta = await api.estoque(filtro);
+      // A data marcada na planilha costuma ser a do dia seguinte: abre no dia de hoje quando ele existe.
+      const hoje = todayISO();
+      if (abrirEmHoje && !('vazio' in resposta) && resposta.datas.includes(hoje) && resposta.selecionado.data !== hoje) {
+        resposta = await api.estoque({ ...resposta.selecionado, data: hoje });
+      }
       setEstoque('vazio' in resposta ? null : resposta);
       setErro(null);
     } catch (cause) {
@@ -33,7 +38,7 @@ export function EstoqueDisponivel() {
   }, []);
 
   useEffect(() => {
-    void carregar();
+    void carregar({}, true);
   }, [carregar]);
 
   const escolher = (campo: keyof FiltroEstoque, valor: string) => {
@@ -57,7 +62,7 @@ export function EstoqueDisponivel() {
     try {
       const r = await api.estoqueEnviar(arquivo);
       setAviso(r.salvo ? `Planilha de ${dataBr(r.data)} recebida.` : 'Essa planilha é mais antiga que a que já está no sistema.');
-      await carregar();
+      await carregar({}, true);
     } catch (cause) {
       setErro(mensagem(cause, 'não consegui enviar a planilha'));
     } finally {
@@ -66,16 +71,16 @@ export function EstoqueDisponivel() {
   };
 
   const itens = estoque ? filtrarEstoque(estoque.itens, busca) : [];
-  const defasada = estoque !== null && estoque !== undefined && estoque.planilha !== todayISO();
+  const semHoje = estoque !== null && estoque !== undefined && !estoque.datas.includes(todayISO());
 
   return (
     <div className="card vendas-estoque">
       <div className="vendas-estoque-topo">
         <h3>Estoque disponível</h3>
         {estoque && (
-          <span className={defasada ? 'vendas-estoque-data defasada' : 'vendas-estoque-data'}>
+          <span className={semHoje ? 'vendas-estoque-data defasada' : 'vendas-estoque-data'}>
             Planilha de {dataBr(estoque.planilha)}
-            {defasada ? ' — não é de hoje' : ''}
+            {semHoje ? ' — sem estoque de hoje nesta planilha' : ''}
           </span>
         )}
         <span className="vendas-estoque-acoes">
