@@ -34,6 +34,9 @@ export function parseISO(iso: string) {
   return new Date(year, month - 1, day, 12);
 }
 
+/** Segunda-feira da semana (segunda a domingo) em que cai a data. */
+export const mondayOf = (iso: string) => shiftISO(iso, -((parseISO(iso).getDay() + 6) % 7));
+
 export const fmtDate = (iso: string | null | undefined) =>
   iso
     ? parseISO(iso).toLocaleDateString('pt-BR', {

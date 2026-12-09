@@ -28,6 +28,7 @@ import {
   fmtKg,
   fmtMoney,
   isoWeek,
+  mondayOf,
   mondayOfIsoWeek,
   parseISO,
   shiftISO,
@@ -59,8 +60,6 @@ interface Props {
   onShowImport: () => void;
   offline: boolean;
 }
-
-const mondayOf = (iso: string) => shiftISO(iso, -((parseISO(iso).getDay() + 6) % 7));
 
 export function Dashboard({ date, onDateChange, onOpenOrder, onShowImport, offline }: Props) {
   const [view, setView] = useState<View>(readView);
