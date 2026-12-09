@@ -26,7 +26,7 @@ function contaDigitada(req) {
 }
 
 export function quemFez(req, res, papelAtual) {
-  if (String(req.originalUrl ?? '').startsWith('/api/estoque/planilha')) {
+  if (/^\/api\/estoque\/(planilha|precos)(\/|\?|$)/.test(String(req.originalUrl ?? ''))) {
     // Só o script do Gmail usa essa rota; token errado é recusado com 401 (ou 404 sem a variável).
     return res.statusCode === 401 || res.statusCode === 404 ? 'estoque (token inválido)' : 'estoque (script do Gmail)';
   }

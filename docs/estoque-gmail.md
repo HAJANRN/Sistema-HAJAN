@@ -39,3 +39,20 @@ Se o e-mail atrasar, na guia Vendas use **Enviar planilha** e escolha o arquivo 
   substitui a atual.
 - O envio aparece em **Sistema → Registro** como "estoque (script do Gmail)"; token errado aparece como
   "estoque (token inválido)". O conteúdo do arquivo não é guardado no registro.
+
+## Tabela de preços da semana
+
+A tela **Montar mensagem** (guia Vendas) preenche o preço de cada produto com o **Preço Comercial** da
+tabela da semana (`TABELA 03 a 07.11.xlsx`, aba `NE`). Ela chega por e-mail e entra sozinha, como o estoque.
+
+1. No mesmo projeto do Apps Script, crie um segundo arquivo e cole o conteúdo de
+   `scripts/apps-script/precos-gmail.gs`. Os nomes são diferentes dos do estoque, então os dois convivem.
+2. Preencha `CONFIG_PRECOS`:
+   - `URL`: o endereço do sistema + `/api/estoque/precos`;
+   - `TOKEN`: o mesmo valor de `FRIBOI_TOKEN_ESTOQUE` já usado no estoque;
+   - `REMETENTE`: o e-mail completo de quem envia a tabela.
+3. Rode `instalarPrecos` uma vez e autorize. Ela cria um gatilho de 30 em 30 minutos.
+4. O script marca a conversa com o rótulo `HAJAN/precos-enviado`. Para reenviar, tire o rótulo.
+
+Se o e-mail não chegar, o botão **Enviar tabela** na tela Montar mensagem aceita o arquivo à mão.
+O sistema guarda só a tabela mais recente; se a vigência já passou, a tela avisa.

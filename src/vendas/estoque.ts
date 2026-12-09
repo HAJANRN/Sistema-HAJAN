@@ -61,3 +61,22 @@ export function textoParaCliente(estoque: { data: string; unidade?: string; temp
     .join(' — ');
   return [cabecalho, ...linhas].join('\n');
 }
+
+/** Produto com as unidades que o têm disponível e o preço da tabela da semana (null se não estiver nela). */
+export interface ProdutoDisponivel {
+  codigo: string;
+  descricao: string;
+  unidades: string[];
+  preco: number | null;
+  regua: number | null;
+}
+
+/** Resposta de GET /api/estoque/disponivel. */
+export interface ProdutosDisponiveis {
+  planilha: string;
+  data: string;
+  temperatura: string;
+  vigencia: string | null;
+  validaAte: string | null;
+  produtos: ProdutoDisponivel[];
+}
