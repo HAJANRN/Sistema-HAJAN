@@ -2,6 +2,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { PDF_DIRS, POLL_INTERVAL, XLSX_DIRS } from './config.js';
 import { vigiarPasta } from './vigia.js';
+import { avisarAgendamento } from './avisoAgendamento.js';
+import { criarNotificacao } from './notificacoes.js';
+import { bancoNotificacoes } from './notificacoesRoutes.js';
 import { isChqFileName, isSpgFileName, orderIdFromName, parseOrderXlsx } from './parsers/orderXlsx.js';
 import { parseOrderPdf } from './parsers/orderPdf.js';
 import {
@@ -16,6 +19,8 @@ import {
   setMeta,
   upsertOrder,
 } from './store.js';
+
+const hojeISO = () => new Date().toLocaleDateString('sv-SE');
 
 const state = {
   scanning: false,
@@ -101,6 +106,9 @@ export async function ingestFile(file, kind, { force = false } = {}) {
       return 'error';
     }
     const result = upsertOrder(parsed, { file: path.basename(file), mtime });
+    if (result.action === 'created') {
+      avisarAgendamento(parsed, { hoje: hojeISO(), criar: (dados) => criarNotificacao(bancoNotificacoes(), dados) });
+    }
     applyProducts(parsed);
     recordFile({
       path: file,
