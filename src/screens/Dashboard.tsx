@@ -28,6 +28,7 @@ import {
   fmtKg,
   fmtMoney,
   isoWeek,
+  mondayOf,
   mondayOfIsoWeek,
   parseISO,
   shiftISO,
@@ -37,14 +38,12 @@ import {
 import { mesDe, mesesComPedidos, rotuloMes } from '../filtros';
 import { FiltroMes } from './FiltroMes';
 import { FiltroPesquisavel } from './FiltroPesquisavel';
+import { isFinalizado } from '../cargas/visoes';
 import { linkDanfe, usePdfsDrive } from './NotasDrive';
 
 type Filter = 'all' | 'CXS' | 'PCS' | 'CHQ' | 'SPG';
 type SituationFilter = 'aberto' | 'finalizado';
 
-/** Pedido sem nenhuma entrega pendente ou no cliente. */
-const isFinalizado = (order: Order) =>
-  order.deliveries.length > 0 && order.deliveries.every((d) => FINAL_STATUSES.includes(d.status));
 type View = 'all' | 'day' | 'week';
 
 const VIEW_KEY = 'expedicao-view';
@@ -61,8 +60,6 @@ interface Props {
   onShowImport: () => void;
   offline: boolean;
 }
-
-const mondayOf = (iso: string) => shiftISO(iso, -((parseISO(iso).getDay() + 6) % 7));
 
 export function Dashboard({ date, onDateChange, onOpenOrder, onShowImport, offline }: Props) {
   const [view, setView] = useState<View>(readView);
