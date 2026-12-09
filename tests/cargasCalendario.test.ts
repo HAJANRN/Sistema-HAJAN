@@ -7,6 +7,9 @@ import {
   mesVizinho,
   semAgendamento,
   alvoDoArraste,
+  diaInicial,
+  resumoDoDia,
+  rotuloDoDia,
 } from '../src/cargas/calendario.ts';
 import { entrega, pedido } from './fixturasCargas.ts';
 
@@ -161,4 +164,30 @@ test('viaMaps marca a entrega cuja previsão veio do Google Maps', () => {
     ],
   });
   assert.deepEqual(entregasPrevistas([p]).map((item) => item.viaMaps), [true, false, false]);
+});
+
+test('resumoDoDia conta total, concluídas, a agendar e atrasadas', () => {
+  const p = pedido({
+    deliveries: [
+      entrega({ seq: 1, name: 'SUPERSHOW ATACADISTA', eta: '2026-12-10T08:00' }),
+      entrega({ seq: 2, name: 'MIRASSOL ATACADO', eta: '2026-12-10T09:00', scheduledAt: '2026-12-10', late: true }),
+      entrega({ seq: 3, name: 'CLIENTE QUALQUER', eta: '2026-12-10T10:00', status: 'entregue' }),
+      entrega({ seq: 4, name: 'CLIENTE QUALQUER', eta: '2026-12-10T11:00', status: 'recusado' }),
+    ],
+  });
+  assert.deepEqual(resumoDoDia(entregasPrevistas([p])), { total: 4, concluidas: 2, aAgendar: 1, atrasadas: 1 });
+  assert.deepEqual(resumoDoDia([]), { total: 0, concluidas: 0, aAgendar: 0, atrasadas: 0 });
+});
+
+test('diaInicial: hoje se for do mês; senão o primeiro dia com entregas; senão o dia 1', () => {
+  const p = pedido({ deliveries: [entrega({ eta: '2027-02-09T08:00' }), entrega({ seq: 2, eta: '2027-02-03T08:00' })] });
+  const porDia = agruparPorDia(entregasPrevistas([p]));
+  assert.equal(diaInicial('2026-12', '2026-12-09', porDia), '2026-12-09');
+  assert.equal(diaInicial('2027-02', '2026-12-09', porDia), '2027-02-03');
+  assert.equal(diaInicial('2027-03', '2026-12-09', porDia), '2027-03-01');
+});
+
+test('rotuloDoDia escreve o dia da semana e a data por extenso', () => {
+  assert.equal(rotuloDoDia('2026-12-09'), 'Quarta, 9 de dezembro');
+  assert.equal(rotuloDoDia('2026-12-12'), 'Sábado, 12 de dezembro');
 });

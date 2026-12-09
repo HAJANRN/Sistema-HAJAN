@@ -112,3 +112,35 @@ export function agruparPorDia(itens: ItemAgenda[]): Map<string, ItemAgenda[]> {
 export function alvoDoArraste(item: ItemAgenda, diaDestino: string): string | null {
   return item.agendavel && diaDestino !== item.dia ? diaDestino : null;
 }
+
+export interface ResumoDoDia {
+  total: number;
+  concluidas: number;
+  aAgendar: number;
+  atrasadas: number;
+}
+
+/** O que o quadrado do dia mostra: total, quantas já foram concluídas e quantas exigem ação. */
+export function resumoDoDia(itens: ItemAgenda[]): ResumoDoDia {
+  return {
+    total: itens.length,
+    concluidas: itens.filter((item) => FINAL_STATUSES.includes(item.status)).length,
+    aAgendar: itens.filter((item) => item.agendavel && !item.agendado).length,
+    atrasadas: itens.filter((item) => item.atrasado).length,
+  };
+}
+
+/** Dia que abre selecionado: hoje, se for do mês; senão o primeiro dia do mês com entregas; senão o dia 1. */
+export function diaInicial(mes: string, hoje: string, porDia: Map<string, ItemAgenda[]>): string {
+  if (hoje.slice(0, 7) === mes) return hoje;
+  const comEntregas = [...porDia.keys()].filter((dia) => dia.slice(0, 7) === mes).sort();
+  return comEntregas[0] ?? `${mes}-01`;
+}
+
+/** "Quarta, 9 de dezembro". */
+export function rotuloDoDia(dia: string): string {
+  const data = new Date(`${dia}T12:00:00`);
+  const semana = data.toLocaleDateString('pt-BR', { weekday: 'long' }).split('-')[0];
+  const dataCurta = data.toLocaleDateString('pt-BR', { day: 'numeric', month: 'long' });
+  return `${semana.charAt(0).toUpperCase()}${semana.slice(1)}, ${dataCurta}`;
+}
