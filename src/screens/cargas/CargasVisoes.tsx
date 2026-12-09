@@ -3,6 +3,7 @@ import { filtrarCarros } from '../../cargas/filtrarCarros';
 import { useCarros } from '../../cargas/useCarros';
 import type { OrderType } from '../../types';
 import { CarrosLista } from './CarrosLista';
+import { CarrosQuadro } from './CarrosQuadro';
 import { FiltrosVisoes, type EstadoFiltros } from './FiltrosVisoes';
 import '../../anomalias.css';
 import '../../cargas.css';
@@ -57,7 +58,7 @@ export function CargasVisoes({ visao, date, onDateChange, onOpenOrder }: Props) 
       <FiltrosVisoes filtro={filtro} onChange={mudarFiltro} comPeriodoESituacao={!noCalendario} date={date} onDateChange={onDateChange} />
       {pedidos === undefined && <p className="hint">Carregando…</p>}
       {pedidos !== undefined && visao === 'lista' && <CarrosLista carros={carros} onOpenOrder={onOpenOrder} />}
-      {pedidos !== undefined && visao === 'quadro' && <p className="hint">Quadro em construção.</p>}
+      {pedidos !== undefined && visao === 'quadro' && <CarrosQuadro carros={carros} onOpenOrder={onOpenOrder} />}
       {pedidos !== undefined && visao === 'calendario' && <p className="hint">Calendário em construção.</p>}
     </section>
   );
