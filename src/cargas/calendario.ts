@@ -9,8 +9,10 @@ export interface ItemAgenda {
   cliente: string;
   cidade: string;
   status: DeliveryStatus;
-  /** Dia agendado; nos itens "sem agendamento", a data de entrega prevista do pedido. */
+  /** Dia da previsão de chegada (ou do agendamento, sem previsão); nos itens "sem agendamento", a data de entrega do pedido. */
   dia: string | null;
+  /** Hora da previsão de chegada (HH:MM); null sem previsão. */
+  hora: string | null;
 }
 
 /** Mês (AAAA-MM) `delta` meses depois (ou antes, se negativo) de `mes`. */
@@ -30,7 +32,7 @@ export function diasDoMes(mes: string): string[] {
   return dias;
 }
 
-const itemDe = (pedido: Order, entrega: Delivery, dia: string | null): ItemAgenda => ({
+const itemDe = (pedido: Order, entrega: Delivery, dia: string | null, hora: string | null = null): ItemAgenda => ({
   orderId: pedido.id,
   orderNumber: pedido.number,
   seq: entrega.seq,
@@ -38,12 +40,17 @@ const itemDe = (pedido: Order, entrega: Delivery, dia: string | null): ItemAgend
   cidade: entrega.city,
   status: entrega.status,
   dia,
+  hora,
 });
 
-/** Toda entrega que tem data de agendamento. */
-export function entregasAgendadas(pedidos: Order[]): ItemAgenda[] {
+/** Entregas no dia da previsão de chegada (com a hora); sem previsão, no dia do agendamento. Sem nenhum dos dois, ficam de fora. */
+export function entregasPrevistas(pedidos: Order[]): ItemAgenda[] {
   return pedidos.flatMap((pedido) =>
-    pedido.deliveries.filter((entrega) => entrega.scheduledAt).map((entrega) => itemDe(pedido, entrega, entrega.scheduledAt)),
+    pedido.deliveries.flatMap((entrega) => {
+      const [diaPrevisto, hora] = entrega.eta ? entrega.eta.split('T') : [null, null];
+      const dia = diaPrevisto || entrega.scheduledAt;
+      return dia ? [itemDe(pedido, entrega, dia, diaPrevisto ? hora || null : null)] : [];
+    }),
   );
 }
 
@@ -58,13 +65,23 @@ export function semAgendamento(pedidos: Order[]): ItemAgenda[] {
     );
 }
 
-/** Itens agrupados pelo dia, cada dia ordenado por número do pedido e seq. Itens sem dia ficam de fora. */
+const SEM_HORA = '99:99';
+
+/** Hora de chegada (sem hora por último), depois número do pedido e seq. Horas HH:MM comparam como texto. */
+function compararItens(a: ItemAgenda, b: ItemAgenda): number {
+  const horaA = a.hora ?? SEM_HORA;
+  const horaB = b.hora ?? SEM_HORA;
+  if (horaA !== horaB) return horaA < horaB ? -1 : 1;
+  return a.orderNumber - b.orderNumber || a.seq - b.seq;
+}
+
+/** Itens agrupados pelo dia, cada dia ordenado por hora de chegada (sem hora por último), pedido e seq. Itens sem dia ficam de fora. */
 export function agruparPorDia(itens: ItemAgenda[]): Map<string, ItemAgenda[]> {
   const grupos = new Map<string, ItemAgenda[]>();
   for (const item of itens) {
     if (!item.dia) continue;
     grupos.set(item.dia, [...(grupos.get(item.dia) ?? []), item]);
   }
-  for (const lista of grupos.values()) lista.sort((a, b) => a.orderNumber - b.orderNumber || a.seq - b.seq);
+  for (const lista of grupos.values()) lista.sort(compararItens);
   return grupos;
 }

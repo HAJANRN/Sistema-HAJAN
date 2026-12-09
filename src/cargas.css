@@ -72,3 +72,6 @@
   .cargas-dia.vazio { display: none; }
   .cargas-dia-mes { display: inline; }
 }
+
+.cargas-item-hora { font-variant-numeric: tabular-nums; color: var(--blue-deep); }
+.cargas-calendario > .hint { margin: 0; }

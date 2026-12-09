@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import {
   agruparPorDia,
   diasDoMes,
-  entregasAgendadas,
+  entregasPrevistas,
   mesVizinho,
   semAgendamento,
 } from '../src/cargas/calendario.ts';
@@ -29,32 +29,32 @@ test('mesVizinho passa de um ano para o outro nos dois sentidos', () => {
   assert.equal(mesVizinho('2026-12', 0), '2026-12');
 });
 
-test('entregasAgendadas lista só entregas com scheduledAt, com o dia agendado', () => {
+test('entregasPrevistas usa o dia e a hora da previsão de chegada', () => {
   const carro = pedido({
     id: 'p1',
     number: 10,
+    deliveries: [entrega({ seq: 1, name: 'LOJA A', city: 'NATAL', eta: '2026-12-16T09:30', scheduledAt: '2026-12-15', status: 'em_rota' })],
+  });
+  assert.deepEqual(entregasPrevistas([carro]), [
+    { orderId: 'p1', orderNumber: 10, seq: 1, cliente: 'LOJA A', cidade: 'NATAL', status: 'em_rota', dia: '2026-12-16', hora: '09:30' },
+  ]);
+});
+
+test('sem previsão usa o agendamento, sem hora; sem nenhum dos dois fica de fora', () => {
+  const carro = pedido({
     deliveries: [
-      entrega({ seq: 1, name: 'LOJA A', city: 'NATAL', scheduledAt: '2026-12-15', status: 'em_rota' }),
-      entrega({ seq: 2, name: 'LOJA B' }),
+      entrega({ seq: 1, name: 'AGENDADA', scheduledAt: '2026-12-15' }),
+      entrega({ seq: 2, name: 'SEM DATA' }),
     ],
   });
-  const itens = entregasAgendadas([carro]);
-  assert.equal(itens.length, 1);
-  assert.deepEqual(itens[0], {
-    orderId: 'p1',
-    orderNumber: 10,
-    seq: 1,
-    cliente: 'LOJA A',
-    cidade: 'NATAL',
-    status: 'em_rota',
-    dia: '2026-12-15',
-  });
+  const itens = entregasPrevistas([carro]);
+  assert.deepEqual(itens.map((item) => [item.cliente, item.dia, item.hora]), [['AGENDADA', '2026-12-15', null]]);
 });
 
 test('entrega agendada em dia de mês vizinho entra na grade do mês', () => {
-  const carro = pedido({ deliveries: [entrega({ scheduledAt: '2027-06-02' })] });
+  const carro = pedido({ deliveries: [entrega({ eta: '2027-06-02T11:00' })] });
   assert.ok(diasDoMes('2027-05').includes('2027-06-02'));
-  const porDia = agruparPorDia(entregasAgendadas([carro]));
+  const porDia = agruparPorDia(entregasPrevistas([carro]));
   assert.equal(porDia.get('2027-06-02')?.length, 1);
 });
 
@@ -78,13 +78,21 @@ test('semAgendamento só traz caixaria, não ESC e não finalizada', () => {
   assert.equal(itens[0].dia, '2026-12-10', 'mostra a data de entrega prevista do pedido');
 });
 
-test('agruparPorDia ordena por número do pedido e seq', () => {
+test('agruparPorDia ordena por hora de chegada; sem hora vai depois; empate por pedido e seq', () => {
   const a = pedido({
     id: 'a',
     number: 20,
-    deliveries: [entrega({ seq: 2, scheduledAt: '2026-12-15' }), entrega({ seq: 1, scheduledAt: '2026-12-15' })],
+    deliveries: [
+      entrega({ seq: 2, eta: '2026-12-15T10:00' }),
+      entrega({ seq: 1, eta: '2026-12-15T10:00' }),
+      entrega({ seq: 3, scheduledAt: '2026-12-15' }),
+    ],
   });
-  const b = pedido({ id: 'b', number: 5, deliveries: [entrega({ seq: 9, scheduledAt: '2026-12-15' })] });
-  const lista = agruparPorDia(entregasAgendadas([a, b])).get('2026-12-15') ?? [];
-  assert.deepEqual(lista.map((item) => [item.orderNumber, item.seq]), [[5, 9], [20, 1], [20, 2]]);
+  const b = pedido({ id: 'b', number: 5, deliveries: [entrega({ seq: 9, eta: '2026-12-15T14:30' })] });
+  const c = pedido({ id: 'c', number: 7, deliveries: [entrega({ seq: 4, eta: '2026-12-15T08:15' })] });
+  const lista = agruparPorDia(entregasPrevistas([a, b, c])).get('2026-12-15') ?? [];
+  assert.deepEqual(
+    lista.map((item) => [item.orderNumber, item.seq]),
+    [[7, 4], [20, 1], [20, 2], [5, 9], [20, 3]],
+  );
 });
