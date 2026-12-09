@@ -12,7 +12,8 @@ import { gravar } from './emissorBanco.js';
 import { estoqueAtual, prepararEstoque, salvarEstoque } from './estoqueBanco.js';
 import { lerPlanilhaEstoque } from './estoqueDisponivel.js';
 
-export const MAX_PLANILHA = 64 * 1024 * 1024;
+// O arquivo real tem ~14 MB; 40 MB deixa folga sem aceitar qualquer coisa.
+export const MAX_PLANILHA = 40 * 1024 * 1024;
 
 function tokenConfere(esperado, recebido) {
   if (typeof recebido !== 'string' || !recebido) return false;

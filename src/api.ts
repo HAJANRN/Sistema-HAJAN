@@ -1,3 +1,4 @@
+import type { RespostaEstoque } from './vendas/estoque';
 import type { VendaForm } from './vendas/venda';
 import type { Anomalia, Etapa } from './anomalias/regras';
 import type {
@@ -228,6 +229,17 @@ async function requestPdf<T>(path: string, arquivo: File): Promise<T> {
     method: 'POST',
     body: arquivo,
     headers: { 'Content-Type': 'application/pdf' },
+    signal: AbortSignal.timeout(UPLOAD_TIMEOUT_MS),
+  });
+  return lerResposta<T>(response);
+}
+
+/** Planilha do Excel no corpo da requisição (sem multipart), como o PDF acima. */
+async function requestPlanilha<T>(path: string, arquivo: File): Promise<T> {
+  const response = await fetch(path, {
+    method: 'POST',
+    body: arquivo,
+    headers: { 'Content-Type': 'application/octet-stream' },
     signal: AbortSignal.timeout(UPLOAD_TIMEOUT_MS),
   });
   return lerResposta<T>(response);
@@ -603,6 +615,9 @@ export const api = {
       body: JSON.stringify(dados),
     }),
   montagemPcsApagar: (id: number) => request<{ ok: boolean }>(`/api/montagem-pcs/montagens/${id}`, { method: 'DELETE' }),
+  estoque: () => request<RespostaEstoque>('/api/estoque'),
+  estoqueEnviar: (arquivo: File) =>
+    requestPlanilha<{ ok: boolean; data: string; itens: number; salvo: boolean }>('/api/estoque/manual', arquivo),
   vendasJbs: () => request<VendaJbsResumo[]>('/api/vendas-jbs'),
   vendaJbs: (id: number) => request<VendaJbs>(`/api/vendas-jbs/${id}`),
   vendaJbsSalvar: (dados: VendaForm, id?: number | null) =>

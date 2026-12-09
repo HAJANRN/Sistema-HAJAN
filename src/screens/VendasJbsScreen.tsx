@@ -3,6 +3,7 @@ import { api, type VendaJbsResumo } from '../api';
 import type { BaseEmissor } from '../emissor/tipos';
 import { todayISO } from '../utils';
 import { paraFormulario, vendaVazia, type VendaForm } from '../vendas/venda';
+import { EstoqueDisponivel } from './vendas/EstoqueDisponivel';
 import { FormularioVenda } from './vendas/FormularioVenda';
 import '../vendas.css';
 
@@ -115,6 +116,7 @@ export function VendasJbsScreen() {
           Nova venda
         </button>
       </div>
+      <EstoqueDisponivel />
       {aviso && <p className="hint vendas-aviso">{aviso}</p>}
       {erro && (
         <p className="alert" role="alert">

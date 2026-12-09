@@ -8,6 +8,8 @@ const ABA = 'disponibilidade geral';
 // A aba real tem ~1.900 linhas e 8 colunas úteis: acima disso o arquivo não é o esperado.
 const MAX_LINHAS = 20_000;
 const MAX_COLUNAS = 60;
+// Data digitada errada (ex.: ano 2030) travaria a "mais recente": aceita no máximo 2 dias à frente.
+const DIAS_A_FRENTE = 2;
 
 const COLUNAS = {
   descricao: 'descricao produto',
@@ -58,8 +60,10 @@ function abrirAbaGeral(arquivo) {
     const nomes = XLSX.read(arquivo, { type: 'buffer', bookSheets: true }).SheetNames;
     const nomeAba = nomes.find((nome) => normalizar(nome) === ABA);
     if (!nomeAba) throw recusar('a planilha não tem a aba DISPONIBILIDADE GERAL');
-    const aba = XLSX.read(arquivo, { type: 'buffer', sheets: nomeAba }).Sheets[nomeAba];
-    const area = aba?.['!ref'] ? XLSX.utils.decode_range(aba['!ref']) : null;
+    // sheetRows limita a leitura; '!fullref' guarda o tamanho original para podermos recusar.
+    const aba = XLSX.read(arquivo, { type: 'buffer', sheets: nomeAba, sheetRows: MAX_LINHAS + 1 }).Sheets[nomeAba];
+    const dimensao = aba?.['!fullref'] ?? aba?.['!ref'];
+    const area = dimensao ? XLSX.utils.decode_range(dimensao) : null;
     if (area && (area.e.r - area.s.r + 1 > MAX_LINHAS || area.e.c - area.s.c + 1 > MAX_COLUNAS)) {
       throw recusar('a aba DISPONIBILIDADE GERAL é grande demais para ser a planilha de estoque');
     }
@@ -71,7 +75,7 @@ function abrirAbaGeral(arquivo) {
 }
 
 /** @returns {{ data: string, unidade: string, itens: object[] }} */
-export function lerPlanilhaEstoque(arquivo) {
+export function lerPlanilhaEstoque(arquivo, hoje = new Date()) {
   const linhas = XLSX.utils.sheet_to_json(abrirAbaGeral(arquivo), { header: 1, defval: null, raw: true });
 
   let data = null;
@@ -85,6 +89,8 @@ export function lerPlanilhaEstoque(arquivo) {
   }
   if (cabecalho < 0) throw recusar('não achei a linha de títulos (Produto Código) na aba');
   if (!data) throw recusar('a data da disponibilidade está ausente ou inválida');
+  const limite = new Date(hoje.getTime() + DIAS_A_FRENTE * 86_400_000).toISOString().slice(0, 10);
+  if (data > limite) throw recusar('a data da disponibilidade está no futuro');
 
   const posicoes = linhas[cabecalho].map(normalizar);
   const coluna = Object.fromEntries(Object.entries(COLUNAS).map(([chave, titulo]) => [chave, posicoes.indexOf(titulo)]));

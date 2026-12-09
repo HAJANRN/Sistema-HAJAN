@@ -88,3 +88,9 @@ test('recusa aba com área gigante (proteção de memória)', () => {
   const muitas = Array.from({ length: 20_001 }, (_, i) => [i + 1, `P${i}`, 1, 0, 0, 0, 0, 0]);
   assert.equal(status(planilha([...topo(), ...muitas])), 400);
 });
+
+test('recusa data muito à frente de hoje (não trava a planilha mais recente)', () => {
+  const arquivo = planilha([...topo('10/12/2030'), [1, 'X', 1, 0, 0, 0, 0, 0]]);
+  assert.throws(() => lerPlanilhaEstoque(arquivo, new Date('2026-12-10T12:00:00Z')), { status: 400 });
+  assert.equal(lerPlanilhaEstoque(arquivo, new Date('2030-12-09T12:00:00Z')).data, '2030-12-10');
+});
