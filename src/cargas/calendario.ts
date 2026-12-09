@@ -1,5 +1,6 @@
 /** Dados do calendário de cargas: grade do mês e agendamentos por entrega (cliente). */
-import { FINAL_STATUSES, isSchedulable, type Delivery, type DeliveryStatus, type Order } from '../types.ts';
+import { FINAL_STATUSES, type Delivery, type DeliveryStatus, type Order, type OrderType } from '../types.ts';
+import { exigeAgendamento } from './agendamento.ts';
 import { mondayOf, shiftISO } from '../utils.ts';
 
 export interface ItemAgenda {
@@ -9,6 +10,13 @@ export interface ItemAgenda {
   cliente: string;
   cidade: string;
   status: DeliveryStatus;
+  tipo: OrderType;
+  /** Cliente que exige agendamento e ainda não foi finalizado: pode ser arrastado para outro dia. */
+  agendavel: boolean;
+  /** Tem data de agendamento gravada. */
+  agendado: boolean;
+  /** O servidor avisa que o carro chega depois do agendado. */
+  atrasado: boolean;
   /** Dia da previsão de chegada (ou do agendamento, sem previsão); nos itens "sem agendamento", a data de entrega do pedido. */
   dia: string | null;
   /** Hora da previsão de chegada (HH:MM); null sem previsão. */
@@ -39,32 +47,39 @@ const itemDe = (pedido: Order, entrega: Delivery, dia: string | null, hora: stri
   cliente: entrega.name,
   cidade: entrega.city,
   status: entrega.status,
+  tipo: pedido.type,
+  agendavel: exigeAgendamento(pedido.type, entrega.name) && !FINAL_STATUSES.includes(entrega.status),
+  agendado: Boolean(entrega.scheduledAt),
+  atrasado: entrega.late === true,
   dia,
   hora,
 });
 
-/** Entregas no dia da previsão de chegada (com a hora); sem previsão, no dia do agendamento. Sem nenhum dos dois, ficam de fora. */
+/**
+ * Entregas no dia do agendamento, se houver; senão no dia da previsão de chegada. A hora da previsão só vale
+ * quando a previsão é do mesmo dia (logo após arrastar, a previsão velha ainda aponta para o dia antigo).
+ * Sem nenhum dos dois, ficam de fora.
+ */
 export function entregasPrevistas(pedidos: Order[]): ItemAgenda[] {
   return pedidos.flatMap((pedido) =>
     pedido.deliveries.flatMap((entrega) => {
       const [diaPrevisto, hora] = entrega.eta ? entrega.eta.split('T') : [null, null];
-      const dia = diaPrevisto || entrega.scheduledAt;
-      return dia ? [itemDe(pedido, entrega, dia, diaPrevisto ? hora || null : null)] : [];
+      const dia = entrega.scheduledAt || diaPrevisto;
+      return dia ? [itemDe(pedido, entrega, dia, diaPrevisto === dia ? hora || null : null)] : [];
     }),
   );
 }
 
 /**
- * Entregas de caixaria ainda sem agendamento: agendáveis (não ESC) e não finalizadas. Com `periodo`, só as de
+ * Entregas de clientes que exigem agendamento (caixaria, charque e SPG) ainda sem data e não finalizadas. Com `periodo`, só as de
  * pedidos com data de entrega dentro dele (pedidos antigos nunca finalizados ficam de fora).
  */
 export function semAgendamento(pedidos: Order[], periodo?: { de: string; ate: string }): ItemAgenda[] {
   return pedidos
-    .filter((pedido) => pedido.type === 'CXS')
     .filter((pedido) => !periodo || (pedido.deliveryDate !== null && pedido.deliveryDate >= periodo.de && pedido.deliveryDate <= periodo.ate))
     .flatMap((pedido) =>
       pedido.deliveries
-        .filter((entrega) => !entrega.scheduledAt && isSchedulable(entrega.name) && !FINAL_STATUSES.includes(entrega.status))
+        .filter((entrega) => !entrega.scheduledAt && exigeAgendamento(pedido.type, entrega.name) && !FINAL_STATUSES.includes(entrega.status))
         .map((entrega) => itemDe(pedido, entrega, pedido.deliveryDate)),
     );
 }
@@ -88,4 +103,9 @@ export function agruparPorDia(itens: ItemAgenda[]): Map<string, ItemAgenda[]> {
   }
   for (const lista of grupos.values()) lista.sort(compararItens);
   return grupos;
+}
+
+/** Dia em que soltar o card grava o agendamento; `null` quando não há o que gravar (cliente fora da lista, finalizado ou mesmo dia). */
+export function alvoDoArraste(item: ItemAgenda, diaDestino: string): string | null {
+  return item.agendavel && diaDestino !== item.dia ? diaDestino : null;
 }
