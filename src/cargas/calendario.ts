@@ -54,10 +54,14 @@ export function entregasPrevistas(pedidos: Order[]): ItemAgenda[] {
   );
 }
 
-/** Entregas de caixaria ainda sem agendamento: agendáveis (não ESC) e não finalizadas. */
-export function semAgendamento(pedidos: Order[]): ItemAgenda[] {
+/**
+ * Entregas de caixaria ainda sem agendamento: agendáveis (não ESC) e não finalizadas. Com `periodo`, só as de
+ * pedidos com data de entrega dentro dele (pedidos antigos nunca finalizados ficam de fora).
+ */
+export function semAgendamento(pedidos: Order[], periodo?: { de: string; ate: string }): ItemAgenda[] {
   return pedidos
     .filter((pedido) => pedido.type === 'CXS')
+    .filter((pedido) => !periodo || (pedido.deliveryDate !== null && pedido.deliveryDate >= periodo.de && pedido.deliveryDate <= periodo.ate))
     .flatMap((pedido) =>
       pedido.deliveries
         .filter((entrega) => !entrega.scheduledAt && isSchedulable(entrega.name) && !FINAL_STATUSES.includes(entrega.status))
