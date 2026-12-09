@@ -128,7 +128,7 @@ test('tabela de preços: token certo grava e GET /disponivel devolve o preço pe
   assert.deepEqual(await r.json(), { ok: true, itens: 1, vigencia: 'Vigencia: 03 a 07/11' });
   const d = await (await fetch(`${s.url}/disponivel`)).json();
   assert.equal(d.vigencia, 'Vigencia: 03 a 07/11');
-  assert.deepEqual(d.produtos[0], { codigo: '121', descricao: 'RABO', unidades: ['AFT'], preco: 31, regua: 30 });
+  assert.deepEqual(d.produtos[0], { codigo: '121', descricao: 'RABO', unidades: ['AFT'], quantidades: { AFT: 5 }, preco: 31, regua: 30 });
   s.fechar();
 });
 
@@ -149,6 +149,6 @@ test('GET /disponivel: sem planilha devolve vazio e produto fora da tabela fica 
   await s.enviar('/manual', xlsb('10/12/2026', [[777, 'OUTRO', 5, 5, 0]]));
   await s.enviar('/manual-precos', tabelaPrecos());
   const d = await (await fetch(`${s.url}/disponivel`)).json();
-  assert.deepEqual(d.produtos[0], { codigo: '777', descricao: 'OUTRO', unidades: ['AFT'], preco: null, regua: null });
+  assert.deepEqual(d.produtos[0], { codigo: '777', descricao: 'OUTRO', unidades: ['AFT'], quantidades: { AFT: 5 }, preco: null, regua: null });
   s.fechar();
 });

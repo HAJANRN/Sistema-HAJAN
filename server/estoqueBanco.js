@@ -132,7 +132,7 @@ export function precosAtuais(db) {
 
 /**
  * Produtos que têm estoque (disponibilidade > 0) na data e no tipo escolhidos, cada um com as
- * unidades que o têm e o preço da tabela da semana (pelo código; null se o código não está nela).
+ * unidades que o têm (com a quantidade de cada uma) e o preço da tabela da semana (pelo código; null se o código não está nela).
  */
 export function produtosDisponiveis(db, filtros = {}) {
   const planilha = db.prepare('SELECT MAX(planilha) AS planilha FROM estoque_linhas').get().planilha;
@@ -141,7 +141,7 @@ export function produtosDisponiveis(db, filtros = {}) {
   const temperatura = escolher(filtros.temperatura, distintos(db, 'temperatura', planilha), TEMPERATURA_PADRAO);
   const linhas = db
     .prepare(
-      `SELECT codigo, descricao, unidade FROM estoque_linhas
+      `SELECT codigo, descricao, unidade, disponibilidade FROM estoque_linhas
        WHERE planilha = ? AND data = ? AND temperatura = ? AND disponibilidade > 0
        ORDER BY descricao, codigo, unidade`,
     )
@@ -155,16 +155,22 @@ export function produtosDisponiveis(db, filtros = {}) {
         codigo: l.codigo,
         descricao: l.descricao,
         unidades: [],
+        quantidades: {},
         preco: preco?.comercial ?? null,
         regua: preco?.regua ?? null,
       });
     }
-    porCodigo.get(l.codigo).unidades.push(l.unidade);
+    const produto = porCodigo.get(l.codigo);
+    produto.unidades.push(l.unidade);
+    produto.quantidades[l.unidade] = l.disponibilidade;
   }
   return {
     planilha,
     data,
     temperatura,
+    datas: distintos(db, 'data', planilha),
+    temperaturas: distintos(db, 'temperatura', planilha),
+    unidades: [...new Set(linhas.map((l) => l.unidade))].sort(),
     vigencia: precos?.vigencia ?? null,
     validaAte: precos?.validaAte ?? null,
     produtos: [...porCodigo.values()],

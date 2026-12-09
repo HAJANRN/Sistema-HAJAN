@@ -5,6 +5,8 @@ export interface ItemMensagem {
   codigo: string;
   descricao: string;
   unidades: string[];
+  /** Kg disponível por unidade (de todas as unidades do produto, não só das marcadas). */
+  quantidades: Record<string, number>;
   /** Texto digitado (vem preenchido com o Preço Comercial da tabela da semana). */
   preco: string;
 }
@@ -24,13 +26,24 @@ export const escaparWhatsApp = (texto: string) => texto.replace(/[*_~`]/g, '');
 
 const precoBr = (n: number) => n.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
-/** Mensagem pronta: produto em negrito, unidades que o têm e o preço. Sem itens com unidade, texto vazio. */
-export function montarMensagem(itens: ItemMensagem[], dataIso: string): string {
+const kgInteiro = (n: number) => n.toLocaleString('pt-BR', { maximumFractionDigits: 0 });
+
+/** Linhas das unidades: uma por unidade com os kg (padrão) ou todas numa linha só. */
+function linhasUnidades(item: ItemMensagem, comQuantidade: boolean): string[] {
+  if (!comQuantidade) return [`• ${item.unidades.join(' · ')}`];
+  return item.unidades.map((u) => {
+    const kg = item.quantidades[u];
+    return kg === undefined ? `• ${u}` : `• ${u} — ${kgInteiro(kg)} kg`;
+  });
+}
+
+/** Mensagem pronta: produto em negrito, unidades com a quantidade disponível e o preço. Sem itens com unidade, texto vazio. */
+export function montarMensagem(itens: ItemMensagem[], dataIso: string, { comQuantidade = true } = {}): string {
   const blocos = itens
     .filter((i) => i.unidades.length > 0)
     .map((i) => {
       const preco = normalizarPreco(i.preco);
-      return [`*${escaparWhatsApp(i.descricao)}*`, `• ${i.unidades.join(' · ')}`, ...(preco === null ? [] : [`• R$ ${precoBr(preco)}/kg`])].join('\n');
+      return [`*${escaparWhatsApp(i.descricao)}*`, ...linhasUnidades(i, comQuantidade), ...(preco === null ? [] : [`• R$ ${precoBr(preco)}/kg`])].join('\n');
     });
   if (!blocos.length) return '';
   const [, mes, dia] = dataIso.split('-');
@@ -43,6 +56,6 @@ export function podarSelecao(itens: ItemMensagem[], produtos: ProdutoDisponivel[
   return itens.flatMap((i) => {
     const produto = porCodigo.get(i.codigo);
     const unidades = i.unidades.filter((u) => produto?.unidades.includes(u));
-    return produto && unidades.length ? [{ ...i, unidades }] : [];
+    return produto && unidades.length ? [{ ...i, unidades, quantidades: produto.quantidades }] : [];
   });
 }

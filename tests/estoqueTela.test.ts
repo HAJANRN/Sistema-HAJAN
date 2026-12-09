@@ -41,3 +41,36 @@ test('nomeTemperatura deixa só a primeira letra maiúscula', async () => {
   const { nomeTemperatura } = await import('../src/vendas/estoque.ts');
   assert.equal(nomeTemperatura('CONGELADO'), 'Congelado');
 });
+
+import { ajustarUnidades, linhasMatriz, type ProdutoDisponivel } from '../src/vendas/estoque.ts';
+
+const prod = (codigo: string, descricao: string, quantidades: Record<string, number>): ProdutoDisponivel => ({
+  codigo,
+  descricao,
+  unidades: Object.keys(quantidades),
+  quantidades,
+  preco: null,
+  regua: null,
+});
+
+test('linhasMatriz mostra só produtos com estoque em alguma unidade marcada e soma o total delas', () => {
+  const produtos = [prod('1', 'RABO', { AFT: 10, CPG: 5 }), prod('2', 'FÍGADO', { CPG: 7 }), prod('3', 'LÍNGUA', { DMT: 1 })];
+  const linhas = linhasMatriz(produtos, ['AFT', 'CPG'], '');
+  assert.deepEqual(linhas.map((l) => [l.produto.codigo, l.total]), [['1', 15], ['2', 7]]);
+  assert.deepEqual(linhasMatriz(produtos, ['AFT'], '').map((l) => l.produto.codigo), ['1']);
+  assert.deepEqual(linhasMatriz(produtos, [], ''), []);
+});
+
+test('linhasMatriz busca por nome (sem acento) ou código', () => {
+  const produtos = [prod('10', 'FÍGADO BOV', { AFT: 1 }), prod('20', 'RABO', { AFT: 1 })];
+  assert.deepEqual(linhasMatriz(produtos, ['AFT'], 'figado').map((l) => l.produto.codigo), ['10']);
+  assert.deepEqual(linhasMatriz(produtos, ['AFT'], '20').map((l) => l.produto.codigo), ['20']);
+});
+
+test('ajustarUnidades começa em AFT (ou na primeira) e depois só tira as que sumiram', () => {
+  assert.deepEqual(ajustarUnidades(null, ['CPG', 'AFT']), ['AFT']);
+  assert.deepEqual(ajustarUnidades(null, ['CPG', 'DMT']), ['CPG']);
+  assert.deepEqual(ajustarUnidades(null, []), []);
+  assert.deepEqual(ajustarUnidades(['AFT', 'DMT'], ['AFT', 'CPG']), ['AFT']);
+  assert.deepEqual(ajustarUnidades([], ['AFT']), []);
+});

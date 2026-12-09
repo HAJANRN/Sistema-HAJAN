@@ -139,7 +139,12 @@ test('produtosDisponiveis junta as unidades com estoque e o preço pelo código'
   );
   salvarPrecos(db, tabelaPrecos(), 'p');
   const r = produtosDisponiveis(db);
-  assert.deepEqual(r.produtos, [{ codigo: '121', descricao: 'PRODUTO 121', unidades: ['AFT', 'CPG'], preco: 31, regua: 30 }]);
+  assert.deepEqual(r.produtos, [
+    { codigo: '121', descricao: 'PRODUTO 121', unidades: ['AFT', 'CPG'], quantidades: { AFT: 7, CPG: 5 }, preco: 31, regua: 30 },
+  ]);
+  assert.deepEqual(r.datas, ['2026-12-10', '2026-12-11']);
+  assert.deepEqual(r.temperaturas, ['CONGELADO', 'RESFRIADO']);
+  assert.deepEqual(r.unidades, ['AFT', 'CPG']);
   assert.equal(r.data, '2026-12-10');
   assert.equal(r.temperatura, 'CONGELADO');
   assert.equal(r.vigencia, 'Vigencia: 03 a 07/11');
