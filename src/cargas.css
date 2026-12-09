@@ -86,3 +86,4 @@
 .cargas-selo.ok { background: #d9f2e3; color: #14663a; }
 .cargas-selo.atraso { background: #fde2e1; color: #a4161a; }
 .cargas-dia.alvo { outline: 2px dashed #1f6feb; outline-offset: -2px; background: rgba(31, 111, 235, 0.08); }
+.cargas-selo.maps { background: #e3eefc; color: #174ea6; margin-right: 4px; }

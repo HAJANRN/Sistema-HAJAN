@@ -48,6 +48,11 @@ function ItemDoCalendario({ item, onOpenOrder, onArrastar, comData }: ItemProps)
         {item.hora && <span className="cargas-item-hora">{item.hora}</span>} {item.cliente}
       </strong>
       {item.atrasado && <span className="cargas-selo atraso">chega depois do agendado</span>}
+      {item.viaMaps && (
+        <span className="cargas-selo maps" title="Previsão pelo Google Maps a partir da emissão da nota">
+          Maps
+        </span>
+      )}
       {item.agendavel && !item.agendado && <span className="cargas-selo">agendar</span>}
       {item.agendado && !item.atrasado && <span className="cargas-selo ok">agendado</span>}
       <span>

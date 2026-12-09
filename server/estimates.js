@@ -1,6 +1,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { gravar } from './emissorBanco.js';
+import { assinaturaDoPedido, lerPrevisaoMaps, origemDaSigla } from './previsaoMaps.js';
 import { getDistance, getEtaSettings } from './store.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -100,9 +102,73 @@ function clampToWindow(date) {
 const arrivesAfter = (natural, anchor) =>
   anchor !== null && toLocalISO(natural).slice(0, 10) > toLocalISO(anchor).slice(0, 10);
 
-export function estimateDeliveries(order, settings = getEtaSettings()) {
+const KM_POR_DIA = 600;
+const DESCANSO_MS = 11 * HOUR_MS;
+const DOMINGO = 0;
+const SABADO = 6;
+
+/** Primeiro momento em que dá para descarregar: dentro de 08:00–18:00 e em dia útil (nenhum cliente recebe sábado ou domingo). */
+function proximaDescarga(chegada) {
+  let momento = clampToWindow(chegada);
+  while ([SABADO, DOMINGO].includes(momento.getDay())) {
+    momento = startOfDay(new Date(momento.getTime() + 24 * HOUR_MS));
+  }
+  return momento;
+}
+
+/**
+ * Anda um trecho respeitando o limite de 600 km por dia do motorista: ao completar os quilômetros do dia o carro pára,
+ * descansa 11 horas e segue. Devolve o relógio na chegada e os quilômetros já rodados no dia.
+ */
+function dirigir(relogio, kmDoDia, trecho) {
+  let clock = relogio;
+  let km = kmDoDia;
+  let restanteKm = trecho.metros / 1000;
+  let restanteMs = trecho.segundos * 1000;
+  while (restanteKm > 0 && km + restanteKm > KM_POR_DIA) {
+    const cabe = KM_POR_DIA - km;
+    const fracao = cabe / restanteKm;
+    clock = new Date(clock.getTime() + restanteMs * fracao + DESCANSO_MS);
+    restanteMs -= restanteMs * fracao;
+    restanteKm -= cabe;
+    km = 0;
+  }
+  return { clock: new Date(clock.getTime() + restanteMs), km: km + restanteKm };
+}
+
+/**
+ * Previsão a partir da emissão da nota: parte da saída e soma o tempo de trecho do Google, com no máximo 600 km por dia
+ * (depois, 11 horas de descanso). A descarga só acontece das 08:00 às 18:00 em dia útil; quem chega fora disso espera.
+ * Uma espera de 11 horas ou mais conta como o descanso do motorista.
+ */
+function estimateWithMaps(list, maps, stopMinutes) {
+  let clock = new Date(`${maps.saida}:00`);
+  let kmDoDia = 0;
+  return list.map((delivery, index) => {
+    const place = resolve(delivery.city, delivery.uf);
+    const partida = index > 0 ? new Date(clock.getTime() + stopMinutes * 60 * 1000) : clock;
+    const rodado = dirigir(partida, kmDoDia, maps.trechos[index]);
+    const natural = proximaDescarga(rodado.clock);
+    const anchor = delivery.scheduledAt
+      ? clampToWindow(new Date(`${delivery.scheduledAt}T${pad(START_HOUR)}:00:00`))
+      : null;
+    const chegada = anchor ?? natural;
+    kmDoDia = chegada.getTime() - rodado.clock.getTime() >= DESCANSO_MS ? 0 : rodado.km;
+    clock = chegada;
+    return {
+      seq: delivery.seq,
+      eta: toLocalISO(chegada),
+      uf: place?.uf ?? delivery.uf,
+      late: index > 0 && arrivesAfter(natural, anchor),
+      origemPrevisao: 'maps',
+    };
+  });
+}
+
+export function estimateDeliveries(order, settings = getEtaSettings(), maps = null) {
   const list = [...order.deliveries].sort((a, b) => a.seq - b.seq);
-  if (!order.deliveryDate) return list.map((delivery) => ({ seq: delivery.seq, eta: null, late: false }));
+  if (maps && maps.trechos.length === list.length) return estimateWithMaps(list, maps, settings.stopMinutes);
+  if (!order.deliveryDate) return list.map((delivery) => ({ seq: delivery.seq, eta: null, late: false, origemPrevisao: 'estimativa' }));
   const { speedKmh, stopMinutes } = settings;
   const stopHours = stopMinutes / 60;
   let clock = clampToWindow(new Date(`${order.deliveryDate}T${pad(START_HOUR)}:00:00`));
@@ -120,7 +186,7 @@ export function estimateDeliveries(order, settings = getEtaSettings()) {
       if (anchor) clock = anchor;
       previous = point;
       prevMeta = { city: delivery.city, uf };
-      return { seq: delivery.seq, eta: toLocalISO(clock), uf, late: false };
+      return { seq: delivery.seq, eta: toLocalISO(clock), uf, late: false, origemPrevisao: 'estimativa' };
     }
     if (previous && point) {
       const road = getDistance(cityKey(prevMeta.city, prevMeta.uf), cityKey(delivery.city, uf));
@@ -129,7 +195,7 @@ export function estimateDeliveries(order, settings = getEtaSettings()) {
       clock = anchor ?? natural;
       previous = point;
       prevMeta = { city: delivery.city, uf };
-      return { seq: delivery.seq, eta: toLocalISO(clock), uf, late: arrivesAfter(natural, anchor) };
+      return { seq: delivery.seq, eta: toLocalISO(clock), uf, late: arrivesAfter(natural, anchor), origemPrevisao: 'estimativa' };
     }
     const natural = clampToWindow(new Date(clock.getTime() + stopHours * HOUR_MS));
     clock = anchor ?? natural;
@@ -137,18 +203,31 @@ export function estimateDeliveries(order, settings = getEtaSettings()) {
       previous = point;
       prevMeta = { city: delivery.city, uf };
     }
-    return { seq: delivery.seq, eta: anchor ? toLocalISO(anchor) : null, uf, late: arrivesAfter(natural, anchor) };
+    return { seq: delivery.seq, eta: anchor ? toLocalISO(anchor) : null, uf, late: arrivesAfter(natural, anchor), origemPrevisao: 'estimativa' };
   });
+}
+
+/** Tempos do Google guardados para este carro; qualquer falha (banco, unidade) vira `null` e vale o cálculo atual. */
+function previsaoGuardada(order) {
+  try {
+    const db = gravar();
+    const origem = origemDaSigla(db, order.route);
+    if (!origem) return null;
+    const paradas = [...order.deliveries].sort((a, b) => a.seq - b.seq).map((d) => ({ cidade: d.city, uf: d.uf }));
+    return lerPrevisaoMaps(db, order.id, assinaturaDoPedido(origem, paradas));
+  } catch {
+    return null;
+  }
 }
 
 export function withEstimates(order, settings = getEtaSettings()) {
   if (!order) return order;
-  const rows = new Map(estimateDeliveries(order, settings).map((item) => [item.seq, item]));
+  const rows = new Map(estimateDeliveries(order, settings, previsaoGuardada(order)).map((item) => [item.seq, item]));
   return {
     ...order,
     deliveries: order.deliveries.map((delivery) => {
       const row = rows.get(delivery.seq);
-      return { ...delivery, uf: row?.uf ?? delivery.uf, eta: row?.eta ?? null, late: row?.late ?? false };
+      return { ...delivery, uf: row?.uf ?? delivery.uf, eta: row?.eta ?? null, late: row?.late ?? false, origemPrevisao: row?.origemPrevisao ?? 'estimativa' };
     }),
   };
 }

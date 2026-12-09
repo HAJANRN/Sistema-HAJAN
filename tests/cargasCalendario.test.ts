@@ -37,7 +37,7 @@ test('entregasPrevistas usa o dia e a hora da previsão de chegada', () => {
     deliveries: [entrega({ seq: 1, name: 'LOJA A', city: 'NATAL', eta: '2026-12-16T09:30', status: 'em_rota' })],
   });
   assert.deepEqual(entregasPrevistas([carro]), [
-    { orderId: 'p1', orderNumber: 10, seq: 1, cliente: 'LOJA A', cidade: 'NATAL', status: 'em_rota', tipo: 'CXS', agendavel: false, agendado: false, atrasado: false, dia: '2026-12-16', hora: '09:30' },
+    { orderId: 'p1', orderNumber: 10, seq: 1, cliente: 'LOJA A', cidade: 'NATAL', status: 'em_rota', tipo: 'CXS', agendavel: false, agendado: false, atrasado: false, viaMaps: false, dia: '2026-12-16', hora: '09:30' },
   ]);
 });
 
@@ -150,4 +150,15 @@ test('alvoDoArraste só devolve dia diferente para item agendável', () => {
   assert.equal(alvoDoArraste(lista, '2026-12-14'), '2026-12-14');
   assert.equal(alvoDoArraste(lista, '2026-12-10'), null);
   assert.equal(alvoDoArraste(comum, '2026-12-14'), null);
+});
+
+test('viaMaps marca a entrega cuja previsão veio do Google Maps', () => {
+  const p = pedido({
+    deliveries: [
+      entrega({ seq: 1, eta: '2026-12-10T08:00', origemPrevisao: 'maps' }),
+      entrega({ seq: 2, eta: '2026-12-10T09:00', origemPrevisao: 'estimativa' }),
+      entrega({ seq: 3, eta: '2026-12-10T10:00' }),
+    ],
+  });
+  assert.deepEqual(entregasPrevistas([p]).map((item) => item.viaMaps), [true, false, false]);
 });

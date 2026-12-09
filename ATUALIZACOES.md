@@ -2,6 +2,14 @@
 
 Registro das alterações do sistema, uma entrada por atualização publicada. Entradas mais recentes no topo.
 
+## 2026-12-09 — Cargas: previsão de chegada pelo Google Maps
+
+**Tipo:** melhoria
+
+- A previsão de chegada passa a partir da **hora em que a nota fiscal foi emitida**, da cidade da unidade de carregamento e do tempo de viagem do Google Maps (com trânsito). O motorista anda no máximo 600 km por dia (depois descansa 11 horas); a descarga só acontece das 08:00 às 18:00 em dia útil, então quem chega à noite ou no fim de semana espera a próxima manhã útil. Uma espera de 11 horas ou mais conta como descanso.
+- Os cartões do calendário cuja previsão veio do Google mostram o selo "Maps". Charque, SPG e pedidos sem nota faturada continuam com o cálculo anterior.
+- Para ativar, o servidor precisa da chave em `FRIBOI_GOOGLE_MAPS_KEY` (Routes API do Google, com faturação ativa). O teto de consultas por dia é `FRIBOI_GOOGLE_MAPS_TETO_DIA` (padrão 200). Sem a chave, nada muda. O administrador vê o estado em `/api/previsao-maps/situacao` e recalcula um carro com `POST /api/previsao-maps/<pedido>/recalcular`.
+
 ## 2026-12-09 — Cargas: clientes com agendamento, aviso e arrastar no calendário
 
 **Tipo:** melhoria
