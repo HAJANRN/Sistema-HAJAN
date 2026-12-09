@@ -26,6 +26,13 @@ export function prepararPrevisaoMaps(db) {
       trechos TEXT NOT NULL,
       calculada_em TEXT NOT NULL
     );
+    CREATE TABLE IF NOT EXISTS previsao_maps_falhas (
+      order_id TEXT PRIMARY KEY,
+      assinatura TEXT NOT NULL,
+      saida TEXT NOT NULL,
+      tentativas INTEGER NOT NULL,
+      ultima_em TEXT NOT NULL
+    );
     CREATE TABLE IF NOT EXISTS previsao_maps_uso (
       dia TEXT PRIMARY KEY,
       consultas INTEGER NOT NULL,
@@ -37,6 +44,18 @@ export function prepararPrevisaoMaps(db) {
 /** Texto estável da origem e das paradas (ordem de seq), sem acento nem diferença de maiúscula. */
 export const assinaturaDoPedido = (origem, paradas) =>
   [origem, ...paradas].map((ponto) => `${normalizar(ponto.cidade)}|${String(ponto.uf ?? '').toUpperCase()}`).join('>');
+
+/** Depois de uma falha, o mesmo carro (mesmas paradas e saída) só é tentado de novo após a espera, e no máximo 3 vezes. */
+const ESPERA_APOS_FALHA_MS = 6 * 3600 * 1000;
+const MAX_TENTATIVAS = 3;
+
+function falhaGuardada(db, orderId, assinatura, saida) {
+  const falha = db.prepare('SELECT assinatura, saida, tentativas, ultima_em FROM previsao_maps_falhas WHERE order_id = ?').get(orderId);
+  return falha && falha.assinatura === assinatura && falha.saida === saida ? falha : null;
+}
+
+const aguardandoNovaTentativa = (falha, agora) =>
+  falha.tentativas >= MAX_TENTATIVAS || agora.getTime() - Date.parse(falha.ultima_em) < ESPERA_APOS_FALHA_MS;
 
 const hojeISO = (agora) => agora.toLocaleDateString('sv-SE');
 
@@ -68,6 +87,15 @@ function registrarUso(db, dia, erro) {
   ).run(dia, erro, erro);
 }
 
+function registrarFalha(db, orderId, assinatura, saida, agora) {
+  const anterior = falhaGuardada(db, orderId, assinatura, saida);
+  db.prepare(
+    `INSERT INTO previsao_maps_falhas (order_id, assinatura, saida, tentativas, ultima_em) VALUES (?, ?, ?, ?, ?)
+     ON CONFLICT(order_id) DO UPDATE SET assinatura = excluded.assinatura, saida = excluded.saida,
+       tentativas = excluded.tentativas, ultima_em = excluded.ultima_em`,
+  ).run(orderId, assinatura, saida, (anterior?.tentativas ?? 0) + 1, agora.toISOString());
+}
+
 /**
  * Consulta o Google e guarda os tempos do carro, se ainda não estiverem guardados para estas paradas e esta saída.
  * Nunca lança. `ignorarTeto` vale só para o recálculo pedido pelo administrador.
@@ -84,6 +112,8 @@ export async function calcularPedido(pedido, deps) {
     const guardada = linhaGuardada(deps.db, pedido.id);
     if (guardada && guardada.assinatura === assinatura && guardada.saida === saida) return 'atual';
     if (!deps.chave) return 'erro';
+    const falha = falhaGuardada(deps.db, pedido.id, assinatura, saida);
+    if (falha && !deps.ignorarTeto && aguardandoNovaTentativa(falha, deps.agora())) return 'erro';
     const dia = hojeISO(deps.agora());
     if (!deps.ignorarTeto && usoDoDia(deps.db, dia).consultas >= deps.teto) return 'teto';
     try {
@@ -96,10 +126,12 @@ export async function calcularPedido(pedido, deps) {
              trechos = excluded.trechos, calculada_em = excluded.calculada_em`,
         )
         .run(pedido.id, assinatura, saida, JSON.stringify(trechos), deps.agora().toISOString());
+      deps.db.prepare('DELETE FROM previsao_maps_falhas WHERE order_id = ?').run(pedido.id);
       return 'calculado';
     } catch (erro) {
       registrarUso(deps.db, dia, String(erro.message).slice(0, 300));
       if (erro instanceof ErroGoogle && erro.fatal) parado = erro.message;
+      else registrarFalha(deps.db, pedido.id, assinatura, saida, deps.agora());
       console.error('previsão Google Maps:', erro.message);
       return 'erro';
     }
@@ -118,8 +150,12 @@ export function carregarPedido(db, id) {
 }
 
 /** Caixaria recente com nota: calcula o que falta. Pára ao bater no teto ou num erro fatal. */
+let recalculando = false;
+
 export async function recalcularPendentes(deps, { janelaDias = 14, hoje = hojeISO(deps.agora()) } = {}) {
   const resumo = { calculados: 0, ignorados: 0 };
+  if (recalculando) return resumo;
+  recalculando = true;
   try {
     const limite = new Date(`${hoje}T12:00:00`);
     limite.setDate(limite.getDate() - janelaDias);
@@ -136,6 +172,8 @@ export async function recalcularPendentes(deps, { janelaDias = 14, hoje = hojeIS
     }
   } catch (erro) {
     console.error('previsão Google Maps:', erro);
+  } finally {
+    recalculando = false;
   }
   return resumo;
 }

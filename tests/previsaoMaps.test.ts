@@ -109,3 +109,36 @@ test('recalcularPendentes nunca lança, mesmo com a rede falhando', async () => 
   const resumo = await maps.recalcularPendentes(quebrada, { janelaDias: 30, hoje: '2026-12-09' });
   assert.deepEqual(resumo, { calculados: 0, ignorados: 1 });
 });
+
+test('falha do Google num carro não é repetida a cada sincronização', async () => {
+  const { deps, corpos } = ambiente({ status: 500 });
+  assert.equal(await maps.calcularPedido(pedidoBase(), deps), 'erro');
+  assert.equal(await maps.calcularPedido(pedidoBase(), deps), 'erro');
+  assert.equal(corpos.length, 1, 'a segunda tentativa espera, sem nova consulta');
+  const outras = pedidoBase({ deliveries: [{ seq: 1, city: 'Natal', uf: 'RN' }] });
+  assert.equal(await maps.calcularPedido(outras, deps), 'erro');
+  assert.equal(corpos.length, 2, 'paradas diferentes são uma consulta nova');
+});
+
+test('erro 400 de um carro não pára o serviço para os outros', async () => {
+  const { deps, corpos, db } = ambiente({ status: 400 });
+  assert.equal(await maps.calcularPedido(pedidoBase(), deps), 'erro');
+  assert.equal(maps.situacaoPrevisaoMaps(db, deps).parado, false);
+  assert.equal(await maps.calcularPedido(pedidoBase({ id: 'o2' }), deps), 'erro');
+  assert.equal(corpos.length, 2);
+});
+
+test('duas sincronizações ao mesmo tempo não consultam o mesmo carro duas vezes', async () => {
+  const { db, deps, corpos } = ambiente();
+  db.exec('CREATE TABLE orders (id TEXT, type TEXT, route TEXT, ship_date TEXT, delivery_date TEXT)');
+  db.exec('CREATE TABLE deliveries (order_id TEXT, seq INTEGER, city TEXT, uf TEXT)');
+  db.prepare("INSERT INTO orders VALUES ('o1','CXS','ATO','2026-12-02','2026-12-10')").run();
+  db.prepare("INSERT INTO deliveries VALUES ('o1',1,'Natal','RN')").run();
+  const lenta = { ...deps, buscar: async (url: string, init: { body: string }) => { await new Promise((ok) => setTimeout(ok, 30)); return deps.buscar(url, init); } };
+  const [a, b] = await Promise.all([
+    maps.recalcularPendentes(lenta, { janelaDias: 30, hoje: '2026-12-09' }),
+    maps.recalcularPendentes(lenta, { janelaDias: 30, hoje: '2026-12-09' }),
+  ]);
+  assert.equal(corpos.length, 1);
+  assert.equal(a.calculados + b.calculados, 1);
+});

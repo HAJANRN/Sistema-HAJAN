@@ -1,6 +1,6 @@
 const URL_ROTAS = 'https://routes.googleapis.com/directions/v2:computeRoutes';
 const MAX_INTERMEDIARIOS = 25;
-const STATUS_FATAIS = [400, 401, 403, 429];
+const STATUS_FATAIS = [401, 403, 429];
 const SEMANA_MS = 7 * 86_400_000;
 
 /** `fatal`: chave, cota ou pedido inválido — repetir não adianta. */
