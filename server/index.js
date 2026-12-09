@@ -44,6 +44,7 @@ import { router as emissorJbsRouter } from './emissorJbs.js';
 import { router as notasRouter } from './notasRoutes.js';
 import { router as cadastrosRouter } from './cadastrosRoutes.js';
 import { router as montagemPcsRouter } from './montagemPcsRoutes.js';
+import { criarRouterEstoqueScript, router as estoqueRouter } from './estoqueRoutes.js';
 import { router as vendasJbsRouter } from './vendasJbsRoutes.js';
 import { router as anomaliasRouter } from './anomaliasRoutes.js';
 import { bancoUsuarios, contaAtiva, router as usuariosRouter } from './usuariosRoutes.js';
@@ -155,6 +156,9 @@ app.use('/api', (req, res, next) => {
 app.use('/api', registrarAtividade);
 
 app.get('/api/health', (req, res) => res.json({ ok: true, app: 'expedicao-carnes' }));
+
+/** Script do Gmail (planilha de estoque): antes do login das pessoas, com o token FRIBOI_TOKEN_ESTOQUE. */
+app.use('/api/estoque/planilha', criarRouterEstoqueScript());
 
 /**
  * Agente do escritório (envio do S: e backup diário): fica antes do login das pessoas e exige o
@@ -298,6 +302,7 @@ app.use('/api/montagem-pcs', montagemPcsRouter);
 
 /** Vendas de grandes contas: o time de vendas registra e baixa a planilha da JBS. */
 app.use('/api/vendas-jbs', vendasJbsRouter);
+app.use('/api/estoque', estoqueRouter);
 
 /** Anomalias de entrega: substitui o quadro do Trello (etapas, prazos e alerta de título). */
 app.use('/api/anomalias', anomaliasRouter);

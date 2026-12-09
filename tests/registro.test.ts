@@ -40,3 +40,13 @@ test('registra alterações, logins e acessos negados; ignora leituras comuns', 
   assert.equal(deveRegistrar('POST', '/api/registro', 200), true);
   assert.equal(deveRegistrar('GET', '/api/health', 200), false);
 });
+
+test('envio da planilha de estoque: script do Gmail ou token inválido, sem conteúdo', async () => {
+  const { quemFez } = (await import('../server/registroRoutes.js' as string)) as {
+    quemFez: (req: object, res: object, papel: string) => string;
+  };
+  const req = { originalUrl: '/api/estoque/planilha', headers: {} };
+  assert.equal(quemFez(req, { statusCode: 200 }, 'visitante'), 'estoque (script do Gmail)');
+  assert.equal(quemFez(req, { statusCode: 400 }, 'visitante'), 'estoque (script do Gmail)');
+  assert.equal(quemFez(req, { statusCode: 401 }, 'visitante'), 'estoque (token inválido)');
+});
