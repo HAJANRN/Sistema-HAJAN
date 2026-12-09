@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { agruparPorDia, diasDoMes, entregasAgendadas, mesVizinho, semAgendamento, type ItemAgenda } from '../../cargas/calendario';
+import { agruparPorDia, diasDoMes, entregasPrevistas, mesVizinho, semAgendamento, type ItemAgenda } from '../../cargas/calendario';
 import { mesDe, rotuloMes } from '../../filtros';
 import { STATUS_LABEL, type Order } from '../../types';
 import { fmtDate, todayISO } from '../../utils';
@@ -21,21 +21,23 @@ function ItemDoCalendario({ item, onOpenOrder, comData }: { item: ItemAgenda; on
       onClick={() => onOpenOrder(item.orderId)}
       title={`Pedido ${item.orderNumber} · ${STATUS_LABEL[item.status]}`}
     >
-      <strong>{item.cliente}</strong>
+      <strong>
+        {item.hora && <span className="cargas-item-hora">{item.hora}</span>} {item.cliente}
+      </strong>
       <span>
-        {item.cidade} · pedido {item.orderNumber}
+        Pedido {item.orderNumber} · {item.cidade}
         {comData && item.dia ? ` · entrega ${fmtDate(item.dia)}` : ` · ${STATUS_LABEL[item.status]}`}
       </span>
     </button>
   );
 }
 
-/** Agendamentos por cliente no mês, e a faixa de entregas de caixaria ainda sem agendamento. */
+/** Entregas por cliente no dia da previsão de chegada, e a faixa de entregas de caixaria ainda sem agendamento. */
 export function CarrosCalendario({ carros, mesInicial, onOpenOrder }: Props) {
   const [mes, setMes] = useState(mesInicial);
   const hoje = todayISO();
 
-  const porDia = useMemo(() => agruparPorDia(entregasAgendadas(carros)), [carros]);
+  const porDia = useMemo(() => agruparPorDia(entregasPrevistas(carros)), [carros]);
   const pendentes = useMemo(() => semAgendamento(carros), [carros]);
   const dias = diasDoMes(mes);
 
@@ -53,6 +55,8 @@ export function CarrosCalendario({ carros, mesInicial, onOpenOrder }: Props) {
           </div>
         )}
       </section>
+
+      <p className="hint">Cada cliente aparece no dia da previsão de chegada, com a hora; sem previsão, no dia do agendamento.</p>
 
       <div className="cargas-mes-nav">
         <button type="button" className="btn small ghost" aria-label="Mês anterior" onClick={() => setMes(mesVizinho(mes, -1))}>
