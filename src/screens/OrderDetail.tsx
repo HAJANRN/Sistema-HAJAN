@@ -45,6 +45,7 @@ import {
   type OrderPatch,
   type RefusalReason,
 } from '../types';
+import { exigeAgendamento } from '../cargas/agendamento';
 import { fmtEta, fmtFullDate, fmtKg, fmtMoney, todayISO } from '../utils';
 
 interface Props {
@@ -281,7 +282,7 @@ function DeliveryRow({
         <DeliveryProducts products={delivery.products} />
       )}
 
-      {isCaixaria && isSchedulable(delivery.name) && (
+      {isSchedulable(delivery.name) && (isCaixaria || exigeAgendamento(order.type, delivery.name)) && (
         <ScheduleField order={order} delivery={delivery} />
       )}
       {order.type === 'PCS' && !semControle && (
