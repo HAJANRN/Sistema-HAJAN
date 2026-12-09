@@ -67,6 +67,8 @@ export interface ProdutoDisponivel {
   codigo: string;
   descricao: string;
   unidades: string[];
+  /** Kg disponível em cada unidade. */
+  quantidades: Record<string, number>;
   preco: number | null;
   regua: number | null;
 }
@@ -76,7 +78,35 @@ export interface ProdutosDisponiveis {
   planilha: string;
   data: string;
   temperatura: string;
+  datas: string[];
+  temperaturas: string[];
+  /** Unidades que têm algum produto com estoque nesta data e tipo. */
+  unidades: string[];
   vigencia: string | null;
   validaAte: string | null;
   produtos: ProdutoDisponivel[];
+}
+
+export interface LinhaMatriz {
+  produto: ProdutoDisponivel;
+  /** Soma dos kg das unidades marcadas. */
+  total: number;
+}
+
+/** Linhas da tabela: produtos com estoque em alguma unidade marcada (e que casam com a busca), com o total delas. */
+export function linhasMatriz(produtos: ProdutoDisponivel[], unidades: string[], busca: string): LinhaMatriz[] {
+  const termo = semAcento(busca.trim());
+  return produtos.flatMap((produto) => {
+    const total = unidades.reduce((soma, u) => soma + (produto.quantidades[u] ?? 0), 0);
+    const casa = !termo || semAcento(produto.codigo).includes(termo) || semAcento(produto.descricao).includes(termo);
+    return total > 0 && casa ? [{ produto, total }] : [];
+  });
+}
+
+const UNIDADE_PADRAO = 'AFT';
+
+/** Unidades marcadas depois de carregar: na primeira vez AFT (ou a primeira da lista); depois só tira as que sumiram. */
+export function ajustarUnidades(marcadas: string[] | null, existentes: string[]): string[] {
+  if (marcadas === null) return existentes.includes(UNIDADE_PADRAO) ? [UNIDADE_PADRAO] : existentes.slice(0, 1);
+  return marcadas.filter((u) => existentes.includes(u));
 }

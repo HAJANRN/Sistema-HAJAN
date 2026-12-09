@@ -1,37 +1,50 @@
 import { useCallback, useEffect, useState } from 'react';
 import { api } from '../../api';
-import { MontarMensagem } from './MontarMensagem';
 import { todayISO } from '../../utils';
-import {
-  dataBr,
-  filtrarEstoque,
-  kgBr,
-  nomeTemperatura,
-  textoParaCliente,
-  type EstoqueDisponivel as Estoque,
-  type FiltroEstoque,
-} from '../../vendas/estoque';
+import { ajustarUnidades, dataBr, type ProdutoDisponivel, type ProdutosDisponiveis } from '../../vendas/estoque';
+import { podarSelecao, type ItemMensagem } from '../../vendas/mensagem';
+import { EstoqueMatriz } from './EstoqueMatriz';
+import { MontarMensagem } from './MontarMensagem';
 
 const mensagem = (cause: unknown, padrao: string) => (cause instanceof Error ? cause.message : padrao);
+const precoBr = (n: number) => n.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
-/** Bloco "Disponível" da guia Vendas: o que há em estoque, por unidade, data e tipo, para oferecer ao cliente. */
+function itemDoProduto(produto: ProdutoDisponivel, unidades: string[]): ItemMensagem {
+  return {
+    codigo: produto.codigo,
+    descricao: produto.descricao,
+    unidades: produto.unidades.filter((u) => unidades.includes(u)),
+    quantidades: produto.quantidades,
+    preco: produto.preco === null ? '' : precoBr(produto.preco),
+  };
+}
+
+/** Bloco "Estoque disponível" da guia Vendas: consulta por várias unidades e mensagem para o cliente, na mesma tela. */
 export function EstoqueDisponivel() {
-  const [estoque, setEstoque] = useState<Estoque | null | undefined>(undefined);
-  const [aberto, setAberto] = useState(true);
+  const [dados, setDados] = useState<ProdutosDisponiveis | null | undefined>(undefined);
+  const [unidadesMarcadas, setUnidadesMarcadas] = useState<string[] | null>(null);
+  const [itens, setItens] = useState<ItemMensagem[]>([]);
   const [busca, setBusca] = useState('');
+  const [aberto, setAberto] = useState(true);
   const [aviso, setAviso] = useState<string | null>(null);
   const [erro, setErro] = useState<string | null>(null);
-  const [enviando, setEnviando] = useState(false);
+  const [enviando, setEnviando] = useState<'planilha' | 'tabela' | null>(null);
 
-  const carregar = useCallback(async (filtro: Partial<FiltroEstoque> = {}, abrirEmHoje = false) => {
+  const carregar = useCallback(async (filtro: Partial<{ data: string; temperatura: string }> = {}, abrirEmHoje = false) => {
     try {
-      let resposta = await api.estoque(filtro);
-      // A data marcada na planilha costuma ser a do dia seguinte: abre no dia de hoje quando ele existe.
+      let resposta = await api.estoqueDisponivel(filtro);
       const hoje = todayISO();
-      if (abrirEmHoje && !('vazio' in resposta) && resposta.datas.includes(hoje) && resposta.selecionado.data !== hoje) {
-        resposta = await api.estoque({ ...resposta.selecionado, data: hoje });
+      // A data marcada na planilha costuma ser a do dia seguinte: abre no dia de hoje quando ele existe.
+      if (abrirEmHoje && !('vazio' in resposta) && resposta.datas.includes(hoje) && resposta.data !== hoje) {
+        resposta = await api.estoqueDisponivel({ data: hoje, temperatura: resposta.temperatura });
       }
-      setEstoque('vazio' in resposta ? null : resposta);
+      if ('vazio' in resposta) {
+        setDados(null);
+        return;
+      }
+      setDados(resposta);
+      setUnidadesMarcadas((atuais) => ajustarUnidades(atuais, resposta.unidades));
+      setItens((atuais) => podarSelecao(atuais, resposta.produtos));
       setErro(null);
     } catch (cause) {
       setErro(mensagem(cause, 'não consegui carregar o estoque'));
@@ -42,67 +55,62 @@ export function EstoqueDisponivel() {
     void carregar({}, true);
   }, [carregar]);
 
-  const escolher = (campo: keyof FiltroEstoque, valor: string) => {
-    if (!estoque) return;
-    void carregar({ ...estoque.selecionado, [campo]: valor });
+  const filtrar = (campo: 'data' | 'temperatura', valor: string) => {
+    if (!dados) return;
+    void carregar({ data: dados.data, temperatura: dados.temperatura, [campo]: valor });
   };
 
-  const copiar = async () => {
-    if (!estoque) return;
-    try {
-      await navigator.clipboard.writeText(textoParaCliente({ ...estoque.selecionado, itens: estoque.itens }));
-      setAviso('Lista copiada. É só colar no e-mail ou no WhatsApp do cliente.');
-    } catch {
-      setAviso('Não consegui copiar. Selecione o texto da tabela e copie à mão.');
-    }
+  /** Marca ou desmarca produtos da tabela: se todos já estão na mensagem, tira; senão põe os que faltam. */
+  const alternar = (produtos: ProdutoDisponivel[]) => {
+    const marcadas = unidadesMarcadas ?? [];
+    setItens((atuais) => {
+      const noItens = new Set(atuais.map((i) => i.codigo));
+      const codigos = new Set(produtos.map((p) => p.codigo));
+      if (produtos.every((p) => noItens.has(p.codigo))) return atuais.filter((i) => !codigos.has(i.codigo));
+      return [...atuais, ...produtos.filter((p) => !noItens.has(p.codigo)).map((p) => itemDoProduto(p, marcadas))];
+    });
   };
 
-  const enviar = async (arquivo: File | undefined) => {
+  const enviar = async (tipo: 'planilha' | 'tabela', arquivo: File | undefined) => {
     if (!arquivo) return;
-    setEnviando(true);
+    setEnviando(tipo);
     try {
-      const r = await api.estoqueEnviar(arquivo);
-      setAviso(r.salvo ? `Planilha de ${dataBr(r.data)} recebida.` : 'Essa planilha é mais antiga que a que já está no sistema.');
+      if (tipo === 'planilha') {
+        const r = await api.estoqueEnviar(arquivo);
+        setAviso(r.salvo ? `Planilha de ${dataBr(r.data)} recebida.` : 'Essa planilha é mais antiga que a que já está no sistema.');
+      } else {
+        const r = await api.estoquePrecosEnviar(arquivo);
+        setAviso(`Tabela recebida: ${r.itens} produtos com preço (${r.vigencia || 'sem vigência'}).`);
+      }
       await carregar({}, true);
     } catch (cause) {
-      setErro(mensagem(cause, 'não consegui enviar a planilha'));
+      setErro(mensagem(cause, `não consegui enviar a ${tipo === 'planilha' ? 'planilha' : 'tabela de preços'}`));
     } finally {
-      setEnviando(false);
+      setEnviando(null);
     }
   };
 
-  const itens = estoque ? filtrarEstoque(estoque.itens, busca) : [];
-  const semHoje = estoque !== null && estoque !== undefined && !estoque.datas.includes(todayISO());
+  const semHoje = Boolean(dados) && !dados?.datas.includes(todayISO());
 
   return (
     <div className="card vendas-estoque">
       <div className="vendas-estoque-topo">
         <h3>Estoque disponível</h3>
-        {estoque && (
+        {dados && (
           <span className={semHoje ? 'vendas-estoque-data defasada' : 'vendas-estoque-data'}>
-            Planilha de {dataBr(estoque.planilha)}
+            Planilha de {dataBr(dados.planilha)}
             {semHoje ? ' — sem estoque de hoje nesta planilha' : ''}
           </span>
         )}
         <span className="vendas-estoque-acoes">
           <label className="btn ghost small">
-            {enviando ? 'Enviando…' : 'Enviar planilha'}
-            <input
-              type="file"
-              accept=".xlsb"
-              hidden
-              disabled={enviando}
-              onChange={(e) => {
-                void enviar(e.target.files?.[0]);
-                e.target.value = '';
-              }}
-            />
+            {enviando === 'planilha' ? 'Enviando…' : 'Enviar planilha'}
+            <input type="file" accept=".xlsb" hidden disabled={enviando !== null} onChange={(e) => { void enviar('planilha', e.target.files?.[0]); e.target.value = ''; }} />
           </label>
-          {estoque && (
-            <button type="button" className="btn ghost small" onClick={() => void copiar()}>
-              Copiar lista
-            </button>
-          )}
+          <label className="btn ghost small">
+            {enviando === 'tabela' ? 'Enviando…' : 'Enviar tabela de preços'}
+            <input type="file" accept=".xlsx,.xlsm" hidden disabled={enviando !== null} onChange={(e) => { void enviar('tabela', e.target.files?.[0]); e.target.value = ''; }} />
+          </label>
           <button type="button" className="btn ghost small" onClick={() => setAberto(!aberto)}>
             {aberto ? 'Recolher' : 'Abrir'}
           </button>
@@ -114,79 +122,21 @@ export function EstoqueDisponivel() {
           {erro}
         </p>
       )}
-      {aberto && estoque === null && <p className="hint">Nenhuma planilha de estoque recebida ainda.</p>}
-      {aberto && estoque && (
-        <>
-          <div className="vendas-estoque-filtros">
-            <label>
-              <span>Unidade</span>
-              <select value={estoque.selecionado.unidade} onChange={(e) => escolher('unidade', e.target.value)}>
-                {estoque.unidades.map((u) => (
-                  <option key={u} value={u}>
-                    {u}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label>
-              <span>Data da disponibilidade</span>
-              <select value={estoque.selecionado.data} onChange={(e) => escolher('data', e.target.value)}>
-                {estoque.datas.map((d) => (
-                  <option key={d} value={d}>
-                    {dataBr(d)}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label>
-              <span>Tipo</span>
-              <select value={estoque.selecionado.temperatura} onChange={(e) => escolher('temperatura', e.target.value)}>
-                {estoque.temperaturas.map((t) => (
-                  <option key={t} value={t}>
-                    {nomeTemperatura(t)}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="vendas-estoque-busca">
-              <span>Buscar</span>
-              <input
-                type="search"
-                placeholder="Produto ou código"
-                value={busca}
-                onChange={(e) => setBusca(e.target.value)}
-                aria-label="Buscar no estoque"
-              />
-            </label>
-          </div>
-          <div className="table-wrap">
-            <table className="vendas-estoque-tabela">
-              <thead>
-                <tr>
-                  <th>Produto</th>
-                  <th className="num">Disponível (kg)</th>
-                </tr>
-              </thead>
-              <tbody>
-                {itens.map((i) => (
-                  <tr key={i.codigo}>
-                    <td>{i.descricao}</td>
-                    <td className="num">{kgBr(i.disponibilidade)}</td>
-                  </tr>
-                ))}
-                {!itens.length && (
-                  <tr>
-                    <td colSpan={2}>Nenhum produto encontrado.</td>
-                  </tr>
-                )}
-              </tbody>
-            </table>
-          </div>
-          <section className="vendas-estoque-montar" aria-label="Montar mensagem">
-            <h4>Montar mensagem para o cliente</h4>
-            <MontarMensagem data={estoque.selecionado.data} temperatura={estoque.selecionado.temperatura} />
-          </section>
-        </>
+      {aberto && dados === null && <p className="hint">Nenhuma planilha de estoque recebida ainda.</p>}
+      {aberto && dados && (
+        <div className="est-grade">
+          <EstoqueMatriz
+            dados={dados}
+            unidadesMarcadas={unidadesMarcadas ?? []}
+            aoMarcarUnidades={setUnidadesMarcadas}
+            busca={busca}
+            aoBuscar={setBusca}
+            aoFiltrar={filtrar}
+            codigosEscolhidos={new Set(itens.map((i) => i.codigo))}
+            aoAlternar={alternar}
+          />
+          <MontarMensagem dados={dados} itens={itens} aoMudar={setItens} />
+        </div>
       )}
     </div>
   );
