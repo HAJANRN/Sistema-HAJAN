@@ -63,6 +63,8 @@ export interface Delivery {
   eta?: string | null;
   /** O carro chega depois do agendamento combinado (calculado no servidor). */
   late?: boolean;
+  /** De onde veio a previsão: tempo de trecho do Google Maps (a partir da emissão da nota) ou estimativa por distância. */
+  origemPrevisao?: 'maps' | 'estimativa';
   scheduledAt: string | null;
   reason: RefusalReason | null;
   resale: boolean | null;

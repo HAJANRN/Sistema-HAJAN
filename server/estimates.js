@@ -1,6 +1,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { gravar } from './emissorBanco.js';
+import { assinaturaDoPedido, lerPrevisaoMaps, origemDaSigla } from './previsaoMaps.js';
 import { getDistance, getEtaSettings } from './store.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -100,9 +102,34 @@ function clampToWindow(date) {
 const arrivesAfter = (natural, anchor) =>
   anchor !== null && toLocalISO(natural).slice(0, 10) > toLocalISO(anchor).slice(0, 10);
 
-export function estimateDeliveries(order, settings = getEtaSettings()) {
+/**
+ * Previsão a partir da emissão da nota: parte da saída, soma o tempo de trecho do Google (a viagem não para à noite)
+ * e, como a descarga só acontece das 08:00 às 18:00, espera a próxima 08:00 se chegar fora do horário.
+ */
+function estimateWithMaps(list, maps, stopMinutes) {
+  let clock = new Date(`${maps.saida}:00`);
+  return list.map((delivery, index) => {
+    const place = resolve(delivery.city, delivery.uf);
+    const stopMs = index > 0 ? stopMinutes * 60 * 1000 : 0;
+    const natural = clampToWindow(new Date(clock.getTime() + stopMs + maps.trechos[index] * 1000));
+    const anchor = delivery.scheduledAt
+      ? clampToWindow(new Date(`${delivery.scheduledAt}T${pad(START_HOUR)}:00:00`))
+      : null;
+    clock = anchor ?? natural;
+    return {
+      seq: delivery.seq,
+      eta: toLocalISO(clock),
+      uf: place?.uf ?? delivery.uf,
+      late: index > 0 && arrivesAfter(natural, anchor),
+      origemPrevisao: 'maps',
+    };
+  });
+}
+
+export function estimateDeliveries(order, settings = getEtaSettings(), maps = null) {
   const list = [...order.deliveries].sort((a, b) => a.seq - b.seq);
-  if (!order.deliveryDate) return list.map((delivery) => ({ seq: delivery.seq, eta: null, late: false }));
+  if (maps && maps.trechos.length === list.length) return estimateWithMaps(list, maps, settings.stopMinutes);
+  if (!order.deliveryDate) return list.map((delivery) => ({ seq: delivery.seq, eta: null, late: false, origemPrevisao: 'estimativa' }));
   const { speedKmh, stopMinutes } = settings;
   const stopHours = stopMinutes / 60;
   let clock = clampToWindow(new Date(`${order.deliveryDate}T${pad(START_HOUR)}:00:00`));
@@ -120,7 +147,7 @@ export function estimateDeliveries(order, settings = getEtaSettings()) {
       if (anchor) clock = anchor;
       previous = point;
       prevMeta = { city: delivery.city, uf };
-      return { seq: delivery.seq, eta: toLocalISO(clock), uf, late: false };
+      return { seq: delivery.seq, eta: toLocalISO(clock), uf, late: false, origemPrevisao: 'estimativa' };
     }
     if (previous && point) {
       const road = getDistance(cityKey(prevMeta.city, prevMeta.uf), cityKey(delivery.city, uf));
@@ -129,7 +156,7 @@ export function estimateDeliveries(order, settings = getEtaSettings()) {
       clock = anchor ?? natural;
       previous = point;
       prevMeta = { city: delivery.city, uf };
-      return { seq: delivery.seq, eta: toLocalISO(clock), uf, late: arrivesAfter(natural, anchor) };
+      return { seq: delivery.seq, eta: toLocalISO(clock), uf, late: arrivesAfter(natural, anchor), origemPrevisao: 'estimativa' };
     }
     const natural = clampToWindow(new Date(clock.getTime() + stopHours * HOUR_MS));
     clock = anchor ?? natural;
@@ -137,18 +164,31 @@ export function estimateDeliveries(order, settings = getEtaSettings()) {
       previous = point;
       prevMeta = { city: delivery.city, uf };
     }
-    return { seq: delivery.seq, eta: anchor ? toLocalISO(anchor) : null, uf, late: arrivesAfter(natural, anchor) };
+    return { seq: delivery.seq, eta: anchor ? toLocalISO(anchor) : null, uf, late: arrivesAfter(natural, anchor), origemPrevisao: 'estimativa' };
   });
+}
+
+/** Tempos do Google guardados para este carro; qualquer falha (banco, unidade) vira `null` e vale o cálculo atual. */
+function previsaoGuardada(order) {
+  try {
+    const db = gravar();
+    const origem = origemDaSigla(db, order.route);
+    if (!origem) return null;
+    const paradas = [...order.deliveries].sort((a, b) => a.seq - b.seq).map((d) => ({ cidade: d.city, uf: d.uf }));
+    return lerPrevisaoMaps(db, order.id, assinaturaDoPedido(origem, paradas));
+  } catch {
+    return null;
+  }
 }
 
 export function withEstimates(order, settings = getEtaSettings()) {
   if (!order) return order;
-  const rows = new Map(estimateDeliveries(order, settings).map((item) => [item.seq, item]));
+  const rows = new Map(estimateDeliveries(order, settings, previsaoGuardada(order)).map((item) => [item.seq, item]));
   return {
     ...order,
     deliveries: order.deliveries.map((delivery) => {
       const row = rows.get(delivery.seq);
-      return { ...delivery, uf: row?.uf ?? delivery.uf, eta: row?.eta ?? null, late: row?.late ?? false };
+      return { ...delivery, uf: row?.uf ?? delivery.uf, eta: row?.eta ?? null, late: row?.late ?? false, origemPrevisao: row?.origemPrevisao ?? 'estimativa' };
     }),
   };
 }
