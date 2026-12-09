@@ -2,6 +2,13 @@
 
 Registro das alterações do sistema, uma entrada por atualização publicada. Entradas mais recentes no topo.
 
+## Cargas: calendário redesenhado (dezembro de 2026)
+
+- O mês mostra só o volume: cada dia traz o número de entregas, uma barra do que já foi concluído e, apenas quando existe, um ponto âmbar (precisa de data) ou vermelho (chega depois do agendado). Nada fica escondido atrás de “+N mais”.
+- Ao clicar num dia, o painel ao lado (no celular, abaixo) lista todas as entregas dele por hora, com cliente, cidade, pedido e situação. Clicar numa linha abre o pedido.
+- A faixa “A agendar” virou uma aba do painel, agrupada pelo dia de entrega previsto. Dali, e das linhas do dia, o cliente continua sendo arrastado para outro dia.
+- Uma legenda de uma frase explica a tela; o selo “Rota” saiu (a origem da previsão aparece ao passar o mouse na hora).
+
 ## 2026-12-09 — Cargas: previsão de chegada pelo Google Maps
 
 **Tipo:** melhoria
