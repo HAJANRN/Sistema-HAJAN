@@ -96,9 +96,13 @@ function clampToWindow(date) {
   return date;
 }
 
+/** O carro chegaria, pela sequência, num dia depois do agendamento combinado. */
+const arrivesAfter = (natural, anchor) =>
+  anchor !== null && toLocalISO(natural).slice(0, 10) > toLocalISO(anchor).slice(0, 10);
+
 export function estimateDeliveries(order, settings = getEtaSettings()) {
   const list = [...order.deliveries].sort((a, b) => a.seq - b.seq);
-  if (!order.deliveryDate) return list.map((delivery) => ({ seq: delivery.seq, eta: null }));
+  if (!order.deliveryDate) return list.map((delivery) => ({ seq: delivery.seq, eta: null, late: false }));
   const { speedKmh, stopMinutes } = settings;
   const stopHours = stopMinutes / 60;
   let clock = clampToWindow(new Date(`${order.deliveryDate}T${pad(START_HOUR)}:00:00`));
@@ -116,23 +120,24 @@ export function estimateDeliveries(order, settings = getEtaSettings()) {
       if (anchor) clock = anchor;
       previous = point;
       prevMeta = { city: delivery.city, uf };
-      return { seq: delivery.seq, eta: toLocalISO(clock), uf };
+      return { seq: delivery.seq, eta: toLocalISO(clock), uf, late: false };
     }
     if (previous && point) {
       const road = getDistance(cityKey(prevMeta.city, prevMeta.uf), cityKey(delivery.city, uf));
       const km = road?.km ?? haversine(previous, point) * ROAD_FACTOR;
-      clock =
-        anchor ?? clampToWindow(new Date(clock.getTime() + (km / speedKmh + stopHours) * HOUR_MS));
+      const natural = clampToWindow(new Date(clock.getTime() + (km / speedKmh + stopHours) * HOUR_MS));
+      clock = anchor ?? natural;
       previous = point;
       prevMeta = { city: delivery.city, uf };
-      return { seq: delivery.seq, eta: toLocalISO(clock), uf };
+      return { seq: delivery.seq, eta: toLocalISO(clock), uf, late: arrivesAfter(natural, anchor) };
     }
-    clock = anchor ?? clampToWindow(new Date(clock.getTime() + stopHours * HOUR_MS));
+    const natural = clampToWindow(new Date(clock.getTime() + stopHours * HOUR_MS));
+    clock = anchor ?? natural;
     if (point) {
       previous = point;
       prevMeta = { city: delivery.city, uf };
     }
-    return { seq: delivery.seq, eta: anchor ? toLocalISO(anchor) : null, uf };
+    return { seq: delivery.seq, eta: anchor ? toLocalISO(anchor) : null, uf, late: arrivesAfter(natural, anchor) };
   });
 }
 
@@ -143,7 +148,7 @@ export function withEstimates(order, settings = getEtaSettings()) {
     ...order,
     deliveries: order.deliveries.map((delivery) => {
       const row = rows.get(delivery.seq);
-      return { ...delivery, uf: row?.uf ?? delivery.uf, eta: row?.eta ?? null };
+      return { ...delivery, uf: row?.uf ?? delivery.uf, eta: row?.eta ?? null, late: row?.late ?? false };
     }),
   };
 }

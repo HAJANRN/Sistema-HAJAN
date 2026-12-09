@@ -79,3 +79,10 @@
 .cargas-mais { padding: 3px 6px; font: inherit; font-size: 11px; font-weight: 600; color: var(--blue-deep); background: none; border: 1px dashed var(--line-strong); border-radius: 6px; cursor: pointer; }
 .cargas-mais:hover { background: var(--blue-soft); }
 .cargas-sem-agenda-lista .cargas-mais { align-self: center; }
+
+.cargas-item.arrastavel { cursor: grab; }
+.cargas-item.arrastavel:active { cursor: grabbing; }
+.cargas-selo { display: inline-block; margin-top: 2px; padding: 1px 6px; border-radius: 999px; font-size: 11px; font-weight: 600; background: #fff3cd; color: #7a5b00; }
+.cargas-selo.ok { background: #d9f2e3; color: #14663a; }
+.cargas-selo.atraso { background: #fde2e1; color: #a4161a; }
+.cargas-dia.alvo { outline: 2px dashed #1f6feb; outline-offset: -2px; background: rgba(31, 111, 235, 0.08); }

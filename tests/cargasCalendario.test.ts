@@ -6,6 +6,7 @@ import {
   entregasPrevistas,
   mesVizinho,
   semAgendamento,
+  alvoDoArraste,
 } from '../src/cargas/calendario.ts';
 import { entrega, pedido } from './fixturasCargas.ts';
 
@@ -33,10 +34,10 @@ test('entregasPrevistas usa o dia e a hora da previsão de chegada', () => {
   const carro = pedido({
     id: 'p1',
     number: 10,
-    deliveries: [entrega({ seq: 1, name: 'LOJA A', city: 'NATAL', eta: '2026-12-16T09:30', scheduledAt: '2026-12-15', status: 'em_rota' })],
+    deliveries: [entrega({ seq: 1, name: 'LOJA A', city: 'NATAL', eta: '2026-12-16T09:30', status: 'em_rota' })],
   });
   assert.deepEqual(entregasPrevistas([carro]), [
-    { orderId: 'p1', orderNumber: 10, seq: 1, cliente: 'LOJA A', cidade: 'NATAL', status: 'em_rota', dia: '2026-12-16', hora: '09:30' },
+    { orderId: 'p1', orderNumber: 10, seq: 1, cliente: 'LOJA A', cidade: 'NATAL', status: 'em_rota', tipo: 'CXS', agendavel: false, agendado: false, atrasado: false, dia: '2026-12-16', hora: '09:30' },
   ]);
 });
 
@@ -44,7 +45,7 @@ test('sem previsão usa o agendamento, sem hora; sem nenhum dos dois fica de for
   const carro = pedido({
     deliveries: [
       entrega({ seq: 1, name: 'AGENDADA', scheduledAt: '2026-12-15' }),
-      entrega({ seq: 2, name: 'SEM DATA' }),
+      entrega({ seq: 2, name: 'SUPERSHOW SEM DATA' }),
     ],
   });
   const itens = entregasPrevistas([carro]);
@@ -58,23 +59,23 @@ test('entrega agendada em dia de mês vizinho entra na grade do mês', () => {
   assert.equal(porDia.get('2027-06-02')?.length, 1);
 });
 
-test('semAgendamento só traz caixaria, não ESC e não finalizada', () => {
+test('semAgendamento só traz clientes da lista, não ESC e não finalizada', () => {
   const caixaria = pedido({
     id: 'cxs',
     number: 1,
     type: 'CXS',
     deliveryDate: '2026-12-10',
     deliveries: [
-      entrega({ seq: 1, name: 'PENDENTE SEM DATA' }),
+      entrega({ seq: 1, name: 'SUPERSHOW ATACADISTA' }),
       entrega({ seq: 2, name: 'ESC LOJA 2' }),
-      entrega({ seq: 3, name: 'RECUSADO', status: 'recusado' }),
-      entrega({ seq: 4, name: 'ENTREGUE', status: 'entregue' }),
-      entrega({ seq: 5, name: 'JÁ AGENDADO', scheduledAt: '2026-12-12' }),
+      entrega({ seq: 3, name: 'MIRASSOL ATACADO', status: 'recusado' }),
+      entrega({ seq: 4, name: 'MIRASSOL ATACADO', status: 'entregue' }),
+      entrega({ seq: 5, name: 'MIRASSOL ATACADO', scheduledAt: '2026-12-12' }),
     ],
   });
-  const comOsso = pedido({ id: 'pcs', number: 2, type: 'PCS', deliveries: [entrega({ name: 'OSSO SEM DATA' })] });
+  const comOsso = pedido({ id: 'pcs', number: 2, type: 'PCS', deliveries: [entrega({ name: 'SUPERSHOW ATACADISTA' })] });
   const itens = semAgendamento([caixaria, comOsso]);
-  assert.deepEqual(itens.map((item) => item.cliente), ['PENDENTE SEM DATA']);
+  assert.deepEqual(itens.map((item) => item.cliente), ['SUPERSHOW ATACADISTA']);
   assert.equal(itens[0].dia, '2026-12-10', 'mostra a data de entrega prevista do pedido');
 });
 
@@ -98,10 +99,55 @@ test('agruparPorDia ordena por hora de chegada; sem hora vai depois; empate por 
 });
 
 test('semAgendamento com período só traz entregas de pedidos com data dentro dele', () => {
-  const dentro = pedido({ id: 'a', number: 1, deliveryDate: '2026-12-10', deliveries: [entrega({ name: 'DENTRO' })] });
-  const antigo = pedido({ id: 'b', number: 2, deliveryDate: '2026-08-18', deliveries: [entrega({ name: 'ANTIGO' })] });
-  const semData = pedido({ id: 'c', number: 3, deliveryDate: null, deliveries: [entrega({ name: 'SEM DATA' })] });
+  const dentro = pedido({ id: 'a', number: 1, deliveryDate: '2026-12-10', deliveries: [entrega({ name: 'SUPERSHOW DENTRO' })] });
+  const antigo = pedido({ id: 'b', number: 2, deliveryDate: '2026-08-18', deliveries: [entrega({ name: 'SUPERSHOW ANTIGO' })] });
+  const semData = pedido({ id: 'c', number: 3, deliveryDate: null, deliveries: [entrega({ name: 'SUPERSHOW SEM DATA' })] });
   const periodo = { de: '2026-11-30', ate: '2027-01-03' };
-  assert.deepEqual(semAgendamento([dentro, antigo, semData], periodo).map((item) => item.cliente), ['DENTRO']);
+  assert.deepEqual(semAgendamento([dentro, antigo, semData], periodo).map((item) => item.cliente), ['SUPERSHOW DENTRO']);
   assert.equal(semAgendamento([dentro, antigo, semData]).length, 3, 'sem período traz tudo, como antes');
+});
+
+test('entrega agendada fica no dia do agendamento e não usa a hora de uma previsão velha', () => {
+  const p = pedido({
+    deliveries: [
+      entrega({ seq: 1, name: 'SUPERSHOW ATACADISTA', scheduledAt: '2026-12-12', eta: '2026-12-10T09:15' }),
+      entrega({ seq: 2, name: 'MIRASSOL ATACADO', scheduledAt: '2026-12-11', eta: '2026-12-11T10:30' }),
+    ],
+  });
+  const [velha, atual] = entregasPrevistas([p]);
+  assert.equal(velha.dia, '2026-12-12');
+  assert.equal(velha.hora, null);
+  assert.equal(velha.agendado, true);
+  assert.equal(atual.hora, '10:30');
+});
+
+test('semAgendamento inclui charque e SPG da lista e exclui cliente comum e ESC', () => {
+  const chq = pedido({ id: 'c', type: 'CHQ', deliveries: [entrega({ name: 'SUPERSHOW ATACADISTA' })] });
+  const spg = pedido({ id: 's', type: 'SPG', deliveries: [entrega({ name: 'SUPERSHOW ATACADISTA' })] });
+  const comum = pedido({ id: 'x', deliveries: [entrega({ name: 'CLIENTE QUALQUER' }), entrega({ seq: 2, name: 'ESC LOJA' })] });
+  assert.deepEqual(semAgendamento([chq, spg, comum]).map((i) => i.orderId), ['c', 's']);
+});
+
+test('agendavel e atrasado vêm da lista, do status e do aviso do servidor', () => {
+  const p = pedido({
+    deliveries: [
+      entrega({ seq: 1, name: 'SUPERSHOW ATACADISTA', eta: '2026-12-10T08:00', late: true }),
+      entrega({ seq: 2, name: 'SUPERSHOW ATACADISTA', status: 'entregue', eta: '2026-12-10T09:00' }),
+      entrega({ seq: 3, name: 'CLIENTE QUALQUER', eta: '2026-12-10T10:00' }),
+    ],
+  });
+  const [a, b, c] = entregasPrevistas([p]);
+  assert.deepEqual([a.agendavel, a.atrasado], [true, true]);
+  assert.deepEqual([b.agendavel, b.atrasado], [false, false]);
+  assert.deepEqual([c.agendavel, c.atrasado], [false, false]);
+});
+
+test('alvoDoArraste só devolve dia diferente para item agendável', () => {
+  const p = pedido({
+    deliveries: [entrega({ seq: 1, name: 'SUPERSHOW ATACADISTA', eta: '2026-12-10T08:00' }), entrega({ seq: 2, name: 'CLIENTE QUALQUER', eta: '2026-12-10T09:00' })],
+  });
+  const [lista, comum] = entregasPrevistas([p]);
+  assert.equal(alvoDoArraste(lista, '2026-12-14'), '2026-12-14');
+  assert.equal(alvoDoArraste(lista, '2026-12-10'), null);
+  assert.equal(alvoDoArraste(comum, '2026-12-14'), null);
 });

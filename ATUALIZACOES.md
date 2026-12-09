@@ -2,6 +2,15 @@
 
 Registro das alterações do sistema, uma entrada por atualização publicada. Entradas mais recentes no topo.
 
+## 2026-12-09 — Cargas: clientes com agendamento, aviso e arrastar no calendário
+
+**Tipo:** melhoria
+
+- Só os clientes que exigem agendamento (Mar Vermelho, Supercop, RAB, Rede Mais, JL Medeiros, Supershow, Cerealista, Ágil, Mirassol, CD Show de Preço e SBC Atacadista) contam como "a agendar", em caixaria, charque e SPG. O campo de data do pedido passa a aparecer para eles também em charque e SPG.
+- Quando chega um pedido novo com algum desses clientes, o sino avisa a Logística (um aviso por pedido).
+- No calendário de Cargas esses clientes podem ser arrastados para outro dia, inclusive a partir da faixa "A agendar". As paradas seguintes do carro acompanham a nova data.
+- Cartão com "chega depois do agendado" quando o carro não consegue cumprir a data combinada com o cliente.
+
 ## 2026-12-09 — Cargas: visões em lista, quadro e calendário
 
 **Tipo:** melhoria
