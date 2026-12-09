@@ -17,6 +17,8 @@ export interface ItemAgenda {
   agendado: boolean;
   /** O servidor avisa que o carro chega depois do agendado. */
   atrasado: boolean;
+  /** A previsão de chegada veio do Google Maps, a partir da emissão da nota. */
+  viaMaps: boolean;
   /** Dia da previsão de chegada (ou do agendamento, sem previsão); nos itens "sem agendamento", a data de entrega do pedido. */
   dia: string | null;
   /** Hora da previsão de chegada (HH:MM); null sem previsão. */
@@ -51,6 +53,7 @@ const itemDe = (pedido: Order, entrega: Delivery, dia: string | null, hora: stri
   agendavel: exigeAgendamento(pedido.type, entrega.name) && !FINAL_STATUSES.includes(entrega.status),
   agendado: Boolean(entrega.scheduledAt),
   atrasado: entrega.late === true,
+  viaMaps: entrega.origemPrevisao === 'maps',
   dia,
   hora,
 });
