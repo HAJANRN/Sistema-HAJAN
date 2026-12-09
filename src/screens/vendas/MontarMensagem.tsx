@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { api } from '../../api';
 import { todayISO } from '../../utils';
-import { dataBr, nomeTemperatura, type ProdutoDisponivel, type ProdutosDisponiveis } from '../../vendas/estoque';
+import { dataBr, type ProdutoDisponivel, type ProdutosDisponiveis } from '../../vendas/estoque';
 import { montarMensagem, normalizarPreco, podarSelecao, type ItemMensagem } from '../../vendas/mensagem';
 
 const mensagem = (cause: unknown, padrao: string) => (cause instanceof Error ? cause.message : padrao);
@@ -14,13 +14,10 @@ const AVISO_COPIADA_MS = 2600;
 interface Props {
   data: string;
   temperatura: string;
-  datas: string[];
-  temperaturas: string[];
-  aoEscolher: (campo: 'data' | 'temperatura', valor: string) => void;
 }
 
 /** Painel "Montar mensagem": produtos + unidades + preço da semana → mensagem pronta para o WhatsApp. */
-export function MontarMensagem({ data, temperatura, datas, temperaturas, aoEscolher }: Props) {
+export function MontarMensagem({ data, temperatura }: Props) {
   const [dados, setDados] = useState<ProdutosDisponiveis | null | undefined>(undefined);
   const [itens, setItens] = useState<ItemMensagem[]>([]);
   const [busca, setBusca] = useState('');
@@ -109,26 +106,6 @@ export function MontarMensagem({ data, temperatura, datas, temperaturas, aoEscol
   return (
     <div className="msg-painel">
       <div className="msg-filtros">
-        <label>
-          <span>Data da disponibilidade</span>
-          <select value={data} onChange={(e) => aoEscolher('data', e.target.value)}>
-            {datas.map((d) => (
-              <option key={d} value={d}>
-                {dataBr(d)}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label>
-          <span>Tipo</span>
-          <select value={temperatura} onChange={(e) => aoEscolher('temperatura', e.target.value)}>
-            {temperaturas.map((t) => (
-              <option key={t} value={t}>
-                {nomeTemperatura(t)}
-              </option>
-            ))}
-          </select>
-        </label>
         <span className="msg-tabela">
           {dados?.vigencia ? (
             <span className={vencida ? 'msg-vigencia vencida' : 'msg-vigencia'}>
