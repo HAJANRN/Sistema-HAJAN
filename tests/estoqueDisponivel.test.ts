@@ -83,3 +83,8 @@ test('recusa buffer que não é planilha', () => {
   assert.equal(status(Buffer.from('isto não é uma planilha')), 400);
   assert.equal(status(Buffer.alloc(0)), 400);
 });
+
+test('recusa aba com área gigante (proteção de memória)', () => {
+  const muitas = Array.from({ length: 20_001 }, (_, i) => [i + 1, `P${i}`, 1, 0, 0, 0, 0, 0]);
+  assert.equal(status(planilha([...topo(), ...muitas])), 400);
+});

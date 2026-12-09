@@ -5,6 +5,9 @@
 import XLSX from 'xlsx';
 
 const ABA = 'disponibilidade geral';
+// A aba real tem ~1.900 linhas e 8 colunas úteis: acima disso o arquivo não é o esperado.
+const MAX_LINHAS = 20_000;
+const MAX_COLUNAS = 60;
 
 const COLUNAS = {
   descricao: 'descricao produto',
@@ -55,7 +58,12 @@ function abrirAbaGeral(arquivo) {
     const nomes = XLSX.read(arquivo, { type: 'buffer', bookSheets: true }).SheetNames;
     const nomeAba = nomes.find((nome) => normalizar(nome) === ABA);
     if (!nomeAba) throw recusar('a planilha não tem a aba DISPONIBILIDADE GERAL');
-    return XLSX.read(arquivo, { type: 'buffer', sheets: nomeAba }).Sheets[nomeAba];
+    const aba = XLSX.read(arquivo, { type: 'buffer', sheets: nomeAba }).Sheets[nomeAba];
+    const area = aba?.['!ref'] ? XLSX.utils.decode_range(aba['!ref']) : null;
+    if (area && (area.e.r - area.s.r + 1 > MAX_LINHAS || area.e.c - area.s.c + 1 > MAX_COLUNAS)) {
+      throw recusar('a aba DISPONIBILIDADE GERAL é grande demais para ser a planilha de estoque');
+    }
+    return aba;
   } catch (erro) {
     if (erro.status) throw erro;
     throw recusar('o arquivo não é uma planilha do Excel');
