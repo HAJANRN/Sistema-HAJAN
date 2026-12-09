@@ -615,7 +615,8 @@ export const api = {
       body: JSON.stringify(dados),
     }),
   montagemPcsApagar: (id: number) => request<{ ok: boolean }>(`/api/montagem-pcs/montagens/${id}`, { method: 'DELETE' }),
-  estoque: () => request<RespostaEstoque>('/api/estoque'),
+  estoque: (filtro: Partial<{ data: string; unidade: string; temperatura: string }> = {}) =>
+    request<RespostaEstoque>(`/api/estoque?${new URLSearchParams(Object.entries(filtro).filter(([, v]) => v) as [string, string][])}`),
   estoqueEnviar: (arquivo: File) =>
     requestPlanilha<{ ok: boolean; data: string; itens: number; salvo: boolean }>('/api/estoque/manual', arquivo),
   vendasJbs: () => request<VendaJbsResumo[]>('/api/vendas-jbs'),

@@ -31,3 +31,13 @@ test('filtrarEstoque busca sem acento, por código ou descrição', () => {
   assert.deepEqual(filtrarEstoque(itens, '121').map((i) => i.codigo), ['121']);
   assert.equal(filtrarEstoque(itens, '  ').length, 2);
 });
+
+test('textoParaCliente inclui unidade e temperatura quando informadas', () => {
+  const texto = textoParaCliente({ data: '2026-12-11', unidade: 'CPG', temperatura: 'RESFRIADO', itens: [item('1', 'PEITO', 5)] });
+  assert.equal(texto, 'Disponível em 11/12/2026 — CPG — Resfriado\nPEITO: 5 kg');
+});
+
+test('nomeTemperatura deixa só a primeira letra maiúscula', async () => {
+  const { nomeTemperatura } = await import('../src/vendas/estoque.ts');
+  assert.equal(nomeTemperatura('CONGELADO'), 'Congelado');
+});

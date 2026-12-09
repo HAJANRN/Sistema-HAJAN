@@ -1,48 +1,48 @@
 /**
- * Estoque disponível (planilha "Disponibilidade Congelado"): guarda as planilhas dos últimos 7 dias
- * e devolve a mais recente. Só consulta: nada aqui mexe em venda ou pedido.
+ * Estoque disponível (planilha "Disponibilidade Congelado"): guarda as linhas de cada planilha
+ * (data × unidade × temperatura × produto) e devolve a mais recente com os filtros pedidos.
+ * Só consulta: nada aqui mexe em venda ou pedido. Guarda as planilhas dos últimos 7 dias.
  */
 const DIAS_GUARDADOS = 7;
+const UNIDADE_PADRAO = 'AFT';
+const TEMPERATURA_PADRAO = 'CONGELADO';
 
 export function prepararEstoque(db) {
   db.exec(`
-    CREATE TABLE IF NOT EXISTS estoque_disponivel (
+    CREATE TABLE IF NOT EXISTS estoque_linhas (
+      planilha TEXT NOT NULL,
       data TEXT NOT NULL,
       unidade TEXT NOT NULL,
+      temperatura TEXT NOT NULL,
       codigo TEXT NOT NULL,
       descricao TEXT NOT NULL,
       disponibilidade REAL NOT NULL,
       estoque_pronto REAL NOT NULL,
-      carteira_alocada REAL NOT NULL,
-      reprocesso REAL NOT NULL,
-      producao_prevista REAL NOT NULL,
-      recebido_em TEXT NOT NULL,
-      ordem INTEGER NOT NULL
+      estoque_chao REAL NOT NULL,
+      recebido_em TEXT NOT NULL
     );
-    CREATE INDEX IF NOT EXISTS idx_estoque_disponivel_data ON estoque_disponivel (data);
+    CREATE INDEX IF NOT EXISTS idx_estoque_linhas_planilha ON estoque_linhas (planilha, unidade, temperatura, data);
   `);
   return db;
 }
 
 /** @returns {{ salvo: boolean, motivo?: 'mais-antiga' }} */
-export function salvarEstoque(db, planilha, recebidoEm) {
-  const maisRecente = db.prepare('SELECT MAX(data) AS data FROM estoque_disponivel').get().data;
-  if (maisRecente && planilha.data < maisRecente) return { salvo: false, motivo: 'mais-antiga' };
+export function salvarEstoque(db, { data: planilha, linhas }, recebidoEm) {
+  const maisRecente = db.prepare('SELECT MAX(planilha) AS planilha FROM estoque_linhas').get().planilha;
+  if (maisRecente && planilha < maisRecente) return { salvo: false, motivo: 'mais-antiga' };
 
   const inserir = db.prepare(
-    `INSERT INTO estoque_disponivel (data, unidade, codigo, descricao, disponibilidade, estoque_pronto,
-       carteira_alocada, reprocesso, producao_prevista, recebido_em, ordem)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    `INSERT INTO estoque_linhas (planilha, data, unidade, temperatura, codigo, descricao, disponibilidade,
+       estoque_pronto, estoque_chao, recebido_em) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   );
   db.exec('BEGIN');
   try {
-    db.prepare('DELETE FROM estoque_disponivel WHERE data = ?').run(planilha.data);
-    planilha.itens.forEach((i, ordem) =>
-      inserir.run(planilha.data, planilha.unidade, i.codigo, i.descricao, i.disponibilidade, i.estoquePronto,
-        i.carteiraAlocada, i.reprocesso, i.producaoPrevista, recebidoEm, ordem),
-    );
-    db.prepare("DELETE FROM estoque_disponivel WHERE data < date(?, ?)").run(
-      planilha.data > (maisRecente ?? '') ? planilha.data : maisRecente,
+    db.prepare('DELETE FROM estoque_linhas WHERE planilha = ?').run(planilha);
+    for (const l of linhas) {
+      inserir.run(planilha, l.data, l.unidade, l.temperatura, l.codigo, l.descricao, l.disponibilidade, l.estoquePronto, l.estoqueChao, recebidoEm);
+    }
+    db.prepare('DELETE FROM estoque_linhas WHERE planilha < date(?, ?)').run(
+      planilha > (maisRecente ?? '') ? planilha : maisRecente,
       `-${DIAS_GUARDADOS} days`,
     );
     db.exec('COMMIT');
@@ -53,26 +53,44 @@ export function salvarEstoque(db, planilha, recebidoEm) {
   return { salvo: true };
 }
 
-export function estoqueAtual(db) {
+const distintos = (db, coluna, planilha) =>
+  db.prepare(`SELECT DISTINCT ${coluna} AS v FROM estoque_linhas WHERE planilha = ? ORDER BY ${coluna}`).all(planilha).map((r) => r.v);
+
+/** Valor pedido se existir nas opções; senão o preferido; senão o primeiro. */
+const escolher = (pedido, opcoes, preferido) =>
+  opcoes.includes(pedido) ? pedido : opcoes.includes(preferido) ? preferido : opcoes[0];
+
+/** Planilha mais recente com os filtros (data, unidade, temperatura); valores inválidos viram o padrão. */
+export function estoqueAtual(db, filtros = {}) {
+  const planilha = db.prepare('SELECT MAX(planilha) AS planilha FROM estoque_linhas').get().planilha;
+  if (!planilha) return null;
+  const datas = distintos(db, 'data', planilha);
+  const unidades = distintos(db, 'unidade', planilha);
+  const temperaturas = distintos(db, 'temperatura', planilha);
+  const selecionado = {
+    data: escolher(filtros.data, datas, planilha),
+    unidade: escolher(filtros.unidade, unidades, UNIDADE_PADRAO),
+    temperatura: escolher(filtros.temperatura, temperaturas, TEMPERATURA_PADRAO),
+  };
   const linhas = db
     .prepare(
-      `SELECT * FROM estoque_disponivel
-       WHERE data = (SELECT MAX(data) FROM estoque_disponivel) ORDER BY ordem`,
+      `SELECT * FROM estoque_linhas WHERE planilha = ? AND data = ? AND unidade = ? AND temperatura = ?
+       ORDER BY descricao`,
     )
-    .all();
-  if (!linhas.length) return null;
+    .all(planilha, selecionado.data, selecionado.unidade, selecionado.temperatura);
   return {
-    data: linhas[0].data,
-    unidade: linhas[0].unidade,
-    recebidoEm: linhas[0].recebido_em,
+    planilha,
+    recebidoEm: db.prepare('SELECT recebido_em AS r FROM estoque_linhas WHERE planilha = ? LIMIT 1').get(planilha).r,
+    datas,
+    unidades,
+    temperaturas,
+    selecionado,
     itens: linhas.map((l) => ({
       codigo: l.codigo,
       descricao: l.descricao,
       disponibilidade: l.disponibilidade,
       estoquePronto: l.estoque_pronto,
-      carteiraAlocada: l.carteira_alocada,
-      reprocesso: l.reprocesso,
-      producaoPrevista: l.producao_prevista,
+      estoqueChao: l.estoque_chao,
     })),
   };
 }

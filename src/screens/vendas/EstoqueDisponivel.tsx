@@ -1,11 +1,19 @@
 import { useCallback, useEffect, useState } from 'react';
 import { api } from '../../api';
 import { todayISO } from '../../utils';
-import { dataBr, filtrarEstoque, kgBr, textoParaCliente, type EstoqueDisponivel as Estoque } from '../../vendas/estoque';
+import {
+  dataBr,
+  filtrarEstoque,
+  kgBr,
+  nomeTemperatura,
+  textoParaCliente,
+  type EstoqueDisponivel as Estoque,
+  type FiltroEstoque,
+} from '../../vendas/estoque';
 
 const mensagem = (cause: unknown, padrao: string) => (cause instanceof Error ? cause.message : padrao);
 
-/** Bloco "Disponível hoje" da guia Vendas: o que há em estoque para oferecer ao cliente. */
+/** Bloco "Disponível" da guia Vendas: o que há em estoque, por unidade, data e tipo, para oferecer ao cliente. */
 export function EstoqueDisponivel() {
   const [estoque, setEstoque] = useState<Estoque | null | undefined>(undefined);
   const [aberto, setAberto] = useState(true);
@@ -14,9 +22,14 @@ export function EstoqueDisponivel() {
   const [erro, setErro] = useState<string | null>(null);
   const [enviando, setEnviando] = useState(false);
 
-  const carregar = useCallback(async () => {
+  const carregar = useCallback(async (filtro: Partial<FiltroEstoque> = {}, abrirEmHoje = false) => {
     try {
-      const resposta = await api.estoque();
+      let resposta = await api.estoque(filtro);
+      // A data marcada na planilha costuma ser a do dia seguinte: abre no dia de hoje quando ele existe.
+      const hoje = todayISO();
+      if (abrirEmHoje && !('vazio' in resposta) && resposta.datas.includes(hoje) && resposta.selecionado.data !== hoje) {
+        resposta = await api.estoque({ ...resposta.selecionado, data: hoje });
+      }
       setEstoque('vazio' in resposta ? null : resposta);
       setErro(null);
     } catch (cause) {
@@ -25,13 +38,18 @@ export function EstoqueDisponivel() {
   }, []);
 
   useEffect(() => {
-    void carregar();
+    void carregar({}, true);
   }, [carregar]);
+
+  const escolher = (campo: keyof FiltroEstoque, valor: string) => {
+    if (!estoque) return;
+    void carregar({ ...estoque.selecionado, [campo]: valor });
+  };
 
   const copiar = async () => {
     if (!estoque) return;
     try {
-      await navigator.clipboard.writeText(textoParaCliente(estoque));
+      await navigator.clipboard.writeText(textoParaCliente({ ...estoque.selecionado, itens: estoque.itens }));
       setAviso('Lista copiada. É só colar no e-mail ou no WhatsApp do cliente.');
     } catch {
       setAviso('Não consegui copiar. Selecione o texto da tabela e copie à mão.');
@@ -44,7 +62,7 @@ export function EstoqueDisponivel() {
     try {
       const r = await api.estoqueEnviar(arquivo);
       setAviso(r.salvo ? `Planilha de ${dataBr(r.data)} recebida.` : 'Essa planilha é mais antiga que a que já está no sistema.');
-      await carregar();
+      await carregar({}, true);
     } catch (cause) {
       setErro(mensagem(cause, 'não consegui enviar a planilha'));
     } finally {
@@ -53,16 +71,16 @@ export function EstoqueDisponivel() {
   };
 
   const itens = estoque ? filtrarEstoque(estoque.itens, busca) : [];
-  const defasada = estoque !== null && estoque !== undefined && estoque.data !== todayISO();
+  const semHoje = estoque !== null && estoque !== undefined && !estoque.datas.includes(todayISO());
 
   return (
     <div className="card vendas-estoque">
       <div className="vendas-estoque-topo">
-        <h3>Disponível hoje</h3>
+        <h3>Estoque disponível</h3>
         {estoque && (
-          <span className={defasada ? 'vendas-estoque-data defasada' : 'vendas-estoque-data'}>
-            Planilha de {dataBr(estoque.data)}
-            {defasada ? ' — não é de hoje' : ''}
+          <span className={semHoje ? 'vendas-estoque-data defasada' : 'vendas-estoque-data'}>
+            Planilha de {dataBr(estoque.planilha)}
+            {semHoje ? ' — sem estoque de hoje nesta planilha' : ''}
           </span>
         )}
         <span className="vendas-estoque-acoes">
@@ -98,21 +116,54 @@ export function EstoqueDisponivel() {
       {aberto && estoque === null && <p className="hint">Nenhuma planilha de estoque recebida ainda.</p>}
       {aberto && estoque && (
         <>
-          <input
-            type="search"
-            placeholder="Buscar por produto ou código"
-            value={busca}
-            onChange={(e) => setBusca(e.target.value)}
-            aria-label="Buscar no estoque"
-          />
+          <div className="vendas-estoque-filtros">
+            <label>
+              <span>Unidade</span>
+              <select value={estoque.selecionado.unidade} onChange={(e) => escolher('unidade', e.target.value)}>
+                {estoque.unidades.map((u) => (
+                  <option key={u} value={u}>
+                    {u}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              <span>Data da disponibilidade</span>
+              <select value={estoque.selecionado.data} onChange={(e) => escolher('data', e.target.value)}>
+                {estoque.datas.map((d) => (
+                  <option key={d} value={d}>
+                    {dataBr(d)}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              <span>Tipo</span>
+              <select value={estoque.selecionado.temperatura} onChange={(e) => escolher('temperatura', e.target.value)}>
+                {estoque.temperaturas.map((t) => (
+                  <option key={t} value={t}>
+                    {nomeTemperatura(t)}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="vendas-estoque-busca">
+              <span>Buscar</span>
+              <input
+                type="search"
+                placeholder="Produto ou código"
+                value={busca}
+                onChange={(e) => setBusca(e.target.value)}
+                aria-label="Buscar no estoque"
+              />
+            </label>
+          </div>
           <div className="table-wrap">
             <table className="vendas-estoque-tabela">
               <thead>
                 <tr>
                   <th>Produto</th>
                   <th className="num">Disponível (kg)</th>
-                  <th className="num">Estoque pronto (kg)</th>
-                  <th className="num">Carteira alocada (kg)</th>
                 </tr>
               </thead>
               <tbody>
@@ -120,13 +171,11 @@ export function EstoqueDisponivel() {
                   <tr key={i.codigo}>
                     <td>{i.descricao}</td>
                     <td className="num">{kgBr(i.disponibilidade)}</td>
-                    <td className="num">{kgBr(i.estoquePronto)}</td>
-                    <td className="num">{kgBr(i.carteiraAlocada)}</td>
                   </tr>
                 ))}
                 {!itens.length && (
                   <tr>
-                    <td colSpan={4}>Nenhum produto encontrado.</td>
+                    <td colSpan={2}>Nenhum produto encontrado.</td>
                   </tr>
                 )}
               </tbody>

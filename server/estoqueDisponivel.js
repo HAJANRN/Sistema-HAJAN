@@ -3,6 +3,7 @@
  * Só a aba DISPONIBILIDADE GERAL interessa: data, unidade e uma linha por produto.
  */
 import XLSX from 'xlsx';
+import { lerBaseEstoque } from './estoqueBase.js';
 
 const ABA = 'disponibilidade geral';
 // A aba real tem ~1.900 linhas e 8 colunas úteis: acima disso o arquivo não é o esperado.
@@ -112,4 +113,35 @@ export function lerPlanilhaEstoque(arquivo, hoje = new Date()) {
     });
   }
   return { data, unidade, itens };
+}
+
+/**
+ * Lê a planilha inteira: a data vem da aba (validada, como sempre) e as linhas vêm da base completa
+ * da tabela dinâmica (todas as unidades, datas e temperaturas). Sem essa base — ou se o formato dela
+ * não for reconhecido — usa só o que a aba mostra (uma unidade, congelado).
+ * @returns {{ data: string, linhas: object[], origem: 'base' | 'aba' }}
+ */
+export function lerEstoque(arquivo, hoje = new Date(), { base = lerBaseEstoque } = {}) {
+  const aba = lerPlanilhaEstoque(arquivo, hoje);
+  let linhas = null;
+  try {
+    linhas = base(arquivo);
+  } catch (erro) {
+    console.warn('estoque: não consegui ler a base completa, usando só a aba:', erro.message);
+  }
+  if (linhas?.length) return { data: aba.data, linhas, origem: 'base' };
+  return {
+    data: aba.data,
+    origem: 'aba',
+    linhas: aba.itens.map((i) => ({
+      data: aba.data,
+      unidade: aba.unidade || 'AFT',
+      temperatura: 'CONGELADO',
+      codigo: i.codigo,
+      descricao: i.descricao,
+      disponibilidade: i.disponibilidade,
+      estoquePronto: i.estoquePronto,
+      estoqueChao: 0,
+    })),
+  };
 }
