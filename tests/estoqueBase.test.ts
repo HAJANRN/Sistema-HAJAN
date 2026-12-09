@@ -108,3 +108,34 @@ test('recusa (erro) quando o layout das linhas não bate com o das colunas', () 
   );
   assert.throws(() => lerBaseEstoque(quebrada), /layout/);
 });
+
+test('recusa bloco de itens que declara mais itens do que cabem nos bytes', () => {
+  const mentiroso = Buffer.concat([
+    reg(183, Buffer.concat([Buffer.alloc(20), wide('Empresa')])),
+    reg(189, Buffer.concat([u16(0x1b), u32(1), Buffer.alloc(2)])),
+    reg(191, Buffer.concat([u16(2), u32(4_000_000_000)])),
+    reg(190),
+    reg(184),
+  ]);
+  const zip = Buffer.from(
+    zipSync({
+      'xl/pivotCache/pivotCacheDefinition2.bin': mentiroso,
+      'xl/pivotCache/pivotCacheRecords2.bin': registros([]),
+    }),
+  );
+  // a quantidade declarada não cabe nos bytes: erro de layout na hora, sem travar nem estourar memória
+  assert.throws(() => lerBaseEstoque(zip), /layout/);
+});
+
+test('recusa definição com colunas obrigatórias e bloco de itens mentiroso', () => {
+  const campos = definicao(CAMPOS.slice(1)); // sem Data: não será candidata
+  assert.ok(campos.length > 0);
+  const completa = Buffer.concat([definicao(CAMPOS.slice(0, 1)), reg(191, Buffer.concat([u16(2), u32(4_000_000_000)])), definicao(CAMPOS.slice(1))]);
+  const zip = Buffer.from(
+    zipSync({
+      'xl/pivotCache/pivotCacheDefinition2.bin': completa,
+      'xl/pivotCache/pivotCacheRecords2.bin': registros([]),
+    }),
+  );
+  assert.throws(() => lerBaseEstoque(zip), /layout/);
+});

@@ -18,8 +18,13 @@
 import { unzipSync } from 'fflate';
 
 const LOCAL_VENDAVEL = 'CB/CB-PROD';
-const MAX_BYTES_REGISTROS = 600 * 1024 * 1024;
+// O arquivo real tem ~110 MB de registros (cache de 22 colunas) e definições de 150–620 KB.
+const MAX_BYTES_REGISTROS = 200 * 1024 * 1024;
+const MAX_BYTES_DEFINICAO = 8 * 1024 * 1024;
+const MAX_DEFINICOES = 10;
 const MAX_CAMPOS = 200;
+const MAX_LINHAS_LIDAS = 3_000_000;
+const MAX_LINHAS_AGREGADAS = 200_000;
 
 const ID = { campo: 183, itensInfo: 189, itensBloco: 191, textoA: 24, textoB: 31, numeroA: 28, numeroB: 21, vazio: 20, linha: 33 };
 
@@ -59,6 +64,8 @@ const textoWide = (corpo, pos) => {
 function itensDoBloco(corpo) {
   const tipo = corpo.readUInt16LE(0);
   const quantidade = corpo.readUInt32LE(2);
+  // cada item ocupa pelo menos 4 bytes (texto: tamanho) ou 8 (número): a contagem declarada tem que caber
+  if (quantidade > (corpo.length - 6) / (tipo === 1 ? 8 : 4)) throw erroLayout('quantidade de itens maior que o bloco');
   const itens = [];
   let pos = 6;
   for (let k = 0; k < quantidade; k += 1) {
@@ -131,7 +138,10 @@ function valorDoCampo(campo, corpo, pos) {
 function somar(mapa, linha) {
   const chave = `${linha.data}|${linha.unidade}|${linha.temperatura}|${linha.codigo}`;
   const atual = mapa.get(chave);
-  if (!atual) return mapa.set(chave, linha);
+  if (!atual) {
+    if (mapa.size >= MAX_LINHAS_AGREGADAS) throw erroLayout('linhas demais depois de agrupar');
+    return mapa.set(chave, linha);
+  }
   atual.disponibilidade += linha.disponibilidade;
   atual.estoquePronto += linha.estoquePronto;
   atual.estoqueChao += linha.estoqueChao;
@@ -140,8 +150,11 @@ function somar(mapa, linha) {
 
 function lerLinhas(buf, campos, pos) {
   const agregado = new Map();
+  let lidas = 0;
   for (const { id, corpo } of registros(buf)) {
     if (id !== ID.linha) continue;
+    lidas += 1;
+    if (lidas > MAX_LINHAS_LIDAS) throw erroLayout('linhas demais no cache');
     let p = 0;
     const valores = [];
     for (const campo of campos) {
@@ -178,11 +191,12 @@ function lerLinhas(buf, campos, pos) {
 export function lerBaseEstoque(arquivo) {
   let definicoes;
   try {
-    definicoes = unzipSync(new Uint8Array(arquivo), { filter: (f) => /^xl\/pivotCache\/pivotCacheDefinition\d+\.bin$/.test(f.name) });
+    definicoes = unzipSync(new Uint8Array(arquivo), { filter: (f) => /^xl\/pivotCache\/pivotCacheDefinition\d+\.bin$/.test(f.name) && f.originalSize <= MAX_BYTES_DEFINICAO });
   } catch {
     return null;
   }
   const candidatas = Object.entries(definicoes)
+    .slice(0, MAX_DEFINICOES)
     .map(([nome, conteudo]) => {
       const campos = lerDefinicao(Buffer.from(conteudo));
       return { nome, campos, pos: posicoes(campos) };
