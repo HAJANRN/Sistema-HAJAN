@@ -102,23 +102,62 @@ function clampToWindow(date) {
 const arrivesAfter = (natural, anchor) =>
   anchor !== null && toLocalISO(natural).slice(0, 10) > toLocalISO(anchor).slice(0, 10);
 
+const KM_POR_DIA = 600;
+const DESCANSO_MS = 11 * HOUR_MS;
+const DOMINGO = 0;
+const SABADO = 6;
+
+/** Primeiro momento em que dá para descarregar: dentro de 08:00–18:00 e em dia útil (nenhum cliente recebe sábado ou domingo). */
+function proximaDescarga(chegada) {
+  let momento = clampToWindow(chegada);
+  while ([SABADO, DOMINGO].includes(momento.getDay())) {
+    momento = startOfDay(new Date(momento.getTime() + 24 * HOUR_MS));
+  }
+  return momento;
+}
+
 /**
- * Previsão a partir da emissão da nota: parte da saída, soma o tempo de trecho do Google (a viagem não para à noite)
- * e, como a descarga só acontece das 08:00 às 18:00, espera a próxima 08:00 se chegar fora do horário.
+ * Anda um trecho respeitando o limite de 600 km por dia do motorista: ao completar os quilômetros do dia o carro pára,
+ * descansa 11 horas e segue. Devolve o relógio na chegada e os quilômetros já rodados no dia.
+ */
+function dirigir(relogio, kmDoDia, trecho) {
+  let clock = relogio;
+  let km = kmDoDia;
+  let restanteKm = trecho.metros / 1000;
+  let restanteMs = trecho.segundos * 1000;
+  while (restanteKm > 0 && km + restanteKm > KM_POR_DIA) {
+    const cabe = KM_POR_DIA - km;
+    const fracao = cabe / restanteKm;
+    clock = new Date(clock.getTime() + restanteMs * fracao + DESCANSO_MS);
+    restanteMs -= restanteMs * fracao;
+    restanteKm -= cabe;
+    km = 0;
+  }
+  return { clock: new Date(clock.getTime() + restanteMs), km: km + restanteKm };
+}
+
+/**
+ * Previsão a partir da emissão da nota: parte da saída e soma o tempo de trecho do Google, com no máximo 600 km por dia
+ * (depois, 11 horas de descanso). A descarga só acontece das 08:00 às 18:00 em dia útil; quem chega fora disso espera.
+ * Uma espera de 11 horas ou mais conta como o descanso do motorista.
  */
 function estimateWithMaps(list, maps, stopMinutes) {
   let clock = new Date(`${maps.saida}:00`);
+  let kmDoDia = 0;
   return list.map((delivery, index) => {
     const place = resolve(delivery.city, delivery.uf);
-    const stopMs = index > 0 ? stopMinutes * 60 * 1000 : 0;
-    const natural = clampToWindow(new Date(clock.getTime() + stopMs + maps.trechos[index] * 1000));
+    const partida = index > 0 ? new Date(clock.getTime() + stopMinutes * 60 * 1000) : clock;
+    const rodado = dirigir(partida, kmDoDia, maps.trechos[index]);
+    const natural = proximaDescarga(rodado.clock);
     const anchor = delivery.scheduledAt
       ? clampToWindow(new Date(`${delivery.scheduledAt}T${pad(START_HOUR)}:00:00`))
       : null;
-    clock = anchor ?? natural;
+    const chegada = anchor ?? natural;
+    kmDoDia = chegada.getTime() - rodado.clock.getTime() >= DESCANSO_MS ? 0 : rodado.km;
+    clock = chegada;
     return {
       seq: delivery.seq,
-      eta: toLocalISO(clock),
+      eta: toLocalISO(chegada),
       uf: place?.uf ?? delivery.uf,
       late: index > 0 && arrivesAfter(natural, anchor),
       origemPrevisao: 'maps',

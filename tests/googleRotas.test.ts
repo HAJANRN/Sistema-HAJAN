@@ -15,7 +15,7 @@ function falso(resposta?: (corpo: Corpo) => { status: number; corpo?: unknown })
     chamadas.push({ cabecalhos: opcoes.headers, corpo });
     const pronta = resposta?.(corpo) ?? {
       status: 200,
-      corpo: { routes: [{ legs: Array.from({ length: (corpo.intermediates?.length ?? 0) + 1 }, () => ({ duration: '600s' })) }] },
+      corpo: { routes: [{ legs: Array.from({ length: (corpo.intermediates?.length ?? 0) + 1 }, () => ({ duration: '600s', distanceMeters: 10000 })) }] },
     };
     return { ok: pronta.status < 400, status: pronta.status, json: async () => pronta.corpo ?? {} };
   };
@@ -25,13 +25,14 @@ function falso(resposta?: (corpo: Corpo) => { status: number; corpo?: unknown })
 test('devolve a duração de cada trecho e manda só cidades, UF e hora de saída', async () => {
   const { chamadas, buscar } = falso((c) => ({
     status: 200,
-    corpo: { routes: [{ legs: [{ duration: '600s' }, { duration: '1800s' }].slice(0, (c.intermediates?.length ?? 0) + 1) }] },
+    corpo: { routes: [{ legs: [{ duration: '600s', distanceMeters: 10000 }, { duration: '1800s', distanceMeters: 30000 }].slice(0, (c.intermediates?.length ?? 0) + 1) }] },
   }));
   const tempos = await temposDosTrechos(
     { origem, paradas: [{ cidade: 'Natal', uf: 'RN' }, { cidade: 'Mossoro', uf: 'RN' }], saida: '2026-12-10T06:00' },
     { chave: 'CHAVE-TESTE', buscar, agora },
   );
-  assert.deepEqual(tempos, [600, 1800]);
+  assert.deepEqual(tempos, [{ segundos: 600, metros: 10000 }, { segundos: 1800, metros: 30000 }]);
+  assert.equal(chamadas[0].cabecalhos['X-Goog-FieldMask'], 'routes.legs.duration,routes.legs.distanceMeters');
   assert.equal(chamadas.length, 1);
   assert.equal(chamadas[0].cabecalhos['X-Goog-Api-Key'], 'CHAVE-TESTE');
   assert.equal(chamadas[0].corpo.origin.address, 'Araguaina, TO, Brasil');

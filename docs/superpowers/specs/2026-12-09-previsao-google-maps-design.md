@@ -30,6 +30,10 @@ Hoje a previsão começa às 08:00 do dia de entrega, no primeiro cliente, sem a
 - Regras: (1) a viagem não para à noite; (2) a descarga só acontece das 08:00 às 18:00, com o tempo de parada já configurado (`stopMinutes`); (3) pedido sem nota faturada mantém o cálculo atual.
 - A cidade de cada unidade já está no banco, dentro do campo `nome` de `cad_unidades` (`ATO` = Araguaína, `MZL` = Mozarlândia etc.).
 
+## Atualização: regras de trabalho dos caminhoneiros (decidido depois da aprovação)
+
+Substitui a regra 1 ("a viagem não pára à noite") e acrescenta a de fim de semana: o motorista anda no máximo **600 km por dia**; ao completar, descansa **11 horas** (como na Lei 13.103) e segue, e um trecho longo é cortado no ponto dos 600 km. A descarga só acontece em **dia útil**, das 08:00 às 18:00: chegada no sábado ou domingo espera a segunda às 08:00 (todos os clientes recebem só em dia útil). Uma espera de 11 horas ou mais conta como descanso. Agendamento marcado pela equipe continua valendo, mesmo num sábado. A pausa de 30 minutos a cada 5h30 não foi incluída. O Google devolve também a distância de cada trecho (mesma consulta); resultados guardados antes disso são recalculados. Feriados ficam de fora por enquanto.
+
 ## Restrições
 
 - O servidor é Node 26 com `node:sqlite`; a previsão (`estimateDeliveries`, `server/estimates.js`) é **síncrona** e roda na leitura de pedidos. Por isso a consulta ao Google é feita antes, em segundo plano, e a previsão só lê o resultado salvo.

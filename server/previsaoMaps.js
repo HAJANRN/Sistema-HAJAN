@@ -43,7 +43,8 @@ export function prepararPrevisaoMaps(db) {
 
 /** Texto estável da origem e das paradas (ordem de seq), sem acento nem diferença de maiúscula. */
 export const assinaturaDoPedido = (origem, paradas) =>
-  [origem, ...paradas].map((ponto) => `${normalizar(ponto.cidade)}|${String(ponto.uf ?? '').toUpperCase()}`).join('>');
+  // v2: os trechos guardados passaram a ter distância; resultados antigos (só segundos) não valem mais
+  `v2|${[origem, ...paradas].map((ponto) => `${normalizar(ponto.cidade)}|${String(ponto.uf ?? '').toUpperCase()}`).join('>')}`;
 
 /** Depois de uma falha, o mesmo carro (mesmas paradas e saída) só é tentado de novo após a espera, e no máximo 3 vezes. */
 const ESPERA_APOS_FALHA_MS = 6 * 3600 * 1000;

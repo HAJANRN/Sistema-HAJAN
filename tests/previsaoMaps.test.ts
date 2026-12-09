@@ -28,7 +28,7 @@ function ambiente(opcoes: { chave?: string; teto?: number; status?: number } = {
     corpos.push(init.body);
     const n = (JSON.parse(init.body).intermediates?.length ?? 0) + 1;
     const status = opcoes.status ?? 200;
-    return { ok: status < 400, status, json: async () => ({ routes: [{ legs: Array.from({ length: n }, () => ({ duration: '600s' })) }] }) };
+    return { ok: status < 400, status, json: async () => ({ routes: [{ legs: Array.from({ length: n }, () => ({ duration: '600s', distanceMeters: 10000 })) }] }) };
   };
   const deps = {
     db,
@@ -47,7 +47,7 @@ test('calcula uma vez, guarda e não repete sem mudança nos dados', async () =>
   const { db, deps, corpos } = ambiente();
   assert.equal(await maps.calcularPedido(pedidoBase(), deps), 'calculado');
   const assinatura = maps.assinaturaDoPedido({ cidade: 'ARAGUAINA', uf: 'TO' }, [{ cidade: 'Natal', uf: 'RN' }, { cidade: 'Mossoro', uf: 'RN' }]);
-  assert.deepEqual(maps.lerPrevisaoMaps(db, 'o1', assinatura), { saida: '2026-12-02T10:00', trechos: [600, 600] });
+  assert.deepEqual(maps.lerPrevisaoMaps(db, 'o1', assinatura), { saida: '2026-12-02T10:00', trechos: [{ segundos: 600, metros: 10000 }, { segundos: 600, metros: 10000 }] });
   assert.equal(await maps.calcularPedido(pedidoBase(), deps), 'atual');
   assert.equal(corpos.length, 1);
   assert.equal(maps.situacaoPrevisaoMaps(db, deps).consultasHoje, 1);

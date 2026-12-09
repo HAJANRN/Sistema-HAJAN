@@ -36,7 +36,7 @@ async function consultar(pontos, partida, { chave, buscar }) {
   try {
     resposta = await buscar(URL_ROTAS, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'X-Goog-Api-Key': chave, 'X-Goog-FieldMask': 'routes.legs.duration' },
+      headers: { 'Content-Type': 'application/json', 'X-Goog-Api-Key': chave, 'X-Goog-FieldMask': 'routes.legs.duration,routes.legs.distanceMeters' },
       body: JSON.stringify(corpo),
     });
   } catch (erro) {
@@ -47,14 +47,17 @@ async function consultar(pontos, partida, { chave, buscar }) {
     throw new ErroGoogle(`Google Routes HTTP ${resposta.status}${detalhe ? `: ${detalhe}` : ''}`, resposta.status, STATUS_FATAIS.includes(resposta.status));
   }
   const trechos = (await resposta.json())?.routes?.[0]?.legs ?? [];
-  const segundos = trechos.map((trecho) => Number.parseInt(String(trecho.duration ?? ''), 10));
-  if (segundos.length !== pontos.length - 1 || segundos.some((s) => !Number.isFinite(s))) {
+  const medidos = trechos.map((trecho) => ({
+    segundos: Number.parseInt(String(trecho.duration ?? ''), 10),
+    metros: Number(trecho.distanceMeters ?? 0),
+  }));
+  if (medidos.length !== pontos.length - 1 || medidos.some((t) => !Number.isFinite(t.segundos) || !Number.isFinite(t.metros))) {
     throw new ErroGoogle('Google Routes devolveu trechos incompletos');
   }
-  return segundos;
+  return medidos;
 }
 
-/** Duração em segundos de cada trecho: origem→1ª parada, 1ª→2ª… Divide em consultas encadeadas se passar do limite do Google. */
+/** Duração (segundos) e distância (metros) de cada trecho: origem→1ª parada, 1ª→2ª… Divide em consultas encadeadas se passar do limite do Google. */
 export async function temposDosTrechos({ origem, paradas, saida }, { chave, buscar = fetch, agora = () => new Date() }) {
   if (!chave) throw new ErroGoogle('chave do Google Maps não configurada', 0, true);
   const pontos = [origem, ...paradas];
@@ -65,9 +68,9 @@ export async function temposDosTrechos({ origem, paradas, saida }, { chave, busc
   while (inicio < pontos.length - 1) {
     const fim = Math.min(inicio + MAX_INTERMEDIARIOS + 1, pontos.length - 1);
     const partida = new Date(partidaInicial.getTime() + decorrido * 1000);
-    const segundos = await consultar(pontos.slice(inicio, fim + 1), partida, { chave, buscar });
-    tempos.push(...segundos);
-    decorrido += segundos.reduce((soma, s) => soma + s, 0);
+    const medidos = await consultar(pontos.slice(inicio, fim + 1), partida, { chave, buscar });
+    tempos.push(...medidos);
+    decorrido += medidos.reduce((soma, t) => soma + t.segundos, 0);
     inicio = fim;
   }
   return tempos;
