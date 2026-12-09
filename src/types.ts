@@ -61,6 +61,8 @@ export interface Delivery {
   observation: string | null;
   statusAt: string | null;
   eta?: string | null;
+  /** O carro chega depois do agendamento combinado (calculado no servidor). */
+  late?: boolean;
   scheduledAt: string | null;
   reason: RefusalReason | null;
   resale: boolean | null;
