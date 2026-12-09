@@ -4,7 +4,8 @@ Registro das alterações do sistema, uma entrada por atualização publicada. E
 
 ## Cargas: calendário redesenhado (dezembro de 2026)
 
-- O mês mostra só o volume: cada dia traz o número de entregas, uma barra do que já foi concluído e, apenas quando existe, um ponto âmbar (precisa de data) ou vermelho (chega depois do agendado). Nada fica escondido atrás de “+N mais”.
+- Cada dia do mês escreve o nome dos clientes que chegam nele (até 4; o resto aparece como “+ N clientes”), com o total de entregas e uma barra do que já foi concluído. Uma marca âmbar no cartão indica “precisa de data” e uma vermelha, “chega depois do agendado”. O calendário ocupa a largura da tela.
+- Qualquer cliente ainda não entregue pode ser arrastado para outro dia, não só os que exigem agendamento, para acompanhar onde o carro está. A data ajustada pode ser removida no pedido.
 - Ao clicar num dia, o painel ao lado (no celular, abaixo) lista todas as entregas dele por hora, com cliente, cidade, pedido e situação. Clicar numa linha abre o pedido.
 - A faixa “A agendar” virou uma aba do painel, agrupada pelo dia de entrega previsto. Dali, e das linhas do dia, o cliente continua sendo arrastado para outro dia.
 - Uma legenda de uma frase explica a tela; o selo “Rota” saiu (a origem da previsão aparece ao passar o mouse na hora).

@@ -282,7 +282,7 @@ function DeliveryRow({
         <DeliveryProducts products={delivery.products} />
       )}
 
-      {isSchedulable(delivery.name) && (isCaixaria || exigeAgendamento(order.type, delivery.name)) && (
+      {((isSchedulable(delivery.name) && (isCaixaria || exigeAgendamento(order.type, delivery.name))) || delivery.scheduledAt) && (
         <ScheduleField order={order} delivery={delivery} />
       )}
       {order.type === 'PCS' && !semControle && (

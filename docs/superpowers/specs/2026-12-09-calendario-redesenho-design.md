@@ -98,3 +98,9 @@ Número do dia; total de entregas; barra (concluídas ÷ total); e, só quando e
 - Função pura do resumo do dia (total, concluídas, a agendar, atrasadas) e a regra do dia selecionado ao abrir/trocar de mês, com testes.
 - Medidas, tamanhos de fonte e espaçamentos, e o comportamento no celular.
 - Remover o código dos limites "+N mais" que deixarem de ser usados.
+
+## Adendo: pedidos posteriores do usuário (mesmo dia)
+
+- Calendário maior e com o **nome do cliente dentro de cada dia** (visão macro). Isso substitui a meta de “mostrar só o volume”: a grade agora tem até 4 clientes por dia, nome em até 2 linhas, e “+ N clientes” abre o painel do dia. O painel passou para baixo da grade, na largura toda.
+- **Arrastar qualquer entrega não finalizada**, não só as de clientes que exigem agendamento (`alvoDoArraste` usa `movel`). O objetivo é acompanhar onde o carro está. Como o pedido só mostrava o campo de data para clientes com agendamento, ele agora também aparece quando já existe uma data, para poder removê-la.
+- No celular a grade volta a mostrar só número, total e as marcas de ação; os nomes ficam no painel.
