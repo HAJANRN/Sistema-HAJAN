@@ -87,3 +87,74 @@ test('apaga planilhas com mais de 7 dias', () => {
   const datas = db.prepare('SELECT DISTINCT planilha FROM estoque_linhas').all();
   assert.deepEqual(datas.map((d: { planilha: string }) => d.planilha), ['2026-12-10']);
 });
+
+const tabelaPrecos = (vigencia = 'Vigencia: 03 a 07/11') => ({
+  vigencia,
+  validaAte: '2026-11-07',
+  itens: [
+    { codigo: '121', comercial: 31, regua: 30 },
+    { codigo: '999', comercial: 10, regua: null },
+  ],
+});
+
+test('precosAtuais devolve null sem tabela', async () => {
+  const { precosAtuais } = await import('../server/estoqueBanco.js' as string);
+  assert.equal(precosAtuais(banco()), null);
+});
+
+test('guarda a tabela de preços por código e substitui a anterior', async () => {
+  const { salvarPrecos, precosAtuais } = await import('../server/estoqueBanco.js' as string);
+  const db = banco();
+  salvarPrecos(db, tabelaPrecos(), 'a');
+  salvarPrecos(db, { ...tabelaPrecos('Vigencia: 10 a 14/11'), itens: [{ codigo: '5', comercial: 7, regua: 6 }] }, 'b');
+  const r = precosAtuais(db);
+  assert.equal(r.vigencia, 'Vigencia: 10 a 14/11');
+  assert.equal(r.recebidoEm, 'b');
+  assert.deepEqual(r.porCodigo, { '5': { comercial: 7, regua: 6 } });
+});
+
+test('precosAtuais traz régua nula e validaAte', async () => {
+  const { salvarPrecos, precosAtuais } = await import('../server/estoqueBanco.js' as string);
+  const db = banco();
+  salvarPrecos(db, tabelaPrecos(), 'a');
+  const r = precosAtuais(db);
+  assert.equal(r.validaAte, '2026-11-07');
+  assert.deepEqual(r.porCodigo['999'], { comercial: 10, regua: null });
+});
+
+test('produtosDisponiveis junta as unidades com estoque e o preço pelo código', async () => {
+  const { produtosDisponiveis, salvarPrecos } = await import('../server/estoqueBanco.js' as string);
+  const db = banco();
+  salvarEstoque(
+    db,
+    planilha('2026-12-10', [
+      linha('2026-12-10', 'CPG', 'CONGELADO', '121', 5),
+      linha('2026-12-10', 'AFT', 'CONGELADO', '121', 7),
+      linha('2026-12-10', 'AFT', 'CONGELADO', '2', 0),
+      linha('2026-12-10', 'AFT', 'CONGELADO', '3', -4),
+      linha('2026-12-10', 'AFT', 'RESFRIADO', '9', 1),
+      linha('2026-12-11', 'AFT', 'CONGELADO', '8', 1),
+    ]),
+    'a',
+  );
+  salvarPrecos(db, tabelaPrecos(), 'p');
+  const r = produtosDisponiveis(db);
+  assert.deepEqual(r.produtos, [{ codigo: '121', descricao: 'PRODUTO 121', unidades: ['AFT', 'CPG'], preco: 31, regua: 30 }]);
+  assert.equal(r.data, '2026-12-10');
+  assert.equal(r.temperatura, 'CONGELADO');
+  assert.equal(r.vigencia, 'Vigencia: 03 a 07/11');
+  const resf = produtosDisponiveis(db, { temperatura: 'RESFRIADO', data: '2026-12-10' });
+  assert.deepEqual(resf.produtos.map((p: { codigo: string }) => p.codigo), ['9']);
+  assert.equal(resf.produtos[0].preco, null);
+});
+
+test('produtosDisponiveis: filtro inválido volta ao padrão, sem planilha dá null e sem tabela não tem vigência', async () => {
+  const { produtosDisponiveis } = await import('../server/estoqueBanco.js' as string);
+  assert.equal(produtosDisponiveis(banco()), null);
+  const db = banco();
+  salvarEstoque(db, planilha('2026-12-10'), 'a');
+  const r = produtosDisponiveis(db, { data: 'ontem', temperatura: "'; --" });
+  assert.equal(r.data, '2026-12-10');
+  assert.equal(r.vigencia, null);
+  assert.equal(r.validaAte, null);
+});

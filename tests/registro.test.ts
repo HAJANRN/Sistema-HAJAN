@@ -50,3 +50,12 @@ test('envio da planilha de estoque: script do Gmail ou token inválido, sem cont
   assert.equal(quemFez(req, { statusCode: 400 }, 'visitante'), 'estoque (script do Gmail)');
   assert.equal(quemFez(req, { statusCode: 401 }, 'visitante'), 'estoque (token inválido)');
 });
+
+test('envio da tabela de preços também aparece como estoque (script do Gmail)', async () => {
+  const { quemFez } = (await import('../server/registroRoutes.js' as string)) as {
+    quemFez: (req: object, res: object, papel: string) => string;
+  };
+  const req = { originalUrl: '/api/estoque/precos', headers: {} };
+  assert.equal(quemFez(req, { statusCode: 200 }, 'visitante'), 'estoque (script do Gmail)');
+  assert.equal(quemFez(req, { statusCode: 401 }, 'visitante'), 'estoque (token inválido)');
+});

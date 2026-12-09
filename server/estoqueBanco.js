@@ -22,6 +22,14 @@ export function prepararEstoque(db) {
       recebido_em TEXT NOT NULL
     );
     CREATE INDEX IF NOT EXISTS idx_estoque_linhas_planilha ON estoque_linhas (planilha, unidade, temperatura, data);
+    CREATE TABLE IF NOT EXISTS preco_semana (
+      codigo TEXT PRIMARY KEY,
+      comercial REAL NOT NULL,
+      regua REAL,
+      vigencia TEXT NOT NULL,
+      valida_ate TEXT,
+      recebido_em TEXT NOT NULL
+    );
   `);
   return db;
 }
@@ -92,5 +100,73 @@ export function estoqueAtual(db, filtros = {}) {
       estoquePronto: l.estoque_pronto,
       estoqueChao: l.estoque_chao,
     })),
+  };
+}
+
+/** Tabela de preços da semana (código → preço comercial e régua): guarda só a mais recente. */
+export function salvarPrecos(db, { vigencia, validaAte, itens }, recebidoEm) {
+  const inserir = db.prepare(
+    'INSERT INTO preco_semana (codigo, comercial, regua, vigencia, valida_ate, recebido_em) VALUES (?, ?, ?, ?, ?, ?)',
+  );
+  db.exec('BEGIN');
+  try {
+    db.exec('DELETE FROM preco_semana');
+    for (const i of itens) inserir.run(i.codigo, i.comercial, i.regua, vigencia, validaAte, recebidoEm);
+    db.exec('COMMIT');
+  } catch (erro) {
+    db.exec('ROLLBACK');
+    throw erro;
+  }
+}
+
+export function precosAtuais(db) {
+  const linhas = db.prepare('SELECT * FROM preco_semana').all();
+  if (!linhas.length) return null;
+  return {
+    vigencia: linhas[0].vigencia,
+    validaAte: linhas[0].valida_ate,
+    recebidoEm: linhas[0].recebido_em,
+    porCodigo: Object.fromEntries(linhas.map((l) => [l.codigo, { comercial: l.comercial, regua: l.regua }])),
+  };
+}
+
+/**
+ * Produtos que têm estoque (disponibilidade > 0) na data e no tipo escolhidos, cada um com as
+ * unidades que o têm e o preço da tabela da semana (pelo código; null se o código não está nela).
+ */
+export function produtosDisponiveis(db, filtros = {}) {
+  const planilha = db.prepare('SELECT MAX(planilha) AS planilha FROM estoque_linhas').get().planilha;
+  if (!planilha) return null;
+  const data = escolher(filtros.data, distintos(db, 'data', planilha), planilha);
+  const temperatura = escolher(filtros.temperatura, distintos(db, 'temperatura', planilha), TEMPERATURA_PADRAO);
+  const linhas = db
+    .prepare(
+      `SELECT codigo, descricao, unidade FROM estoque_linhas
+       WHERE planilha = ? AND data = ? AND temperatura = ? AND disponibilidade > 0
+       ORDER BY descricao, codigo, unidade`,
+    )
+    .all(planilha, data, temperatura);
+  const precos = precosAtuais(db);
+  const porCodigo = new Map();
+  for (const l of linhas) {
+    if (!porCodigo.has(l.codigo)) {
+      const preco = precos?.porCodigo[l.codigo];
+      porCodigo.set(l.codigo, {
+        codigo: l.codigo,
+        descricao: l.descricao,
+        unidades: [],
+        preco: preco?.comercial ?? null,
+        regua: preco?.regua ?? null,
+      });
+    }
+    porCodigo.get(l.codigo).unidades.push(l.unidade);
+  }
+  return {
+    planilha,
+    data,
+    temperatura,
+    vigencia: precos?.vigencia ?? null,
+    validaAte: precos?.validaAte ?? null,
+    produtos: [...porCodigo.values()],
   };
 }
