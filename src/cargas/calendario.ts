@@ -108,7 +108,56 @@ export function agruparPorDia(itens: ItemAgenda[]): Map<string, ItemAgenda[]> {
   return grupos;
 }
 
-/** Dia em que soltar o card grava o agendamento; `null` quando não há o que gravar (cliente fora da lista, finalizado ou mesmo dia). */
+/**
+ * Dia em que soltar o card grava o agendamento; `null` quando não há o que gravar (cliente fora da lista ou finalizado, ou já agendado
+ * nesse mesmo dia). Quem ainda não tem data pode ser solto no dia da previsão: é assim que se confirma a data.
+ */
 export function alvoDoArraste(item: ItemAgenda, diaDestino: string): string | null {
-  return item.agendavel && diaDestino !== item.dia ? diaDestino : null;
+  if (!item.agendavel) return null;
+  return !item.agendado || diaDestino !== item.dia ? diaDestino : null;
+}
+
+export interface ResumoDoDia {
+  total: number;
+  concluidas: number;
+  aAgendar: number;
+  atrasadas: number;
+}
+
+/** O que o quadrado do dia mostra: total, quantas já foram concluídas e quantas exigem ação. */
+export function resumoDoDia(itens: ItemAgenda[]): ResumoDoDia {
+  return {
+    total: itens.length,
+    concluidas: itens.filter((item) => FINAL_STATUSES.includes(item.status)).length,
+    aAgendar: itens.filter((item) => item.agendavel && !item.agendado).length,
+    atrasadas: itens.filter((item) => item.atrasado).length,
+  };
+}
+
+/** Dia que abre selecionado: hoje, se for do mês; senão o primeiro dia do mês com entregas; senão o dia 1. */
+export function diaInicial(mes: string, hoje: string, porDia: Map<string, ItemAgenda[]>): string {
+  if (hoje.slice(0, 7) === mes) return hoje;
+  const comEntregas = [...porDia.keys()].filter((dia) => dia.slice(0, 7) === mes).sort();
+  return comEntregas[0] ?? `${mes}-01`;
+}
+
+/** "Quarta, 9 de dezembro". */
+export function rotuloDoDia(dia: string): string {
+  const data = new Date(`${dia}T12:00:00`);
+  const semana = data.toLocaleDateString('pt-BR', { weekday: 'long' }).split('-')[0];
+  const dataCurta = data.toLocaleDateString('pt-BR', { day: 'numeric', month: 'long' });
+  return `${semana.charAt(0).toUpperCase()}${semana.slice(1)}, ${dataCurta}`;
+}
+
+/**
+ * Clientes que precisam de data neste mês, na mesma base da grade: os que a grade marca (cada um no dia em que aparece) e, no fim, os
+ * sem previsão de chegada, que a grade não consegue mostrar (ficam no dia de entrega do pedido).
+ */
+export function pendentesDoMes(pedidos: Order[], dias: string[], porDia: Map<string, ItemAgenda[]>): ItemAgenda[] {
+  const precisaDeData = (item: ItemAgenda) => item.agendavel && !item.agendado;
+  const chave = (item: ItemAgenda) => `${item.orderId}|${item.seq}`;
+  const naGrade = dias.flatMap((dia) => (porDia.get(dia) ?? []).filter(precisaDeData));
+  const jaPosicionados = new Set([...porDia.values()].flat().map(chave));
+  const semPrevisao = semAgendamento(pedidos, { de: dias[0], ate: dias[dias.length - 1] }).filter((item) => !jaPosicionados.has(chave(item)));
+  return [...naGrade, ...semPrevisao];
 }
