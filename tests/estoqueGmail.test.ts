@@ -13,7 +13,9 @@ interface Msg {
   anexos?: string[];
 }
 
-function ambiente(resposta = 200, config = "CONFIG.URL = 'https://sistema.test/api/estoque/planilha'; CONFIG.TOKEN = 'tok';") {
+const CONFIG_PADRAO = "CONFIG.URL = 'https://sistema.test/api/estoque/planilha'; CONFIG.TOKEN = 'tok';";
+
+function ambiente(resposta = 200, config = CONFIG_PADRAO, falha = '') {
   const envios: { url: string; opcoes: { headers: Record<string, string>; payload: number[] } }[] = [];
   const marcadas: string[] = [];
   const buscas: string[] = [];
@@ -43,6 +45,7 @@ function ambiente(resposta = 200, config = "CONFIG.URL = 'https://sistema.test/a
     },
     UrlFetchApp: {
       fetch: (url: string, opcoes: never) => {
+        if (falha && url.includes(falha)) throw new Error('rede fora');
         envios.push({ url, opcoes });
         return { getResponseCode: () => resposta, getContentText: () => '' };
       },
@@ -100,4 +103,47 @@ test('sem URL ou TOKEN no CONFIG não faz nada', () => {
   const env = ambiente(200, '');
   assert.throws(() => env.rodar([[{ id: 'm1', data: 1 }]]), /CONFIG/);
   assert.equal(env.envios.length, 0);
+});
+
+const COM_PEDIDOS = `${CONFIG_PADRAO} CONFIG.REMETENTE_PEDIDOS = 'pedidos@exemplo.test';`;
+const pdf = (id: string, data: number, de = 'Pedidos <pedidos@exemplo.test>') => [{ id, data, de, anexos: ['PEDIDOS HAJAN 09.12.pdf'] }];
+
+test('envia o PDF de pedidos mais recente à rota de pedidos, com o mesmo token', () => {
+  const env = ambiente(200, COM_PEDIDOS);
+  env.rodar([pdf('velho', 1), pdf('novo', 9)]);
+  assert.equal(env.envios.length, 1);
+  assert.equal(env.envios[0].url, 'https://sistema.test/api/pedidos-mtz/pdf');
+  assert.equal(env.envios[0].opcoes.headers['x-token-estoque'], 'tok');
+  assert.deepEqual(env.marcadas.sort(), ['novo', 'velho']);
+  assert.ok(env.buscas.some((b) => /from:\(pedidos@exemplo\.test\).*filename:pdf.*-label:HAJAN\/pedidos-enviado/.test(b)));
+});
+
+test('PDF de outro remetente é ignorado', () => {
+  const env = ambiente(200, COM_PEDIDOS);
+  env.rodar([pdf('x', 1, 'outro@exemplo.test')]);
+  assert.equal(env.envios.length, 0);
+});
+
+test('sem o remetente dos pedidos preenchido não procura PDF', () => {
+  const env = ambiente();
+  env.rodar([pdf('x', 1)]);
+  assert.equal(env.envios.length, 0);
+  assert.ok(env.buscas.every((b) => !b.includes('filename:pdf')));
+});
+
+test('PDF recusado pelo sistema não é marcado', () => {
+  const env = ambiente(500, COM_PEDIDOS);
+  env.rodar([pdf('x', 1)]);
+  assert.equal(env.envios.length, 1);
+  assert.deepEqual(env.marcadas, []);
+});
+
+test('falha na planilha não impede o PDF, e o contrário também', () => {
+  const caixa = [[{ id: 'planilha', data: 1 }], pdf('pedidos', 2)];
+  const semPlanilha = ambiente(200, `${COM_PEDIDOS} CONFIG.REMETENTE = 'liberato@friboi.com.br';`, '/estoque/planilha');
+  assert.throws(() => semPlanilha.rodar(caixa), /rede fora/);
+  assert.deepEqual(semPlanilha.marcadas, ['pedidos']);
+  const semPdf = ambiente(200, COM_PEDIDOS, '/pedidos-mtz/');
+  assert.throws(() => semPdf.rodar(caixa), /rede fora/);
+  assert.deepEqual(semPdf.marcadas, ['planilha']);
 });

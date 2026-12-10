@@ -40,6 +40,18 @@ Se o e-mail atrasar, na guia Vendas use **Enviar planilha** e escolha o arquivo 
 - O envio aparece em **Sistema → Registro** como "estoque (script do Gmail)"; token errado aparece como
   "estoque (token inválido)". O conteúdo do arquivo não é guardado no registro.
 
+## PDF de pedidos (Cargas → Sugestões)
+
+O mesmo script também envia o PDF **PEDIDOS HAJAN DD.MM.pdf**.
+
+1. No Apps Script, troque o código antigo pelo novo `scripts/apps-script/estoque-gmail.gs`, mantendo os
+   valores de `URL`, `TOKEN` e `REMETENTE` que você já usa.
+2. Preencha `CONFIG.REMETENTE_PEDIDOS` com o e-mail de quem manda o PDF e salve. O gatilho continua o
+   mesmo: não precisa rodar `instalar` de novo.
+3. As conversas enviadas ganham o rótulo `HAJAN/pedidos-enviado`.
+
+Se o e-mail atrasar, use **Enviar PDF** em Cargas → Sugestões.
+
 ## Tabela de preços da semana
 
 A tela **Montar mensagem** (guia Vendas) preenche o preço de cada produto com o **Preço Comercial** da
