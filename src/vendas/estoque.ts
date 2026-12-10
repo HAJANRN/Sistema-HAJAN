@@ -42,6 +42,13 @@ export const dataBr = (iso: string) => {
   return dia && mes && ano ? `${dia}/${mes}/${ano}` : iso;
 };
 
+/** A planilha repete o código no fim do nome; a tela mostra os dois separados. */
+export function nomeSemCodigo(descricao: string, codigo: string): string {
+  const sufixo = `(${codigo})`;
+  const texto = descricao.trim();
+  return texto.endsWith(sufixo) ? texto.slice(0, -sufixo.length).trim() || texto : texto;
+}
+
 /** Busca por código ou parte da descrição, sem acento nem caixa. */
 export function filtrarEstoque(itens: ItemEstoque[], busca: string): ItemEstoque[] {
   const termo = semAcento(busca.trim());

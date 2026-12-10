@@ -99,26 +99,40 @@
   background: linear-gradient(to top, var(--paper) 70%, transparent);
 }
 
-.vendas-estoque { display: grid; gap: 10px; }
-.vendas-estoque-topo { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; }
-.vendas-estoque-topo h3 { margin: 0; font-size: 15px; }
-.vendas-estoque-data { font-size: 12.5px; color: var(--muted); }
-.vendas-estoque-data.defasada { padding: 2px 8px; border-radius: 6px; font-weight: 600; color: #8a4b00; background: #fff1d6; }
-.vendas-estoque-acoes { display: flex; gap: 8px; margin-left: auto; }
-.vendas-estoque .table-wrap { max-height: 360px; overflow: auto; }
-.vendas-estoque-tabela .num { text-align: right; font-variant-numeric: tabular-nums; }
-.vendas-estoque-filtros { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: end; }
-.vendas-estoque-filtros label { display: grid; gap: 4px; font-size: 11.5px; font-weight: 600; color: var(--muted); }
-.vendas-estoque-filtros select, .vendas-estoque-filtros input { min-height: 36px; min-width: 130px; }
-.vendas-estoque-busca { flex: 1 1 200px; }
+/* ---- Topo da guia: o que mostrar + nova venda ---- */
+.vendas-abas { display: inline-flex; gap: 4px; padding: 4px; background: var(--surface-3); border-radius: 12px; }
+.vendas-abas button { display: inline-flex; align-items: center; gap: 8px; min-height: 36px; padding: 0 16px; border: 0; border-radius: 9px; background: transparent; color: var(--muted); font: inherit; font-size: 13.5px; font-weight: 600; cursor: pointer; }
+.vendas-abas button[aria-pressed='true'] { background: var(--surface); color: var(--ink); box-shadow: var(--shadow); }
+.vendas-abas button { white-space: nowrap; }
+.vendas-acoes a.btn { text-decoration: none; }
+.vendas-abas button:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+.vendas-abas-total { font-size: 11.5px; padding: 1px 7px; border-radius: 999px; background: var(--surface-3); color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.vendas-registradas { display: flex; flex-direction: column; gap: 14px; }
+.vendas-registradas[hidden] { display: none; }
+
+.vendas-estoque { display: grid; gap: 12px; }
+.vendas-estoque-topo { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 14px; }
+.est-frescor { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 13px; color: var(--ink-2); }
+.est-frescor::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: var(--ok); }
+.est-frescor.defasada { padding: 6px 12px; border-radius: 8px; font-weight: 600; color: #8a4b00; background: var(--warn-soft); }
+.est-frescor.defasada::before { background: var(--warn); }
+.est-arquivos { position: relative; margin-left: auto; }
+.est-arquivos summary { list-style: none; cursor: pointer; }
+.est-arquivos summary::-webkit-details-marker { display: none; }
+.est-arquivos-menu { position: absolute; right: 0; top: calc(100% + 6px); z-index: 20; display: grid; gap: 8px; width: 260px; padding: 12px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-sm); box-shadow: var(--shadow-pop); }
+.est-arquivos-menu p { margin: 0; font-size: 12px; line-height: 1.4; color: var(--muted); }
+.est-arquivos-menu label { justify-content: center; }
+.est-arquivo { position: absolute; width: 1px; height: 1px; opacity: 0; }
+.est-arquivos-menu label:focus-within { outline: 2px solid var(--blue); outline-offset: 2px; }
 
 /* ---- Consulta por unidades + mensagem (WhatsApp) ---- */
 .est-grade { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(300px, 0.9fr); gap: 22px; align-items: start; }
 .est-consulta { display: grid; gap: 12px; min-width: 0; }
 .est-filtros { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: end; }
 .est-filtros label { display: grid; gap: 4px; font-size: 11.5px; font-weight: 600; color: var(--muted); }
-.est-filtros select, .est-filtros input { min-height: 36px; min-width: 140px; }
-.est-busca { flex: 1 1 180px; }
+.est-filtros select, .est-filtros input { min-height: 40px; min-width: 140px; padding: 0 12px; border: 1px solid var(--line-strong); border-radius: 9px; background: var(--surface); color: var(--ink); font: inherit; }
+.est-filtros select:focus-visible, .est-filtros input:focus-visible { outline: 2px solid var(--blue); outline-offset: 1px; }
+.est-busca { flex: 1 1 220px; }
 
 .est-unidades { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 10px 12px; background: var(--surface-2); border: 1px solid var(--line); border-radius: var(--radius-sm); }
 .est-unidades-titulo { font-size: 12px; font-weight: 600; color: var(--muted); margin-right: 4px; }
@@ -132,12 +146,20 @@
 .msg-remover:hover { color: var(--bad); background: var(--bad-soft); }
 .est-chip:focus-visible, .msg-chip:focus-visible, .est-atalho:focus-visible, .msg-remover:focus-visible, .msg-balao:focus-visible, .est-tabela input:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
 
-.est-tabela-wrap { max-height: 520px; overflow: auto; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface); }
-.est-tabela { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 13px; }
-.est-tabela th { position: sticky; top: 0; z-index: 2; background: var(--surface-2); text-align: left; font-size: 12px; font-weight: 600; color: var(--muted); padding: 9px 12px; border-bottom: 1px solid var(--line-strong); white-space: nowrap; }
-.est-tabela td { padding: 9px 12px; border-bottom: 1px solid var(--line); }
+.est-tabela-wrap { max-height: max(420px, calc(100vh - 330px)); overflow: auto; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface); }
+.est-tabela { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 13.5px; }
+.est-tabela th { position: sticky; top: 0; z-index: 2; background: var(--surface-2); text-align: left; font-size: 12px; font-weight: 600; color: var(--muted); padding: 10px 12px; border-bottom: 1px solid var(--line-strong); white-space: nowrap; }
+.est-tabela th small { font-weight: 500; }
+.est-tabela td { padding: 8px 10px; border-bottom: 1px solid var(--line); }
 .est-tabela .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.est-tabela td.nada { color: var(--line-strong); }
+.est-tabela td.nada { color: var(--muted); }
+.est-nome { display: block; line-height: 1.35; }
+.est-col-produto small { display: block; font-size: 11.5px; font-weight: 500; color: var(--muted); font-variant-numeric: tabular-nums; }
+.est-qtd { min-width: 92px; }
+/* barra: compara o volume de cada célula com o maior da tela */
+.est-qtd i { display: block; height: 3px; margin: 4px 0 0 auto; border-radius: 2px; background: var(--caixaria); opacity: 0.55; }
+.est-preco { font-weight: 600; }
+.est-preco.nada { font-weight: 500; font-size: 12.5px; }
 .est-col-marca { width: 34px; padding-right: 0 !important; }
 .est-col-produto { position: sticky; left: 0; background: inherit; min-width: 220px; }
 .est-tabela thead .est-col-produto { z-index: 3; }
@@ -146,7 +168,7 @@
 .est-tabela tbody tr { cursor: pointer; }
 .est-tabela tbody tr:hover td { background: var(--surface-2); }
 .est-tabela tbody tr.marcada td, .est-tabela tbody tr.marcada:hover td { background: var(--blue-soft); }
-.est-tabela tbody tr.marcada td.est-col-produto { font-weight: 600; box-shadow: inset 3px 0 0 var(--blue); }
+.est-tabela tbody tr.marcada td.est-col-produto { font-weight: 700; box-shadow: inset 3px 0 0 var(--blue); }
 .est-tabela input[type='checkbox'] { width: 16px; height: 16px; accent-color: var(--blue); cursor: pointer; }
 .est-vazio { color: var(--muted); font-size: 13px; text-align: center; padding: 22px 12px !important; margin: 0; }
 .est-rodape { margin: 0; font-size: 12px; color: var(--muted); }
@@ -176,8 +198,54 @@
 .msg-preco-campo:focus-within { border-color: var(--blue); box-shadow: 0 0 0 3px var(--blue-ring); }
 .msg-preco-campo input { border: 0; outline: 0; width: 84px; padding: 7px 0; font-size: 15px; font-weight: 700; text-align: right; background: transparent; color: var(--ink); font-variant-numeric: tabular-nums; }
 
+.msg-barra { display: none; }
+
 @media (max-width: 1100px) {
   .est-grade { grid-template-columns: minmax(0, 1fr); }
-  .msg-previa { position: static; max-height: none; overflow: visible; }
+  .msg-previa { position: static; max-height: none; overflow: visible; scroll-margin-top: 12px; }
+  /* a mensagem fica abaixo da lista: a barra leva até ela e copia sem rolar */
+  .msg-barra { position: fixed; left: 12px; right: 12px; bottom: 12px; z-index: 30; display: flex; gap: 8px; padding: 8px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow-pop); }
+  .msg-barra .btn { min-height: 44px; justify-content: center; }
+  .msg-barra .btn:last-child { flex: 1; }
+  .vendas-estoque { padding-bottom: 72px; }
+}
+
+/* ---- Celular: cada produto vira um cartão, sem rolagem de lado ---- */
+@media (max-width: 700px) {
+  .vendas-topo > .btn, .vendas-abas { width: 100%; }
+  .vendas-abas button { flex: 1; justify-content: center; padding: 0 8px; }
+  .est-filtros label { flex: 1 1 130px; }
+  .est-filtros label.est-busca { flex-basis: 100%; }
+  .est-filtros select, .est-filtros input { min-width: 0; width: 100%; font-size: 16px; }
+  .est-chip { min-height: 40px; padding: 0 16px; }
+  .est-tabela-wrap { max-height: none; overflow: visible; border: 0; background: transparent; }
+  .est-tabela, .est-tabela thead, .est-tabela tbody, .est-tabela thead tr { display: block; }
+  .est-tabela thead th { display: none; }
+  .est-tabela thead th.est-col-marca { position: static; display: flex; align-items: center; gap: 10px; width: auto; padding: 8px 12px !important; border: 0; background: transparent; }
+  .est-tabela thead th.est-col-marca::after { content: 'Marcar todos'; }
+  .est-tabela tbody tr { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin-bottom: 8px; padding: 12px 12px 12px 46px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-sm); }
+  .est-tabela tbody tr.marcada { background: var(--blue-soft); border-color: var(--blue); }
+  .est-tabela tbody td, .est-tabela tbody tr:hover td, .est-tabela tbody tr.marcada td, .est-tabela tbody tr.marcada td.est-col-produto { display: block; padding: 0; border: 0; background: transparent; box-shadow: none; }
+  .est-tabela tbody td.est-col-marca { width: 22px; margin-left: -34px; order: 1; }
+  /* quebra de linha: nome e preço em cima, quantidades embaixo */
+  .est-tabela tbody tr::after { content: ''; flex-basis: 100%; order: 4; }
+  .est-tabela input[type='checkbox'] { width: 22px; height: 22px; }
+  .est-tabela tbody td.est-col-produto { position: static; min-width: 0; flex: 1 1 0; order: 2; }
+  .est-tabela tbody td.est-preco { order: 3; }
+  .est-tabela tbody td.est-qtd, .est-tabela tbody td.est-col-total { order: 5; min-width: 0; font-size: 12.5px; text-align: left; }
+  .est-tabela tbody td.est-qtd::before, .est-tabela tbody td.est-col-total::before { content: attr(data-unidade) ' '; font-size: 11px; font-weight: 600; color: var(--muted); }
+  .est-tabela tbody td.est-qtd::after, .est-tabela tbody td.est-col-total::after { content: ' kg'; color: var(--muted); }
+  .est-tabela tbody td.est-qtd.nada, .est-tabela tbody td.est-col-total.unico { display: none; }
+  .est-qtd i { display: none; }
+  .est-tabela tbody td.est-vazio { flex: 1; }
+
+  .vendas-lista table, .vendas-lista tbody, .vendas-lista tr, .vendas-lista td { display: block; width: 100%; }
+  .vendas-lista thead { display: none; }
+  .vendas-lista tbody tr { padding: 10px 0; border-bottom: 1px solid var(--line-strong); }
+  .vendas-lista td { display: flex; justify-content: space-between; gap: 12px; padding: 3px 4px; border: 0; text-align: right; }
+  .vendas-lista td::before { content: attr(data-rotulo); color: var(--muted); }
+  .vendas-lista td.vendas-empresa { font-weight: 700; }
+  .vendas-lista td.vendas-acoes { justify-content: flex-start; flex-wrap: wrap; padding-top: 8px; }
+  .vendas-lista td.vendas-acoes::before { content: none; }
 }
 @media (prefers-reduced-motion: reduce) { .est-chip, .msg-chip { transition: none; } }

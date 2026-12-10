@@ -48,7 +48,7 @@ export function MontarMensagem({ dados, itens, aoMudar }: Props) {
   };
 
   return (
-    <aside className="msg-previa" aria-label="Mensagem">
+    <aside className="msg-previa" aria-label="Mensagem" id="mensagem-estoque">
       <div className="msg-topo">
         <h4>Mensagem</h4>
         <span className="msg-contagem">
@@ -127,6 +127,16 @@ export function MontarMensagem({ dados, itens, aoMudar }: Props) {
               );
             })}
           </ul>
+        </div>
+      )}
+      {itens.length > 0 && (
+        <div className="msg-barra" role="region" aria-label="Mensagem pronta">
+          <button type="button" className="btn ghost" onClick={() => document.getElementById('mensagem-estoque')?.scrollIntoView({ block: 'start' })}>
+            Ver ({itens.length})
+          </button>
+          <button type="button" className="btn" disabled={!texto} onClick={() => void copiar()}>
+            {copiada ? 'Mensagem copiada' : 'Copiar para WhatsApp'}
+          </button>
         </div>
       )}
     </aside>

@@ -35,7 +35,8 @@ export function podeAcessarApi(papel, metodo, caminhoBruto) {
   if (caminho === null) return false;
   const leitura = LEITURA.has(String(metodo).toUpperCase());
   if (SO_GESTAO.some((base) => dentro(caminho, base))) return false;
-  if (dentro(caminho, '/vendas-jbs')) return papel === 'vendas';
+  // O estoque fica na guia Vendas: quem vende consulta e, se o e-mail falhar, envia a planilha.
+  if (dentro(caminho, '/vendas-jbs') || dentro(caminho, '/estoque')) return papel === 'vendas';
   // Cadastros: todos consultam; o cadastro rápido da venda cria cliente ou produto.
   if (dentro(caminho, '/cadastros')) return leitura || (metodo === 'POST' && /^\/cadastros\/[^/]+$/.test(caminho));
   if (caminho === '/settings') return leitura;

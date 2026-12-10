@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { filtrarEstoque, textoParaCliente, type ItemEstoque } from '../src/vendas/estoque.ts';
+import { filtrarEstoque, nomeSemCodigo, textoParaCliente, type ItemEstoque } from '../src/vendas/estoque.ts';
 
 const item = (codigo: string, descricao: string, disponibilidade: number): ItemEstoque => ({
   codigo,
@@ -73,4 +73,10 @@ test('ajustarUnidades começa em AFT (ou na primeira) e depois só tira as que s
   assert.deepEqual(ajustarUnidades(null, []), []);
   assert.deepEqual(ajustarUnidades(['AFT', 'DMT'], ['AFT', 'CPG']), ['AFT']);
   assert.deepEqual(ajustarUnidades([], ['AFT']), []);
+});
+
+test('nomeSemCodigo tira o código repetido no fim do nome e mantém o resto', () => {
+  assert.equal(nomeSemCodigo('RABO BOV CONG (121)', '121'), 'RABO BOV CONG');
+  assert.equal(nomeSemCodigo('COSTELA (JANELA) BOV', '121'), 'COSTELA (JANELA) BOV');
+  assert.equal(nomeSemCodigo('(121)', '121'), '(121)');
 });

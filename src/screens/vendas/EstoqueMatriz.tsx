@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { dataBr, kgBr, linhasMatriz, nomeTemperatura, type ProdutoDisponivel, type ProdutosDisponiveis } from '../../vendas/estoque';
+import { dataBr, kgBr, linhasMatriz, nomeSemCodigo, nomeTemperatura, type ProdutoDisponivel, type ProdutosDisponiveis } from '../../vendas/estoque';
 
 interface Props {
   dados: ProdutosDisponiveis;
@@ -22,9 +22,16 @@ export function EstoqueMatriz({ dados, unidadesMarcadas, aoMarcarUnidades, busca
   // mantém a ordem das colunas igual à ordem da lista de unidades
   const colunas = dados.unidades.filter((u) => unidadesMarcadas.includes(u));
 
+  /** Maior quantidade na tela: base da barra que compara o volume de cada célula. */
+  const maior = Math.max(1, ...linhas.flatMap((l) => colunas.map((u) => l.produto.quantidades[u] ?? 0)));
+
   return (
     <div className="est-consulta">
       <div className="est-filtros">
+        <label className="est-busca">
+          <span>Buscar produto</span>
+          <input type="search" placeholder="Nome ou código" value={busca} onChange={(e) => aoBuscar(e.target.value)} autoComplete="off" />
+        </label>
         <label>
           <span>Data da disponibilidade</span>
           <select value={dados.data} onChange={(e) => aoFiltrar('data', e.target.value)}>
@@ -44,10 +51,6 @@ export function EstoqueMatriz({ dados, unidadesMarcadas, aoMarcarUnidades, busca
               </option>
             ))}
           </select>
-        </label>
-        <label className="est-busca">
-          <span>Buscar produto</span>
-          <input type="search" placeholder="Nome ou código" value={busca} onChange={(e) => aoBuscar(e.target.value)} autoComplete="off" />
         </label>
       </div>
 
@@ -77,13 +80,13 @@ export function EstoqueMatriz({ dados, unidadesMarcadas, aoMarcarUnidades, busca
                   <input type="checkbox" checked={todosMarcados} disabled={!visiveis.length} onChange={() => aoAlternar(visiveis)} aria-label="Marcar todos os produtos da lista" />
                 </th>
                 <th className="est-col-produto">Produto</th>
+                <th className="num">Preço/kg</th>
                 {colunas.map((u) => (
                   <th key={u} className="num">
-                    {u}
+                    {u} <small>kg</small>
                   </th>
                 ))}
                 {colunas.length > 1 && <th className="num est-col-total">Total</th>}
-                <th className="num">Preço/kg</th>
               </tr>
             </thead>
             <tbody>
@@ -100,16 +103,20 @@ export function EstoqueMatriz({ dados, unidadesMarcadas, aoMarcarUnidades, busca
                         aria-label={`Colocar ${produto.descricao} na mensagem`}
                       />
                     </td>
-                    <td className="est-col-produto">{produto.descricao}</td>
+                    <td className="est-col-produto">
+                      <span className="est-nome">{nomeSemCodigo(produto.descricao, produto.codigo)}</span>
+                      <small>{produto.codigo}</small>
+                    </td>
+                    <td className={produto.preco === null ? 'num est-preco nada' : 'num est-preco'}>
+                      {produto.preco === null ? 'sem preço' : `R$ ${produto.preco.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`}
+                    </td>
                     {colunas.map((u) => (
-                      <td key={u} className={produto.quantidades[u] ? 'num' : 'num nada'}>
+                      <td key={u} data-unidade={u} className={produto.quantidades[u] ? 'num est-qtd' : 'num est-qtd nada'}>
                         {produto.quantidades[u] ? kgBr(produto.quantidades[u]) : '—'}
+                        {produto.quantidades[u] ? <i aria-hidden="true" style={{ width: `${(produto.quantidades[u] / maior) * 100}%` }} /> : null}
                       </td>
                     ))}
-                    {colunas.length > 1 && <td className="num est-col-total">{kgBr(total)}</td>}
-                    <td className={produto.preco === null ? 'num nada' : 'num'}>
-                      {produto.preco === null ? 'sem preço' : produto.preco.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
-                    </td>
+                    {colunas.length > 1 && <td data-unidade="Total" className={colunas.filter((u) => produto.quantidades[u]).length > 1 ? 'num est-col-total' : 'num est-col-total unico'}>{kgBr(total)}</td>}
                   </tr>
                 );
               })}
