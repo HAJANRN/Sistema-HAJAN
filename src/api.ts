@@ -1,3 +1,4 @@
+import type { Sugestoes } from './cargas/textoSugestao';
 import type { ProdutosDisponiveis, RespostaEstoque } from './vendas/estoque';
 import type { VendaForm } from './vendas/venda';
 import type { Anomalia, Etapa } from './anomalias/regras';
@@ -649,6 +650,9 @@ export const api = {
     request<ProdutosDisponiveis | { vazio: true }>(
       `/api/estoque/disponivel?${new URLSearchParams(Object.entries(filtro).filter(([, v]) => v) as [string, string][])}`,
     ),
+  cargasSugeridas: () => request<Sugestoes>('/api/pedidos-mtz/sugestoes'),
+  pedidosPdfEnviar: (arquivo: File) =>
+    requestPdf<{ ok: boolean; impressoEm: string; mtz: number; salvo: boolean }>('/api/pedidos-mtz/manual', arquivo),
   estoquePrecosEnviar: (arquivo: File) =>
     requestPlanilha<{ ok: boolean; itens: number; vigencia: string }>('/api/estoque/manual-precos', arquivo),
   estoqueEnviar: (arquivo: File) =>

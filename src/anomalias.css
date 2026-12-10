@@ -46,7 +46,7 @@
 .anomalia-cartoes strong { font-size: 20px; font-variant-numeric: tabular-nums; }
 .anomalia-painel h3, .anomalia-prazos h3 { margin: 0 0 8px; font-size: 14px; }
 .anomalia-prazos { display: flex; flex-direction: column; gap: 12px; }
-.anomalia-visoes { margin-bottom: 12px; }
+.anomalia-visoes { flex-wrap: wrap; margin-bottom: 12px; }
 .anomalia-itens { width: 100%; border-collapse: collapse; margin-top: 12px; }
 .anomalia-itens th { text-align: left; font-weight: 600; padding: 4px; }
 .anomalia-itens td { padding: 4px; }

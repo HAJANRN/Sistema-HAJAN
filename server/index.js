@@ -48,6 +48,7 @@ import { router as gestaoRouter } from './gestaoRoutes.js';
 import { trazerPedidosGerados } from './cargaDoPedido.js';
 import { gravar as bancoDosPedidos } from './emissorBanco.js';
 import { criarRouterEstoqueScript, criarRouterPrecosScript, router as estoqueRouter } from './estoqueRoutes.js';
+import { criarRouterPedidosScript, router as pedidosMtzRouter } from './pedidosMtzRoutes.js';
 import { router as vendasJbsRouter } from './vendasJbsRoutes.js';
 import { router as anomaliasRouter } from './anomaliasRoutes.js';
 import { bancoUsuarios, contaAtiva, router as usuariosRouter } from './usuariosRoutes.js';
@@ -176,6 +177,7 @@ app.get('/api/health', (req, res) => res.json({ ok: true, app: 'expedicao-carnes
 /** Script do Gmail (planilha de estoque): antes do login das pessoas, com o token FRIBOI_TOKEN_ESTOQUE. */
 app.use('/api/estoque/planilha', criarRouterEstoqueScript());
 app.use('/api/estoque/precos', criarRouterPrecosScript());
+app.use('/api/pedidos-mtz/pdf', criarRouterPedidosScript());
 
 /**
  * Agente do escritório (envio do S: e backup diário): fica antes do login das pessoas e exige o
@@ -323,6 +325,7 @@ app.use('/api/gestao', gestaoRouter);
 /** Vendas de grandes contas: o time de vendas registra e baixa a planilha da JBS. */
 app.use('/api/vendas-jbs', vendasJbsRouter);
 app.use('/api/estoque', estoqueRouter);
+app.use('/api/pedidos-mtz', pedidosMtzRouter);
 
 /** Anomalias de entrega: substitui o quadro do Trello (etapas, prazos e alerta de título). */
 app.use('/api/anomalias', anomaliasRouter);

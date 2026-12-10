@@ -59,3 +59,12 @@ test('envio da tabela de preços também aparece como estoque (script do Gmail)'
   assert.equal(quemFez(req, { statusCode: 200 }, 'visitante'), 'estoque (script do Gmail)');
   assert.equal(quemFez(req, { statusCode: 401 }, 'visitante'), 'estoque (token inválido)');
 });
+
+test('envio do PDF de pedidos: script do Gmail ou token inválido', async () => {
+  const { quemFez } = (await import('../server/registroRoutes.js' as string)) as {
+    quemFez: (req: object, res: object, papel: string) => string;
+  };
+  const req = { originalUrl: '/api/pedidos-mtz/pdf', headers: {} };
+  assert.equal(quemFez(req, { statusCode: 200 }, 'visitante'), 'pedidos (script do Gmail)');
+  assert.equal(quemFez(req, { statusCode: 401 }, 'visitante'), 'pedidos (token inválido)');
+});
