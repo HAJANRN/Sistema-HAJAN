@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type PointerEvent as PointerDoReact, type ReactNode } from 'react';
 import { sugerirCostume, type Costume } from '../montagem/costume';
 import { clienteDaLoja } from '../montagem/clienteDaLoja';
+import { completarPeso, META_KG, quantidadeFixa } from '../montagem/completarPeso';
 import { BotaoCadastro, usePodeGerir } from './EditarCadastro';
 import { filtrarLojas, lojasDoCadastro } from '../montagem/lojasDoCadastro';
 import { moverParaPosicao, passoDeRolagem, posicaoPeloPonteiro } from '../montagem/arrastarParada';
-import { ChevronDown, FilePlus2, GripVertical, Layers, Package, Pencil, Plus, Repeat, Save, Search, Sparkles, Trash2, Truck, X } from 'lucide-react';
+import { ChevronDown, FilePlus2, GripVertical, Layers, Package, Pencil, Plus, Repeat, Save, Scale, Search, Sparkles, Trash2, Truck, Undo2, X } from 'lucide-react';
 import {
   api,
   type CadastroDoPedido,
@@ -549,6 +550,27 @@ export function MontagemPcsScreen({ pedidoInicial, onPedidoAberto, onGerarPedido
   const capacidade = veiculo === 'Bitruck' ? limite : carga.capacidade_kg;
   const escala = Math.max(capacidade ?? total, total, 1);
   const ocupacao = capacidade ? Math.round((total / capacidade) * 100) : null;
+
+  // "Completar 16.000 kg": guarda o antes para desfazer, enquanto nada mais mudar
+  const [ajuste, setAjuste] = useState<{ antes: ParadaPcs[]; depois: ParadaPcs[] } | null>(null);
+  const faltaParaMeta = total > 0 && total < META_KG ? META_KG - total : 0;
+  const completar = () => {
+    // o cliente sugerido também vale para a lista dos que não mudam
+    const { paradas, acrescentado } = completarPeso(carga.paradas, (p) => quantidadeFixa(clienteDa(p)));
+    if (!acrescentado) {
+      setAviso('Nada para ajustar: só há quantidades que não podem mudar, ou nenhum produto foi posto.');
+      return;
+    }
+    setAjuste({ antes: carga.paradas, depois: paradas });
+    alterarCarga({ paradas });
+    setAviso(`Ajuste feito: mais ${fmtKg(acrescentado)}, distribuídos na proporção. Confira as quantidades antes de gerar o pedido.`);
+  };
+  const desfazerAjuste = () => {
+    if (!ajuste) return;
+    alterarCarga({ paradas: ajuste.antes });
+    setAjuste(null);
+    setAviso('Ajuste desfeito.');
+  };
 
   const valorTotal = carga.paradas.reduce((soma, p) => soma + valorDosProdutos(p.produtos ?? []), 0);
   const comItens = carga.paradas.filter((p) => (p.produtos ?? []).length).length;
@@ -1180,6 +1202,7 @@ export function MontagemPcsScreen({ pedidoInicial, onPedidoAberto, onGerarPedido
                         {parada.faturamento ? ` · op. 3: fatura em ${parada.faturamento}` : ''}
                       </span>
                       {clientePorNome.has(cliente) && <span className="mpcs-cliente-linha">Cliente: {cliente}</span>}
+                      {quantidadeFixa(parada.nome, cliente) && <span className="mpcs-cliente-linha">Quantidade fixa: não entra no ajuste de peso</span>}
                       <span className={`mpcs-situacao ${falta.length ? 'falta' : semPreco ? 'aviso' : 'pronta'}`}>
                         {falta.length ? `Falta: ${falta.join(', ')}` : semPreco ? 'Pronta, mas há produto sem preço' : 'Pronta para o pedido'}
                       </span>
@@ -1387,6 +1410,16 @@ export function MontagemPcsScreen({ pedidoInicial, onPedidoAberto, onGerarPedido
                 )}
               </div>
               <div className="mpcs-barra-acoes">
+                {faltaParaMeta > 0 && (
+                  <button type="button" className="btn ghost" onClick={completar} title={`Faltam ${fmtKg(faltaParaMeta)} para ${fmtKg(META_KG)}`}>
+                    <Scale size={14} aria-hidden="true" /> Completar {fmtKg(META_KG)}
+                  </button>
+                )}
+                {ajuste && ajuste.depois === carga.paradas && (
+                  <button type="button" className="btn ghost small" onClick={desfazerAjuste}>
+                    <Undo2 size={14} aria-hidden="true" /> Desfazer ajuste
+                  </button>
+                )}
                 {carga.id && (
                   <button type="button" className="btn ghost small mpcs-apagar" onClick={() => void apagar()}>
                     <Trash2 size={14} aria-hidden="true" /> Apagar
