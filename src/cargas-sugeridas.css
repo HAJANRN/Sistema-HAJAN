@@ -1,0 +1,27 @@
+/* Cargas → Sugestões. Usa as variáveis de styles.css. */
+.sug { display: grid; gap: 18px; }
+.sug-topo { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; }
+.sug-topo p { margin: 0; font-size: 12.5px; color: var(--muted); }
+.sug .alert, .sug .hint { margin: 0; }
+.sug-arquivo { position: absolute; width: 1px; height: 1px; opacity: 0; }
+.sug-topo label:focus-within { outline: 3px solid var(--blue-ring); }
+
+.sug-bloco { display: grid; gap: 10px; }
+.sug-bloco h3 { margin: 0; font-size: 15px; }
+.sug-grade { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr)); gap: 12px; align-items: start; }
+.sug-carga { display: grid; gap: 8px; min-width: 0; padding: 14px; background: var(--surface); border: 1px solid var(--line-strong); border-radius: var(--radius-sm); }
+.sug-carga.fecha { border-color: var(--ok); }
+.sug-carga-topo { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.sug-carga-topo h4 { margin: 0; font-size: 14px; }
+.sug-peso { font-size: 20px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.sug-selos { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; }
+.sug-selo { padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 600; border: 1px solid var(--line-strong); background: var(--surface-2); color: var(--ink-2); }
+.sug-selo.situacao { background: var(--warn-soft); color: #8a5309; border-color: #ecd4a6; }
+.sug-carga.fecha .sug-selo.situacao { background: var(--ok-soft); color: #145c33; border-color: #b9e2c8; }
+.sug-itens { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; font-size: 12px; }
+.sug-itens li { display: flex; justify-content: space-between; gap: 12px; padding-top: 4px; border-top: 1px solid var(--line); }
+.sug-itens li span:first-child { min-width: 0; overflow-wrap: anywhere; }
+.sug-kg { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.sug-carga .btn { justify-self: start; }
+.sug-faltas summary { cursor: pointer; font-size: 12.5px; font-weight: 600; color: var(--bad); }
+.sug-faltas .sug-itens { margin-top: 8px; }

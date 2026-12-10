@@ -21,6 +21,8 @@ const CIDADES_CONHECIDAS = ['NATAL', 'PARNAMIRIM', 'MACAIBA', 'EXTREMOZ', 'MOSSO
  */
 const MAX_LINHA = 500;
 const MAX_PAGINAS = 2000;
+// O arquivo real tem ~430 mil caracteres em 111 páginas.
+const MAX_CARACTERES = 3_000_000;
 // PDF com data adiantada passaria na frente de todos os próximos: aceita no máximo 2 dias à frente.
 const DIAS_A_FRENTE = 2;
 
@@ -79,10 +81,11 @@ function lerPedido(numeroPedido, texto) {
 /** @param {string[]} paginas texto de cada página */
 export function lerPaginasPedidos(paginas, hoje = new Date()) {
   if (paginas.length > MAX_PAGINAS) throw recusar('o PDF tem páginas demais');
+  if (paginas.reduce((total, p) => total + p.length, 0) > MAX_CARACTERES) throw recusar('o PDF tem texto demais');
   const porNumero = new Map();
   for (const pagina of paginas) {
     const texto = String(pagina)
-      .split(/\r?\n/)
+      .split(/\r\n|[\n\r\u2028\u2029]/)
       .filter((linha) => linha.length <= MAX_LINHA && linha.trim())
       .join('\n');
     const achado = NUMERO_RE.exec(texto);

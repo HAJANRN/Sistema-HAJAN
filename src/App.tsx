@@ -37,6 +37,7 @@ import { MontagemPcsScreen } from './screens/MontagemPcsScreen';
 import { VendasJbsScreen } from './screens/VendasJbsScreen';
 import { AnomaliasNfScreen } from './screens/AnomaliasNfScreen';
 import { CargasHistoricoScreen } from './screens/CargasHistoricoScreen';
+import { CargasSugeridas } from './screens/cargas/CargasSugeridas';
 import { CargasVisoes, type VisaoCargas } from './screens/cargas/CargasVisoes';
 import { UsuariosScreen } from './screens/UsuariosScreen';
 import { TrocarSenha } from './screens/TrocarSenha';
@@ -110,6 +111,7 @@ const VISOES_CARGAS = [
   { id: 'quadro', rotulo: 'Quadro' },
   { id: 'calendario', rotulo: 'Calendário' },
   { id: 'historico', rotulo: 'Histórico' },
+  { id: 'sugestoes', rotulo: 'Sugestões' },
 ] as const;
 
 export default function App() {
@@ -120,7 +122,7 @@ export default function App() {
   );
   const [openOrderId, setOpenOrderId] = useState<string | null>(null);
   const [visaoAnomalia, setVisaoAnomalia] = useState<'nf' | 'entregas'>('nf');
-  const [visaoCargas, setVisaoCargas] = useState<'dia' | VisaoCargas | 'historico'>('dia');
+  const [visaoCargas, setVisaoCargas] = useState<'dia' | VisaoCargas | 'historico' | 'sugestoes'>('dia');
   const [showImport, setShowImport] = useState(false);
   const [trocandoSenha, setTrocandoSenha] = useState(false);
   const [sessao, setSessao] = useState<{
@@ -374,6 +376,7 @@ export default function App() {
             </div>
           )}
           {rota === 'cargas' && openOrderId === null && visaoCargas === 'historico' && <CargasHistoricoScreen />}
+          {rota === 'cargas' && openOrderId === null && visaoCargas === 'sugestoes' && <CargasSugeridas />}
           {(visaoCargas === 'lista' || visaoCargas === 'quadro' || visaoCargas === 'calendario') && (
             <div hidden={rota !== 'cargas' || openOrderId !== null}>
               <CargasVisoes visao={visaoCargas} date={date} onDateChange={setDate} onOpenOrder={abrirPedido} />

@@ -130,3 +130,7 @@ test('data de impressão no futuro é recusada, para não bloquear os próximos 
   assert.throws(() => lerPaginasPedidos([pagina()], new Date('2026-12-01T12:00:00Z')), { status: 400 });
   assert.equal(lerPaginasPedidos([pagina()], new Date('2026-12-08T12:00:00Z')).pedidos.length, 1);
 });
+
+test('PDF com texto grande demais é recusado', () => {
+  assert.throws(() => lerPaginasPedidos([pagina(), 'x'.repeat(3_000_001)]), { status: 400 });
+});

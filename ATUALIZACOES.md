@@ -2,6 +2,13 @@
 
 Registro das alterações do sistema, uma entrada por atualização publicada. Entradas mais recentes no topo.
 
+## 2026-12-10 — Cargas: sugestões a partir dos pedidos em MTZ
+
+**Tipo:** novidade
+
+- Em Cargas → Sugestões, os pedidos do PDF "PEDIDOS HAJAN" que ainda estão em "28 - MTZ" são cruzados com o estoque das unidades: o que fecha caminhão (16 t) ou carreta (28 t), de qual unidade, e o que falta. Cada quilo do estoque é contado uma vez só, começando pelo embarque mais próximo. É só sugestão: nenhum pedido é criado ou alterado.
+- O PDF entra sozinho pelo mesmo script do Gmail do estoque (preencher `REMETENTE_PEDIDOS`; ver `docs/estoque-gmail.md`) ou pelo botão Enviar PDF.
+
 ## Cargas: calendário redesenhado (dezembro de 2026)
 
 - Cada dia do mês escreve o nome dos clientes que chegam nele (até 4; o resto aparece como “+ N clientes”), com o total de entregas e uma barra do que já foi concluído. Uma marca âmbar no cartão indica “precisa de data” e uma vermelha, “chega depois do agendado”. O calendário ocupa a largura da tela.
