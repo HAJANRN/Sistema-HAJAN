@@ -98,10 +98,10 @@ export function lerPaginasPedidos(paginas, hoje = new Date()) {
   const [, dia, mes, ano, hora] = impresso;
   const limite = new Date(hoje.getTime() + DIAS_A_FRENTE * 86_400_000).toISOString().slice(0, 10);
   if (`${ano}-${mes}-${dia}` > limite) throw recusar('a data de impressão do PDF está no futuro');
-  return {
-    impressoEm: `${ano}-${mes}-${dia}T${hora}`,
-    pedidos: [...porNumero].map(([n, texto]) => lerPedido(n, texto)),
-  };
+  const pedidos = [...porNumero].map(([n, texto]) => lerPedido(n, texto));
+  // Um cabeçalho solto não basta: sem nenhum pedido com itens e filial, o PDF não substitui a lista.
+  if (!pedidos.some((p) => p.filial && p.itens.length)) throw recusar('o PDF não é o de pedidos HAJAN');
+  return { impressoEm: `${ano}-${mes}-${dia}T${hora}`, pedidos };
 }
 
 export async function lerPdfPedidos(arquivo) {

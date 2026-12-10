@@ -38,8 +38,12 @@ function abrirEstoque(linhas) {
     unidades: [...new Set(linhas.map((l) => l.unidade))].sort(),
     previsao: (embarque) => datas.length > 0 && embarque > datas.at(-1),
     saldo(embarque, unidade, temperatura, codigo) {
+      if (!datas.length) return 0;
       const data = datas.filter((d) => d <= embarque).at(-1) ?? datas[0];
-      const total = disponivel.get(`${data}|${unidade}|${temperatura}|${codigo}`) ?? 0;
+      // Queda num dia seguinte é carne já comprometida: vale o menor número daqui para a frente.
+      const total = Math.min(
+        ...datas.filter((d) => d >= data).map((d) => disponivel.get(`${d}|${unidade}|${temperatura}|${codigo}`) ?? 0),
+      );
       return Math.max(0, arredondar(total - (usado.get(`${unidade}|${temperatura}|${codigo}`) ?? 0)));
     },
     reservar(unidade, temperatura, codigo, kg) {

@@ -74,7 +74,7 @@ test('filial alocada e sem filial', () => {
   const alocado = um({ filial: '736205\n563941\n180 - MZL' });
   assert.equal(alocado.situacao, 'alocado');
   assert.equal(alocado.filial, 'MZL');
-  const sem = um({ filial: '-' });
+  const sem = lerPaginasPedidos([pagina(), pagina({ numero: '22222222', filial: '-' })]).pedidos[1];
   assert.equal(sem.situacao, 'sem-filial');
   assert.equal(sem.filial, '');
 });
@@ -133,4 +133,9 @@ test('data de impressão no futuro é recusada, para não bloquear os próximos 
 
 test('PDF com texto grande demais é recusado', () => {
   assert.throws(() => lerPaginasPedidos([pagina(), 'x'.repeat(3_000_001)]), { status: 400 });
+});
+
+test('cabeçalho solto, sem item e sem filial, não substitui a lista de pedidos', () => {
+  assert.throws(() => lerPaginasPedidos(['Pedido Comercial - Nº 123\n09/12/2026 08:38:47']), { status: 400 });
+  assert.throws(() => lerPaginasPedidos([pagina({ filial: '-' })]), { status: 400 });
 });

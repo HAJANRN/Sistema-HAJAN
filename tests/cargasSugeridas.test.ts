@@ -147,3 +147,18 @@ test('unidade que não enche a carreta fecha um caminhão', () => {
   );
   assert.equal(total(r.faltas), 7200);
 });
+
+test('estoque que cai num dia seguinte não é prometido antes', () => {
+  const linhas = [estoque('SEN', '1', 10000, '2026-12-10'), estoque('SEN', '1', 3000, '2026-12-11'), estoque('SEN', '1', 12000, '2026-12-12')];
+  const pedidos = [pedido([['1', 8000]]), pedido([['1', 8000]], { embarque: '2026-12-12' })];
+  const r = sugerirCargas({ pedidos, linhas });
+  assert.deepEqual(
+    r.cargas.map((c: { embarque: string; kg: number }) => [c.embarque, c.kg]),
+    [
+      ['2026-12-10', 3000],
+      ['2026-12-12', 8000],
+    ],
+  );
+  const negativo = sugerirCargas({ pedidos: [pedido([['1', 2000]])], linhas: [estoque('SEN', '1', 3000), estoque('SEN', '1', -5000, '2026-12-11')] });
+  assert.deepEqual(negativo.cargas, []);
+});
