@@ -135,3 +135,15 @@ test('sem estoque tudo vira falta; sem filial e conferir ficam fora', () => {
     [ruim.numero],
   );
 });
+
+test('unidade que não enche a carreta fecha um caminhão', () => {
+  const r = sugerirCargas({ pedidos: [pedido([['1', 28000]])], linhas: [estoque('DMT', '1', 20800)] });
+  assert.deepEqual(
+    r.cargas.map((c: { kg: number; capacidade: number; fecha: boolean }) => [c.kg, c.capacidade, c.fecha]),
+    [
+      [16000, 16000, true],
+      [4800, 16000, false],
+    ],
+  );
+  assert.equal(total(r.faltas), 7200);
+});

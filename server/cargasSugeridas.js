@@ -65,6 +65,13 @@ function montar(grupo, pendentes, estoque, unidade, capacidade) {
   return { unidade, kg, itens };
 }
 
+/** Carreta só quando a unidade enche os 28 t; senão caminhão, que pode fechar com o que ela tem. */
+function montarNoVeiculo(grupo, pendentes, estoque, unidade) {
+  const carreta = montar(grupo, pendentes, estoque, unidade, CARRETA);
+  if (carreta.kg >= CARRETA) return { ...carreta, capacidade: CARRETA };
+  return { ...montar(grupo, pendentes, estoque, unidade, CAMINHAO), capacidade: CAMINHAO };
+}
+
 export function sugerirCargas({ pedidos, linhas }) {
   const filiaisHajan = new Set(pedidos.filter((p) => p.situacao === 'alocado').map((p) => p.filial));
   const estoque = abrirEstoque(linhas);
@@ -78,10 +85,9 @@ export function sugerirCargas({ pedidos, linhas }) {
     for (;;) {
       const restante = arredondar(pendentes.reduce((a, l) => a + l.kg, 0));
       if (restante <= 0) break;
-      const capacidade = restante >= CARRETA ? CARRETA : CAMINHAO;
       const melhorDe = (unidades) =>
         unidades
-          .map((u) => montar(grupo, pendentes, estoque, u, capacidade))
+          .map((u) => montarNoVeiculo(grupo, pendentes, estoque, u))
           .filter((c) => c.kg > 0 && (c.kg >= CARGA_MINIMA || c.kg >= restante))
           .sort((a, b) => b.kg - a.kg)[0];
       const escolhida = melhorDe(conhecidas) ?? melhorDe(outras);
@@ -96,9 +102,9 @@ export function sugerirCargas({ pedidos, linhas }) {
         regiao: grupo.regiao,
         unidade: escolhida.unidade,
         temperatura: grupo.temperatura,
-        capacidade,
+        capacidade: escolhida.capacidade,
         kg: escolhida.kg,
-        fecha: escolhida.kg >= capacidade,
+        fecha: escolhida.kg >= escolhida.capacidade,
         previsao: estoque.previsao(grupo.embarque),
         outraUnidade: !filiaisHajan.has(escolhida.unidade),
         itens: escolhida.itens.map(({ linha, kg }) => ({ numero: linha.numero, cliente: linha.cliente, codigo: linha.codigo, descricao: linha.descricao, kg })),
