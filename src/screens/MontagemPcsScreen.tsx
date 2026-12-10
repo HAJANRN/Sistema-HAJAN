@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type PointerEvent as PointerDoReact, type ReactNode } from 'react';
 import { sugerirCostume, type Costume } from '../montagem/costume';
+import { CASADAS, PECAS_POR_CASADA, produtosDaCasada, type TipoCasada } from '../montagem/casada';
 import { clienteDaLoja } from '../montagem/clienteDaLoja';
 import { completarPeso, META_KG, quantidadeFixa } from '../montagem/completarPeso';
 import { agulhaDeVaca, aplicarSemFralda, exigeSemFralda } from '../montagem/semFralda';
@@ -1138,9 +1139,26 @@ export function MontagemPcsScreen({ pedidoInicial, onPedidoAberto, onGerarPedido
             )}
           </section>
 
-            <div className="mpcs-lado-a-lado">
-            <div className="mpcs-coluna">
-            <Etapa numero={3} titulo="Ordem de entrega">
+            <ProdutosDaCarga
+              paradas={carga.paradas}
+              produtoPorRotulo={produtoPorRotulo}
+              disponivel={Boolean(base)}
+              clienteDa={clienteDa}
+              precoAnterior={precoAnterior}
+              costume={dados?.costume ?? {}}
+              chaveClienteDaLoja={(chave) => {
+                const parada = carga.paradas.find((p) => p.chave === chave);
+                const nome = parada ? clienteDa(parada) : clienteSugerido({ chave, nome: lojaPorChave.get(chave)?.nome ?? chave } as ParadaPcs);
+                // sem cliente achado no cadastro, o código da própria loja ainda acha o histórico
+                const codigo = lojaPorChave.get(chave)?.codigo;
+                return [nome ? chaveCliente(nome) || null : null, codigo && !/^0+$/.test(codigo) ? codigo : null];
+              }}
+              lojasDoGrupo={(id) => grupos.find((g) => g.id === id)?.lojas.map((l) => l.chave) ?? []}
+              atualizar={(fn) => alterarParadas((paradas) => fn(paradas).map(recalcularParada))}
+              onCadastroProduto={(depois) => void cadastroAlterado('produto', depois)}
+            />
+
+            <Etapa numero={4} titulo="Ordem de entrega">
               <button type="button" className="btn ghost small" disabled={carga.paradas.length < 2} onClick={ordenarPeloHistorico}>
                 Ordenar pelo histórico
               </button>
@@ -1380,29 +1398,6 @@ export function MontagemPcsScreen({ pedidoInicial, onPedidoAberto, onGerarPedido
                 );
               })}
             </ol>
-            </div>
-
-            <div className="mpcs-coluna">
-            <ProdutosDaCarga
-              paradas={carga.paradas}
-              produtoPorRotulo={produtoPorRotulo}
-              disponivel={Boolean(base)}
-              clienteDa={clienteDa}
-              precoAnterior={precoAnterior}
-              costume={dados?.costume ?? {}}
-              chaveClienteDaLoja={(chave) => {
-                const parada = carga.paradas.find((p) => p.chave === chave);
-                const nome = parada ? clienteDa(parada) : clienteSugerido({ chave, nome: lojaPorChave.get(chave)?.nome ?? chave } as ParadaPcs);
-                // sem cliente achado no cadastro, o código da própria loja ainda acha o histórico
-                const codigo = lojaPorChave.get(chave)?.codigo;
-                return [nome ? chaveCliente(nome) || null : null, codigo && !/^0+$/.test(codigo) ? codigo : null];
-              }}
-              lojasDoGrupo={(id) => grupos.find((g) => g.id === id)?.lojas.map((l) => l.chave) ?? []}
-              atualizar={(fn) => alterarParadas((paradas) => fn(paradas).map(recalcularParada))}
-              onCadastroProduto={(depois) => void cadastroAlterado('produto', depois)}
-            />
-            </div>
-            </div>
 
             <div className="mpcs-barra" role="region" aria-label="Resumo e ações da carga">
               <div className="mpcs-barra-numeros">
@@ -1638,6 +1633,8 @@ interface NovoProdutoCarga {
   /** Produto vendido por peça: quantidade digitada em kg. */
   emKg: boolean;
   marcadas: Set<string>;
+  /** Boi ou vaca casada: a quantidade é de casadas, e cada uma vira três produtos. */
+  casada?: TipoCasada;
 }
 
 const numeroOuZero = (texto: string) => {
@@ -1804,7 +1801,10 @@ function ProdutosDaCarga({ paradas, produtoPorRotulo, disponivel, clienteDa, pre
       })),
     );
 
-  const abrirNovo = () => setNovo({ texto: '', produto: null, qtd: '', preco: '', emKg: false, marcadas: new Set() });
+  const abrirNovo = (casada?: TipoCasada) => setNovo({ texto: '', produto: null, qtd: '', preco: '', emKg: false, marcadas: new Set(), casada });
+
+  const catalogoDaCarga = () => [...new Set(produtoPorRotulo.values())];
+  const faltaCadastro = Boolean(novo?.casada && !produtosDaCasada(novo.casada, catalogoDaCarga()));
 
   const escolher = (texto: string) =>
     setNovo((atual) => {
@@ -1822,7 +1822,25 @@ function ProdutosDaCarga({ paradas, produtoPorRotulo, disponivel, clienteDa, pre
       return { ...atual, marcadas };
     });
 
+  /** Cada loja marcada recebe os três produtos, 2 de cada por casada. */
+  const confirmarCasada = (casada: TipoCasada, chaves: Set<string>, casadas: number, preco: number) => {
+    const catalogo = catalogoDaCarga();
+    for (const parada of lojas.filter((p) => chaves.has(p.chave))) {
+      const produtos = produtosDaCasada(casada, catalogo, exigeSemFralda(parada.nome, clienteDa(parada)));
+      if (!produtos) return;
+      for (const produto of produtos) {
+        aplicar(produto, new Set([parada.chave]), casadas * PECAS_POR_CASADA, preco);
+        abrirProduto(produto.codigo);
+      }
+    }
+  };
+
   const confirmarNovo = () => {
+    if (novo?.casada) {
+      if (!novo.marcadas.size) return;
+      confirmarCasada(novo.casada, novo.marcadas, Math.round(numeroOuZero(novo.qtd)), numeroOuZero(novo.preco));
+      return setNovo(null);
+    }
     if (!novo?.produto || !novo.marcadas.size) return;
     const emKg = novo.emKg && podeTrocarUnidade(novo.produto);
     aplicar(novo.produto, novo.marcadas, emKg ? Math.round(numeroOuZero(novo.qtd)) : numeroOuZero(novo.qtd), numeroOuZero(novo.preco), emKg);
@@ -1832,7 +1850,7 @@ function ProdutosDaCarga({ paradas, produtoPorRotulo, disponivel, clienteDa, pre
 
   return (
     <section className="mpcs-por-produto" aria-label="Produtos da carga">
-      <Etapa numero={4} titulo="Produtos">
+      <Etapa numero={3} titulo="Produtos">
         {grupos.length > 1 && (
           <button
             type="button"
@@ -1845,7 +1863,12 @@ function ProdutosDaCarga({ paradas, produtoPorRotulo, disponivel, clienteDa, pre
         <button type="button" className="btn ghost small" disabled={!disponivel || !lojas.length} onClick={porCostume}>
           <Sparkles size={13} aria-hidden="true" /> Pôr produtos de costume
         </button>
-        <button type="button" className="btn small" disabled={!disponivel || !lojas.length || Boolean(novo)} onClick={abrirNovo}>
+        {(Object.keys(CASADAS) as TipoCasada[]).map((tipo) => (
+          <button key={tipo} type="button" className="btn ghost small" disabled={!disponivel || !lojas.length || Boolean(novo)} onClick={() => abrirNovo(tipo)}>
+            <Plus size={13} aria-hidden="true" /> {CASADAS[tipo].nome}
+          </button>
+        ))}
+        <button type="button" className="btn small" disabled={!disponivel || !lojas.length || Boolean(novo)} onClick={() => abrirNovo()}>
           <Plus size={13} aria-hidden="true" /> Produto para várias lojas
         </button>
       </Etapa>
@@ -1858,7 +1881,7 @@ function ProdutosDaCarga({ paradas, produtoPorRotulo, disponivel, clienteDa, pre
       {!grupos.length && !novo && (
         <p className="mpcs-vazio mpcs-vazio-etapa">
           {lojas.length
-            ? 'Escolha um produto e marque as lojas que vão recebê-lo; repita com outros produtos. Também dá para pôr produto loja por loja, em “Pôr produtos” na ordem de entrega.'
+            ? 'Escolha um produto e marque as lojas que vão recebê-lo; repita com outros produtos. Também dá para pôr produto loja por loja, em “Pôr produtos”, na ordem de entrega logo abaixo.'
             : 'Ponha lojas na carga para distribuir produtos.'}
         </p>
       )}
@@ -1866,13 +1889,21 @@ function ProdutosDaCarga({ paradas, produtoPorRotulo, disponivel, clienteDa, pre
       {novo && (
         <div className="mpcs-novo-produto">
           <div className="mpcs-novo-campos">
-            <label className="cad-campo largo">
-              <span>Produto</span>
-              <input list="mpcs-produtos" value={novo.texto} placeholder="Código ou nome" autoFocus onChange={(e) => escolher(e.target.value)} />
-            </label>
+            {novo.casada ? (
+              <p className="mpcs-info">
+                <strong>{CASADAS[novo.casada].nome}</strong>: cada uma gera 2 dianteiros, 2 traseiros e 2 pontas de agulha.
+              </p>
+            ) : (
+              <label className="cad-campo largo">
+                <span>Produto</span>
+                <input list="mpcs-produtos" value={novo.texto} placeholder="Código ou nome" autoFocus onChange={(e) => escolher(e.target.value)} />
+              </label>
+            )}
             <label className="cad-campo">
-              <span>Qtd por loja ({novo.emKg && podeTrocarUnidade(novo.produto ?? undefined) ? 'kg' : novo.produto?.unidade ?? 'kg'})</span>
-              <input type="number" min={0} step="any" value={novo.qtd} placeholder="opcional" onChange={(e) => setNovo({ ...novo, qtd: e.target.value })} />
+              <span>
+                {novo.casada ? 'Casadas por loja' : `Qtd por loja (${novo.emKg && podeTrocarUnidade(novo.produto ?? undefined) ? 'kg' : novo.produto?.unidade ?? 'kg'})`}
+              </span>
+              <input type="number" min={0} step={novo.casada ? 1 : 'any'} value={novo.qtd} placeholder="opcional" autoFocus={Boolean(novo.casada)} onChange={(e) => setNovo({ ...novo, qtd: e.target.value })} />
             </label>
             {novo.produto && podeTrocarUnidade(novo.produto) && (
               <div className="cad-campo">
@@ -1927,11 +1958,12 @@ function ProdutosDaCarga({ paradas, produtoPorRotulo, disponivel, clienteDa, pre
             <button type="button" className="btn ghost small" onClick={() => setNovo(null)}>
               Cancelar
             </button>
-            <button type="button" className="btn primary small" disabled={!novo.produto || !novo.marcadas.size} onClick={confirmarNovo}>
+            <button type="button" className="btn primary small" disabled={!(novo.produto || (novo.casada && !faltaCadastro)) || !novo.marcadas.size} onClick={confirmarNovo}>
               Pôr em {novo.marcadas.size} loja(s)
             </button>
           </div>
           {!novo.produto && novo.texto.trim() && <p className="mpcs-info">Escolha um produto da lista.</p>}
+          {faltaCadastro && <p className="alert">Falta no cadastro um dos três produtos da casada.</p>}
         </div>
       )}
 
