@@ -69,14 +69,18 @@ function enviarPedidos_() {
     nome: /^PEDIDOS HAJAN.*\.pdf$/i,
     rotulo: ROTULO_PEDIDOS,
     oQue: 'PDF de pedidos',
+    // O PDF chega como resposta numa conversa: o rótulo vale para a conversa inteira, então o
+    // controle é por mensagem.
+    porMensagem: true,
   });
 }
 
 function enviarAnexoMaisRecente_(pedido) {
   var remetente = String(pedido.remetente).trim().toLowerCase();
   var rotulo = GmailApp.getUserLabelByName(pedido.rotulo) || GmailApp.createLabel(pedido.rotulo);
+  var semEnviadas = pedido.porMensagem ? '' : ' -label:' + pedido.rotulo;
   var busca =
-    'from:(' + remetente + ') has:attachment filename:' + pedido.extensao + ' -label:' + pedido.rotulo + ' newer_than:' + CONFIG.DIAS + 'd';
+    'from:(' + remetente + ') has:attachment filename:' + pedido.extensao + semEnviadas + ' newer_than:' + CONFIG.DIAS + 'd';
   var conversas = GmailApp.search(busca, 0, 20);
 
   var candidatos = [];
@@ -85,7 +89,7 @@ function enviarAnexoMaisRecente_(pedido) {
       if (String(mensagem.getFrom()).toLowerCase().indexOf(remetente) === -1) return;
       mensagem.getAttachments().forEach(function (anexo) {
         if (pedido.nome.test(anexo.getName() || '')) {
-          candidatos.push({ conversa: conversa, data: mensagem.getDate().getTime(), anexo: anexo });
+          candidatos.push({ conversa: conversa, id: mensagem.getId(), data: mensagem.getDate().getTime(), anexo: anexo });
         }
       });
     });
@@ -99,6 +103,11 @@ function enviarAnexoMaisRecente_(pedido) {
   candidatos.sort(function (a, b) {
     return b.data - a.data;
   });
+  var enviados = pedido.porMensagem ? PropertiesService.getScriptProperties() : null;
+  if (enviados && enviados.getProperty(pedido.rotulo) === candidatos[0].id) {
+    console.log('Nada novo: ' + pedido.oQue + '.');
+    return;
+  }
   var resposta = UrlFetchApp.fetch(pedido.url, {
     method: 'post',
     contentType: 'application/octet-stream',
@@ -111,6 +120,7 @@ function enviarAnexoMaisRecente_(pedido) {
     console.log('O sistema recusou (' + pedido.oQue + ', código ' + codigo + '): ' + resposta.getContentText());
     return;
   }
+  if (enviados) enviados.setProperty(pedido.rotulo, candidatos[0].id);
   candidatos.forEach(function (c) {
     c.conversa.addLabel(rotulo);
   });

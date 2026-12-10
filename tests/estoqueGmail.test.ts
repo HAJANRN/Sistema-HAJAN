@@ -20,8 +20,15 @@ function ambiente(resposta = 200, config = CONFIG_PADRAO, falha = '') {
   const marcadas: string[] = [];
   const buscas: string[] = [];
   let conversas: Msg[][] = [];
+  const guardado = new Map<string, string>();
   const contexto: Record<string, unknown> = {
     console: { log: () => {} },
+    PropertiesService: {
+      getScriptProperties: () => ({
+        getProperty: (chave: string) => guardado.get(chave) ?? null,
+        setProperty: (chave: string, valor: string) => guardado.set(chave, valor),
+      }),
+    },
     GmailApp: {
       getUserLabelByName: () => ({}),
       createLabel: () => ({}),
@@ -115,7 +122,7 @@ test('envia o PDF de pedidos mais recente à rota de pedidos, com o mesmo token'
   assert.equal(env.envios[0].url, 'https://sistema.test/api/pedidos-mtz/pdf');
   assert.equal(env.envios[0].opcoes.headers['x-token-estoque'], 'tok');
   assert.deepEqual(env.marcadas.sort(), ['novo', 'velho']);
-  assert.ok(env.buscas.some((b) => /from:\(pedidos@exemplo\.test\).*filename:pdf.*-label:HAJAN\/pedidos-enviado/.test(b)));
+  assert.ok(env.buscas.some((b) => /from:\(pedidos@exemplo\.test\).*filename:pdf/.test(b) && !b.includes('-label:')));
 });
 
 test('PDF de outro remetente é ignorado', () => {
@@ -146,4 +153,28 @@ test('falha na planilha não impede o PDF, e o contrário também', () => {
   const semPdf = ambiente(200, COM_PEDIDOS, '/pedidos-mtz/');
   assert.throws(() => semPdf.rodar(caixa), /rede fora/);
   assert.deepEqual(semPdf.marcadas, ['planilha']);
+});
+
+test('PDF que chega como resposta numa conversa já enviada também vai', () => {
+  const env = ambiente(200, COM_PEDIDOS);
+  const ontem = pdf('ontem', 1)[0];
+  env.rodar([[ontem]]);
+  env.rodar([[ontem, pdf('hoje', 2)[0]]]);
+  assert.equal(env.envios.length, 2);
+});
+
+test('o mesmo PDF não é enviado de novo, nem quando alguém só responde sem anexo', () => {
+  const env = ambiente(200, COM_PEDIDOS);
+  const original = pdf('m1', 1)[0];
+  env.rodar([[original]]);
+  env.rodar([[original]]);
+  env.rodar([[original, { id: 'm2', data: 2, de: 'pedidos@exemplo.test', anexos: [] }]]);
+  assert.equal(env.envios.length, 1);
+});
+
+test('PDF recusado é tentado de novo no ciclo seguinte', () => {
+  const env = ambiente(500, COM_PEDIDOS);
+  env.rodar([pdf('x', 1)]);
+  env.rodar([pdf('x', 1)]);
+  assert.equal(env.envios.length, 2);
 });

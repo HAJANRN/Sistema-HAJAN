@@ -48,7 +48,8 @@ O mesmo script também envia o PDF **PEDIDOS HAJAN DD.MM.pdf**.
    valores de `URL`, `TOKEN` e `REMETENTE` que você já usa.
 2. Preencha `CONFIG.REMETENTE_PEDIDOS` com o e-mail de quem manda o PDF e salve. O gatilho continua o
    mesmo: não precisa rodar `instalar` de novo.
-3. As conversas enviadas ganham o rótulo `HAJAN/pedidos-enviado`.
+3. As conversas enviadas ganham o rótulo `HAJAN/pedidos-enviado`. O PDF pode chegar como resposta
+   numa conversa antiga: o script confere mensagem por mensagem, não pelo rótulo.
 
 Se o e-mail atrasar, use **Enviar PDF** em Cargas → Sugestões.
 
