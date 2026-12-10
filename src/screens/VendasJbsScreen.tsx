@@ -15,6 +15,7 @@ const numeroBr = (n: number) => n.toLocaleString('pt-BR', { maximumFractionDigit
 const mensagem = (cause: unknown, padrao: string) => (cause instanceof Error ? cause.message : padrao);
 
 type Edicao = { id: number | null; venda: VendaForm };
+type Aba = 'estoque' | 'vendas';
 
 /** Dispara um download sem sair da tela (dois seguidos funcionam, diferente de location.assign). */
 function baixar(url: string) {
@@ -33,6 +34,7 @@ export function VendasJbsScreen() {
   const [edicao, setEdicao] = useState<Edicao | null>(null);
   const [erro, setErro] = useState<string | null>(null);
   const [aviso, setAviso] = useState<string | null>(null);
+  const [aba, setAba] = useState<Aba>('estoque');
 
   const carregar = useCallback(async () => {
     try {
@@ -84,6 +86,7 @@ export function VendasJbsScreen() {
       baixar(api.vendaJbsPlanilhaUrl(salva.id));
       baixar(api.vendaJbsPiUrl(salva.id));
       setEdicao(null);
+      setAba('vendas');
       setAviso(`Venda salva. A planilha e o PI ${salva.empresa} de ${dataBr(salva.embarque)} estão sendo baixados.`);
       await carregar();
       return null;
@@ -108,16 +111,19 @@ export function VendasJbsScreen() {
 
   return (
     <section className="vendas-screen">
-      <div className="card vendas-topo">
-        <div>
-          <h2>Vendas</h2>
+      <div className="vendas-topo">
+        <div className="vendas-abas" role="group" aria-label="O que mostrar">
+          <button type="button" aria-pressed={aba === 'estoque'} onClick={() => setAba('estoque')}>
+            Estoque
+          </button>
+          <button type="button" aria-pressed={aba === 'vendas'} onClick={() => setAba('vendas')}>
+            Vendas registradas{lista?.length ? <span className="vendas-abas-total">{lista.length}</span> : null}
+          </button>
         </div>
         <button type="button" className="btn" onClick={() => setEdicao({ id: null, venda: vendaVazia(todayISO()) })}>
           Nova venda
         </button>
       </div>
-      <EstoqueDisponivel />
-      {aviso && <p className="hint vendas-aviso">{aviso}</p>}
       {erro && (
         <p className="alert" role="alert">
           {erro}{' '}
@@ -126,6 +132,12 @@ export function VendasJbsScreen() {
           </button>
         </p>
       )}
+      {/* fica montado ao trocar de aba: não perde a mensagem que o vendedor está montando */}
+      <div hidden={aba !== 'estoque'}>
+        <EstoqueDisponivel />
+      </div>
+      <div className="vendas-registradas" hidden={aba !== 'vendas'}>
+      {aviso && <p className="hint vendas-aviso">{aviso}</p>}
       {lista === null && !erro && <p className="hint">Carregando vendas…</p>}
       {lista !== null && lista.length === 0 && (
         <p className="card hint">Nenhuma venda registrada ainda. Clique em "Nova venda" para começar.</p>
@@ -148,13 +160,13 @@ export function VendasJbsScreen() {
             <tbody>
               {lista.map((venda) => (
                 <tr key={venda.id}>
-                  <td>{dataBr(venda.embarque)}</td>
-                  <td>{venda.empresa}</td>
-                  <td>{venda.pedido_mae || '—'}</td>
-                  <td>{venda.vendedor || '—'}</td>
-                  <td className="num">{venda.clientes}</td>
-                  <td className="num">{venda.produtos}</td>
-                  <td className="num">{numeroBr(venda.total_qtd)}</td>
+                  <td data-rotulo="Embarque">{dataBr(venda.embarque)}</td>
+                  <td data-rotulo="Empresa" className="vendas-empresa">{venda.empresa}</td>
+                  <td data-rotulo="Pedido mãe">{venda.pedido_mae || '—'}</td>
+                  <td data-rotulo="Vendedor">{venda.vendedor || '—'}</td>
+                  <td data-rotulo="Clientes" className="num">{venda.clientes}</td>
+                  <td data-rotulo="Produtos" className="num">{venda.produtos}</td>
+                  <td data-rotulo="Total" className="num">{numeroBr(venda.total_qtd)}</td>
                   <td className="vendas-acoes">
                     <a className="btn small" href={api.vendaJbsPlanilhaUrl(venda.id)} title="Baixar a planilha para enviar à JBS">
                       Planilha
@@ -178,6 +190,7 @@ export function VendasJbsScreen() {
           </table>
         </div>
       )}
+      </div>
     </section>
   );
 }

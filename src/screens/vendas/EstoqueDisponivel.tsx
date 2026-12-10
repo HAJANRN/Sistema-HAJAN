@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { api } from '../../api';
 import { todayISO } from '../../utils';
 import { ajustarUnidades, dataBr, type ProdutoDisponivel, type ProdutosDisponiveis } from '../../vendas/estoque';
@@ -25,10 +25,27 @@ export function EstoqueDisponivel() {
   const [unidadesMarcadas, setUnidadesMarcadas] = useState<string[] | null>(null);
   const [itens, setItens] = useState<ItemMensagem[]>([]);
   const [busca, setBusca] = useState('');
-  const [aberto, setAberto] = useState(true);
   const [aviso, setAviso] = useState<string | null>(null);
   const [erro, setErro] = useState<string | null>(null);
   const [enviando, setEnviando] = useState<'planilha' | 'tabela' | null>(null);
+
+  const menuArquivos = useRef<HTMLDetailsElement>(null);
+
+  // <details> não fecha sozinho: fecha ao clicar fora ou apertar Esc.
+  useEffect(() => {
+    const fechar = (evento: Event) => {
+      const menu = menuArquivos.current;
+      if (!menu?.open) return;
+      if (evento instanceof KeyboardEvent ? evento.key !== 'Escape' : menu.contains(evento.target as Node)) return;
+      menu.open = false;
+    };
+    document.addEventListener('pointerdown', fechar);
+    document.addEventListener('keydown', fechar);
+    return () => {
+      document.removeEventListener('pointerdown', fechar);
+      document.removeEventListener('keydown', fechar);
+    };
+  }, []);
 
   const carregar = useCallback(async (filtro: Partial<{ data: string; temperatura: string }> = {}, abrirEmHoje = false) => {
     try {
@@ -74,6 +91,7 @@ export function EstoqueDisponivel() {
   const enviar = async (tipo: 'planilha' | 'tabela', arquivo: File | undefined) => {
     if (!arquivo) return;
     setEnviando(tipo);
+    if (menuArquivos.current) menuArquivos.current.open = false;
     try {
       if (tipo === 'planilha') {
         const r = await api.estoqueEnviar(arquivo);
@@ -93,37 +111,38 @@ export function EstoqueDisponivel() {
   const semHoje = Boolean(dados) && !dados?.datas.includes(todayISO());
 
   return (
-    <div className="card vendas-estoque">
+    <div className="vendas-estoque">
       <div className="vendas-estoque-topo">
-        <h3>Estoque disponível</h3>
         {dados && (
-          <span className={semHoje ? 'vendas-estoque-data defasada' : 'vendas-estoque-data'}>
-            Planilha de {dataBr(dados.planilha)}
-            {semHoje ? ' — sem estoque de hoje nesta planilha' : ''}
-          </span>
+          <p className={semHoje ? 'est-frescor defasada' : 'est-frescor'}>
+            {semHoje ? `Sem estoque de hoje. Planilha de ${dataBr(dados.planilha)}.` : `Planilha de ${dataBr(dados.planilha)}`}
+          </p>
         )}
-        <span className="vendas-estoque-acoes">
-          <label className="btn ghost small">
-            {enviando === 'planilha' ? 'Enviando…' : 'Enviar planilha'}
-            <input type="file" accept=".xlsb" hidden disabled={enviando !== null} onChange={(e) => { void enviar('planilha', e.target.files?.[0]); e.target.value = ''; }} />
-          </label>
-          <label className="btn ghost small">
-            {enviando === 'tabela' ? 'Enviando…' : 'Enviar tabela de preços'}
-            <input type="file" accept=".xlsx,.xlsm" hidden disabled={enviando !== null} onChange={(e) => { void enviar('tabela', e.target.files?.[0]); e.target.value = ''; }} />
-          </label>
-          <button type="button" className="btn ghost small" onClick={() => setAberto(!aberto)}>
-            {aberto ? 'Recolher' : 'Abrir'}
-          </button>
-        </span>
+        <details className="est-arquivos" ref={menuArquivos}>
+          <summary className="btn ghost small">Atualizar arquivos</summary>
+          <div className="est-arquivos-menu">
+            <p>Eles chegam sozinhos por e-mail. Envie aqui só se não chegarem.</p>
+            <label className="btn ghost small">
+              {enviando === 'planilha' ? 'Enviando…' : 'Enviar planilha de estoque'}
+              <input type="file" accept=".xlsb" className="est-arquivo" disabled={enviando !== null} onChange={(e) => { void enviar('planilha', e.target.files?.[0]); e.target.value = ''; }} />
+            </label>
+            <label className="btn ghost small">
+              {enviando === 'tabela' ? 'Enviando…' : 'Enviar tabela de preços'}
+              <input type="file" accept=".xlsx,.xlsm" className="est-arquivo" disabled={enviando !== null} onChange={(e) => { void enviar('tabela', e.target.files?.[0]); e.target.value = ''; }} />
+            </label>
+          </div>
+        </details>
       </div>
+      {enviando && <p className="hint" role="status">Enviando {enviando === 'planilha' ? 'a planilha' : 'a tabela de preços'}…</p>}
       {aviso && <p className="hint">{aviso}</p>}
       {erro && (
         <p className="alert" role="alert">
           {erro}
         </p>
       )}
-      {aberto && dados === null && <p className="hint">Nenhuma planilha de estoque recebida ainda.</p>}
-      {aberto && dados && (
+      {dados === undefined && !erro && <p className="hint">Carregando estoque…</p>}
+      {dados === null && <p className="hint">Nenhuma planilha de estoque recebida ainda. Envie por “Atualizar arquivos”.</p>}
+      {dados && (
         <div className="est-grade">
           <EstoqueMatriz
             dados={dados}
