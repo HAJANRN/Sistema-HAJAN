@@ -159,7 +159,7 @@ export function GerarPedido({ estado, onNovo }: Props) {
           </p>
           <p className="hint">
             {resultado.pedido.registradoNoHistorico
-              ? 'Histórico atualizado — confira em Histórico de pedidos.'
+              ? 'Histórico atualizado — confira em Histórico de pedidos e em Cargas.'
               : 'Histórico não registrado (pedido sem PÇS nem CXS).'}{' '}
             Gravado em: {resultado.salvoEm.join(', ') || '—'}
           </p>

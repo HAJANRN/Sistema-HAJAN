@@ -1,0 +1,222 @@
+/**
+ * Todo pedido gerado aparece em Cargas, sem esperar a planilha do S:. A carga nascida aqui não
+ * tem `source_file`: quando a planilha do mesmo pedido chegar, ela assume (e mantém o status das
+ * entregas). Só essas cargas acompanham substituir, renumerar e excluir do Histórico.
+ */
+import { avisarAgendamento } from './avisoAgendamento.js';
+import { ehEsc } from './emissorRegras.js';
+import { ajusteDoArquivo, esquecerExclusao, moverCarga } from './gestaoCargas.js';
+import { criarNotificacao } from './notificacoes.js';
+import { bancoNotificacoes } from './notificacoesRoutes.js';
+import { orderIdOf } from './parsers/orderXlsx.js';
+import { marcarAlterado } from './store.js';
+
+const hojeISO = () => new Date().toLocaleDateString('sv-SE');
+const ehKg = (unidade) => String(unidade ?? '').trim().toLowerCase() === 'kg';
+
+const TIPOS = { PÇS: 'PCS', PCS: 'PCS', CXS: 'CXS', CHQ: 'CHQ', SPG: 'SPG' };
+/** No início do servidor, só pedidos com entrega daqui a este tanto de dias para trás. */
+export const DIAS_PARA_TRAZER = 14;
+
+const temCargas = (db) => Boolean(db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'orders'").get());
+
+const isoDe = (texto) => {
+  const br = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(String(texto ?? ''));
+  if (br) return `${br[3]}-${br[2]}-${br[1]}`;
+  return /^\d{4}-\d{2}-\d{2}$/.test(String(texto ?? '')) ? String(texto) : null;
+};
+
+const semCodigo = (nome) => String(nome ?? '').replace(/\s*\(\d+\)\s*$/, '').trim();
+
+function cadastro(db) {
+  return {
+    categorias: new Map(db.prepare('SELECT codigo, categoria FROM emissor_produtos').all().map((p) => [String(p.codigo), p.categoria])),
+    clientes: new Map(
+      db
+        .prepare("SELECT nome_formatado AS nome, COALESCE(cidade,'') AS cidade, COALESCE(uf,'') AS uf FROM emissor_clientes")
+        .all()
+        .map((c) => [c.nome, c]),
+    ),
+  };
+}
+
+/** Linhas de produto do clone (o formato antigo traz "40 - Nome" em `produto`). */
+function produtoDoClone(p, categorias) {
+  const antigo = /^(\S+)\s*-\s*(.+)$/.exec(String(p.produto ?? ''));
+  const codigo = String(p.codigo ?? antigo?.[1] ?? '').trim();
+  const qtd = Number(p.qtd) || 0;
+  return {
+    codigo,
+    nome: String(p.descricao ?? antigo?.[2] ?? '').trim(),
+    categoria: String(p.categoria ?? '').trim() || String(categorias.get(codigo) ?? '').trim() || 'PÇS',
+    kg: qtd * (ehKg(p.unidade) ? 1 : Number(p.peso) || 0) || null,
+    caixas: String(p.unidade ?? '').trim().toLowerCase() === 'cx' ? qtd : null,
+  };
+}
+
+/** Uma carga por categoria do pedido, no mesmo formato que a planilha produziria. */
+export function cargasDoPedido(clone, { categorias, clientes }) {
+  const numero = String(clone?.numero ?? '').trim();
+  const entrega = isoDe(clone?.data_entrega);
+  const rota = String(clone?.unidade ?? '').trim().split(/\s*-\s*/)[0].toUpperCase();
+  if (!/^\d{1,10}$/.test(numero) || !entrega || !/^[A-Z]{2,5}$/.test(rota)) return [];
+
+  const porTipo = new Map();
+  (clone.entregas ?? []).forEach((e, indice) => {
+    const esc = ehEsc(e.cliente) || ehEsc(e.destino);
+    const local = String(e.destino ?? '').trim() || String(e.cliente ?? '').trim();
+    const dados = clientes.get(local) ?? clientes.get(e.cliente);
+    const produtos = (e.produtos ?? []).map((p) => produtoDoClone(p, categorias));
+    const grupos = new Map();
+    for (const produto of produtos) {
+      const tipo = TIPOS[produto.categoria.toUpperCase()] ?? 'PCS';
+      grupos.set(tipo, [...(grupos.get(tipo) ?? []), produto]);
+    }
+    if (esc && !grupos.size) grupos.set('PCS', []);
+    for (const [tipo, itens] of grupos) {
+      const kg = itens.reduce((soma, i) => soma + (i.kg ?? 0), 0);
+      const linha = {
+        seq: indice + 1,
+        name: semCodigo(local),
+        city: dados?.cidade ?? '',
+        uf: dados?.uf ?? '',
+        weightKg: (esc && Number(e.peso_manual)) || kg || null,
+        items: itens.map((i) => ({ code: i.codigo, name: i.nome, kg: i.kg, boxes: i.caixas })),
+      };
+      porTipo.set(tipo, [...(porTipo.get(tipo) ?? []), linha]);
+    }
+  });
+
+  return [...porTipo].map(([type, deliveries]) => ({
+    id: orderIdOf({ type, number: Number(numero), revision: 'R0', route: rota }),
+    type,
+    number: Number(numero),
+    revision: 'R0',
+    route: rota,
+    shipDate: isoDe(clone.data_embarque),
+    deliveryDate: entrega,
+    deliveries,
+  }));
+}
+
+const cargasDoNumero = (db, numero) => db.prepare('SELECT id, type, source_file FROM orders WHERE number = ?').all(Number(numero));
+
+function gravarCarga(db, carga) {
+  const agora = new Date().toISOString();
+  db.prepare(
+    `INSERT INTO orders (id, type, number, revision, route, ship_date, delivery_date, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+     ON CONFLICT(id) DO UPDATE SET route = excluded.route, ship_date = excluded.ship_date,
+       delivery_date = excluded.delivery_date, updated_at = excluded.updated_at`,
+  ).run(carga.id, carga.type, carga.number, carga.revision, carga.route, carga.shipDate, carga.deliveryDate, agora);
+  const seqs = carga.deliveries.map((d) => d.seq);
+  db.prepare(`DELETE FROM deliveries WHERE order_id = ? AND seq NOT IN (${seqs.map(() => '?').join(',')})`).run(carga.id, ...seqs);
+  const inserir = db.prepare(
+    `INSERT INTO deliveries (order_id, seq, name, city, uf, weight_kg, products) VALUES (?, ?, ?, ?, ?, ?, ?)
+     ON CONFLICT(order_id, seq) DO UPDATE SET name = excluded.name, city = excluded.city, uf = excluded.uf,
+       weight_kg = excluded.weight_kg, products = excluded.products`,
+  );
+  for (const d of carga.deliveries) {
+    inserir.run(carga.id, d.seq, d.name, d.city, d.uf, d.weightKg, d.items.length ? JSON.stringify(d.items) : null);
+  }
+}
+
+function avisar(carga) {
+  try {
+    avisarAgendamento(carga, { hoje: hojeISO(), criar: (dados) => criarNotificacao(bancoNotificacoes(), dados) });
+  } catch (erro) {
+    console.error('aviso de agendamento:', erro.message);
+  }
+}
+
+/**
+ * Deixa as cargas nascidas do pedido iguais a ele. Não mexe em carga vinda de planilha nem recria
+ * a que foi excluída em Cargas. Devolve os tipos que a planilha comanda (não foram alterados).
+ * Com `somenteNovas`, só cria o que ainda não existe. Com `pedidoNovo` (número que não estava no
+ * Histórico), uma exclusão antiga com o mesmo número não vale para ele.
+ */
+export function sincronizarCargas(db, clone, { somenteNovas = false, pedidoNovo = false } = {}) {
+  if (!temCargas(db)) return [];
+  const existentes = cargasDoNumero(db, clone.numero);
+  const daPlanilha = new Set(existentes.filter((c) => c.source_file).map((c) => c.type));
+  const doSistema = existentes.filter((c) => !c.source_file);
+  const desejadas = cargasDoPedido(clone, cadastro(db));
+  let mudou = false;
+
+  for (const carga of desejadas) {
+    if (daPlanilha.has(carga.type)) continue;
+    const anterior = doSistema.find((c) => c.type === carga.type);
+    if (anterior && somenteNovas) continue;
+    if (pedidoNovo) esquecerExclusao(carga.id);
+    const alvo = ajusteDoArquivo(carga);
+    if (!alvo) continue;
+    // renumerada em Cargas: o ajuste aponta para a carga com o número novo
+    if (alvo.number !== carga.number && somenteNovas) continue;
+    if (anterior && anterior.id !== alvo.id) moverCarga(db, anterior.id, alvo.id, alvo.number);
+    if (db.prepare('SELECT source_file FROM orders WHERE id = ?').get(alvo.id)?.source_file) continue;
+    gravarCarga(db, alvo);
+    mudou = true;
+    if (!anterior) avisar(alvo);
+  }
+
+  if (!somenteNovas) {
+    const tipos = new Set(desejadas.map((c) => c.type));
+    for (const sobra of doSistema.filter((c) => !tipos.has(c.type))) {
+      db.prepare('DELETE FROM orders WHERE id = ?').run(sobra.id);
+      mudou = true;
+    }
+  }
+  if (mudou) marcarAlterado();
+  return [...daPlanilha].filter((tipo) => desejadas.some((c) => c.type === tipo));
+}
+
+/** Pedido excluído no Histórico: as cargas que nasceram dele saem junto. */
+export function removerCargasDoPedido(db, numero) {
+  if (!temCargas(db)) return;
+  const { changes } = db.prepare('DELETE FROM orders WHERE number = ? AND source_file IS NULL').run(Number(numero));
+  if (changes) marcarAlterado();
+}
+
+/** Pedido renumerado no Histórico: leva junto as cargas que nasceram dele, com o status. */
+export function renumerarCargasDoPedido(db, numero, novo) {
+  if (!temCargas(db)) return;
+  for (const carga of db.prepare('SELECT id, type, revision, route FROM orders WHERE number = ? AND source_file IS NULL').all(Number(numero))) {
+    const novoId = orderIdOf({ ...carga, number: Number(novo) });
+    if (db.prepare('SELECT 1 FROM orders WHERE id = ?').get(novoId)) db.prepare('DELETE FROM orders WHERE id = ?').run(carga.id);
+    else moverCarga(db, carga.id, novoId, Number(novo));
+  }
+  marcarAlterado();
+}
+
+/**
+ * Chegou a planilha de um pedido que já estava em Cargas pelo sistema: ela assume. Se a rota ou a
+ * revisão mudaram, a carga é movida para o id da planilha, levando status e anexos.
+ */
+export function entregarParaPlanilha(db, pedido) {
+  if (!temCargas(db)) return;
+  const doSistema = db
+    .prepare('SELECT id FROM orders WHERE type = ? AND number = ? AND source_file IS NULL')
+    .all(pedido.type, pedido.number);
+  for (const { id } of doSistema) {
+    // o peso calculado aqui não pode ganhar do que a planilha trouxer
+    db.prepare('UPDATE deliveries SET weight_kg = NULL WHERE order_id = ?').run(id);
+    if (id === pedido.id) continue;
+    if (db.prepare('SELECT 1 FROM orders WHERE id = ?').get(pedido.id)) db.prepare('DELETE FROM orders WHERE id = ?').run(id);
+    else moverCarga(db, id, pedido.id, pedido.number);
+  }
+}
+
+/** Pedidos gerados antes desta regra (ou numa queda) entram em Cargas quando o servidor sobe. */
+export function trazerPedidosGerados(db, hoje = hojeISO()) {
+  const limite = new Date(`${hoje}T12:00:00Z`);
+  limite.setUTCDate(limite.getUTCDate() - DIAS_PARA_TRAZER);
+  const desde = limite.toISOString().slice(0, 10);
+  for (const linha of db.prepare('SELECT numero, payload FROM emissor_pedidos_clonagem ORDER BY criado_em, numero').all()) {
+    try {
+      const clone = JSON.parse(linha.payload);
+      if ((isoDe(clone.data_entrega) ?? '') >= desde) sincronizarCargas(db, clone, { somenteNovas: true });
+    } catch (erro) {
+      console.error(`pedido ${linha.numero} não entrou em Cargas:`, erro.message);
+    }
+  }
+}
