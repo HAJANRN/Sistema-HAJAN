@@ -1,9 +1,8 @@
-import { useState, useSyncExternalStore } from 'react';
+import { useState } from 'react';
 import { api, type EmissaoResultado } from '../../api';
 import { ehEsc } from '../../emissor/calculo';
 import { paraPayloadApi, pedidoDe } from '../../emissor/estado';
 import type { Estado } from '../../emissor/estado';
-import { entrar, syncNow, syncSnapshot, subscribeSync } from '../../sync';
 import { EmailCarro } from './EmailCarro';
 
 interface Props {
@@ -31,8 +30,6 @@ function problemasDoPedido(estado: Estado): string[] {
 }
 
 export function GerarPedido({ estado, onNovo }: Props) {
-  const sync = useSyncExternalStore(subscribeSync, syncSnapshot);
-  const [senha, setSenha] = useState('');
   const [erro, setErro] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [resultado, setResultado] = useState<EmissaoResultado | null>(null);
@@ -41,21 +38,6 @@ export function GerarPedido({ estado, onNovo }: Props) {
   // Falha só do "Novo pedido": o pedido emitido continua na tela, com o PDF dele.
   const [erroNovo, setErroNovo] = useState<string | null>(null);
   const [novoBusy, setNovoBusy] = useState(false);
-
-  const liberar = async () => {
-    if (!senha || busy) return;
-    setBusy(true);
-    setErro(null);
-    try {
-      await entrar(senha);
-      await syncNow();
-      setSenha('');
-    } catch (cause) {
-      setErro(cause instanceof Error ? cause.message : 'não consegui conferir a senha');
-    } finally {
-      setBusy(false);
-    }
-  };
 
   const gerar = async () => {
     if (busy) return;
@@ -108,37 +90,6 @@ export function GerarPedido({ estado, onNovo }: Props) {
       setNovoBusy(false);
     }
   };
-
-  if (sync.role !== 'administracao') {
-    return (
-      <section className="card emissor-gerar">
-        <h2>Gerar pedido</h2>
-        <p className="hint">A geração e a importação pedem a senha do escritório.</p>
-        <form
-          className="emissor-grade"
-          onSubmit={(event) => {
-            event.preventDefault();
-            void liberar();
-          }}
-        >
-          <label>
-            <span>Senha do escritório</span>
-            <input type="password" autoComplete="off" value={senha} onChange={(event) => setSenha(event.target.value)} />
-          </label>
-          <div className="emissor-clonagem-botao">
-            <button type="submit" className="btn" disabled={!senha || busy}>
-              {busy ? 'Confirmando…' : 'Entrar'}
-            </button>
-          </div>
-        </form>
-        {erro && (
-          <p className="alert" role="alert">
-            {erro}
-          </p>
-        )}
-      </section>
-    );
-  }
 
   return (
     <section className="card emissor-gerar">
