@@ -4,7 +4,7 @@
  * Roda no Google Apps Script da conta da equipe (script.google.com). A cada 10 minutos procura o
  * e-mail do dia com o anexo "Disponibilidade Congelado*.xlsb" e o envia ao sistema, que mostra o
  * estoque disponível na guia Vendas. No mesmo ciclo procura o PDF "PEDIDOS HAJAN*.pdf" e o envia
- * para a guia Cargas → Sugestões (só quando CONFIG.REMETENTE_PEDIDOS está preenchido).
+ * para a guia Vendas → Sugestões de carga (só quando CONFIG.REMETENTE_PEDIDOS está preenchido).
  *
  * O script só LÊ os e-mails: não apaga, não move e não responde nada. Depois de enviar com sucesso,
  * marca a conversa com o rótulo "HAJAN/estoque-enviado". Se o sistema recusar, não marca e tenta

@@ -1,4 +1,4 @@
-/* Cargas → Sugestões. Usa as variáveis de styles.css. */
+/* Vendas → Sugestões de carga. Usa as variáveis de styles.css. */
 .sug { display: grid; gap: 18px; }
 .sug-topo { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; }
 .sug-topo p { margin: 0; font-size: 12.5px; color: var(--muted); }

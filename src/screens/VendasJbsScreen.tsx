@@ -3,6 +3,7 @@ import { api, type VendaJbsResumo } from '../api';
 import type { BaseEmissor } from '../emissor/tipos';
 import { todayISO } from '../utils';
 import { paraFormulario, vendaVazia, type VendaForm } from '../vendas/venda';
+import { CargasSugeridas } from './vendas/CargasSugeridas';
 import { EstoqueDisponivel } from './vendas/EstoqueDisponivel';
 import { FormularioVenda } from './vendas/FormularioVenda';
 import '../vendas.css';
@@ -15,7 +16,7 @@ const numeroBr = (n: number) => n.toLocaleString('pt-BR', { maximumFractionDigit
 const mensagem = (cause: unknown, padrao: string) => (cause instanceof Error ? cause.message : padrao);
 
 type Edicao = { id: number | null; venda: VendaForm };
-type Aba = 'estoque' | 'vendas';
+type Aba = 'estoque' | 'vendas' | 'cargas';
 
 /** Dispara um download sem sair da tela (dois seguidos funcionam, diferente de location.assign). */
 function baixar(url: string) {
@@ -119,6 +120,9 @@ export function VendasJbsScreen() {
           <button type="button" aria-pressed={aba === 'vendas'} onClick={() => setAba('vendas')}>
             Vendas registradas{lista?.length ? <span className="vendas-abas-total">{lista.length}</span> : null}
           </button>
+          <button type="button" aria-pressed={aba === 'cargas'} onClick={() => setAba('cargas')}>
+            Sugestões de carga
+          </button>
         </div>
         <button type="button" className="btn" onClick={() => setEdicao({ id: null, venda: vendaVazia(todayISO()) })}>
           Nova venda
@@ -133,6 +137,8 @@ export function VendasJbsScreen() {
         </p>
       )}
       {/* fica montado ao trocar de aba: não perde a mensagem que o vendedor está montando */}
+      {/* monta só quando aberta: cada abertura busca os pedidos e o estoque mais novos */}
+      {aba === 'cargas' && <CargasSugeridas />}
       <div hidden={aba !== 'estoque'}>
         <EstoqueDisponivel />
       </div>

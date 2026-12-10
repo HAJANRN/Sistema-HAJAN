@@ -100,7 +100,7 @@
 }
 
 /* ---- Topo da guia: o que mostrar + nova venda ---- */
-.vendas-abas { display: inline-flex; gap: 4px; padding: 4px; background: var(--surface-3); border-radius: 12px; }
+.vendas-abas { flex-wrap: wrap; display: inline-flex; gap: 4px; padding: 4px; background: var(--surface-3); border-radius: 12px; }
 .vendas-abas button { display: inline-flex; align-items: center; gap: 8px; min-height: 36px; padding: 0 16px; border: 0; border-radius: 9px; background: transparent; color: var(--muted); font: inherit; font-size: 13.5px; font-weight: 600; cursor: pointer; }
 .vendas-abas button[aria-pressed='true'] { background: var(--surface); color: var(--ink); box-shadow: var(--shadow); }
 .vendas-abas button { white-space: nowrap; }

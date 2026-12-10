@@ -2,6 +2,12 @@
 
 Registro das alterações do sistema, uma entrada por atualização publicada. Entradas mais recentes no topo.
 
+## 2026-12-10 — Sugestões de carga passam para a guia Vendas
+
+**Tipo:** ajuste
+
+- As sugestões de carga saíram de Cargas e agora ficam em Vendas → Sugestões de carga. Quem acessa é quem acessa Vendas (vendas, administração e TI); a logística deixa de ver essa tela.
+
 ## 2026-12-10 — Cargas: sugestões a partir dos pedidos em MTZ
 
 **Tipo:** novidade

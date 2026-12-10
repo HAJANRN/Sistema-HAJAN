@@ -1,4 +1,4 @@
-/** Tipos e textos das cargas sugeridas (Cargas → Sugestões). */
+/** Tipos e textos das cargas sugeridas (Vendas → Sugestões de carga). */
 export interface ItemSugerido {
   numero: string;
   cliente: string;
