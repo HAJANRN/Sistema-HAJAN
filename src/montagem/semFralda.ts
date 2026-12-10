@@ -1,0 +1,78 @@
+/**
+ * Clientes que só aceitam ponta de agulha sem fralda. A de boi é trocada pela
+ * "P. Agulha Boi S/ Fralda"; a de vaca não tem versão sem fralda e vira pendência.
+ */
+import type { ParadaPcs, ProdutoParadaPcs } from '../api';
+import type { ProdutoBase } from '../emissor/tipos';
+import { nomeLimpo } from './completarPeso.ts';
+
+const SEM_FRALDA = [
+  /\bREDE ?MAIS\b/,
+  /\bI ?L\b.*\b(RUSSAS|ARACATI|LIMOEIRO)\b/,
+  /\bCENTRAL DIST\w* QUEIROZ\b/,
+  /\bDIST\w* CARNES (E )?FRIOS FILIAL\b/,
+  /\bFRIG\w* ESTRELA\b/,
+  /\bDUBAIAO\b/,
+];
+
+/**
+ * A sem fralda. No cadastro que ainda separa kg e peça, o código negativo é a versão em peça;
+ * no unificado só existe o primeiro, e a linha em kg leva peso 1.
+ */
+const EM_KG = '367630';
+const EM_PECA = '-367630';
+
+export const exigeSemFralda = (...nomes: (string | null | undefined)[]) =>
+  nomes.some((nome) => nome && SEM_FRALDA.some((regra) => regra.test(nomeLimpo(nome))));
+
+type Catalogo = Pick<ProdutoBase, 'codigo' | 'descricao' | 'unidade' | 'peso' | 'categoria'>[];
+
+/** Ponta de agulha com osso (categoria PÇS) que não é a sem fralda; as caixas desossadas ficam fora. */
+function agulhaComFralda(item: ProdutoParadaPcs, catalogo: Catalogo): 'boi' | 'vaca' | null {
+  const produto = catalogo.find((p) => p.codigo === item.codigo);
+  if (!produto || produto.categoria !== 'PÇS') return null;
+  const nome = nomeLimpo(produto.descricao);
+  if (!/\bP AGULHA\b/.test(nome) || /\b(S|SEM) FRALDA\b/.test(nome)) return null;
+  return /\bVACA\b/.test(nome) ? 'vaca' : 'boi';
+}
+
+export const agulhaDeVaca = (item: ProdutoParadaPcs, catalogo: Catalogo) => agulhaComFralda(item, catalogo) === 'vaca';
+
+const arredondar = (valor: number) => Math.round(valor * 1000) / 1000;
+
+export function aplicarSemFralda<T extends ParadaPcs>(
+  paradas: T[],
+  catalogo: Catalogo,
+  nomesDe: (parada: T) => (string | null | undefined)[],
+): { paradas: T[]; trocas: string[] } {
+  const trocas: string[] = [];
+  const novas = paradas.map((parada) => {
+    if (!exigeSemFralda(...nomesDe(parada))) return parada;
+    const produtos: ProdutoParadaPcs[] = [];
+    let mudou = false;
+    for (const original of parada.produtos ?? []) {
+      let item = original;
+      if (agulhaComFralda(original, catalogo) === 'boi') {
+        const emKg = original.unidade.trim().toLowerCase() === 'kg';
+        const emPeca = emKg ? undefined : catalogo.find((p) => p.codigo === EM_PECA);
+        const alvo = emPeca ?? catalogo.find((p) => p.codigo === EM_KG);
+        if (alvo) {
+          item = { ...original, codigo: alvo.codigo, descricao: alvo.descricao, unidade: emKg ? 'kg' : alvo.unidade, peso: emKg ? 1 : alvo.peso };
+          trocas.push(`${parada.nome}: ${original.descricao} → ${alvo.descricao}`);
+          mudou = true;
+        }
+      }
+      const igual = produtos.findIndex((p) => p.codigo === item.codigo && p.unidade === item.unidade);
+      // a troca pode repetir a sem fralda que a loja já tinha: fica uma linha só
+      if (igual >= 0 && (item.codigo === EM_KG || item.codigo === EM_PECA)) {
+        produtos[igual] = { ...produtos[igual], qtd: arredondar(produtos[igual].qtd + item.qtd), preco: produtos[igual].preco || item.preco };
+      } else {
+        produtos.push(item);
+      }
+    }
+    if (!mudou) return parada;
+    const kg = arredondar(produtos.reduce((soma, p) => soma + p.qtd * p.peso, 0));
+    return { ...parada, produtos, kg, origem_kg: 'produtos' as const };
+  });
+  return trocas.length ? { paradas: novas, trocas } : { paradas, trocas };
+}
