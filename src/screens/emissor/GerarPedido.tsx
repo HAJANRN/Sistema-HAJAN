@@ -36,6 +36,8 @@ export function GerarPedido({ estado, onNovo }: Props) {
   const [erro, setErro] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [resultado, setResultado] = useState<EmissaoResultado | null>(null);
+  // número do último pedido gerado nesta tela: gerar de novo com ele é substituir
+  const [emitido, setEmitido] = useState<string | null>(null);
   // Falha só do "Novo pedido": o pedido emitido continua na tela, com o PDF dele.
   const [erroNovo, setErroNovo] = useState<string | null>(null);
   const [novoBusy, setNovoBusy] = useState(false);
@@ -62,12 +64,26 @@ export function GerarPedido({ estado, onNovo }: Props) {
       setErro(problemas.join(' · '));
       return;
     }
+    const numero = estado.dados.numero.trim();
+    const confirmar = () =>
+      window.confirm(`O pedido ${numero} já foi gerado. Substituir pelo que está na tela agora? O PDF antigo sai do sistema (cópias já salvas no S: continuam lá).`);
+    let substituir = numero === emitido;
+    if (substituir && !confirmar()) return;
     setBusy(true);
     setErro(null);
-    setResultado(null);
+    const emitir = () => api.emitirPedido({ ...paraPayloadApi(pedidoDe(estado)), ...(substituir ? { substituir } : {}) });
     try {
-      const resposta = await api.emitirPedido(paraPayloadApi(pedidoDe(estado)));
+      let resposta: EmissaoResultado;
+      try {
+        resposta = await emitir();
+      } catch (cause) {
+        // número usado por um pedido anterior (clonado, ou gerado em outra máquina)
+        if (substituir || !(cause instanceof Error) || !cause.message.startsWith('já existe o pedido') || !confirmar()) throw cause;
+        substituir = true;
+        resposta = await emitir();
+      }
       setResultado(resposta);
+      setEmitido(numero);
     } catch (cause) {
       setErro(cause instanceof Error ? cause.message : 'não consegui gerar o pedido');
     } finally {
@@ -134,8 +150,9 @@ export function GerarPedido({ estado, onNovo }: Props) {
       )}
       {resultado ? (
         <div className="emissor-resultado">
+          <p className="hint">Precisa corrigir? Altere os campos acima e clique em Substituir pedido.</p>
           <p>
-            Pedido <strong>{estado.dados.numero}</strong> gerado. Baixe o PDF:{' '}
+            Pedido <strong>{emitido}</strong> gerado. Baixe o PDF:{' '}
             <a href={resultado.download} target="_blank" rel="noreferrer">
               {resultado.arquivo}
             </a>
@@ -160,6 +177,9 @@ export function GerarPedido({ estado, onNovo }: Props) {
             <a className="btn ghost" href={resultado.download} target="_blank" rel="noreferrer">
               Abrir PDF
             </a>
+            <button type="button" className="btn ghost" onClick={() => void gerar()} disabled={busy}>
+              {busy ? 'Gerando…' : estado.dados.numero.trim() === emitido ? 'Substituir pedido' : 'Gerar com o novo número'}
+            </button>
             <button type="button" className="btn" onClick={() => void novo()} disabled={novoBusy}>
               {novoBusy ? 'Abrindo…' : 'Novo pedido'}
             </button>

@@ -59,6 +59,10 @@ export interface CadastroLista {
 const TIMEOUT_MS = 20_000;
 const UPLOAD_TIMEOUT_MS = 120_000;
 
+export type TipoCadastroPedido = 'cliente' | 'produto';
+/** Cliente ou produto como as telas de pedido usam (pop-up "Cadastro"). */
+export type CadastroDoPedido = { codigo: string; nome: string } & Record<string, string | number>;
+
 export const attachmentUrl = (id: string) => `/api/attachments/${encodeURIComponent(id)}/raw`;
 
 /** Pedido emitido pelo Emissor e registrado no banco unificado (tabela emissor_pedidos_semana). */
@@ -196,6 +200,8 @@ export interface NotaDrive {
  * opcional: ausente significa "herdada do catálogo", resolvida pelo servidor.
  */
 export type PedidoEnvio = Omit<PedidoForm, 'entregas'> & {
+  /** Confirmado pelo operador: regravar o pedido que já tem esse número. */
+  substituir?: boolean;
   entregas: Array<
     Omit<EntregaForm, 'id' | 'produtos'> & {
       produtos: Array<Omit<ProdutoForm, 'id' | 'categoria'> & { categoria?: string }>;
@@ -307,6 +313,8 @@ export interface PanoramaPcs {
   pedidos: { id: string; numero: number; rota: string; embarque: string | null; entrega: string | null; placa: string | null }[];
   /** Próximo nº da série PÇS (acompanhamento de cargas). */
   proximo_numero_pcs: string | null;
+  /** Cliente já escolhido para cada loja nas montagens salvas. */
+  cliente_por_loja?: Record<string, string>;
   /** Último cliente de faturamento (operação 3) de cada cliente de remessa, pelos pedidos emitidos. */
   faturamento_anterior: Record<string, { cliente: string; numero: string; data: string }>;
   /** Último preço dos pedidos emitidos: por cliente (código ou nome) e produto, e só por produto. */
@@ -552,6 +560,26 @@ export const api = {
   emailCarro: () => request<DestinatariosEmail>('/api/emissor/email-carro'),
   salvarEmailCarro: (dados: { para: string; cc: string }) =>
     request<DestinatariosEmail>('/api/emissor/email-carro', { method: 'PUT', body: JSON.stringify(dados) }),
+  cadastroDoPedido: (tipo: TipoCadastroPedido, codigo: string) =>
+    request<CadastroDoPedido>(`/api/gestao/cadastro/${tipo}/${encodeURIComponent(codigo)}`),
+  salvarCadastroDoPedido: (tipo: TipoCadastroPedido, codigo: string, dados: Record<string, string>) =>
+    request<CadastroDoPedido>(`/api/gestao/cadastro/${tipo}/${encodeURIComponent(codigo)}`, {
+      method: 'PATCH',
+      body: JSON.stringify(dados),
+    }),
+  renumerarEmitido: (numero: string, novo: string) =>
+    request<{ numero: string; avisos: string[] }>(`/api/gestao/emitidos/${encodeURIComponent(numero)}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ numero: novo }),
+    }),
+  excluirEmitido: (numero: string) =>
+    request<{ numero: string; avisos: string[] }>(`/api/gestao/emitidos/${encodeURIComponent(numero)}`, { method: 'DELETE' }),
+  renumerarCarga: (id: string, numero: string) =>
+    request<{ id: string; numero: number }>(`/api/gestao/cargas/${encodeURIComponent(id)}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ numero }),
+    }),
+  excluirCarga: (id: string) => request<{ numero: number }>(`/api/gestao/cargas/${encodeURIComponent(id)}`, { method: 'DELETE' }),
   emitirPedido: (corpo: PedidoEnvio) =>
     request<EmissaoResultado>('/api/emissor/pedidos', {
       method: 'POST',

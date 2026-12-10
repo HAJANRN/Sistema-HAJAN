@@ -1,11 +1,12 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import express from 'express';
-import { CLONES_DIR, DB_FILE, PDF_DIRS, PDF_LOCAL_DIR } from './config.js';
+import { CLONES_DIR, DB_FILE, PDF_LOCAL_DIR } from './config.js';
 import { gravar, ler, responderSemBanco } from './emissorBanco.js';
 import { lerDestinatarios, prepararEmailCarro, salvarDestinatarios } from './emailCarroDestinatarios.js';
 import { carteira } from './emissorCarteira.js';
 import { gerarPdf } from './emissorPdf.js';
+import { emitidoDe, gravarAtomico, pastasDoPdf, retirarPdfs, siglaDaUnidade } from './gestaoEmitidos.js';
 import {
   categoriasDoPedido,
   dataBr,
@@ -186,30 +187,6 @@ function camposJbs(entrega) {
   return campos;
 }
 
-function siglaDaUnidade(unidade) {
-  return String(unidade ?? '').trim().split(/\s*-\s*/)[0].slice(0, 12) || 'SEM';
-}
-
-function pastasDoPdf() {
-  const pastas = PDF_DIRS.filter((dir) => fs.existsSync(dir));
-  const local = PDF_LOCAL_DIR;
-  if (!pastas.includes(local)) {
-    try {
-      fs.mkdirSync(local, { recursive: true });
-      pastas.push(local);
-    } catch {
-      // sem a pasta local: o PDF fica só onde a rede permitir
-    }
-  }
-  return pastas;
-}
-
-function gravarAtomico(caminho, conteudo) {
-  const temporario = `${caminho}.tmp`;
-  fs.writeFileSync(temporario, conteudo);
-  fs.renameSync(temporario, caminho);
-}
-
 router.post('/pedidos', async (req, res) => {
   const avisos = [];
   try {
@@ -223,6 +200,11 @@ router.post('/pedidos', async (req, res) => {
     if (entregasBrutas.length === 0) throw erro400('inclua pelo menos uma entrega');
 
     const db = gravar();
+    // Número já usado só é regravado quando quem está gerando confirmou a substituição.
+    const anterior = emitidoDe(db, numero);
+    if (anterior && bruto.substituir !== true) {
+      return res.status(409).json({ error: `já existe o pedido ${numero}`, existe: true });
+    }
     const catalogo = new Map(
       db
         .prepare('SELECT codigo, descricao, unidade, peso, categoria FROM emissor_produtos')
@@ -376,6 +358,7 @@ router.post('/pedidos', async (req, res) => {
           peso: p.peso,
           preco: p.preco,
           prazo: p.prazo,
+          categoria: p.categoria,
         })),
       })),
     };
@@ -385,6 +368,8 @@ router.post('/pedidos', async (req, res) => {
     // duas máquinas digitando o mesmo número não se intercalam.
     db.exec('BEGIN IMMEDIATE');
     try {
+      // substituindo: o pedido novo pode ter outras categorias, e as antigas não podem sobrar
+      if (anterior) db.prepare('DELETE FROM emissor_pedidos_semana WHERE numero = ?').run(numero);
       if (categoriasHistorico.length > 0) {
         const inserir = db.prepare(
           `INSERT OR REPLACE INTO emissor_pedidos_semana
@@ -416,6 +401,8 @@ router.post('/pedidos', async (req, res) => {
     } catch {
       avisos.push(`não foi possível gravar o clone em ${CLONES_DIR}`);
     }
+
+    avisos.push(...retirarPdfs(anterior, arquivo));
 
     res.json({
       ok: true,

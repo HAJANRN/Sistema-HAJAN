@@ -73,12 +73,14 @@ export async function montarApi(): Promise<Api> {
   const { router: emissorPedidos } = await import('../server/emissorPedidos.js');
   const { router: emissorImportar } = await import('../server/emissorImportar.js');
   const { router: emissorJbs } = await import('../server/emissorJbs.js');
+  const { router: gestao } = await import('../server/gestaoRoutes.js' as string);
   const app = express();
   app.use(express.json({ limit: '64kb' }));
   app.use('/api/emissor', emissor);
   app.use('/api/emissor', emissorPedidos);
   app.use('/api/emissor', emissorImportar);
   app.use('/api/emissor', emissorJbs);
+  app.use('/api/gestao', gestao);
 
   const servidor = app.listen(0, '127.0.0.1');
   await new Promise((ok) => servidor.once('listening', ok));

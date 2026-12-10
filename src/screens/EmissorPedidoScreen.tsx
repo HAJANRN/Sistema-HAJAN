@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useReducer, useRef, useState } from 'react';
-import { api } from '../api';
+import { api, type CadastroDoPedido } from '../api';
 import { estadoInicial, reduzir } from '../emissor/estado';
 import type { BaseEmissor, PedidoDaMontagem } from '../emissor/tipos';
 import { Clonagem } from './emissor/Clonagem';
@@ -90,7 +90,7 @@ export function EmissorPedidoScreen({ montagem = null, onMontagemAplicada, caixa
   }
 
   return (
-    <Formulario key={chave} base={base} onNovo={iniciarNovo} montagem={montagem} onMontagemAplicada={onMontagemAplicada} caixaria={caixaria} />
+    <Formulario key={chave} base={base} onBase={setBase} onNovo={iniciarNovo} montagem={montagem} onMontagemAplicada={onMontagemAplicada} caixaria={caixaria} />
   );
 }
 
@@ -102,6 +102,7 @@ const isoParaBr = (iso: string | null | undefined) => {
 
 function Formulario({
   base,
+  onBase,
   onNovo,
   montagem,
   onMontagemAplicada,
@@ -111,11 +112,27 @@ function Formulario({
   montagem: PedidoDaMontagem | null;
   onMontagemAplicada?: () => void;
   base: BaseEmissor;
+  /** Cadastro alterado: a base nova vale sem reabrir o formulário (o número sugerido não muda). */
+  onBase: (base: BaseEmissor) => void;
   onNovo: (numeroEmitido: string) => Promise<string | null>;
 }) {
   const [estado, dispatch] = useReducer(reduzir, base, estadoInicial);
   const [daMontagem, setDaMontagem] = useState<string | null>(null);
   const aplicada = useRef(false);
+
+  const cadastroAlterado = useCallback(
+    async (entidade: 'cliente' | 'produto', depois: CadastroDoPedido, antes: CadastroDoPedido) => {
+      const mudou = Object.fromEntries(Object.entries(depois).filter(([campo, valor]) => antes[campo] !== valor));
+      try {
+        const nova = { ...(await api.emissorBase()), proximoNumero: base.proximoNumero };
+        onBase(nova);
+        dispatch({ tipo: 'cadastroAlterado', base: nova, entidade, codigo: depois.codigo, mudou });
+      } catch {
+        dispatch({ tipo: 'aviso', texto: 'Cadastro salvo, mas não consegui reler a lista: recarregue a página.' });
+      }
+    },
+    [base.proximoNumero, onBase],
+  );
 
   // A carga da montagem entra como um clone: número, A/C, local e unidade continuam os do
   // formulário (próximo número da série); entregas, produtos, preços e datas vêm da montagem.
@@ -181,6 +198,7 @@ function Formulario({
             total={estado.entregas.length}
             base={base}
             dispatch={dispatch}
+            onCadastro={cadastroAlterado}
           />
         ))}
       </div>

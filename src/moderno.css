@@ -981,3 +981,8 @@
 .registro-status { display: inline-block; padding: 1px 7px; border-radius: 999px; font-size: 11px; font-weight: 700; }
 .registro-status.ok { background: #e3f1e6; color: #1f6b3a; }
 .registro-status.erro { background: #fde4d6; color: #9a3412; }
+
+/* Administração e TI: renumerar/excluir pedido e cadastro pelo pop-up */
+.pedido-acoes { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.pedido-acoes .alert { flex-basis: 100%; }
+.emissor-cadastros { display: flex; flex-wrap: wrap; gap: 14px; margin: 6px 0; font-size: 12px; color: var(--muted); }

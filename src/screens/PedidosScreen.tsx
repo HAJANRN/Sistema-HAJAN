@@ -16,6 +16,7 @@ import {
 } from '../pedidos/emitidos';
 
 const COLUNAS = 5;
+import { AcoesDoPedido } from './AcoesDoPedido';
 
 const plural = (total: number, singular: string, varios: string) => `${total} ${total === 1 ? singular : varios}`;
 
@@ -84,6 +85,8 @@ export function PedidosScreen() {
   const [aberto, setAberto] = useState<string | null>(null);
   const [lista, setLista] = useState<EmissorPedido[] | null>(null);
   const [erro, setErro] = useState<string | null>(null);
+  // sobe depois de renumerar ou excluir, para ler a lista de novo
+  const [recarga, setRecarga] = useState(0);
 
   const escolherPeriodo = (opcao: Periodo) => {
     const faixa = limites(opcao);
@@ -112,7 +115,7 @@ export function PedidosScreen() {
     return () => {
       ativo = false;
     };
-  }, [de, ate, periodoInvalido]);
+  }, [de, ate, periodoInvalido, recarga]);
 
   const contagem = useMemo(() => contarPorTipo(lista ?? []), [lista]);
   const pedidos = useMemo(() => (lista ? filtrarPedidos(lista, { termo: busca, tipo }) : null), [lista, busca, tipo]);
@@ -318,6 +321,19 @@ export function PedidosScreen() {
                         <tr className="emitidos-detalhe" id={idDetalhe(chave)}>
                           <td colSpan={COLUNAS}>
                             <DestinosDoPedido pedido={pedido} />
+                            <AcoesDoPedido
+                              numero={pedido.numero}
+                              onRenumerar={async (novo) => {
+                                const { avisos } = await api.renumerarEmitido(pedido.numero, novo);
+                                setRecarga((n) => n + 1);
+                                return avisos;
+                              }}
+                              onExcluir={async () => {
+                                const { avisos } = await api.excluirEmitido(pedido.numero);
+                                setRecarga((n) => n + 1);
+                                return avisos;
+                              }}
+                            />
                           </td>
                         </tr>
                       )}

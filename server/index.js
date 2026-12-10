@@ -44,6 +44,7 @@ import { router as emissorJbsRouter } from './emissorJbs.js';
 import { router as notasRouter } from './notasRoutes.js';
 import { router as cadastrosRouter } from './cadastrosRoutes.js';
 import { router as montagemPcsRouter } from './montagemPcsRoutes.js';
+import { router as gestaoRouter } from './gestaoRoutes.js';
 import { criarRouterEstoqueScript, criarRouterPrecosScript, router as estoqueRouter } from './estoqueRoutes.js';
 import { router as vendasJbsRouter } from './vendasJbsRoutes.js';
 import { router as anomaliasRouter } from './anomaliasRoutes.js';
@@ -303,6 +304,9 @@ app.use('/api/cadastros', cadastrosRouter);
 
 /** Montagem de carga PÇS: grupos de clientes e carreta montada por parada. */
 app.use('/api/montagem-pcs', montagemPcsRouter);
+
+/** Renumerar/excluir pedidos e editar cadastro pelo pop-up: só Administração e TI. */
+app.use('/api/gestao', gestaoRouter);
 
 /** Vendas de grandes contas: o time de vendas registra e baixa a planilha da JBS. */
 app.use('/api/vendas-jbs', vendasJbsRouter);

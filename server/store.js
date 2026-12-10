@@ -42,6 +42,9 @@ const bump = () => {
   summaryCache = null;
 };
 
+/** Mudança feita fora daqui (renumerar, excluir): os navegadores precisam baixar a lista de novo. */
+export const marcarAlterado = () => bump();
+
 /** Recalculou várias distâncias de uma vez: uma revisão só basta para o app baixar a lista nova. */
 export const touchRevision = () => bump();
 

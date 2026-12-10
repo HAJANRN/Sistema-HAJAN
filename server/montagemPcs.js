@@ -381,9 +381,25 @@ export function panorama(db = banco()) {
     precos: ultimosPrecos(db),
     costume: costumePorLoja(db),
     proximo_numero_pcs: proximoNumeroPcs(db),
+    cliente_por_loja: clientePorLoja(db),
     faturamento_anterior: faturamentoAnterior(db),
     unidades: unidadesDeSaida(db),
   };
+}
+
+/** Cliente já escolhido para cada loja numa montagem salva (o mais recente vale). */
+export function clientePorLoja(db) {
+  const porLoja = {};
+  for (const linha of db.prepare('SELECT paradas FROM pcs_montagens ORDER BY atualizado_em, id').all()) {
+    let paradas;
+    try {
+      paradas = JSON.parse(linha.paradas);
+    } catch {
+      continue;
+    }
+    for (const parada of paradas) if (parada.cliente) porLoja[parada.chave] = parada.cliente;
+  }
+  return porLoja;
 }
 
 /** Unidades ativas com cidade/UF do cadastro: a saída da carga para ordenar a entrega. */

@@ -1,0 +1,116 @@
+/**
+ * Renumerar e excluir pedidos da guia Cargas (Administração e TI). Esses pedidos nascem das
+ * planilhas do S:, que continuam lá com o número antigo e são lidas de novo: pedidos_ajustes
+ * guarda o que foi decidido aqui, e o importador respeita.
+ */
+import { backupDoBanco } from './emissorImportar.js';
+import { gravar } from './emissorBanco.js';
+import { orderIdOf } from './parsers/orderXlsx.js';
+
+const erro = (mensagem, status = 400) => Object.assign(new Error(mensagem), { status, publico: true });
+
+let pronto = false;
+function banco() {
+  const db = gravar();
+  if (!pronto) {
+    db.exec(`
+      CREATE TABLE IF NOT EXISTS pedidos_ajustes (
+        id_planilha TEXT PRIMARY KEY,
+        id_atual TEXT,
+        numero INTEGER,
+        alterado_em TEXT NOT NULL
+      )
+    `);
+    pronto = true;
+  }
+  return db;
+}
+
+/**
+ * Como o pedido lido de um arquivo entra no sistema: igual, com o número novo, ou `null` quando
+ * foi excluído.
+ */
+export function ajusteDoArquivo(pedido, db = banco()) {
+  const ajuste = db.prepare('SELECT id_atual, numero FROM pedidos_ajustes WHERE id_planilha = ?').get(pedido.id);
+  if (!ajuste) return pedido;
+  return ajuste.id_atual ? { ...pedido, id: ajuste.id_atual, number: ajuste.numero } : null;
+}
+
+const temTabela = (db, nome) => Boolean(db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?").get(nome));
+
+function transacao(db, fn) {
+  db.exec('BEGIN IMMEDIATE');
+  try {
+    const resultado = fn();
+    db.exec('COMMIT');
+    return resultado;
+  } catch (e) {
+    db.exec('ROLLBACK');
+    throw e;
+  }
+}
+
+function pedidoDe(db, id) {
+  const pedido = db.prepare('SELECT * FROM orders WHERE id = ?').get(String(id));
+  if (!pedido) throw erro('pedido não encontrado', 404);
+  return pedido;
+}
+
+const anotar = (db, idPlanilha, idAtual, numero) =>
+  db
+    .prepare('INSERT OR REPLACE INTO pedidos_ajustes (id_planilha, id_atual, numero, alterado_em) VALUES (?, ?, ?, ?)')
+    .run(idPlanilha, idAtual, numero, new Date().toISOString());
+
+/** Previsão calculada pertence ao número antigo: sai e é refeita. */
+function esquecerPrevisao(db, id) {
+  for (const tabela of ['previsao_maps', 'previsao_maps_falhas']) {
+    if (temTabela(db, tabela)) db.prepare(`DELETE FROM ${tabela} WHERE order_id = ?`).run(id);
+  }
+}
+
+export function excluirCarga(id, db = banco()) {
+  const pedido = pedidoDe(db, id);
+  backupDoBanco(db);
+  transacao(db, () => {
+    // planilhas que já apontavam para este pedido passam a ser ignoradas também
+    db.prepare('UPDATE pedidos_ajustes SET id_atual = NULL, numero = NULL WHERE id_atual = ?').run(pedido.id);
+    anotar(db, pedido.id, null, null);
+    esquecerPrevisao(db, pedido.id);
+    if (temTabela(db, 'pcs_montagens')) db.prepare('UPDATE pcs_montagens SET pedido_id = NULL WHERE pedido_id = ?').run(pedido.id);
+    // entregas, anexos e faturamento saem junto (ON DELETE CASCADE)
+    db.prepare('DELETE FROM orders WHERE id = ?').run(pedido.id);
+  });
+  return { numero: pedido.number };
+}
+
+export function renumerarCarga(id, numeroNovo, db = banco()) {
+  const texto = String(numeroNovo ?? '').trim();
+  if (!/^\d{1,10}$/.test(texto) || Number(texto) === 0) throw erro('número do pedido inválido (só dígitos)');
+  const numero = Number(texto);
+  const pedido = pedidoDe(db, id);
+  if (numero === pedido.number) throw erro('o pedido já tem esse número');
+  const novoId = orderIdOf({ type: pedido.type, number: numero, revision: pedido.revision, route: pedido.route });
+  if (db.prepare('SELECT 1 FROM orders WHERE id = ?').get(novoId)) {
+    throw erro(`já existe o pedido ${numero} nessa rota`, 409);
+  }
+  backupDoBanco(db);
+  transacao(db, () => {
+    const colunas = db.prepare('PRAGMA table_info(orders)').all().map((c) => c.name);
+    const valores = colunas.map((c) => (c === 'id' || c === 'number' ? '?' : c));
+    db.prepare(`INSERT INTO orders (${colunas.join(', ')}) SELECT ${valores.join(', ')} FROM orders WHERE id = ?`).run(
+      ...colunas.filter((c) => c === 'id' || c === 'number').map((c) => (c === 'id' ? novoId : numero)),
+      pedido.id,
+    );
+    for (const tabela of ['deliveries', 'attachments', 'billing', 'files']) {
+      db.prepare(`UPDATE ${tabela} SET order_id = ? WHERE order_id = ?`).run(novoId, pedido.id);
+    }
+    esquecerPrevisao(db, pedido.id);
+    if (temTabela(db, 'pcs_montagens')) db.prepare('UPDATE pcs_montagens SET pedido_id = ? WHERE pedido_id = ?').run(novoId, pedido.id);
+    db.prepare('DELETE FROM orders WHERE id = ?').run(pedido.id);
+    db.prepare('UPDATE pedidos_ajustes SET id_atual = ?, numero = ? WHERE id_atual = ?').run(novoId, numero, pedido.id);
+    // o número novo pode ser a volta de uma renumeração (ou de um excluído): deixa de ter ajuste
+    db.prepare('DELETE FROM pedidos_ajustes WHERE id_planilha = ?').run(novoId);
+    anotar(db, pedido.id, novoId, numero);
+  });
+  return { id: novoId, numero };
+}

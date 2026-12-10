@@ -3,6 +3,8 @@ import { CATEGORIAS, categoriaDoProduto, ehEsc, pesoEntrega, valorEntrega } from
 import { pesoDoCatalogo, type Acao } from '../../emissor/estado';
 import { converterNumero, formatarMoeda, formatarNumero } from '../../emissor/formato';
 import type { BaseEmissor, EntregaForm, ProdutoForm } from '../../emissor/tipos';
+import type { CadastroDoPedido } from '../../api';
+import { BotaoCadastro } from '../EditarCadastro';
 
 interface Props {
   entrega: EntregaForm;
@@ -10,6 +12,8 @@ interface Props {
   total: number;
   base: BaseEmissor;
   dispatch: Dispatch<Acao>;
+  /** Cliente ou produto alterado no pop-up de cadastro. */
+  onCadastro: (entidade: 'cliente' | 'produto', depois: CadastroDoPedido, antes: CadastroDoPedido) => void;
 }
 
 /**
@@ -62,7 +66,8 @@ function CampoNumero({
   );
 }
 
-export function EntregaCard({ entrega, indice, total, base, dispatch }: Props) {
+export function EntregaCard({ entrega, indice, total, base, dispatch, onCadastro }: Props) {
+  const codigoDoCliente = (nome: string) => base.clientes.find((c) => c.nome === nome)?.codigo ?? '';
   const esc = ehEsc(entrega.cliente) || ehEsc(entrega.destino);
   // Mesma regra do produto: nome de clone antigo que saiu da base continua visível.
   const clienteForaDaBase =
@@ -180,6 +185,17 @@ export function EntregaCard({ entrega, indice, total, base, dispatch }: Props) {
         )}
       </div>
 
+      <div className="emissor-cadastros">
+        <span>
+          Cliente: <BotaoCadastro tipo="cliente" codigo={codigoDoCliente(entrega.cliente)} onSalvo={(d, a) => onCadastro('cliente', d, a)} />
+        </span>
+        {entrega.operacao === 3 && codigoDoCliente(entrega.destino) && (
+          <span>
+            Destino: <BotaoCadastro tipo="cliente" codigo={codigoDoCliente(entrega.destino)} onSalvo={(d, a) => onCadastro('cliente', d, a)} />
+          </span>
+        )}
+      </div>
+
       {esc ? (
         <p className="hint">Entrega ESC: sem produtos, o PDF imprime só a linha de peso.</p>
       ) : (
@@ -280,6 +296,9 @@ export function EntregaCard({ entrega, indice, total, base, dispatch }: Props) {
                           opcoes(prioritarios)
                         )}
                       </select>
+                      {catalogo && (
+                        <BotaoCadastro tipo="produto" codigo={catalogo.codigo} onSalvo={(d, a) => onCadastro('produto', d, a)} />
+                      )}
                     </td>
                     <td>
                       <CampoNumero

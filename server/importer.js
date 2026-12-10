@@ -19,6 +19,7 @@ import {
   setMeta,
   upsertOrder,
 } from './store.js';
+import { ajusteDoArquivo } from './gestaoCargas.js';
 
 const hojeISO = () => new Date().toLocaleDateString('sv-SE');
 
@@ -83,7 +84,9 @@ function retryOrphanPdfs(orderId) {
 export async function ingestFile(file, kind, { force = false } = {}) {
   // a pasta da rede tem milhares de PDFs; só abrimos os que batem com um pedido já importado
   if (kind === 'pdf') {
-    const esperado = orderIdFromName(file);
+    const doNome = orderIdFromName(file);
+    // pedido renumerado: o arquivo continua com o número antigo; excluído: não é lido
+    const esperado = doNome && ajusteDoArquivo({ id: doNome })?.id;
     if (!esperado || !hasOrder(esperado)) return 'skipped';
   }
 
@@ -100,10 +103,15 @@ export async function ingestFile(file, kind, { force = false } = {}) {
   if (!force && cached && cached.mtime === mtime && cached.size === size) return 'skipped';
 
   if (kind === 'xlsx') {
-    const parsed = parseOrderXlsx(file);
-    if (!parsed.ok) {
-      recordFile({ path: file, kind, mtime, size, error: parsed.reason });
+    const lido = parseOrderXlsx(file);
+    if (!lido.ok) {
+      recordFile({ path: file, kind, mtime, size, error: lido.reason });
       return 'error';
+    }
+    const parsed = ajusteDoArquivo(lido);
+    if (!parsed) {
+      recordFile({ path: file, kind, mtime, size });
+      return 'skipped';
     }
     const result = upsertOrder(parsed, { file: path.basename(file), mtime });
     if (result.action === 'created') {
@@ -121,11 +129,16 @@ export async function ingestFile(file, kind, { force = false } = {}) {
     return result.action === 'superseded' ? 'skipped' : 'imported';
   }
 
-  const parsed = await parseOrderPdf(file);
-  if (!parsed.ok) {
+  const lido = await parseOrderPdf(file);
+  if (!lido.ok) {
     orphanPdfs.delete(file);
-    recordFile({ path: file, kind, mtime, size, error: parsed.reason });
+    recordFile({ path: file, kind, mtime, size, error: lido.reason });
     return 'error';
+  }
+  const parsed = ajusteDoArquivo(lido);
+  if (!parsed) {
+    orphanPdfs.delete(file);
+    return 'skipped';
   }
   const result = applyPdf(parsed);
   if (result.action === 'orphan') {
