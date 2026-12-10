@@ -10,7 +10,7 @@ export const gereSistema = (papel) => papel === 'administracao' || papel === 'ti
 const LEITURA = new Set(['GET', 'HEAD', 'OPTIONS']);
 
 /** Áreas do dia a dia, abertas para logística e vendas. */
-const AREAS_COMUNS = ['/emissor', '/montagem-pcs', '/orders', '/attachments', '/notas', '/anomalias', '/status', '/minha-senha', '/notificacoes', '/pedidos-mtz'];
+const AREAS_COMUNS = ['/emissor', '/montagem-pcs', '/orders', '/attachments', '/notas', '/anomalias', '/status', '/minha-senha', '/notificacoes'];
 
 /** Importações e ajustes do servidor: nem a leitura passa para as equipes de operação. */
 const SO_GESTAO = ['/gestao', '/emissor/importar', '/cadastros/importar', '/usuarios', '/rescan', '/attachments/flush', '/senha', '/servidor'];
@@ -35,8 +35,9 @@ export function podeAcessarApi(papel, metodo, caminhoBruto) {
   if (caminho === null) return false;
   const leitura = LEITURA.has(String(metodo).toUpperCase());
   if (SO_GESTAO.some((base) => dentro(caminho, base))) return false;
-  // O estoque fica na guia Vendas: quem vende consulta e, se o e-mail falhar, envia a planilha.
-  if (dentro(caminho, '/vendas-jbs') || dentro(caminho, '/estoque')) return papel === 'vendas';
+  // O estoque e as sugestões de carga ficam na guia Vendas: quem vende consulta e, se o e-mail falhar,
+  // envia o arquivo à mão.
+  if (['/vendas-jbs', '/estoque', '/pedidos-mtz'].some((base) => dentro(caminho, base))) return papel === 'vendas';
   // Cadastros: todos consultam; o cadastro rápido da venda cria cliente ou produto.
   if (dentro(caminho, '/cadastros')) return leitura || (metodo === 'POST' && /^\/cadastros\/[^/]+$/.test(caminho));
   if (caminho === '/settings') return leitura;

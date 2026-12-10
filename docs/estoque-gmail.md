@@ -40,7 +40,7 @@ Se o e-mail atrasar, na guia Vendas use **Enviar planilha** e escolha o arquivo 
 - O envio aparece em **Sistema → Registro** como "estoque (script do Gmail)"; token errado aparece como
   "estoque (token inválido)". O conteúdo do arquivo não é guardado no registro.
 
-## PDF de pedidos (Cargas → Sugestões)
+## PDF de pedidos (Vendas → Sugestões de carga)
 
 O mesmo script também envia o PDF **PEDIDOS HAJAN DD.MM.pdf**.
 
@@ -51,7 +51,7 @@ O mesmo script também envia o PDF **PEDIDOS HAJAN DD.MM.pdf**.
 3. As conversas enviadas ganham o rótulo `HAJAN/pedidos-enviado`. O PDF pode chegar como resposta
    numa conversa antiga: o script confere mensagem por mensagem, não pelo rótulo.
 
-Se o e-mail atrasar, use **Enviar PDF** em Cargas → Sugestões.
+Se o e-mail atrasar, use **Enviar PDF** em Vendas → Sugestões de carga.
 
 ## Tabela de preços da semana
 

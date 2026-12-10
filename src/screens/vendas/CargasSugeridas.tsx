@@ -78,7 +78,7 @@ function Fora({ titulo, pedidos }: { titulo: string; pedidos: PedidoFora[] }) {
   );
 }
 
-/** Cargas → Sugestões: o que dá para carregar com os pedidos ainda em MTZ e o estoque das unidades. */
+/** Vendas → Sugestões de carga: o que dá para carregar com os pedidos ainda em MTZ e o estoque das unidades. */
 export function CargasSugeridas() {
   const [dados, setDados] = useState<Sugestoes | null>(null);
   const [erro, setErro] = useState<string | null>(null);
@@ -155,7 +155,7 @@ export function CargasSugeridas() {
         <p className="hint">Ainda não chegou o PDF "PEDIDOS HAJAN". Ele entra sozinho pelo e-mail, ou use Enviar PDF.</p>
       )}
       {dados && !dados.estoque && (
-        <p className="hint">Ainda não há estoque. Ele entra pelo e-mail, ou envie a planilha na guia Vendas.</p>
+        <p className="hint">Ainda não há estoque. Ele entra pelo e-mail, ou envie a planilha na aba Estoque.</p>
       )}
       {pronto && !datas.length && <p className="hint">Nenhum pedido em MTZ no último PDF.</p>}
 
