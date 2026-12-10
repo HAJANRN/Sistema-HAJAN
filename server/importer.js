@@ -20,6 +20,8 @@ import {
   upsertOrder,
 } from './store.js';
 import { ajusteDoArquivo } from './gestaoCargas.js';
+import { entregarParaPlanilha } from './cargaDoPedido.js';
+import { gravar } from './emissorBanco.js';
 
 const hojeISO = () => new Date().toLocaleDateString('sv-SE');
 
@@ -113,6 +115,7 @@ export async function ingestFile(file, kind, { force = false } = {}) {
       recordFile({ path: file, kind, mtime, size });
       return 'skipped';
     }
+    entregarParaPlanilha(gravar(), parsed);
     const result = upsertOrder(parsed, { file: path.basename(file), mtime });
     if (result.action === 'created') {
       avisarAgendamento(parsed, { hoje: hojeISO(), criar: (dados) => criarNotificacao(bancoNotificacoes(), dados) });

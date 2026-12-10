@@ -74,6 +74,8 @@ export async function montarApi(): Promise<Api> {
   const { router: emissorImportar } = await import('../server/emissorImportar.js');
   const { router: emissorJbs } = await import('../server/emissorJbs.js');
   const { router: gestao } = await import('../server/gestaoRoutes.js' as string);
+  // as tabelas de Cargas existem desde a partida, como no servidor
+  ((await import('../server/store.js' as string)) as { initStore: () => void }).initStore();
   const app = express();
   app.use(express.json({ limit: '64kb' }));
   app.use('/api/emissor', emissor);

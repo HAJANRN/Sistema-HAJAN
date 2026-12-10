@@ -7,6 +7,7 @@ import path from 'node:path';
 import { CLONES_DIR, PDF_DIRS, PDF_LOCAL_DIR } from './config.js';
 import { gravar } from './emissorBanco.js';
 import { backupDoBanco } from './emissorImportar.js';
+import { removerCargasDoPedido, renumerarCargasDoPedido, sincronizarCargas } from './cargaDoPedido.js';
 import { gerarPdf } from './emissorPdf.js';
 import { nomeArquivoPdf, resumoPedido } from './emissorRegras.js';
 
@@ -129,6 +130,7 @@ export function excluirEmitido(entrada, db = gravar()) {
     db.prepare('DELETE FROM emissor_pedidos_semana WHERE numero = ?').run(numero);
     db.prepare('DELETE FROM emissor_pedidos_clonagem WHERE numero = ?').run(numero);
   });
+  removerCargasDoPedido(db, numero);
   return { numero, avisos: [...retirarPdfs(registro), ...retirarClone(numero)] };
 }
 
@@ -198,6 +200,9 @@ export async function renumerarEmitido(entrada, entradaNova, db = gravar()) {
     db.prepare('UPDATE emissor_pedidos_clonagem SET numero = ? WHERE numero = ?').run(novo, numero);
     if (clone) db.prepare('UPDATE emissor_pedidos_clonagem SET payload = ? WHERE numero = ?').run(JSON.stringify(clone), novo);
   });
+
+  renumerarCargasDoPedido(db, numero, novo);
+  if (clone) sincronizarCargas(db, clone);
 
   const avisos = [];
   let arquivo = null;

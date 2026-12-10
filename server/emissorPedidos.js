@@ -6,6 +6,7 @@ import { gravar, ler, responderSemBanco } from './emissorBanco.js';
 import { lerDestinatarios, prepararEmailCarro, salvarDestinatarios } from './emailCarroDestinatarios.js';
 import { carteira } from './emissorCarteira.js';
 import { gerarPdf } from './emissorPdf.js';
+import { sincronizarCargas } from './cargaDoPedido.js';
 import { emitidoDe, gravarAtomico, pastasDoPdf, retirarPdfs, siglaDaUnidade } from './gestaoEmitidos.js';
 import {
   categoriasDoPedido,
@@ -403,6 +404,15 @@ router.post('/pedidos', async (req, res) => {
     }
 
     avisos.push(...retirarPdfs(anterior, arquivo));
+
+    // o pedido gerado já aparece em Cargas, sem esperar a planilha
+    try {
+      const daPlanilha = sincronizarCargas(db, payloadClone, { pedidoNovo: !anterior });
+      if (anterior && daPlanilha.length) avisos.push('a carga deste pedido veio de uma planilha do S: e não foi alterada');
+    } catch (erro) {
+      console.error(`carga do pedido ${numero}:`, erro);
+      avisos.push('o pedido foi gerado, mas não entrou em Cargas');
+    }
 
     res.json({
       ok: true,

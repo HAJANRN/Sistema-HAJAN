@@ -45,6 +45,8 @@ import { router as notasRouter } from './notasRoutes.js';
 import { router as cadastrosRouter } from './cadastrosRoutes.js';
 import { router as montagemPcsRouter } from './montagemPcsRoutes.js';
 import { router as gestaoRouter } from './gestaoRoutes.js';
+import { trazerPedidosGerados } from './cargaDoPedido.js';
+import { gravar as bancoDosPedidos } from './emissorBanco.js';
 import { criarRouterEstoqueScript, criarRouterPrecosScript, router as estoqueRouter } from './estoqueRoutes.js';
 import { router as vendasJbsRouter } from './vendasJbsRoutes.js';
 import { router as anomaliasRouter } from './anomaliasRoutes.js';
@@ -136,8 +138,18 @@ if (!reinicio && (await alreadyRunning())) {
 
 if (reinicio) await aguardarPortaLivre();
 
+/** Pedidos gerados que ainda não estão em Cargas. Nunca impede o servidor de subir. */
+function trazerPedidosGeradosAoSubir() {
+  try {
+    trazerPedidosGerados(bancoDosPedidos());
+  } catch (erro) {
+    console.error('pedidos gerados não entraram em Cargas:', erro.message);
+  }
+}
+
 try {
   initStore();
+  trazerPedidosGeradosAoSubir();
 } catch (error) {
   if (String(error?.message).includes('database is locked')) {
     console.error('O programa já está aberto em outra janela. Feche a outra e abra novamente.');
