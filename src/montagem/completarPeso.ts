@@ -11,10 +11,12 @@ const FIXOS = [
   /\bMIRASSOL\b/,
   /\bI ?L\b.*\b(RUSSAS|ARACATI|LIMOEIRO)\b/,
   /\bSBC\b/,
+  /\bCENTRAL DIST\w* QUEIROZ\b/,
   /\bJ ?L\b.*\b(J|JOAO) CAMARA\b/,
 ];
 
-const limpo = (nome: string) =>
+/** Nome sem acento nem pontuação, para comparar. */
+export const nomeLimpo = (nome: string) =>
   nome
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
@@ -24,7 +26,7 @@ const limpo = (nome: string) =>
 
 /** Basta o nome da loja ou o do cliente no pedido estar na lista. */
 export const quantidadeFixa = (...nomes: (string | null | undefined)[]) =>
-  nomes.some((nome) => nome && FIXOS.some((fixo) => fixo.test(limpo(nome))));
+  nomes.some((nome) => nome && FIXOS.some((fixo) => fixo.test(nomeLimpo(nome))));
 
 const arredondar = (valor: number) => Math.round(valor * 1000) / 1000;
 

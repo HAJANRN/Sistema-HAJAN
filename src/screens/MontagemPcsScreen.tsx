@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type
 import { sugerirCostume, type Costume } from '../montagem/costume';
 import { clienteDaLoja } from '../montagem/clienteDaLoja';
 import { completarPeso, META_KG, quantidadeFixa } from '../montagem/completarPeso';
+import { agulhaDeVaca, aplicarSemFralda, exigeSemFralda } from '../montagem/semFralda';
 import { BotaoCadastro, usePodeGerir } from './EditarCadastro';
 import { filtrarLojas, lojasDoCadastro } from '../montagem/lojasDoCadastro';
 import { moverParaPosicao, passoDeRolagem, posicaoPeloPonteiro } from '../montagem/arrastarParada';
@@ -551,6 +552,15 @@ export function MontagemPcsScreen({ pedidoInicial, onPedidoAberto, onGerarPedido
   const escala = Math.max(capacidade ?? total, total, 1);
   const ocupacao = capacidade ? Math.round((total / capacidade) * 100) : null;
 
+  // Vale para qualquer forma de lançar (loja a loja, várias lojas, costume ou montagem salva).
+  useEffect(() => {
+    if (!base) return;
+    const { paradas, trocas } = aplicarSemFralda(carga.paradas, base.produtos, (p) => [p.nome, clienteDa(p)]);
+    if (!trocas.length) return;
+    alterarCarga({ paradas });
+    setAviso(`Só aceita ponta de agulha sem fralda, troquei: ${trocas.join('; ')}. Confira o preço.`);
+  }, [carga.paradas, base, dados]);
+
   // "Completar 16.000 kg": guarda o antes para desfazer, enquanto nada mais mudar
   const [ajuste, setAjuste] = useState<{ antes: ParadaPcs[]; depois: ParadaPcs[] } | null>(null);
   const faltaParaMeta = total > 0 && total < META_KG ? META_KG - total : 0;
@@ -622,6 +632,9 @@ export function MontagemPcsScreen({ pedidoInicial, onPedidoAberto, onGerarPedido
     if (!produtos.length) lista.push('ponha os produtos');
     if (produtos.some((item) => !item.codigo)) lista.push('escolha o produto em todas as linhas');
     if (produtos.some((item) => !(item.qtd >= 1))) lista.push('quantidade mínima 1');
+    if (exigeSemFralda(p.nome, cliente) && produtos.some((item) => agulhaDeVaca(item, base?.produtos ?? []))) {
+      lista.push('só aceita ponta de agulha sem fralda: troque a de vaca');
+    }
     return lista;
   };
 
@@ -1203,6 +1216,7 @@ export function MontagemPcsScreen({ pedidoInicial, onPedidoAberto, onGerarPedido
                       </span>
                       {clientePorNome.has(cliente) && <span className="mpcs-cliente-linha">Cliente: {cliente}</span>}
                       {quantidadeFixa(parada.nome, cliente) && <span className="mpcs-cliente-linha">Quantidade fixa: não entra no ajuste de peso</span>}
+                      {exigeSemFralda(parada.nome, cliente) && <span className="mpcs-cliente-linha">Ponta de agulha: só sem fralda</span>}
                       <span className={`mpcs-situacao ${falta.length ? 'falta' : semPreco ? 'aviso' : 'pronta'}`}>
                         {falta.length ? `Falta: ${falta.join(', ')}` : semPreco ? 'Pronta, mas há produto sem preço' : 'Pronta para o pedido'}
                       </span>
