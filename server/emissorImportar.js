@@ -6,6 +6,7 @@ import XLSX from 'xlsx';
 import { BACKUP_DIR } from './config.js';
 import { gravar, responderSemBanco } from './emissorBanco.js';
 import { converterPecasSoEmKg, pesoPadraoDaPeca, unificarPecas } from './pesoPecas.js';
+import { reaplicarAjustes } from './cadastroPedido.js';
 
 export const router = express.Router();
 
@@ -384,6 +385,8 @@ router.post('/importar', corpoDaImportacao, async (req, res) => {
         contagens.produtos -= unificarPecas(db);
         converterPecasSoEmKg(db);
       }
+      // o que foi corrigido pelo pop-up do pedido continua valendo
+      reaplicarAjustes(db);
       db.exec('COMMIT');
     } catch (erro) {
       try {

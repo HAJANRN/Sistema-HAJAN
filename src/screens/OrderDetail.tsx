@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState, useSyncExternalStore, type ChangeEvent } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { Container, FileDown } from 'lucide-react';
-import { attachmentUrl } from '../api';
+import { api, attachmentUrl } from '../api';
+import { AcoesDoPedido } from './AcoesDoPedido';
 import { db } from '../db';
 import { linkDanfe, usePdfsDrive } from './NotasDrive';
 import { OrderHistory } from './OrderHistory';
@@ -16,6 +17,7 @@ import {
   setDeliveryStatus,
   subscribeSync,
   syncSnapshot,
+  syncNow,
 } from '../sync';
 import {
   ATTACHMENT_ACCEPT,
@@ -76,6 +78,12 @@ export function OrderDetail({ orderId, onBack, onVerCarreta }: Props) {
   const finalizadas = controlaveis.filter((d) => FINAL_STATUSES.includes(d.status)).length;
   const percent = total ? Math.round((finalizadas / total) * 100) : 0;
   const isCaixaria = order.type === 'CXS';
+  /** O pedido com o número antigo some deste navegador e a lista é lida de novo. */
+  const sairDaLista = async (id: string) => {
+    onBack();
+    await db.orders.delete(id);
+    await syncNow();
+  };
 
   return (
     <>
@@ -104,6 +112,20 @@ export function OrderDetail({ orderId, onBack, onVerCarreta }: Props) {
           {TYPE_LABEL[order.type]} · entrega {fmtFullDate(order.deliveryDate)} · embarque{' '}
           {fmtFullDate(order.shipDate)}
         </p>
+
+        <AcoesDoPedido
+          numero={String(order.number)}
+          onRenumerar={async (novo) => {
+            await api.renumerarCarga(order.id, novo);
+            await sairDaLista(order.id);
+            return [];
+          }}
+          onExcluir={async () => {
+            await api.excluirCarga(order.id);
+            await sairDaLista(order.id);
+            return [];
+          }}
+        />
 
         <OrderFields order={order} />
         <OrderHistory order={order} />

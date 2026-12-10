@@ -1,10 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type PointerEvent as PointerDoReact, type ReactNode } from 'react';
 import { sugerirCostume, type Costume } from '../montagem/costume';
+import { clienteDaLoja } from '../montagem/clienteDaLoja';
+import { BotaoCadastro, usePodeGerir } from './EditarCadastro';
 import { filtrarLojas, lojasDoCadastro } from '../montagem/lojasDoCadastro';
 import { moverParaPosicao, passoDeRolagem, posicaoPeloPonteiro } from '../montagem/arrastarParada';
 import { ChevronDown, FilePlus2, GripVertical, Layers, Package, Pencil, Plus, Repeat, Save, Search, Sparkles, Trash2, Truck, X } from 'lucide-react';
 import {
   api,
+  type CadastroDoPedido,
   type FaturadoComoPcs,
   type GrupoPcs,
   type LojaPcs,
@@ -299,12 +302,16 @@ export function MontagemPcsScreen({ pedidoInicial, onPedidoAberto, onGerarPedido
     return mapa;
   }, [base]);
 
-  /** Cliente do cadastro pela loja: código da entrega, ou nome igual quando há um só. */
+  /** Cliente do cadastro pela loja (ver `clienteDaLoja`). */
   const clienteSugerido = (parada: ParadaPcs): string | null => {
-    const codigo = lojaPorChave.get(parada.chave)?.codigo;
-    if (codigo && clientePorCodigo.has(codigo)) return clientePorCodigo.get(codigo)!.nome;
-    const mesmos = clientesPorChave.get(parada.chave) ?? [];
-    return mesmos.length === 1 ? mesmos[0].nome : null;
+    const doHistorico = lojaPorChave.get(parada.chave);
+    const loja = {
+      chave: parada.chave,
+      nome: doHistorico?.nome ?? parada.nome,
+      codigo: doHistorico?.codigo,
+      cidade: doHistorico?.cidade ?? parada.cidade,
+    };
+    return clienteDaLoja(loja, base?.clientes ?? [], dados?.cliente_por_loja?.[parada.chave])?.nome ?? null;
   };
   const clienteDa = (parada: ParadaPcs) => parada.cliente ?? clienteSugerido(parada) ?? '';
 
@@ -316,6 +323,38 @@ export function MontagemPcsScreen({ pedidoInicial, onPedidoAberto, onGerarPedido
     const doProduto = precos.porProduto[codigo];
     return doProduto ? { ...doProduto, de: 'produto' } : null;
   };
+
+  /** Cadastro alterado no pop-up: relê clientes/produtos e acerta as linhas da carga. */
+  const cadastroAlterado = async (entidade: 'cliente' | 'produto', depois: CadastroDoPedido) => {
+    try {
+      const nova = await api.emissorBase();
+      setBase(nova);
+      const produto = entidade === 'produto' ? nova.produtos.find((p) => p.codigo === depois.codigo) : undefined;
+      if (produto) {
+        alterarParadas((paradas) =>
+          paradas.map((parada) =>
+            recalcularParada({
+              ...parada,
+              produtos: (parada.produtos ?? []).map((item) => {
+                if (item.codigo !== produto.codigo) return item;
+                const emKg = ehKg(item.unidade);
+                return {
+                  ...item,
+                  descricao: produto.descricao,
+                  unidade: emKg ? item.unidade : produto.unidade,
+                  peso: emKg || ehKg(produto.unidade) ? 1 : produto.peso,
+                };
+              }),
+            }),
+          ),
+        );
+      }
+      setAviso(`Cadastro de ${depois.nome} atualizado.`);
+    } catch {
+      setErro('Cadastro salvo, mas não consegui reler a lista: recarregue a página.');
+    }
+  };
+  const podeGerir = usePodeGerir();
 
   const alterarProduto = (parada: ParadaPcs, indice: number, mudanca: Partial<ProdutoParadaPcs>) =>
     alterarParada(parada.chave, (p) => ({
@@ -1140,6 +1179,7 @@ export function MontagemPcsScreen({ pedidoInicial, onPedidoAberto, onGerarPedido
                         {parada.origem_kg ? ` · peso: ${ORIGEM[parada.origem_kg]}${parada.rateio_de ? ` de ${parada.rateio_de}` : ''}` : ''}
                         {parada.faturamento ? ` · op. 3: fatura em ${parada.faturamento}` : ''}
                       </span>
+                      {clientePorNome.has(cliente) && <span className="mpcs-cliente-linha">Cliente: {cliente}</span>}
                       <span className={`mpcs-situacao ${falta.length ? 'falta' : semPreco ? 'aviso' : 'pronta'}`}>
                         {falta.length ? `Falta: ${falta.join(', ')}` : semPreco ? 'Pronta, mas há produto sem preço' : 'Pronta para o pedido'}
                       </span>
@@ -1181,7 +1221,7 @@ export function MontagemPcsScreen({ pedidoInicial, onPedidoAberto, onGerarPedido
                         <X size={13} aria-hidden="true" />
                       </button>
                     </div>
-                    {(aberta || escritorio) && (
+                    {(aberta || escritorio || (base && !clientePorNome.has(cliente))) && (
                       <div className="mpcs-itens">
                         <label className="mpcs-cliente">
                           <span>Cliente no pedido</span>
@@ -1191,10 +1231,15 @@ export function MontagemPcsScreen({ pedidoInicial, onPedidoAberto, onGerarPedido
                             placeholder={base ? 'Nome ou código do cadastro' : 'Carregando cadastro…'}
                             aria-label={`Cliente do pedido para ${parada.nome}`}
                             onChange={(e) => alterarParada(parada.chave, (p) => ({ ...p, cliente: e.target.value }))}
+                            // apagado e deixado em branco: volta a puxar o cliente do cadastro
+                            onBlur={() => !cliente.trim() && alterarParada(parada.chave, (p) => ({ ...p, cliente: undefined }))}
                           />
                           {!parada.cliente && cliente && <small>sugerido pelo cadastro</small>}
                           {base && cliente && !clientePorNome.has(cliente) && <small className="mpcs-alerta">fora do cadastro</small>}
                         </label>
+                        {podeGerir && clientePorNome.has(cliente) && (
+                          <BotaoCadastro tipo="cliente" codigo={clientePorNome.get(cliente)!.codigo} onSalvo={(d) => void cadastroAlterado('cliente', d)} />
+                        )}
                         {escritorio ? (
                           <p className="mpcs-info">Escritório: vai no pedido com o peso digitado, sem produtos.</p>
                         ) : (
@@ -1226,6 +1271,9 @@ export function MontagemPcsScreen({ pedidoInicial, onPedidoAberto, onGerarPedido
                                             onFocus={(e) => e.currentTarget.select()}
                                             onChange={(e) => escolherProduto(parada, i, e.target.value)}
                                           />
+                                          {item.codigo && (
+                                            <BotaoCadastro tipo="produto" codigo={item.codigo} onSalvo={(d) => void cadastroAlterado('produto', d)} />
+                                          )}
                                           {anterior && (
                                             <small>
                                               último {anterior.de === 'cliente' ? 'deste cliente' : 'do produto'}: R$ {anterior.preco.toFixed(2).replace('.', ',')}
@@ -1307,13 +1355,14 @@ export function MontagemPcsScreen({ pedidoInicial, onPedidoAberto, onGerarPedido
               costume={dados?.costume ?? {}}
               chaveClienteDaLoja={(chave) => {
                 const parada = carga.paradas.find((p) => p.chave === chave);
-                const nome = parada ? clienteDa(parada) : clienteSugerido({ chave } as ParadaPcs);
+                const nome = parada ? clienteDa(parada) : clienteSugerido({ chave, nome: lojaPorChave.get(chave)?.nome ?? chave } as ParadaPcs);
                 // sem cliente achado no cadastro, o código da própria loja ainda acha o histórico
                 const codigo = lojaPorChave.get(chave)?.codigo;
                 return [nome ? chaveCliente(nome) || null : null, codigo && !/^0+$/.test(codigo) ? codigo : null];
               }}
               lojasDoGrupo={(id) => grupos.find((g) => g.id === id)?.lojas.map((l) => l.chave) ?? []}
               atualizar={(fn) => alterarParadas((paradas) => fn(paradas).map(recalcularParada))}
+              onCadastroProduto={(depois) => void cadastroAlterado('produto', depois)}
             />
             </div>
             </div>
@@ -1531,6 +1580,7 @@ interface ProdutosDaCargaProps {
   costume: Costume;
   chaveClienteDaLoja: (chaveLoja: string) => (string | null)[];
   lojasDoGrupo: (grupoId: number) => string[];
+  onCadastroProduto: (depois: CadastroDoPedido) => void;
 }
 
 interface NovoProdutoCarga {
@@ -1553,7 +1603,7 @@ const numeroOuZero = (texto: string) => {
  * vezes quiser. Tudo é guardado nas próprias paradas (as mesmas linhas do botão Produtos de cada
  * loja), então editar aqui ou lá dá no mesmo.
  */
-function ProdutosDaCarga({ paradas, produtoPorRotulo, disponivel, clienteDa, precoAnterior, atualizar, costume, chaveClienteDaLoja, lojasDoGrupo }: ProdutosDaCargaProps) {
+function ProdutosDaCarga({ paradas, produtoPorRotulo, disponivel, clienteDa, precoAnterior, atualizar, costume, chaveClienteDaLoja, lojasDoGrupo, onCadastroProduto }: ProdutosDaCargaProps) {
   const [novo, setNovo] = useState<NovoProdutoCarga | null>(null);
   const [trocando, setTrocando] = useState<{ codigo: string; texto: string } | null>(null);
   // Produtos recolhidos mostram só o resumo; abrir um mostra as lojas, quantidades e preços.
@@ -1875,6 +1925,7 @@ function ProdutosDaCarga({ paradas, produtoPorRotulo, disponivel, clienteDa, pre
                     </button>
                   </span>
                 )}
+                <BotaoCadastro tipo="produto" codigo={grupo.codigo} onSalvo={onCadastroProduto} />
                 <button type="button" className="btn ghost small" disabled={!disponivel} onClick={() => setTrocando({ codigo: grupo.codigo, texto: '' })}>
                   <Repeat size={13} aria-hidden="true" /> Trocar produto
                 </button>

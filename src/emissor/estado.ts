@@ -46,6 +46,14 @@ export type Acao =
   | { tipo: 'aplicarClone'; payload: ClonePayload; base: BaseEmissor }
   | { tipo: 'aplicarJbs'; pedido: PedidoJbs; comNumero: boolean; base: BaseEmissor }
   | { tipo: 'aviso'; texto: string }
+  /** Cadastro alterado pelo pop-up: nova base e, no pedido em andamento, só o que mudou. */
+  | {
+      tipo: 'cadastroAlterado';
+      base: BaseEmissor;
+      entidade: 'cliente' | 'produto';
+      codigo: string;
+      mudou: Record<string, string | number>;
+    }
   | { tipo: 'limparAvisos' };
 
 let sequencia = 0;
@@ -322,6 +330,36 @@ const mover = <T,>(lista: T[], indice: number, direcao: -1 | 1): T[] => {
   return copia;
 };
 
+function cadastroAlterado(estado: Estado, acao: Extract<Acao, { tipo: 'cadastroAlterado' }>): Estado {
+  const { base, codigo, mudou } = acao;
+  if (acao.entidade === 'cliente') {
+    if (mudou.prazo_padrao === undefined) return { ...estado, base };
+    const nomes = new Set(base.clientes.filter((c) => c.codigo === codigo).map((c) => c.nome));
+    const prazo = String(mudou.prazo_padrao);
+    return {
+      ...estado,
+      base,
+      entregas: estado.entregas.map((e) =>
+        nomes.has(e.cliente) ? { ...e, produtos: e.produtos.map((p) => ({ ...p, prazo })) } : e,
+      ),
+    };
+  }
+  const produto = produtoDoCatalogoPorCodigo(base, codigo);
+  if (!produto) return { ...estado, base };
+  const atualizar = (p: ProdutoForm): ProdutoForm => {
+    if (p.codigo !== codigo) return p;
+    const unidade = mudou.unidade === undefined ? p.unidade : produto.unidade;
+    const mudouPeso = mudou.unidade !== undefined || mudou.peso !== undefined;
+    return {
+      ...p,
+      descricao: mudou.descricao === undefined ? p.descricao : produto.descricao,
+      unidade,
+      peso: mudouPeso ? pesoDoCatalogo(produto.peso, unidade) : p.peso,
+    };
+  };
+  return { ...estado, base, entregas: estado.entregas.map((e) => ({ ...e, produtos: e.produtos.map(atualizar) })) };
+}
+
 export function reduzir(estado: Estado, acao: Acao): Estado {
   switch (acao.tipo) {
     case 'campo':
@@ -443,6 +481,8 @@ export function reduzir(estado: Estado, acao: Acao): Estado {
             : e,
         ),
       };
+    case 'cadastroAlterado':
+      return cadastroAlterado(estado, acao);
     case 'aplicarClone':
       return aplicarClone(estado, acao.payload, acao.base);
     case 'aplicarJbs':
