@@ -8,12 +8,19 @@ import { PDFParse } from 'pdf-parse';
 const NUMERO_RE = /Pedido Comercial - N[ºo°]\s*(\d+)/;
 const CLIENTE_RE = /Cliente \(Razão Social\):\s*(.*)/;
 const CARGA_RE = /^\d\d (\d\d\/\d\d\/\d{4}) (\d\d\/\d\d\/\d{4})\b/gm;
-const ITEM_RE = /^\d\d[ \t]+(\d+)[ \t]*(.*?)\s*(\d{1,3}(?:\.\d{3})*,\d{3}) KG/gm;
+const ITEM_RE = /^\d\d[ \t]+(\d+)[ \t]*([^\n]*?)[ \t\n]{0,5}(\d{1,3}(?:\.\d{3}){0,3},\d{3}) KG/gm;
 const LIQUIDO_RE = /Líquido:\s*([\d.]+,\d{3})/g;
 const IMPRESSO_RE = /^(\d\d)\/(\d\d)\/(\d{4}) (\d\d:\d\d:\d\d)\s*$/m;
-const CIDADE_UF_RE = /^(.+?)\s*\t\s*(?:RN|PB|CE|PE)\s*$/m;
+const UFS = ['RN', 'PB', 'CE', 'PE'];
 /** Quando há complemento extra, a cidade vem sozinha numa linha, longe da UF. */
 const CIDADES_CONHECIDAS = ['NATAL', 'PARNAMIRIM', 'MACAIBA', 'EXTREMOZ', 'MOSSORO', 'PATOS'];
+
+/*
+ * O texto vem de um arquivo recebido por e-mail: limitar o tamanho das linhas e a quantidade de
+ * páginas impede que um PDF malfeito prenda o servidor nas expressões regulares.
+ */
+const MAX_LINHA = 500;
+const MAX_PAGINAS = 2000;
 
 const recusar = (mensagem) => Object.assign(new Error(mensagem), { status: 400 });
 const numero = (texto) => Number(texto.replace(/\./g, '').replace(',', '.'));
@@ -24,8 +31,10 @@ function cidadeDe(texto) {
   const inicio = texto.indexOf('Complemento:');
   const fim = texto.indexOf('Cliente (Razão Social)');
   const bloco = inicio >= 0 && fim > inicio ? texto.slice(inicio, fim) : '';
-  const comUf = CIDADE_UF_RE.exec(bloco);
-  if (comUf) return semAcento(comUf[1]);
+  for (const linha of bloco.split('\n')) {
+    const campos = linha.split('\t').map((c) => c.trim());
+    if (campos.length > 1 && campos[0] && UFS.includes(campos.at(-1))) return semAcento(campos[0]);
+  }
   return bloco.split('\n').map(semAcento).find((linha) => CIDADES_CONHECIDAS.includes(linha)) ?? '';
 }
 
@@ -67,9 +76,13 @@ function lerPedido(numeroPedido, texto) {
 
 /** @param {string[]} paginas texto de cada página */
 export function lerPaginasPedidos(paginas) {
+  if (paginas.length > MAX_PAGINAS) throw recusar('o PDF tem páginas demais');
   const porNumero = new Map();
   for (const pagina of paginas) {
-    const texto = String(pagina).replace(/\r/g, '');
+    const texto = String(pagina)
+      .split(/\r?\n/)
+      .filter((linha) => linha.length <= MAX_LINHA && linha.trim())
+      .join('\n');
     const achado = NUMERO_RE.exec(texto);
     if (achado) porNumero.set(achado[1], `${porNumero.get(achado[1]) ?? ''}${texto}\n`);
   }

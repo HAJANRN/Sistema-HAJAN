@@ -110,3 +110,18 @@ test('código curto vem separado por tabulação', () => {
   const p = um({ itens: ['01 \t40 COXAO MOLE BOVINO RESFRIADO \t10.750,000 KG \t36,00000 \t3458'] });
   assert.deepEqual(p.itens, [{ codigo: '40', descricao: 'COXAO MOLE BOVINO RESFRIADO', kg: 10750 }]);
 });
+
+test('texto feito para travar o leitor é lido rápido', () => {
+  const armadilhas = [
+    `Complemento:\n${' '.repeat(60_000)}x`,
+    `01 815 ${' '.repeat(60_000)}x`,
+    `01 815 A${'\n'.repeat(60_000)}x`,
+  ];
+  const inicio = Date.now();
+  for (const armadilha of armadilhas) um({ cidade: armadilha, itens: [...ITENS, armadilha] });
+  assert.ok(Date.now() - inicio < 1000, `levou ${Date.now() - inicio} ms`);
+});
+
+test('PDF com páginas demais é recusado', () => {
+  assert.throws(() => lerPaginasPedidos(Array(2001).fill(pagina())), { status: 400 });
+});
