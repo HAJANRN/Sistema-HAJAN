@@ -5,6 +5,11 @@ import { ehEquipe, podeAcessarApi } from '../server/equipes.js';
 const casos: [string, string, string, boolean][] = [
   ['vendas', 'GET', '/vendas-jbs', true],
   ['logistica', 'GET', '/vendas-jbs', false],
+  ['vendas', 'GET', '/estoque', true],
+  ['vendas', 'GET', '/estoque/disponivel', true],
+  ['vendas', 'POST', '/estoque/manual', true],
+  ['vendas', 'POST', '/estoque/manual-precos', true],
+  ['logistica', 'GET', '/estoque/disponivel', false],
   ['logistica', 'GET', '/orders', true],
   ['vendas', 'PATCH', '/orders/7/deliveries/1', true],
   ['logistica', 'POST', '/emissor/pedidos', true],
