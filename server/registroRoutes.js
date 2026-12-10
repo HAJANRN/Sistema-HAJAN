@@ -30,6 +30,9 @@ export function quemFez(req, res, papelAtual) {
     // Só o script do Gmail usa essa rota; token errado é recusado com 401 (ou 404 sem a variável).
     return res.statusCode === 401 || res.statusCode === 404 ? 'estoque (token inválido)' : 'estoque (script do Gmail)';
   }
+  if (/^\/api\/pedidos-mtz\/pdf(\/|\?|$)/.test(String(req.originalUrl ?? ''))) {
+    return res.statusCode === 401 || res.statusCode === 404 ? 'pedidos (token inválido)' : 'pedidos (script do Gmail)';
+  }
   if (String(req.originalUrl ?? '').startsWith('/api/sincronia')) {
     // A sincronia recusa token errado com 401: só aí não é o agente do escritório.
     return res.statusCode === 401 ? 'sincronia (token inválido)' : 'sincronia do escritório';

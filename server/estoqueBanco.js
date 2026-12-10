@@ -176,3 +176,14 @@ export function produtosDisponiveis(db, filtros = {}) {
     produtos: [...porCodigo.values()],
   };
 }
+
+/** Todas as linhas da planilha mais recente (para montar as sugestões de carga). */
+export function linhasDaPlanilha(db) {
+  const planilha = db.prepare('SELECT MAX(planilha) AS planilha FROM estoque_linhas').get().planilha;
+  if (!planilha) return null;
+  const linhas = db
+    .prepare('SELECT data, unidade, temperatura, codigo, disponibilidade FROM estoque_linhas WHERE planilha = ?')
+    .all(planilha);
+  const recebidoEm = db.prepare('SELECT recebido_em AS r FROM estoque_linhas WHERE planilha = ? LIMIT 1').get(planilha).r;
+  return { planilha, recebidoEm, linhas };
+}

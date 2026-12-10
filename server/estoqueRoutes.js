@@ -19,7 +19,7 @@ import { lerTabelaPrecos } from './precosSemana.js';
 // O arquivo real tem ~14 MB; 40 MB deixa folga sem aceitar qualquer coisa.
 export const MAX_PLANILHA = 40 * 1024 * 1024;
 
-function tokenConfere(esperado, recebido) {
+export function tokenConfere(esperado, recebido) {
   if (typeof recebido !== 'string' || !recebido) return false;
   const a = Buffer.from(esperado);
   const b = Buffer.from(recebido);
