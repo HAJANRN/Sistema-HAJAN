@@ -21,6 +21,8 @@ const CIDADES_CONHECIDAS = ['NATAL', 'PARNAMIRIM', 'MACAIBA', 'EXTREMOZ', 'MOSSO
  */
 const MAX_LINHA = 500;
 const MAX_PAGINAS = 2000;
+// PDF com data adiantada passaria na frente de todos os próximos: aceita no máximo 2 dias à frente.
+const DIAS_A_FRENTE = 2;
 
 const recusar = (mensagem) => Object.assign(new Error(mensagem), { status: 400 });
 const numero = (texto) => Number(texto.replace(/\./g, '').replace(',', '.'));
@@ -75,7 +77,7 @@ function lerPedido(numeroPedido, texto) {
 }
 
 /** @param {string[]} paginas texto de cada página */
-export function lerPaginasPedidos(paginas) {
+export function lerPaginasPedidos(paginas, hoje = new Date()) {
   if (paginas.length > MAX_PAGINAS) throw recusar('o PDF tem páginas demais');
   const porNumero = new Map();
   for (const pagina of paginas) {
@@ -91,6 +93,8 @@ export function lerPaginasPedidos(paginas) {
   const impresso = IMPRESSO_RE.exec([...porNumero.values()][0]);
   if (!impresso) throw recusar('o PDF de pedidos está sem a data de impressão');
   const [, dia, mes, ano, hora] = impresso;
+  const limite = new Date(hoje.getTime() + DIAS_A_FRENTE * 86_400_000).toISOString().slice(0, 10);
+  if (`${ano}-${mes}-${dia}` > limite) throw recusar('a data de impressão do PDF está no futuro');
   return {
     impressoEm: `${ano}-${mes}-${dia}T${hora}`,
     pedidos: [...porNumero].map(([n, texto]) => lerPedido(n, texto)),

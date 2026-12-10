@@ -125,3 +125,8 @@ test('texto feito para travar o leitor é lido rápido', () => {
 test('PDF com páginas demais é recusado', () => {
   assert.throws(() => lerPaginasPedidos(Array(2001).fill(pagina())), { status: 400 });
 });
+
+test('data de impressão no futuro é recusada, para não bloquear os próximos PDFs', () => {
+  assert.throws(() => lerPaginasPedidos([pagina()], new Date('2026-12-01T12:00:00Z')), { status: 400 });
+  assert.equal(lerPaginasPedidos([pagina()], new Date('2026-12-08T12:00:00Z')).pedidos.length, 1);
+});
