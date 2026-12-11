@@ -73,12 +73,37 @@ test('o alinhamento da primeira vez roda uma vez só e faz backup antes de mudar
   db.prepare("UPDATE cad_clientes_lojas SET prazo_padrao = '7 dias' WHERE codigo = '100'").run();
   let backups = 0;
 
-  const primeira = alinharUmaVez(db, 'teste', '2026-12-12T00:00:00Z', () => void (backups += 1));
+  const primeira = alinharUmaVez(db, 'teste', '2026-12-12T00:00:00Z', () => void (backups += 1), []);
   assert.equal(primeira?.trocas.length, 1);
   assert.equal(backups, 1);
 
   db.prepare("UPDATE cad_clientes_lojas SET prazo_padrao = '8 dias' WHERE codigo = '100'").run();
-  assert.equal(alinharUmaVez(db, 'teste', '2026-12-12T00:00:00Z', () => void (backups += 1)), null);
+  assert.equal(alinharUmaVez(db, 'teste', '2026-12-12T00:00:00Z', () => void (backups += 1), []), null);
   assert.equal(backups, 1);
   assert.equal(pedido(db, 'emissor_clientes', '100').prazo_padrao, '7 dias');
+});
+
+test('o que o pedido tem de certo corrige o Cadastros, e só o que não está na lista muda no pedido', () => {
+  const db = banco();
+  db.prepare("UPDATE cad_clientes_lojas SET prazo_padrao = '09 dias' WHERE codigo = '100'").run(); // pedido: 21 dias (certo)
+  db.prepare("UPDATE cad_clientes_lojas SET prazo_padrao = '35 dias' WHERE codigo = '101'").run(); // pedido: 28 dias; Cadastros manda
+  const lista = [{ tipo: 'cliente', codigo: '100', campo: 'prazo_padrao', cadastro: '09 dias' }];
+
+  const feito = alinharUmaVez(db, 'lista', '2026-12-12T00:00:00Z', null, lista);
+
+  assert.equal(feito?.cadastroCorrigido, 1);
+  assert.equal(pedido(db, 'emissor_clientes', '100').prazo_padrao, '21 dias');
+  assert.equal(pedido(db, 'cad_clientes_lojas', '100').prazo_padrao, '21 dias');
+  assert.equal(pedido(db, 'emissor_clientes', '101').prazo_padrao, '35 dias');
+});
+
+test('Cadastros editado depois da lista não é desfeito', () => {
+  const db = banco();
+  db.prepare("UPDATE cad_clientes_lojas SET prazo_padrao = '45 dias' WHERE codigo = '100'").run();
+  const lista = [{ tipo: 'cliente', codigo: '100', campo: 'prazo_padrao', cadastro: '09 dias' }];
+
+  alinharUmaVez(db, 'lista2', '2026-12-12T00:00:00Z', null, lista);
+
+  assert.equal(pedido(db, 'cad_clientes_lojas', '100').prazo_padrao, '45 dias');
+  assert.equal(pedido(db, 'emissor_clientes', '100').prazo_padrao, '45 dias');
 });
