@@ -55,3 +55,5 @@
 .sug-carga .btn { justify-self: start; }
 .sug-faltas summary { cursor: pointer; font-size: 13px; font-weight: 600; color: var(--bad); }
 .sug-faltas .sug-itens { margin-top: 8px; }
+.sug-ordem { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 12.5px; font-weight: 600; color: var(--muted); }
+.sug-ordem select { min-height: 40px; max-width: 100%; padding: 0 12px; border: 1px solid var(--line-strong); border-radius: 9px; background: var(--surface); color: var(--ink); font: inherit; font-size: 16px; }

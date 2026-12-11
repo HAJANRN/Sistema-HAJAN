@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import {
   itensPorCliente,
   numVeiculo,
+  ordenarCargas,
   parteDaCarga,
   resumoDoDia,
   seloDaCarga,
@@ -68,4 +69,12 @@ test('itens juntos por cliente, com o total de cada um', () => {
 test('resumo do dia soma o que está nas cargas e o que ficou de fora', () => {
   const falta = { ...carga.itens[0]!, embarque: '2026-12-10', kg: 300 };
   assert.deepEqual(resumoDoDia([carga, parcial], [falta]), { cargas: 2, kg: 23600, falta: 300 });
+});
+
+test('cargas em ordem crescente ou decrescente de peso, sem mexer na lista original', () => {
+  const lista = [parcial, carga, { ...parcial, kg: 3000 }];
+  assert.deepEqual(ordenarCargas(lista, 'sugerida').map((c) => c.kg), [7600, 16000, 3000]);
+  assert.deepEqual(ordenarCargas(lista, 'crescente').map((c) => c.kg), [3000, 7600, 16000]);
+  assert.deepEqual(ordenarCargas(lista, 'decrescente').map((c) => c.kg), [16000, 7600, 3000]);
+  assert.equal(lista[0]!.kg, 7600);
 });

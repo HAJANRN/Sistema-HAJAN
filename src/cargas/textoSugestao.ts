@@ -95,3 +95,11 @@ export function textoDaCarga(carga: CargaSugerida): string {
   const itens = carga.itens.map((i) => `- ${i.cliente} (pedido ${i.numero}): ${i.codigo} ${i.descricao}, ${quilos(i.kg)}`);
   return [titulo, resumo, divisao, ...itens].join('\n');
 }
+
+export type OrdemCargas = 'sugerida' | 'crescente' | 'decrescente';
+
+export function ordenarCargas(cargas: CargaSugerida[], ordem: OrdemCargas): CargaSugerida[] {
+  if (ordem === 'sugerida') return cargas;
+  const sentido = ordem === 'crescente' ? 1 : -1;
+  return [...cargas].sort((a, b) => sentido * (a.kg - b.kg));
+}
