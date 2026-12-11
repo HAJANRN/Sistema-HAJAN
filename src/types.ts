@@ -151,6 +151,9 @@ export interface Order {
   billing?: OrderBilling | null;
   /** Transporte do PDF de instrução (caixaria); a nota fiscal, quando existe, vale mais. */
   instrucaoTransporte?: { transportadora: string | null; motorista: string | null; conferir: string | null } | null;
+  /** Caixaria sem Inst. Filial, e as que as notas sugerem para confirmar. */
+  semInstrucao?: boolean;
+  instrucaoSugerida?: { instFilial: string; clientes: string[]; emissao: string; placa: string | null }[];
   updatedAt: string;
   deliveries: Delivery[];
   pendingSync?: boolean;

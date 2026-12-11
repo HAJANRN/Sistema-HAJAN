@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import { lerTransporte, transporteDoPedido } from './transporteInstrucao.js';
+import { sugerirInstrucoes } from './sugestaoInstrucao.js';
 import { instrucoesPelasNotas } from './instrucaoDasNotas.js';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
@@ -1110,7 +1111,7 @@ function mapBilling(row) {
   }
 }
 
-function mapOrder(row, deliveries, attachments = [], billing = null, instrucaoTransporte = null) {
+function mapOrder(row, deliveries, attachments = [], billing = null, instrucaoTransporte = null, sugestoes = null) {
   const bySeq = new Map();
   for (const item of attachments) {
     if (!bySeq.has(item.seq)) bySeq.set(item.seq, []);
@@ -1135,6 +1136,8 @@ function mapOrder(row, deliveries, attachments = [], billing = null, instrucaoTr
     history: row.history ?? null,
     billing: billing ?? null,
     instrucaoTransporte,
+    semInstrucao: sugestoes !== null,
+    instrucaoSugerida: sugestoes ?? [],
     updatedAt: row.updated_at,
     deliveries: list,
   };
@@ -1213,6 +1216,30 @@ function transporteDasInstrucoes() {
 /** Com placa ou faturamento no pedido, a dúvida sobre a instrução já não importa. */
 const resumoDoTransporte = (t, pedido, faturado) =>
   t ? { transportadora: t.transportadora, motorista: t.motorista, conferir: pedido.plates || faturado ? null : t.conferir } : null;
+
+/** Pedidos de caixaria sem Inst. Filial, com as sugestões tiradas das notas. */
+function semInstrucao() {
+  const pedidos = db
+    .prepare("SELECT id, type, number, route, ship_date, delivery_date, branch_instruction FROM orders WHERE type = 'CXS'")
+    .all();
+  const nomes = new Map();
+  for (const row of db.prepare('SELECT order_id, name FROM deliveries').all()) {
+    nomes.set(row.order_id, [...(nomes.get(row.order_id) ?? []), row.name]);
+  }
+  let notas = [];
+  try {
+    notas = db
+      .prepare(`SELECT inst_filial, emissao, destinatario, placa_veiculo FROM notas_drive
+        WHERE COALESCE(situacao, '') <> 'cancelada' AND inst_filial IS NOT NULL AND emissao >= date('now', '-90 days')`)
+      .all();
+  } catch (erro) {
+    if (!/no such table/i.test(String(erro?.message))) throw erro;
+  }
+  const usadas = new Set(
+    db.prepare("SELECT branch_instruction AS b FROM orders WHERE TRIM(COALESCE(branch_instruction, '')) <> ''").all().map((r) => r.b),
+  );
+  return sugerirInstrucoes(pedidos, nomes, notas, matchedNames, usadas);
+}
 
 export function refreshAutoFields() {
   const billingRows = db
@@ -1346,6 +1373,7 @@ export function listOrders({ from, to } = {}) {
   const attachments = attachmentsOf(ids);
   const billing = billingOf(ids);
   const daInstrucaoDe = transporteDasInstrucoes();
+  const faltando = semInstrucao();
   return orders.map((order) =>
     mapOrder(
       order,
@@ -1353,6 +1381,7 @@ export function listOrders({ from, to } = {}) {
       attachments.get(order.id) ?? [],
       billing.get(order.id) ?? null,
       resumoDoTransporte(daInstrucaoDe(order), order, billing.has(order.id)),
+      faltando.get(order.id) ?? null,
     ),
   );
 }
@@ -1369,6 +1398,7 @@ export function getOrder(id) {
     attachmentsOf([id]).get(id) ?? [],
     billingOf([id]).get(id) ?? null,
     resumoDoTransporte(transporteDasInstrucoes()(row), row, billingOf([id]).has(id)),
+    semInstrucao().get(id) ?? null,
   );
 }
 

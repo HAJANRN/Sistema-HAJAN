@@ -446,7 +446,7 @@ export async function sincronizarAgora({ log = console.log } = {}) {
     const resumo = await sincronizarNotas(estado.cliente, estado.pasta, { log });
     estado.erro = null;
     try {
-      estado.aposSincronizar?.();
+      estado.aposSincronizar?.(resumo);
     } catch (erro) {
       log(`notas do Drive: falha ao preencher pedidos: ${erro.message}`);
     }

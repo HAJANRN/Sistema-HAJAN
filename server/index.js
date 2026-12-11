@@ -768,8 +768,10 @@ const server = app.listen(PORT, HOST, () => {
     console.error('previsão Google Maps:', erro.message);
   }
   iniciarNotasDrive({
-    aposSincronizar: () => {
+    aposSincronizar: (resumo) => {
       refreshAutoFields();
+      // nota nova pode trazer sugestão para pedido sem instrução: a tela precisa baixar de novo
+      if (resumo?.xml || resumo?.pdf) marcarAlterado();
       void recalcularPendentes(depsPrevisaoMaps());
     },
   });
