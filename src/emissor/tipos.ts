@@ -30,6 +30,8 @@ export interface UnidadeBase {
 
 export interface BaseEmissor {
   revision: string;
+  /** Muda a cada alteração de cadastro; a tela aberta compara para saber se deve reler. */
+  versao?: string;
   clientes: ClienteBase[];
   produtos: ProdutoBase[];
   unidades: UnidadeBase[];

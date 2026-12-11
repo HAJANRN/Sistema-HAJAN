@@ -203,3 +203,43 @@ test('aplicar clone preserva a categoria herdada do catálogo', () => {
   // A linha herdada continua contando a categoria do catálogo no resumo.
   assert.deepEqual(categoriasDoPedido(pedidoDe(estado), base), ['CXS']);
 });
+
+test('cadastro alterado com valores de antes só muda a linha que ainda usava o valor antigo', () => {
+  const doClone: ClonePayload = {
+    ...clone,
+    entregas: [
+      {
+        cliente: 'Cliente A',
+        destino: 'SEM DESTINO',
+        operacao: 9,
+        produtos: [
+          { codigo: '1000', descricao: 'PATINHO', qtd: 5, unidade: 'CX', peso: 15.5, preco: 18, prazo: '30' },
+          { codigo: '1000', descricao: 'PATINHO', qtd: 2, unidade: 'CX', peso: 14, preco: 18, prazo: '45' },
+        ],
+      },
+    ],
+  };
+  const carregado = reduzir(estadoInicial(base), { tipo: 'aplicarClone', payload: doClone, base });
+  // o clone volta ao peso do cadastro ao abrir; aqui a pessoa digita 14 na segunda linha
+  const estado = reduzir(carregado, {
+    tipo: 'campoProduto', entregaId: carregado.entregas[0].id, produtoId: carregado.entregas[0].produtos[1].id, campo: 'peso', valor: 14,
+  });
+  const nova: BaseEmissor = {
+    ...base,
+    clientes: [{ ...base.clientes[0], prazo: '21/28/35' }],
+    produtos: [{ ...base.produtos[0], peso: 12 }],
+  };
+
+  const comPrazo = reduzir(estado, {
+    tipo: 'cadastroAlterado', base: nova, entidade: 'cliente', codigo: '100',
+    mudou: { prazo_padrao: '21/28/35' }, antes: { prazo_padrao: '30' },
+  });
+  const comPeso = reduzir(comPrazo, {
+    tipo: 'cadastroAlterado', base: nova, entidade: 'produto', codigo: '1000',
+    mudou: { peso: 12 }, antes: { unidade: 'CX', peso: 15.5 },
+  });
+
+  const linhas = comPeso.entregas[0].produtos;
+  assert.deepEqual(linhas.map((p) => p.prazo), ['21/28/35', '45']);
+  assert.deepEqual(linhas.map((p) => p.peso), [12, 14]);
+});

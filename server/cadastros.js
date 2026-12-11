@@ -12,6 +12,7 @@
 import { gravar } from './emissorBanco.js';
 import { salvarCadastroDoPedido } from './cadastroPedido.js';
 import { conciliarCadastros } from './cadastroParaPedido.js';
+import { marcarBaseAlterada } from './versaoBase.js';
 
 // ---------------------------------------------------------------------------
 // Validação
@@ -514,6 +515,7 @@ const CADASTROS_DO_PEDIDO = new Set(['lojas', 'produtos', 'unidades']);
 
 function conciliarComPedido(db, nome) {
   if (!CADASTROS_DO_PEDIDO.has(nome)) return;
+  marcarBaseAlterada();
   db.exec('BEGIN IMMEDIATE');
   try {
     conciliarCadastros(db);

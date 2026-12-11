@@ -6,6 +6,7 @@ import { gravar, ler, responderSemBanco } from './emissorBanco.js';
 import { lerDestinatarios, prepararEmailCarro, salvarDestinatarios } from './emailCarroDestinatarios.js';
 import { carteira } from './emissorCarteira.js';
 import { gerarPdf } from './emissorPdf.js';
+import { versaoDaBase } from './versaoBase.js';
 import { sincronizarCargas } from './cargaDoPedido.js';
 import { emitidoDe, gravarAtomico, pastasDoPdf, retirarPdfs, siglaDaUnidade } from './gestaoEmitidos.js';
 import {
@@ -32,6 +33,11 @@ function responderErro(res, erro, mensagem) {
     if (!res.headersSent) res.status(500).json({ error: mensagem });
   }
 }
+
+/** Só a versão da base: as telas de pedido abertas perguntam e, se mudou, releem a base. */
+router.get('/base/versao', (req, res) => {
+  res.json({ versao: versaoDaBase() });
+});
 
 router.get('/base', (req, res) => {
   try {
@@ -76,6 +82,7 @@ router.get('/base', (req, res) => {
     const revision = String(fs.statSync(DB_FILE).mtimeMs);
     res.json({
       revision,
+      versao: versaoDaBase(),
       clientes,
       produtos,
       unidades,

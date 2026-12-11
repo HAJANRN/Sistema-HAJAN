@@ -535,6 +535,7 @@ export const api = {
       `/api/emissor/pedidos?de=${encodeURIComponent(de)}&ate=${encodeURIComponent(ate)}`,
     ),
   emissorBase: (signal?: AbortSignal) => request<BaseEmissor>('/api/emissor/base', { signal }),
+  emissorBaseVersao: () => request<{ versao: string }>('/api/emissor/base/versao'),
   emissorCarteira: () => request<Carteira>('/api/emissor/carteira'),
   emissorClone: (numero: string, tipo: string) =>
     request<{
