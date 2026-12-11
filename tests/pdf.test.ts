@@ -369,14 +369,14 @@ async function textoDaEntrega(cliente: string, destino: string, operacao = 3) {
 
 test('CNPJ sai dentro do parênteses, junto do código do cliente', async () => {
   const text = await textoDaEntrega('PAGADOR LTDA (111)', 'RECEBE LTDA (222)');
-  assert.ok(text.includes('Cliente: PAGADOR LTDA (111 - CNPJ 11.111.111/0001-11)'), text);
-  assert.doesNotMatch(text, /CNPJ:/, 'o CNPJ não deve se repetir em linha própria');
+  assert.ok(text.includes('Cliente: PAGADOR LTDA (111 - 11.111.111/0001-11)'), text);
+  assert.doesNotMatch(text, /CNPJ/, 'só o número, sem o nome CNPJ');
 });
 
 test('Operação 3 mostra o CNPJ e a cidade de quem recebe a mercadoria', async () => {
   const text = await textoDaEntrega('PAGADOR LTDA (111)', 'RECEBE LTDA (222)');
   assert.ok(
-    text.includes('Operação 3: RECEBE LTDA (222 - CNPJ 22.222.222/0001-22) - MOSSORÓ - RN'),
+    text.includes('Operação 3: RECEBE LTDA (222 - 22.222.222/0001-22) - MOSSORÓ - RN'),
     text,
   );
 });
