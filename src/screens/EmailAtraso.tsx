@@ -1,13 +1,32 @@
 import { useEffect, useRef, useState } from 'react';
+import { Mail } from 'lucide-react';
 import { api } from '../api';
-import { clientesDoPedido, montarEmailAtraso, type ClienteDoPedido } from '../cargas/emailAtraso';
+import { clientesDoPedido, juntarPlacas, montarEmailAtraso, type ClienteDoPedido } from '../cargas/emailAtraso';
+import { useTransporteNotas } from '../cargas/transporte';
 import { linkGmail } from '../emissor/emailCarro';
 import type { Order } from '../types';
 
 const chaveNome = (unidade: string) => `hajan-responsavel-${unidade}`;
 
+/** Botão da tela do pedido; junta as placas do pedido e as das notas da instrução. */
+export function BotaoEmailAtraso({ order }: { order: Order }) {
+  const [aberto, setAberto] = useState(false);
+  const transporte = useTransporteNotas(order.billing?.instructionCode ?? order.branchInstruction);
+  return (
+    <>
+      <button type="button" className="order-open botao-atraso" onClick={() => setAberto(true)}>
+        <Mail size={16} aria-hidden="true" />
+        E-mail de atraso
+      </button>
+      {aberto && (
+        <EmailAtraso order={order} placas={juntarPlacas(order.plates, transporte?.placas.join(' '))} onFechar={() => setAberto(false)} />
+      )}
+    </>
+  );
+}
+
 /** Prepara o e-mail de atraso de um cliente do pedido, para revisar e abrir no Gmail. */
-export function EmailAtraso({ order, placas, onFechar }: { order: Order; placas: string; onFechar: () => void }) {
+function EmailAtraso({ order, placas, onFechar }: { order: Order; placas: string; onFechar: () => void }) {
   const dialogo = useRef<HTMLDialogElement>(null);
   const clientes = clientesDoPedido(order);
   const [indice, setIndice] = useState(0);

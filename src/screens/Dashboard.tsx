@@ -37,8 +37,6 @@ import {
 } from '../utils';
 import { contarSemInstrucao, faltaInstrucao } from '../semInstrucao';
 import { SemInstrucao } from './SemInstrucao';
-import { EmailAtraso } from './EmailAtraso';
-import { juntarPlacas } from '../cargas/emailAtraso';
 import { mesDe, mesesComPedidos, rotuloMes } from '../filtros';
 import { FiltroMes } from './FiltroMes';
 import { FiltroPesquisavel } from './FiltroPesquisavel';
@@ -960,7 +958,6 @@ function OrderCard({
   const revendas = billing?.invoices.filter((invoice) => invoice.kind === 'revenda').length ?? 0;
   const soRetorno = notas > 0 && devolucoes + revendas === notas;
   const pdfs = usePdfsDrive();
-  const [avisandoAtraso, setAvisandoAtraso] = useState(false);
 
   return (
     <article className={`order-card ${TYPE_CLASS[order.type]}`}>
@@ -1164,17 +1161,11 @@ function OrderCard({
       </ul>
 
       <footer>
-        <button type="button" className="abrir-atraso" onClick={() => setAvisandoAtraso(true)}>
-          E-mail de atraso
-        </button>
         <button type="button" className="order-open" onClick={onOpen}>
           Ver entregas
           <ChevronRight size={16} aria-hidden="true" />
         </button>
       </footer>
-      {avisandoAtraso && (
-        <EmailAtraso order={order} placas={juntarPlacas(order.plates, placasNotas)} onFechar={() => setAvisandoAtraso(false)} />
-      )}
     </article>
   );
 }

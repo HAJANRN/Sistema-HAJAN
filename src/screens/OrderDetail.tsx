@@ -6,6 +6,7 @@ import { AcoesDoPedido } from './AcoesDoPedido';
 import { db } from '../db';
 import { linkDanfe, usePdfsDrive } from './NotasDrive';
 import { OrderHistory } from './OrderHistory';
+import { BotaoEmailAtraso } from './EmailAtraso';
 import {
   deleteAnomalyFile,
   patchDelivery,
@@ -128,6 +129,7 @@ export function OrderDetail({ orderId, onBack, onVerCarreta }: Props) {
         />
 
         <OrderFields order={order} />
+        {isCaixaria && <BotaoEmailAtraso order={order} />}
         <OrderHistory order={order} />
 
         <div className="detail-progress">
