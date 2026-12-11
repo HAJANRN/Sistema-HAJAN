@@ -1,5 +1,16 @@
-import { useMemo } from 'react';
-import { dataBr, kgBr, linhasMatriz, nomeSemCodigo, nomeTemperatura, type ProdutoDisponivel, type ProdutosDisponiveis } from '../../vendas/estoque';
+import { useMemo, useState } from 'react';
+import {
+  dataBr,
+  kgBr,
+  linhasMatriz,
+  nomeSemCodigo,
+  nomeTemperatura,
+  ordenarLinhas,
+  ORDENS_ESTOQUE,
+  type OrdemEstoque,
+  type ProdutoDisponivel,
+  type ProdutosDisponiveis,
+} from '../../vendas/estoque';
 
 interface Props {
   dados: ProdutosDisponiveis;
@@ -14,7 +25,11 @@ interface Props {
 
 /** Consulta: produtos com estoque, uma coluna de kg por unidade marcada. Marcar a linha leva o produto à mensagem. */
 export function EstoqueMatriz({ dados, unidadesMarcadas, aoMarcarUnidades, busca, aoBuscar, aoFiltrar, codigosEscolhidos, aoAlternar }: Props) {
-  const linhas = useMemo(() => linhasMatriz(dados.produtos, unidadesMarcadas, busca), [dados.produtos, unidadesMarcadas, busca]);
+  const [ordem, setOrdem] = useState<OrdemEstoque>('nome');
+  const linhas = useMemo(
+    () => ordenarLinhas(linhasMatriz(dados.produtos, unidadesMarcadas, busca), ordem),
+    [dados.produtos, unidadesMarcadas, busca, ordem],
+  );
   const visiveis = linhas.map((l) => l.produto);
   const todosMarcados = visiveis.length > 0 && visiveis.every((p) => codigosEscolhidos.has(p.codigo));
   const alternarUnidade = (u: string) =>
@@ -48,6 +63,16 @@ export function EstoqueMatriz({ dados, unidadesMarcadas, aoMarcarUnidades, busca
             {dados.temperaturas.map((t) => (
               <option key={t} value={t}>
                 {nomeTemperatura(t)}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label>
+          <span>Ordenar por</span>
+          <select value={ordem} onChange={(e) => setOrdem(e.target.value as OrdemEstoque)}>
+            {ORDENS_ESTOQUE.map((o) => (
+              <option key={o.valor} value={o.valor}>
+                {o.nome}
               </option>
             ))}
           </select>

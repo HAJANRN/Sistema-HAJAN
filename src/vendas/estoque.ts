@@ -117,3 +117,32 @@ export function ajustarUnidades(marcadas: string[] | null, existentes: string[])
   if (marcadas === null) return existentes.includes(UNIDADE_PADRAO) ? [UNIDADE_PADRAO] : existentes.slice(0, 1);
   return marcadas.filter((u) => existentes.includes(u));
 }
+
+export const ORDENS_ESTOQUE = [
+  { valor: 'nome', nome: 'Nome (A a Z)' },
+  { valor: 'mais-kg', nome: 'Quantidade decrescente (maior primeiro)' },
+  { valor: 'menos-kg', nome: 'Quantidade crescente (menor primeiro)' },
+  { valor: 'menor-preco', nome: 'Menor preço primeiro' },
+  { valor: 'maior-preco', nome: 'Maior preço primeiro' },
+] as const;
+
+export type OrdemEstoque = (typeof ORDENS_ESTOQUE)[number]['valor'];
+
+/** Preço ausente vai para o fim nos dois sentidos. */
+const porPreco = (sentido: 1 | -1) => (a: LinhaMatriz, b: LinhaMatriz) => {
+  const [x, y] = [a.produto.preco, b.produto.preco];
+  if (x === null || y === null) return Number(x === null) - Number(y === null);
+  return sentido * (x - y);
+};
+
+const COMPARAR: Record<OrdemEstoque, (a: LinhaMatriz, b: LinhaMatriz) => number> = {
+  nome: (a, b) => a.produto.descricao.localeCompare(b.produto.descricao, 'pt-BR'),
+  'mais-kg': (a, b) => b.total - a.total,
+  'menos-kg': (a, b) => a.total - b.total,
+  'menor-preco': porPreco(1),
+  'maior-preco': porPreco(-1),
+};
+
+export function ordenarLinhas(linhas: LinhaMatriz[], ordem: OrdemEstoque): LinhaMatriz[] {
+  return [...linhas].sort(COMPARAR[ordem]);
+}

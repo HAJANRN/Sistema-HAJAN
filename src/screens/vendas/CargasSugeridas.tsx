@@ -5,6 +5,7 @@ import {
   itensPorCliente,
   nomeTipo,
   numVeiculo,
+  ordenarCargas,
   parteDaCarga,
   quilos,
   resumoDoDia,
@@ -12,6 +13,7 @@ import {
   textoDaCarga,
   toneladas,
   type CargaSugerida,
+  type OrdemCargas,
   type PedidoFora,
   type Sugestoes,
 } from '../../cargas/textoSugestao';
@@ -143,6 +145,7 @@ export function CargasSugeridas() {
   const [erro, setErro] = useState<string | null>(null);
   const [aviso, setAviso] = useState<string | null>(null);
   const [enviando, setEnviando] = useState(false);
+  const [ordem, setOrdem] = useState<OrdemCargas>('sugerida');
 
   const carregar = useCallback(async () => {
     try {
@@ -201,6 +204,17 @@ export function CargasSugeridas() {
 
       <ComoLer />
 
+      {pronto && new Set(dados!.cargas.map((c) => c.embarque)).size < dados!.cargas.length && (
+        <label className="sug-ordem">
+          Ordenar cargas
+          <select value={ordem} onChange={(e) => setOrdem(e.target.value as OrdemCargas)}>
+            <option value="sugerida">Ordem sugerida</option>
+            <option value="crescente">Peso crescente (menor primeiro)</option>
+            <option value="decrescente">Peso decrescente (maior primeiro)</option>
+          </select>
+        </label>
+      )}
+
       {erro && (
         <p className="alert" role="alert">
           {erro}
@@ -221,7 +235,7 @@ export function CargasSugeridas() {
       {pronto && !datas.length && <p className="hint">Nenhum pedido esperando unidade no último PDF.</p>}
 
       {datas.map((data) => {
-        const cargas = dados!.cargas.filter((c) => c.embarque === data);
+        const cargas = ordenarCargas(dados!.cargas.filter((c) => c.embarque === data), ordem);
         const faltas = dados!.faltas.filter((f) => f.embarque === data);
         const resumo = resumoDoDia(cargas, faltas);
         return (
@@ -234,8 +248,8 @@ export function CargasSugeridas() {
               </p>
             </div>
             <div className="sug-grade">
-              {cargas.map((c, i) => (
-                <Cartao key={`${c.unidade}-${c.regiao}-${c.temperatura}-${i}`} carga={c} />
+              {cargas.map((c) => (
+                <Cartao key={dados!.cargas.indexOf(c)} carga={c} />
               ))}
             </div>
             {faltas.length > 0 && (
