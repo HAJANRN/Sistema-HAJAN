@@ -10,6 +10,7 @@
  * e uma nova carga só acrescenta o que ainda não existe, sem desfazer edições.
  */
 import { gravar } from './emissorBanco.js';
+import { salvarCadastroDoPedido } from './cadastroPedido.js';
 
 // ---------------------------------------------------------------------------
 // Validação
@@ -517,9 +518,28 @@ export function criar(nome, dados, db = banco(), agora = new Date().toISOString(
   return obter(nome, resultado.lastInsertRowid, db);
 }
 
+/** Campos da loja que os pedidos leem em emissor_clientes. */
+const CAMPOS_DO_PEDIDO = ['prazo_padrao', 'cnpj', 'cidade', 'uf'];
+
+/**
+ * Leva ao pedido o que mudou na loja. Só quando o código aponta para um único cliente e uma única
+ * loja: "0" é compartilhado por SEM DESTINO e pelos ESC, e gravar por ele mudaria todos.
+ */
+function levarAoPedido(db, antes, depois) {
+  const mudancas = Object.fromEntries(
+    CAMPOS_DO_PEDIDO.filter((campo) => (depois[campo] ?? '') !== (antes[campo] ?? '')).map((campo) => [campo, depois[campo] ?? '']),
+  );
+  const codigo = String(depois.codigo ?? '').trim();
+  if (!Object.keys(mudancas).length || !codigo || codigo === '0') return;
+  if (!tabelaExiste(db, 'emissor_clientes')) return;
+  const quantos = (tabela) => db.prepare(`SELECT COUNT(*) AS n FROM ${tabela} WHERE codigo = ?`).get(codigo).n;
+  if (quantos('emissor_clientes') !== 1 || quantos('cad_clientes_lojas') !== 1) return;
+  salvarCadastroDoPedido(db, 'cliente', codigo, mudancas);
+}
+
 export function atualizar(nome, id, dados, db = banco(), agora = new Date().toISOString()) {
   const config = entidade(nome);
-  obter(nome, id, db); // 404 se não existe
+  const antes = obter(nome, id, db); // 404 se não existe
   const valores = validar(nome, dados ?? {}, { parcial: true, idAtual: Number(id) }, db);
   if ('ativo' in (dados ?? {})) valores.ativo = normalizarCampo({ rotulo: 'Ativo', tipo: 'booleano', obrigatorio: true }, dados.ativo);
   const colunas = Object.keys(valores);
@@ -528,6 +548,7 @@ export function atualizar(nome, id, dados, db = banco(), agora = new Date().toIS
       `UPDATE ${config.tabela} SET ${colunas.map((coluna) => `${coluna} = ?`).join(', ')}, atualizado_em = ? WHERE id = ?`,
     ).run(...Object.values(valores), agora, Number(id));
   }
+  if (nome === 'lojas') levarAoPedido(db, antes, obter(nome, id, db));
   return obter(nome, id, db);
 }
 
