@@ -38,8 +38,9 @@ export function podeAcessarApi(papel, metodo, caminhoBruto) {
   // O estoque e as sugestões de carga ficam na guia Vendas: quem vende consulta e, se o e-mail falhar,
   // envia o arquivo à mão.
   if (['/vendas-jbs', '/estoque', '/pedidos-mtz'].some((base) => dentro(caminho, base))) return papel === 'vendas';
-  // Cadastros: todos consultam; o cadastro rápido da venda cria cliente ou produto.
-  if (dentro(caminho, '/cadastros')) return leitura || (metodo === 'POST' && /^\/cadastros\/[^/]+$/.test(caminho));
+  // Cadastros: todos consultam; criar, alterar e excluir é só de Administração e TI, porque o que
+  // muda no Cadastros base vale em todo o sistema (pedidos, cargas e PDFs).
+  if (dentro(caminho, '/cadastros')) return leitura;
   if (caminho === '/settings') return leitura;
   return AREAS_COMUNS.some((base) => dentro(caminho, base));
 }
