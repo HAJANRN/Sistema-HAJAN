@@ -9,7 +9,6 @@ const MARGEM = 10 * MM;
 const LARGURA_UTIL = 190 * MM;
 const AZUL = '#1F4E79';
 const AZUL_FUNDO = '#DDEBF7';
-const AMARELO = '#FFF200';
 
 const ALTURA_LINHA = 4 * MM;
 const RODAPE_Y = 282 * MM;
@@ -30,6 +29,23 @@ const numero = (valor) => {
 const texto = (valor) => (valor === null || valor === undefined ? '' : String(valor).trim());
 const moeda = (valor) => numero(valor).toFixed(2);
 const milhar = (valor) => Math.round(numero(valor)).toLocaleString('pt-BR');
+
+/** "NOME (123)" → "NOME (123 - CNPJ 00.000.000/0000-00)"; sem CNPJ fica como está. */
+function nomeComCnpj(nome, cadastro) {
+  const cnpj = texto(cadastro?.cnpj);
+  if (!cnpj) return texto(nome);
+  const completo = texto(nome);
+  const comCodigo = /\((\d+)\)$/;
+  if (!comCodigo.test(completo)) return `${completo} (CNPJ ${cnpj})`;
+  return completo.replace(comCodigo, (_, codigo) => `(${codigo} - CNPJ ${cnpj})`);
+}
+
+/** "Cidade - UF" do cadastro; "CIDADE" é o marcador de quando não há cidade. */
+function localDe(cadastro) {
+  const cidade = texto(cadastro?.cidade);
+  if (!cidade || cidade.toUpperCase() === 'CIDADE') return '';
+  return [cidade, texto(cadastro.uf)].filter(Boolean).join(' - ');
+}
 
 // Cód. | Produto | Qtde. | Unid. | Preço | Prazo — em mm a partir da margem
 const COLUNAS = [
@@ -187,36 +203,27 @@ function desenhar(doc, pedido, contexto) {
       .fontSize(8)
       .fillColor('#000000')
       .text(`PEDIDO: ${texto(pedido.numero)} - ${indice + 1}ª entrega`, MARGEM, doc.y + 4);
-    doc.font('Helvetica').fontSize(8).text(`Cliente: ${texto(item.cliente)}`, MARGEM, doc.y + 1);
+    doc
+      .font('Helvetica')
+      .fontSize(8)
+      .text(`Cliente: ${nomeComCnpj(item.cliente, dados)}`, MARGEM, doc.y + 1, { width: LARGURA_UTIL });
 
-    const cnpj = texto(dados.cnpj);
     const localizacao = [texto(dados.cidade), texto(dados.uf)].filter(Boolean).join(' - ');
-    if (cnpj || localizacao) {
-      const base = doc.y + 1;
-      let x = MARGEM;
-      if (cnpj) {
-        doc.font('Helvetica-Bold').fontSize(8);
-        const conteudoCnpj = `CNPJ: ${cnpj}`;
-        const largura = doc.widthOfString(conteudoCnpj) + 1 * MM;
-        doc.rect(MARGEM, base, largura, 4 * MM).fill(AMARELO);
-        doc.fillColor('#000000').text(conteudoCnpj, MARGEM + 0.5 * MM, base + 0.7 * MM, { lineBreak: false });
-        x = MARGEM + largura;
-      }
-      if (localizacao) {
-        doc.font('Helvetica').fontSize(8).fillColor('#000000');
-        doc.text(`Cidade: ${localizacao}`, x, base + 0.7 * MM, { lineBreak: false });
-      }
-      doc.y = base + 4 * MM;
+    if (localizacao) {
+      doc.text(`Cidade: ${localizacao}`, MARGEM, doc.y + 1, { width: LARGURA_UTIL });
     }
 
-    const textoOperacao =
-      Number(item.operacao) === 9
-        ? 'Operação 9'
-        : item.destino
-          ? `Operação 3: ${item.destino}`
-          : 'Operação 3';
+    let textoOperacao = 'Operação 9';
+    if (Number(item.operacao) !== 9) {
+      const recebe = clientes.get(item.destino);
+      const destino = [nomeComCnpj(item.destino, recebe), localDe(recebe)].filter(Boolean).join(' - ');
+      textoOperacao = destino ? `Operação 3: ${destino}` : 'Operação 3';
+    }
     const faixa = doc.y;
     doc.font('Helvetica').fontSize(7);
+    // a faixa é de uma linha só: nome longo com CNPJ e cidade reduz a letra para caber
+    const natural = doc.widthOfString(textoOperacao);
+    if (natural > LARGURA_UTIL - 1 * MM) doc.fontSize((7 * (LARGURA_UTIL - 1 * MM)) / natural);
     const larguraOperacao = doc.widthOfString(textoOperacao) + 1 * MM;
     doc.rect(MARGEM, faixa, larguraOperacao, 4 * MM).fill(AZUL_FUNDO);
     // rect().fill() deixa o preenchimento em AZUL_FUNDO: sem repor o azul o rótulo

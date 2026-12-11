@@ -160,7 +160,7 @@ test('gera PDF com cliente, produtos, totais do pedido e rodapé numerado', asyn
 
   // entrega: cliente, CNPJ/cidade e operação
   assert.ok(text.includes(`Cliente: ${CLIENTE}`), 'falta o cliente');
-  assert.ok(text.includes('CNPJ: 00.000.000/0001-00'), 'falta o CNPJ');
+  assert.ok(text.includes('00.000.000/0001-00'), 'falta o CNPJ');
   assert.ok(text.includes('Cidade: Natal - RN'), 'falta a cidade/UF');
   assert.ok(text.includes('Operação 3: SEM DESTINO'), 'falta a faixa da operação');
 
@@ -353,4 +353,42 @@ test('campos ausentes não viram undefined/NaN e entregas pode faltar', async ()
   assert.ok(text.includes('Sem observações.'), 'falta o texto padrão de observação');
 
   conferirRodapes({ total, pages });
+});
+
+const CADASTRO = new Map([
+  ['PAGADOR LTDA (111)', { cnpj: '11.111.111/0001-11', cidade: 'NATAL', uf: 'RN' }],
+  ['RECEBE LTDA (222)', { cnpj: '22.222.222/0001-22', cidade: 'MOSSORÓ', uf: 'RN' }],
+  ['SEM CNPJ LTDA (333)', { cnpj: '', cidade: 'CIDADE', uf: 'RN' }],
+]);
+
+async function textoDaEntrega(cliente: string, destino: string, operacao = 3) {
+  const entrega = { cliente, destino, operacao, peso: 155, pesoManual: null, prazo: '30', produtos };
+  const buffer = await gerarPdf(pedidoBase({ entregas: [entrega] }), { clientes: CADASTRO });
+  return (await extrair(buffer)).text;
+}
+
+test('CNPJ sai dentro do parênteses, junto do código do cliente', async () => {
+  const text = await textoDaEntrega('PAGADOR LTDA (111)', 'RECEBE LTDA (222)');
+  assert.ok(text.includes('Cliente: PAGADOR LTDA (111 - CNPJ 11.111.111/0001-11)'), text);
+  assert.doesNotMatch(text, /CNPJ:/, 'o CNPJ não deve se repetir em linha própria');
+});
+
+test('Operação 3 mostra o CNPJ e a cidade de quem recebe a mercadoria', async () => {
+  const text = await textoDaEntrega('PAGADOR LTDA (111)', 'RECEBE LTDA (222)');
+  assert.ok(
+    text.includes('Operação 3: RECEBE LTDA (222 - CNPJ 22.222.222/0001-22) - MOSSORÓ - RN'),
+    text,
+  );
+});
+
+test('sem CNPJ ou sem cidade real, nada é inventado', async () => {
+  const text = await textoDaEntrega('SEM CNPJ LTDA (333)', 'SEM CNPJ LTDA (333)');
+  assert.ok(text.includes('Cliente: SEM CNPJ LTDA (333)'), text);
+  assert.match(text, /Operação 3: SEM CNPJ LTDA \(333\)\s*$/m, text);
+});
+
+test('Operação 9 não recebe cidade de destino', async () => {
+  const text = await textoDaEntrega('PAGADOR LTDA (111)', 'RECEBE LTDA (222)', 9);
+  assert.ok(text.includes('Operação 9'), text);
+  assert.doesNotMatch(text, /MOSSORÓ/);
 });
