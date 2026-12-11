@@ -11,6 +11,7 @@
  */
 import { gravar } from './emissorBanco.js';
 import { salvarCadastroDoPedido } from './cadastroPedido.js';
+import { conciliarCadastros } from './cadastroParaPedido.js';
 
 // ---------------------------------------------------------------------------
 // Validação
@@ -508,6 +509,21 @@ function validar(nome, dados, { parcial, idAtual }, db) {
   return valores;
 }
 
+/** Cadastros que as telas de pedido leem em emissor_*: criar, excluir e reativar também valem lá. */
+const CADASTROS_DO_PEDIDO = new Set(['lojas', 'produtos', 'unidades']);
+
+function conciliarComPedido(db, nome) {
+  if (!CADASTROS_DO_PEDIDO.has(nome)) return;
+  db.exec('BEGIN IMMEDIATE');
+  try {
+    conciliarCadastros(db);
+    db.exec('COMMIT');
+  } catch (erro) {
+    db.exec('ROLLBACK');
+    throw erro;
+  }
+}
+
 export function criar(nome, dados, db = banco(), agora = new Date().toISOString()) {
   const config = entidade(nome);
   const valores = validar(nome, dados ?? {}, { parcial: false }, db);
@@ -515,6 +531,7 @@ export function criar(nome, dados, db = banco(), agora = new Date().toISOString(
   const resultado = db
     .prepare(`INSERT INTO ${config.tabela} (${colunas.join(', ')}) VALUES (${colunas.map(() => '?').join(', ')})`)
     .run(...Object.values(valores), 'manual', agora, agora);
+  conciliarComPedido(db, nome);
   return obter(nome, resultado.lastInsertRowid, db);
 }
 
@@ -523,7 +540,7 @@ const DO_PEDIDO = {
   lojas: {
     tipo: 'cliente',
     tabela: 'emissor_clientes',
-    campos: { prazo_padrao: 'prazo_padrao', cnpj: 'cnpj', cidade: 'cidade', uf: 'uf' },
+    campos: { prazo_padrao: 'prazo_padrao', cnpj: 'cnpj', cidade: 'cidade', uf: 'uf', observacao: 'observacao' },
   },
   produtos: {
     tipo: 'produto',
@@ -570,6 +587,7 @@ export function atualizar(nome, id, dados, db = banco(), agora = new Date().toIS
     ).run(...Object.values(valores), agora, Number(id));
   }
   levarAoPedido(db, nome, antes, obter(nome, id, db));
+  conciliarComPedido(db, nome);
   return obter(nome, id, db);
 }
 

@@ -16,6 +16,7 @@ import {
   resumoCadastros,
 } from '../server/cadastros.js';
 import { reaplicarAjustes } from '../server/cadastroPedido.js';
+import { conciliarCadastros } from '../server/cadastroParaPedido.js';
 
 /** Banco com as tabelas de origem do Emissor e dos pedidos, só com dados fictícios. */
 function bancoDeOrigem() {
@@ -239,4 +240,91 @@ test('peso zerado no Cadastros não apaga o peso usado no pedido', () => {
   const depois = produtoDoPedido(db, '9001');
   assert.equal(depois.peso, 20);
   assert.equal(depois.descricao, 'CORTE SEM PESO');
+});
+
+/** Simula a importação das planilhas: apaga e recria emissor_* e reaplica o que é do Cadastros. */
+function reimportar(db: DatabaseSync) {
+  db.exec('DELETE FROM emissor_clientes; DELETE FROM emissor_produtos; DELETE FROM emissor_unidades_carregamento');
+  const cliente = db.prepare('INSERT INTO emissor_clientes VALUES (?,?,?,?,?,?,?,?,?)');
+  cliente.run('100', 'MERCADO EXEMPLO MATRIZ (100)', '11.222.333/0001-81', '28 dias', 'Natal', 'RN', '', '', '100');
+  cliente.run('101', 'MERCADO EXEMPLO FILIAL (101)', '11.444.777/0001-61', '28 dias', 'Parnamirim', 'RN', '', '', '100');
+  cliente.run('0', 'ESC JBS SE (0)', '', '', 'CIDADE', 'SE', '', '', '');
+  db.prepare("INSERT INTO emissor_produtos (codigo, descricao, unidade, peso, categoria) VALUES ('9001','CORTE EXEMPLO','kg',20,'cxs')").run();
+  db.prepare("INSERT INTO emissor_unidades_carregamento VALUES ('AAA','PLANTA EXEMPLO','N')").run();
+  reaplicarAjustes(db);
+  conciliarCadastros(db);
+}
+const nomesDoPedido = (db: DatabaseSync, tabela: string, coluna: string) =>
+  (db.prepare(`SELECT ${coluna} AS v FROM ${tabela} ORDER BY 1`).all() as { v: string }[]).map((l) => l.v);
+
+test('loja criada no Cadastros aparece no pedido e sobrevive à importação', () => {
+  const db = bancoDeOrigem();
+  importarDadosExistentes(db);
+  const grupo = db.prepare('SELECT id, codigo FROM cad_clientes LIMIT 1').get() as { id: number; codigo: string };
+
+  criar('lojas', { cliente_id: grupo.id, codigo: '555', nome: 'LOJA NOVA', prazo_padrao: '14 dias', cidade: 'Natal', uf: 'RN' }, db);
+  assert.ok(nomesDoPedido(db, 'emissor_clientes', 'nome_formatado').includes('LOJA NOVA (555)'));
+  assert.equal(doPedido(db, 'LOJA NOVA (555)').prazo_padrao, '14 dias');
+
+  reimportar(db);
+  assert.ok(nomesDoPedido(db, 'emissor_clientes', 'nome_formatado').includes('LOJA NOVA (555)'));
+});
+
+test('loja sem código não entra no pedido', () => {
+  const db = bancoDeOrigem();
+  importarDadosExistentes(db);
+  const grupo = db.prepare('SELECT id FROM cad_clientes LIMIT 1').get() as { id: number };
+  criar('lojas', { cliente_id: grupo.id, nome: 'SEM CODIGO' }, db);
+  assert.ok(!nomesDoPedido(db, 'emissor_clientes', 'nome_formatado').some((n) => n.includes('SEM CODIGO')));
+});
+
+test('loja excluída sai do pedido, não volta na importação e volta ao reativar', () => {
+  const db = bancoDeOrigem();
+  importarDadosExistentes(db);
+  const loja = lojaDe(db, 'MERCADO EXEMPLO FILIAL');
+
+  inativar('lojas', loja.id, db);
+  assert.ok(!nomesDoPedido(db, 'emissor_clientes', 'codigo').includes('101'));
+  reimportar(db);
+  assert.ok(!nomesDoPedido(db, 'emissor_clientes', 'codigo').includes('101'));
+
+  atualizar('lojas', loja.id, { ativo: true }, db);
+  assert.ok(nomesDoPedido(db, 'emissor_clientes', 'codigo').includes('101'));
+});
+
+test('importação não recoloca no pedido o que a planilha deixou de trazer', () => {
+  const db = bancoDeOrigem();
+  importarDadosExistentes(db);
+  db.exec("DELETE FROM emissor_clientes WHERE codigo = '200'");
+  conciliarCadastros(db);
+  assert.ok(!nomesDoPedido(db, 'emissor_clientes', 'codigo').includes('200'));
+});
+
+test('produto e unidade criados ou excluídos no Cadastros valem no pedido', () => {
+  const db = bancoDeOrigem();
+  importarDadosExistentes(db);
+
+  const produto = criar('produtos', { codigo: '7777', descricao: 'PRODUTO NOVO', unidade: 'cx', peso_padrao: 20, categoria: 'CXS' }, db) as { id: number };
+  assert.ok(nomesDoPedido(db, 'emissor_produtos', 'codigo').includes('7777'));
+  assert.equal(produtoDoPedido(db, '7777').peso, 20);
+  reimportar(db);
+  assert.ok(nomesDoPedido(db, 'emissor_produtos', 'codigo').includes('7777'));
+
+  inativar('produtos', produto.id, db);
+  assert.ok(!nomesDoPedido(db, 'emissor_produtos', 'codigo').includes('7777'));
+
+  const unidade = criar('unidades', { sigla: 'ZZZ', nome: 'PLANTA NOVA' }, db) as { id: number };
+  assert.ok(nomesDoPedido(db, 'emissor_unidades_carregamento', 'sigla').includes('ZZZ'));
+  atualizar('unidades', unidade.id, { nome: 'PLANTA RENOMEADA' }, db);
+  assert.ok(nomesDoPedido(db, 'emissor_unidades_carregamento', 'nome').includes('PLANTA RENOMEADA'));
+  inativar('unidades', unidade.id, db);
+  assert.ok(!nomesDoPedido(db, 'emissor_unidades_carregamento', 'sigla').includes('ZZZ'));
+});
+
+test('clientes de código 0 (SEM DESTINO e ESC) ficam fora da conciliação', () => {
+  const db = bancoDeOrigem();
+  importarDadosExistentes(db);
+  const antes = nomesDoPedido(db, 'emissor_clientes', 'nome_formatado');
+  conciliarCadastros(db);
+  assert.deepEqual(nomesDoPedido(db, 'emissor_clientes', 'nome_formatado'), antes);
 });
