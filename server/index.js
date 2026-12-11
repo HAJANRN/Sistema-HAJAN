@@ -61,6 +61,7 @@ import { autenticarUsuario, trocarPropriaSenha } from './usuarios.js';
 import { ehEquipe, podeAcessarApi } from './equipes.js';
 import { criarRouterSincronia } from './sincronia.js';
 import { iniciarCadastros } from './cadastros.js';
+import { alinharUmaVez } from './alinharComCadastro.js';
 import { gravar as gravarEmissor } from './emissorBanco.js';
 import {
   aplicarPesosNasMontagens,
@@ -793,6 +794,12 @@ const server = app.listen(PORT, HOST, () => {
     console.warn('Peças duplicadas não unificadas:', erro.message);
   }
   iniciarCadastros();
+  try {
+    const feito = alinharUmaVez(gravarEmissor(), undefined, undefined, () => backupDoBanco(gravarEmissor()));
+    if (feito) console.log(`Pedido alinhado ao Cadastros base: ${feito.trocas.length} troca(s)`, feito.erros);
+  } catch (erro) {
+    console.warn('Pedido não alinhado ao Cadastros base:', erro.message);
+  }
   try {
     const pesos = aplicarPesosPadrao(gravarEmissor());
     if (pesos) console.log(`Peso padrão por peça aplicado em ${pesos} produto(s) do cadastro`);

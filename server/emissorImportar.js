@@ -7,6 +7,7 @@ import { BACKUP_DIR } from './config.js';
 import { gravar, responderSemBanco } from './emissorBanco.js';
 import { converterPecasSoEmKg, pesoPadraoDaPeca, unificarPecas } from './pesoPecas.js';
 import { reaplicarAjustes } from './cadastroPedido.js';
+import { alinharPedidoComCadastro } from './alinharComCadastro.js';
 import { conciliarCadastros } from './cadastroParaPedido.js';
 import { marcarBaseAlterada } from './versaoBase.js';
 
@@ -402,7 +403,15 @@ router.post('/importar', corpoDaImportacao, async (req, res) => {
       throw erro;
     }
 
-    res.json({ backup, contagens, ignoradas });
+    // o Cadastros base manda: o que a planilha trouxe de diferente dele volta a ser o dele
+    let alinhamento = { trocas: [], erros: [] };
+    try {
+      alinhamento = alinharPedidoComCadastro(db);
+    } catch (erro) {
+      console.error('importação: não consegui alinhar com o Cadastros base:', erro);
+    }
+
+    res.json({ backup, contagens, ignoradas, alinhado: alinhamento.trocas.length, errosAoAlinhar: alinhamento.erros });
   } catch (erro) {
     if (erro.status === 400) return res.status(400).json({ error: erro.message });
     responderErro(res, erro);

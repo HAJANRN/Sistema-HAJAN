@@ -2,10 +2,12 @@
  * Rotas só de Administração e TI (equipes.js barra as demais equipes em /gestao).
  *
  * - GET/PATCH     /api/gestao/cadastro/:tipo/:codigo     cliente ou produto usado no pedido
+ * - POST          /api/gestao/alinhar-cadastros          pedido igual ao Cadastros base ({ simular })
  * - PATCH/DELETE  /api/gestao/emitidos/:numero           renumera ({ numero }) ou exclui
  * - PATCH/DELETE  /api/gestao/cargas/:id                 renumera ({ numero }) ou exclui
  */
 import express from 'express';
+import { alinharPedidoComCadastro } from './alinharComCadastro.js';
 import { lerCadastroDoPedido, salvarCadastroDoPedido } from './cadastroPedido.js';
 import { gravar } from './emissorBanco.js';
 import { excluirCarga, renumerarCarga } from './gestaoCargas.js';
@@ -33,6 +35,8 @@ const eAvisar = (fn) => async (req) => {
 
 router.get('/cadastro/:tipo/:codigo', responder((req) => lerCadastroDoPedido(gravar(), req.params.tipo, req.params.codigo)));
 router.patch('/cadastro/:tipo/:codigo', responder((req) => salvarCadastroDoPedido(gravar(), req.params.tipo, req.params.codigo, req.body ?? {})));
+/** Deixa o pedido igual ao Cadastros base; com { simular: true } só mostra o que mudaria. */
+router.post('/alinhar-cadastros', responder((req) => alinharPedidoComCadastro(gravar(), { simular: req.body?.simular === true })));
 router.patch('/emitidos/:numero', responder((req) => renumerarEmitido(req.params.numero, req.body?.numero)));
 router.delete('/emitidos/:numero', responder((req) => excluirEmitido(req.params.numero)));
 router.patch('/cargas/:id', responder(eAvisar((req) => renumerarCarga(req.params.id, req.body?.numero))));
