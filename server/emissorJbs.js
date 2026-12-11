@@ -204,7 +204,7 @@ const cacheClones = new Map();
  * Pedidos HAJAN já gerados nos últimos `dias`: histórico semanal, planilhas de anotações CXS,
  * clones do banco e o índice de clones da rede (que pode ter sido atualizado depois do banco).
  */
-async function pedidosEmitidos(dias = 90) {
+export async function pedidosEmitidos(dias = 90) {
   const limite = Date.now() - dias * DIA;
   const corte = new Date(limite).toISOString().slice(0, 19);
   const db = ler();

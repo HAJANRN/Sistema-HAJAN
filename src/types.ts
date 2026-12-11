@@ -149,6 +149,8 @@ export interface Order {
   /** Histórico do pedido: texto da equipe e linhas automáticas com data e autor. */
   history?: string | null;
   billing?: OrderBilling | null;
+  /** Transporte do PDF de instrução (caixaria); a nota fiscal, quando existe, vale mais. */
+  instrucaoTransporte?: { transportadora: string | null; motorista: string | null; conferir: string | null } | null;
   updatedAt: string;
   deliveries: Delivery[];
   pendingSync?: boolean;

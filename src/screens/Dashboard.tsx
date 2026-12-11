@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
-import { TransporteCartao } from './TransporteCartao';
+import { TransporteCartao, ouDaInstrucao } from './TransporteCartao';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { CalendarDays, ChevronRight, FileDown, MapPin, Search, SlidersHorizontal, Truck, Weight, X } from 'lucide-react';
 import { db } from '../db';
@@ -1012,8 +1012,9 @@ function OrderCard({
       <TransporteCartao
         placas={order.plates || placasNotas || null}
         instrucao={order.branchInstruction || null}
-        transportadoras={transporte?.transportadoras ?? []}
-        motoristas={transporte?.motoristas ?? []}
+        transportadoras={ouDaInstrucao(transporte?.transportadoras, order.instrucaoTransporte?.transportadora)}
+        motoristas={ouDaInstrucao(transporte?.motoristas, order.instrucaoTransporte?.motorista)}
+        conferir={order.instrucaoTransporte?.conferir ?? null}
       />
       {billing && (
         <p className="billing-line">

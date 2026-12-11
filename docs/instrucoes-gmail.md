@@ -29,6 +29,10 @@ Nenhum pedido é gerado sozinho: você confere e clica em "Gerar pedido" como ho
    - `REMETENTES: ['email-do-leandro@...']`.
 
    Isso fica só no Apps Script, nunca no GitHub.
+
+   **Na primeira vez**, troque `DIAS: 14` por `DIAS: 60`: assim os pedidos que já existem também
+   recebem o transporte. Depois da primeira rodada pode voltar para 14. Cada rodada pega no máximo
+   100 conversas.
 4. Salve, escolha a função **`instalar`** e clique em **Executar**.
 5. O Google pede autorização: Gmail (ler) e Drive (criar arquivos). Autorize com a conta da equipe.
    O aviso "app não verificado" é normal para script próprio: clique em "Avançado" e depois em "Acessar".
@@ -55,6 +59,16 @@ mesmos das notas fiscais.
 - Um PDF que não dá para ler aparece como aviso vermelho, com o nome do arquivo.
 - Se a mesma instrução chegar duas vezes (uma correção, por exemplo), vale o PDF mais novo.
 - O sistema guarda os PDFs por 60 dias.
+
+## Transporte nos pedidos de caixaria
+- O pedido já gerado puxa da instrução a Inst. Filial, as placas, a transportadora e o motorista.
+  Produtos, pesos e datas não mudam.
+- A ligação é pelo número do pedido JBS (pedido gerado pela importação) ou pela Inst. Filial anotada no
+  pedido. Pedido digitado sem nenhum dos dois não é preenchido.
+- O que foi digitado à mão fica; a nota fiscal ou o faturamento, quando chegam, valem mais.
+- O cartão mostra **Conferir** quando vem mais de uma Inst. Filial, transportadora ou motorista, ou
+  placas demais (bitruck, até 18 t: uma; carreta: duas).
+- Atualiza a cada leitura da pasta (15 min).
 
 ## Como desligar
 - No Apps Script, rode a função **`desinstalar`**, que apaga o gatilho.

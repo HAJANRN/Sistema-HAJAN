@@ -202,7 +202,8 @@ export function pdfRecebido(driveId, db = banco()) {
 
 const estado = { configurado: false, sincronizando: false, erro: null, cliente: null, pasta: null };
 
-export function iniciarInstrucoesDrive({ log = console.log } = {}) {
+export function iniciarInstrucoesDrive({ log = console.log, aoSincronizar = null } = {}) {
+  estado.aoSincronizar = aoSincronizar;
   try {
     const pasta = String(process.env.FRIBOI_DRIVE_INSTRUCOES_PASTA ?? '').trim();
     if (!pasta) return;
@@ -231,6 +232,12 @@ export async function sincronizarInstrucoesAgora({ log = console.log } = {}) {
   try {
     const resumo = await sincronizarInstrucoes(estado.cliente, estado.pasta, { log });
     estado.erro = null;
+    // roda mesmo sem PDF novo: o pedido pode ter sido gerado depois de o PDF chegar
+    try {
+      await estado.aoSincronizar?.();
+    } catch (erro) {
+      log(`transporte das instruções: ${erro.message}`);
+    }
     if (resumo.novos) log(`PDFs de instrução do Drive: ${resumo.novos} novo(s), ${resumo.instrucoes} instrução(ões)`);
     return resumo;
   } catch (erro) {
