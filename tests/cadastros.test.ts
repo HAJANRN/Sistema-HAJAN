@@ -211,3 +211,32 @@ test('código 0 é de vários clientes: editar a loja não mexe em nenhum deles'
   const afetados = db.prepare("SELECT count(*) AS n FROM emissor_clientes WHERE prazo_padrao = '99 dias'").get() as { n: number };
   assert.equal(afetados.n, 0);
 });
+
+const produtoDoPedido = (db: DatabaseSync, codigo: string) => ({
+  ...(db.prepare('SELECT descricao, unidade, peso, categoria FROM emissor_produtos WHERE codigo = ?').get(codigo) as object),
+}) as Record<string, unknown>;
+
+test('editar o produto no Cadastros leva descrição, unidade, peso e categoria ao pedido', () => {
+  const db = bancoDeOrigem();
+  importarDadosExistentes(db);
+  const { id } = db.prepare("SELECT id FROM cad_produtos WHERE codigo = '9001'").get() as { id: number };
+
+  atualizar('produtos', id, { descricao: 'CORTE NOVO', unidade: 'pç', peso_padrao: 17.5, categoria: 'PÇS' }, db);
+
+  assert.deepEqual(produtoDoPedido(db, '9001'), { descricao: 'CORTE NOVO', unidade: 'pç', peso: 17.5, categoria: 'PÇS' });
+  db.prepare("UPDATE emissor_produtos SET peso = 20 WHERE codigo = '9001'").run();
+  reaplicarAjustes(db);
+  assert.equal(produtoDoPedido(db, '9001').peso, 17.5);
+});
+
+test('peso zerado no Cadastros não apaga o peso usado no pedido', () => {
+  const db = bancoDeOrigem();
+  importarDadosExistentes(db);
+  const { id } = db.prepare("SELECT id FROM cad_produtos WHERE codigo = '9001'").get() as { id: number };
+
+  atualizar('produtos', id, { peso_padrao: 0, descricao: 'CORTE SEM PESO' }, db);
+
+  const depois = produtoDoPedido(db, '9001');
+  assert.equal(depois.peso, 20);
+  assert.equal(depois.descricao, 'CORTE SEM PESO');
+});
