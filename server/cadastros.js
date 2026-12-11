@@ -518,23 +518,44 @@ export function criar(nome, dados, db = banco(), agora = new Date().toISOString(
   return obter(nome, resultado.lastInsertRowid, db);
 }
 
-/** Campos da loja que os pedidos leem em emissor_clientes. */
-const CAMPOS_DO_PEDIDO = ['prazo_padrao', 'cnpj', 'cidade', 'uf'];
+/** O que os pedidos leem de cada cadastro: coluna do Cadastros → campo do pedido. */
+const DO_PEDIDO = {
+  lojas: {
+    tipo: 'cliente',
+    tabela: 'emissor_clientes',
+    campos: { prazo_padrao: 'prazo_padrao', cnpj: 'cnpj', cidade: 'cidade', uf: 'uf' },
+  },
+  produtos: {
+    tipo: 'produto',
+    tabela: 'emissor_produtos',
+    campos: { descricao: 'descricao', unidade: 'unidade', peso_padrao: 'peso', categoria: 'categoria' },
+  },
+};
+
+/** Peso zerado e unidade vazia não substituem o que o pedido usa para calcular. */
+const serveAoPedido = (campo, valor) => {
+  if (campo === 'peso_padrao') return Number(valor) > 0 && Number(valor) <= 10000;
+  return campo !== 'unidade' || Boolean(valor);
+};
 
 /**
- * Leva ao pedido o que mudou na loja. Só quando o código aponta para um único cliente e uma única
- * loja: "0" é compartilhado por SEM DESTINO e pelos ESC, e gravar por ele mudaria todos.
+ * Leva ao pedido o que mudou no cadastro. Só quando o código aponta para um único registro dos dois
+ * lados: "0" é compartilhado por SEM DESTINO e pelos ESC, e gravar por ele mudaria todos.
  */
-function levarAoPedido(db, antes, depois) {
+function levarAoPedido(db, nome, antes, depois) {
+  const destino = DO_PEDIDO[nome];
+  if (!destino) return;
   const mudancas = Object.fromEntries(
-    CAMPOS_DO_PEDIDO.filter((campo) => (depois[campo] ?? '') !== (antes[campo] ?? '')).map((campo) => [campo, depois[campo] ?? '']),
+    Object.entries(destino.campos)
+      .filter(([campo]) => (depois[campo] ?? '') !== (antes[campo] ?? '') && serveAoPedido(campo, depois[campo]))
+      .map(([campo, noPedido]) => [noPedido, depois[campo] ?? '']),
   );
   const codigo = String(depois.codigo ?? '').trim();
   if (!Object.keys(mudancas).length || !codigo || codigo === '0') return;
-  if (!tabelaExiste(db, 'emissor_clientes')) return;
+  if (!tabelaExiste(db, destino.tabela)) return;
   const quantos = (tabela) => db.prepare(`SELECT COUNT(*) AS n FROM ${tabela} WHERE codigo = ?`).get(codigo).n;
-  if (quantos('emissor_clientes') !== 1 || quantos('cad_clientes_lojas') !== 1) return;
-  salvarCadastroDoPedido(db, 'cliente', codigo, mudancas);
+  if (quantos(destino.tabela) !== 1 || quantos(entidade(nome).tabela) !== 1) return;
+  salvarCadastroDoPedido(db, destino.tipo, codigo, mudancas);
 }
 
 export function atualizar(nome, id, dados, db = banco(), agora = new Date().toISOString()) {
@@ -548,7 +569,7 @@ export function atualizar(nome, id, dados, db = banco(), agora = new Date().toIS
       `UPDATE ${config.tabela} SET ${colunas.map((coluna) => `${coluna} = ?`).join(', ')}, atualizado_em = ? WHERE id = ?`,
     ).run(...Object.values(valores), agora, Number(id));
   }
-  if (nome === 'lojas') levarAoPedido(db, antes, obter(nome, id, db));
+  levarAoPedido(db, nome, antes, obter(nome, id, db));
   return obter(nome, id, db);
 }
 
