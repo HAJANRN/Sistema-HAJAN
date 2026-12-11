@@ -2,8 +2,12 @@ import { useCallback, useEffect, useState } from 'react';
 import { api } from '../../api';
 import {
   diaBr,
+  itensPorCliente,
   nomeTipo,
+  numVeiculo,
+  parteDaCarga,
   quilos,
+  resumoDoDia,
   seloDaCarga,
   textoDaCarga,
   toneladas,
@@ -27,42 +31,97 @@ function Cartao({ carga }: { carga: CargaSugerida }) {
     }
   };
 
+  const { percentual, resto } = parteDaCarga(carga);
+
   return (
     <article className={carga.fecha ? 'sug-carga fecha' : 'sug-carga'}>
       <header className="sug-carga-topo">
         <h4>
-          {carga.unidade} · {nomeTipo(carga.temperatura)}
+          {carga.regiao}
+          <small>Sai da unidade {carga.unidade}</small>
         </h4>
-        <strong className="sug-peso">{toneladas(carga.kg)}</strong>
+        <span className={`sug-selo ${carga.temperatura === 'RESFRIADO' ? 'resfriado' : 'congelado'}`}>
+          {nomeTipo(carga.temperatura)}
+        </span>
       </header>
-      <p className="sug-selos">
-        <span className="sug-selo situacao">{seloDaCarga(carga)}</span>
-        <span className="sug-selo">{carga.regiao}</span>
-        {carga.previsao && <span className="sug-selo">previsão</span>}
-        {carga.outraUnidade && <span className="sug-selo">outra unidade</span>}
-      </p>
+
+      <div className="sug-ocupacao">
+        <p>
+          <strong className="sug-peso">{toneladas(carga.kg)}</strong> nossas, {numVeiculo(carga.capacidade)} de{' '}
+          {toneladas(carga.capacidade)}
+        </p>
+        <div className="sug-barra" aria-hidden="true">
+          <span style={{ width: `${percentual}%` }} />
+        </div>
+        <p className="sug-situacao">
+          <b>{seloDaCarga(carga)}</b>
+          {resto > 0 && `: sobram ${toneladas(resto)} para eles`}
+        </p>
+      </div>
+
+      {(carga.previsao || carga.outraUnidade) && (
+        <ul className="sug-avisos">
+          {carga.previsao && <li>Previsão: o estoque dessa data ainda não foi informado.</li>}
+          {carga.outraUnidade && <li>Os pedidos atuais da HAJAN não usam essa unidade: confirme antes.</li>}
+        </ul>
+      )}
+
       <ul className="sug-itens">
-        {carga.itens.map((i) => (
-          <li key={`${i.numero}-${i.codigo}`}>
-            <span>
-              <b>{i.cliente}</b> {i.descricao} ({i.codigo})
-            </span>
-            <span className="sug-kg">{quilos(i.kg)}</span>
+        {itensPorCliente(carga.itens).map((grupo) => (
+          <li key={grupo.cliente} className="sug-cliente">
+            <p>
+              <b>{grupo.cliente}</b>
+              <b className="sug-kg">{quilos(grupo.kg)}</b>
+            </p>
+            <ul>
+              {grupo.itens.map((i) => (
+                <li key={`${i.numero}-${i.codigo}`}>
+                  <span>
+                    {i.descricao} <small>pedido {i.numero}, código {i.codigo}</small>
+                  </span>
+                  <span className="sug-kg">{quilos(i.kg)}</span>
+                </li>
+              ))}
+            </ul>
           </li>
         ))}
       </ul>
       <button type="button" className="btn ghost small" onClick={() => void copiar()}>
-        {copiado === 'sim' ? 'Copiado' : copiado === 'falhou' ? 'Não consegui copiar' : 'Copiar'}
+        {copiado === 'sim' ? 'Copiado' : copiado === 'falhou' ? 'Não consegui copiar' : 'Copiar para pedir a carga'}
       </button>
     </article>
   );
 }
 
-function Fora({ titulo, pedidos }: { titulo: string; pedidos: PedidoFora[] }) {
+/** Explicação para quem não é de tecnologia. Começa aberta e a pessoa pode recolher. */
+function ComoLer() {
+  return (
+    <details className="sug-como" open>
+      <summary>Como ler esta tela</summary>
+      <p>
+        Um caminhão leva <b>pedidos nossos e de outros representantes</b>. Aqui aparece só a <b>nossa parte</b>: os
+        pedidos HAJAN que ainda esperam uma unidade (frigorífico) e têm carne no estoque.
+      </p>
+      <div className="sug-legenda">
+        <span><i className="nossa" /> Pedidos nossos</span>
+        <span><i className="outros" /> Espaço para outros representantes</span>
+      </div>
+      <ol>
+        <li>Veja a data de embarque, começando pela mais próxima.</li>
+        <li>Cada quadro é uma carga sugerida: para onde vai, de onde sai e quem são os clientes.</li>
+        <li>Toque em "Copiar para pedir a carga" e cole no WhatsApp ou no e-mail.</li>
+      </ol>
+      <p>É só uma sugestão: nada é reservado nem alterado no sistema da JBS.</p>
+    </details>
+  );
+}
+
+function Fora({ titulo, explicacao, pedidos }: { titulo: string; explicacao: string; pedidos: PedidoFora[] }) {
   if (!pedidos.length) return null;
   return (
     <section className="sug-bloco">
       <h3>{titulo}</h3>
+      <p className="hint">{explicacao}</p>
       <ul className="sug-itens">
         {pedidos.map((p) => (
           <li key={p.numero}>
@@ -105,7 +164,7 @@ export function CargasSugeridas() {
     setErro(null);
     try {
       const r = await api.pedidosPdfEnviar(arquivo);
-      setAviso(r.salvo ? `PDF lido: ${r.mtz} pedidos em MTZ.` : 'Esse PDF é mais antigo que o atual; nada mudou.');
+      setAviso(r.salvo ? `PDF lido: ${r.mtz} pedidos esperando unidade.` : 'Esse PDF é mais antigo que o atual; nada mudou.');
       await carregar();
     } catch (cause) {
       setErro(mensagem(cause, 'não consegui enviar o PDF'));
@@ -121,12 +180,12 @@ export function CargasSugeridas() {
     <section className="sug" aria-label="Sugestões de carga">
       <div className="sug-topo">
         <p>
-          {dados?.pedidos ? `Pedidos impressos em ${horaBr(dados.pedidos.impressoEm)}` : 'Sem pedidos'}
+          {dados?.pedidos ? `Lista de pedidos de ${horaBr(dados.pedidos.impressoEm)}` : 'Sem lista de pedidos'}
           {' · '}
-          {dados?.estoque ? `Estoque recebido em ${horaBr(dados.estoque.recebidoEm)}` : 'sem estoque'}
+          {dados?.estoque ? `Estoque de ${horaBr(dados.estoque.recebidoEm)}` : 'sem estoque'}
         </p>
         <label className="btn ghost small">
-          {enviando ? 'Enviando…' : 'Enviar PDF'}
+          {enviando ? 'Enviando…' : 'Enviar PDF de pedidos'}
           <input
             type="file"
             accept="application/pdf,.pdf"
@@ -139,6 +198,8 @@ export function CargasSugeridas() {
           />
         </label>
       </div>
+
+      <ComoLer />
 
       {erro && (
         <p className="alert" role="alert">
@@ -157,14 +218,21 @@ export function CargasSugeridas() {
       {dados && !dados.estoque && (
         <p className="hint">Ainda não há estoque. Ele entra pelo e-mail, ou envie a planilha na aba Estoque.</p>
       )}
-      {pronto && !datas.length && <p className="hint">Nenhum pedido em MTZ no último PDF.</p>}
+      {pronto && !datas.length && <p className="hint">Nenhum pedido esperando unidade no último PDF.</p>}
 
       {datas.map((data) => {
         const cargas = dados!.cargas.filter((c) => c.embarque === data);
         const faltas = dados!.faltas.filter((f) => f.embarque === data);
+        const resumo = resumoDoDia(cargas, faltas);
         return (
           <section className="sug-bloco" key={data}>
-            <h3>Embarque {diaBr(data)}</h3>
+            <div className="sug-data">
+              <h3>Embarque {diaBr(data)}</h3>
+              <p>
+                {resumo.cargas === 1 ? '1 carga' : `${resumo.cargas} cargas`} · {toneladas(resumo.kg)} nossas
+                {resumo.falta > 0 && ` · ${toneladas(resumo.falta)} sem estoque`}
+              </p>
+            </div>
             <div className="sug-grade">
               {cargas.map((c, i) => (
                 <Cartao key={`${c.unidade}-${c.regiao}-${c.temperatura}-${i}`} carga={c} />
@@ -172,7 +240,7 @@ export function CargasSugeridas() {
             </div>
             {faltas.length > 0 && (
               <details className="sug-faltas" open={!cargas.length}>
-                <summary>Faltam {toneladas(faltas.reduce((a, f) => a + f.kg, 0))} sem estoque para esta data</summary>
+                <summary>{toneladas(resumo.falta)} dos nossos pedidos ainda sem carne no estoque (ver quais)</summary>
                 <ul className="sug-itens">
                   {faltas.map((f) => (
                     <li key={`${f.numero}-${f.codigo}`}>
@@ -191,8 +259,16 @@ export function CargasSugeridas() {
 
       {pronto && (
         <>
-          <Fora titulo="Sem filial (fora da conta)" pedidos={dados.semFilial} />
-          <Fora titulo="Conferir (fora da conta)" pedidos={dados.conferir} />
+          <Fora
+            titulo="Pedidos com a unidade em branco"
+            explicacao="No PDF o campo da unidade veio vazio, por isso não entraram nas cargas acima."
+            pedidos={dados.semFilial}
+          />
+          <Fora
+            titulo="Pedidos para conferir à mão"
+            explicacao="O sistema não conseguiu ler com segurança, por isso não entraram nas cargas acima."
+            pedidos={dados.conferir}
+          />
         </>
       )}
     </section>
