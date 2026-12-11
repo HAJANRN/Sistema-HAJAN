@@ -5,6 +5,7 @@
  */
 
 import { aplicarNosPedidos, clonesEmAndamento } from './cadastroNosPedidos.js';
+import { marcarBaseAlterada } from './versaoBase.js';
 
 const erro = (mensagem, status = 400) => Object.assign(new Error(mensagem), { status, publico: true });
 
@@ -139,6 +140,7 @@ export function salvarCadastroDoPedido(db, tipo, codigo, dados, agora = new Date
     throw e;
   }
   const depois = lerCadastroDoPedido(db, tipo, codigo);
+  marcarBaseAlterada();
   levarAosPedidos(db, tipo, atual, depois, mudancas);
   return depois;
 }

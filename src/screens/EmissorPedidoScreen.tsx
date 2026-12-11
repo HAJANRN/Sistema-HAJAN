@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useReducer, useRef, useState } from 'react';
 import { api, type CadastroDoPedido } from '../api';
 import { estadoInicial, reduzir } from '../emissor/estado';
+import { mudancasDaBase, usaNoPedido } from '../emissor/baseViva';
 import type { BaseEmissor, PedidoDaMontagem } from '../emissor/tipos';
 import { Clonagem } from './emissor/Clonagem';
 import { DadosGerais } from './emissor/DadosGerais';
@@ -9,6 +10,9 @@ import { GerarPedido } from './emissor/GerarPedido';
 import { ImportarJbs } from './emissor/ImportarJbs';
 import { PainelCredito } from './emissor/PainelCredito';
 import { ResumoCarga } from './emissor/ResumoCarga';
+
+/** De quanto em quanto tempo a tela aberta pergunta se o cadastro mudou. */
+const INTERVALO_BASE_MS = 20_000;
 
 interface Props {
   /** Carga fechada na Montagem PÇS: entra no formulário uma vez e o App a descarta. */
@@ -126,13 +130,46 @@ function Formulario({
       try {
         const nova = { ...(await api.emissorBase()), proximoNumero: base.proximoNumero };
         onBase(nova);
-        dispatch({ tipo: 'cadastroAlterado', base: nova, entidade, codigo: depois.codigo, mudou });
+        dispatch({ tipo: 'cadastroAlterado', base: nova, entidade, codigo: depois.codigo, mudou, antes });
       } catch {
         dispatch({ tipo: 'aviso', texto: 'Cadastro salvo, mas não consegui reler a lista: recarregue a página.' });
       }
     },
     [base.proximoNumero, onBase],
   );
+
+  // Cadastro alterado por qualquer pessoa: relê a base sozinho e leva a mudança ao pedido em digitação.
+  const baseAtual = useRef(base);
+  baseAtual.current = base;
+  const estadoAtual = useRef(estado);
+  estadoAtual.current = estado;
+  useEffect(() => {
+    let lendo = false;
+    const verificar = async () => {
+      if (lendo || document.visibilityState !== 'visible') return;
+      lendo = true;
+      try {
+        const { versao } = await api.emissorBaseVersao();
+        if (!versao || versao === baseAtual.current.versao) return;
+        const nova = { ...(await api.emissorBase()), proximoNumero: baseAtual.current.proximoNumero };
+        const mudancas = mudancasDaBase(baseAtual.current, nova);
+        onBase(nova);
+        if (!mudancas.length) dispatch({ tipo: 'cadastroAlterado', base: nova, entidade: 'cliente', codigo: '', mudou: {} });
+        for (const m of mudancas) {
+          dispatch({ tipo: 'cadastroAlterado', base: nova, entidade: m.entidade, codigo: m.codigo, mudou: m.mudou, antes: m.antes });
+        }
+        if (mudancas.some((m) => usaNoPedido(estadoAtual.current, m))) {
+          dispatch({ tipo: 'aviso', texto: 'Cadastro atualizado por outra pessoa: o pedido em digitação já está com os dados novos.' });
+        }
+      } catch {
+        // sem resposta agora: tenta de novo no próximo ciclo
+      } finally {
+        lendo = false;
+      }
+    };
+    const relogio = window.setInterval(() => void verificar(), INTERVALO_BASE_MS);
+    return () => window.clearInterval(relogio);
+  }, [onBase]);
 
   // A carga da montagem entra como um clone: número, A/C, local e unidade continuam os do
   // formulário (próximo número da série); entregas, produtos, preços e datas vêm da montagem.

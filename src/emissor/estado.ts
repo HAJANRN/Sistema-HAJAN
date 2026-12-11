@@ -53,6 +53,8 @@ export type Acao =
       entidade: 'cliente' | 'produto';
       codigo: string;
       mudou: Record<string, string | number>;
+      /** Valores de antes: só a linha que ainda usava o valor antigo acompanha a mudança. */
+      antes?: Record<string, string | number>;
     }
   | { tipo: 'limparAvisos' };
 
@@ -336,23 +338,30 @@ function cadastroAlterado(estado: Estado, acao: Extract<Acao, { tipo: 'cadastroA
     if (mudou.prazo_padrao === undefined) return { ...estado, base };
     const nomes = new Set(base.clientes.filter((c) => c.codigo === codigo).map((c) => c.nome));
     const prazo = String(mudou.prazo_padrao);
+    const prazoAntigo = acao.antes?.prazo_padrao === undefined ? null : String(acao.antes.prazo_padrao).trim();
+    const seguia = (p: ProdutoForm) => prazoAntigo === null || p.prazo.trim() === prazoAntigo;
     return {
       ...estado,
       base,
       entregas: estado.entregas.map((e) =>
-        nomes.has(e.cliente) ? { ...e, produtos: e.produtos.map((p) => ({ ...p, prazo })) } : e,
+        nomes.has(e.cliente) ? { ...e, produtos: e.produtos.map((p) => (seguia(p) ? { ...p, prazo } : p)) } : e,
       ),
     };
   }
   const produto = produtoDoCatalogoPorCodigo(base, codigo);
   if (!produto) return { ...estado, base };
+  const antes = acao.antes;
   const atualizar = (p: ProdutoForm): ProdutoForm => {
     if (p.codigo !== codigo) return p;
-    const unidade = mudou.unidade === undefined ? p.unidade : produto.unidade;
-    const mudouPeso = mudou.unidade !== undefined || mudou.peso !== undefined;
+    // com `antes`, a linha só acompanha o que ainda estava igual ao cadastro antigo
+    const seguiaPeso =
+      !antes || (p.unidade === String(antes.unidade ?? p.unidade) && p.peso === pesoDoCatalogo(Number(antes.peso ?? p.peso), p.unidade));
+    const seguiaDescricao = !antes || antes.descricao === undefined || p.descricao === antes.descricao;
+    const unidade = mudou.unidade === undefined || !seguiaPeso ? p.unidade : produto.unidade;
+    const mudouPeso = seguiaPeso && (mudou.unidade !== undefined || mudou.peso !== undefined);
     return {
       ...p,
-      descricao: mudou.descricao === undefined ? p.descricao : produto.descricao,
+      descricao: mudou.descricao === undefined || !seguiaDescricao ? p.descricao : produto.descricao,
       unidade,
       peso: mudouPeso ? pesoDoCatalogo(produto.peso, unidade) : p.peso,
     };

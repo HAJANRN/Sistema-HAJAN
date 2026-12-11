@@ -8,6 +8,7 @@ import { gravar, responderSemBanco } from './emissorBanco.js';
 import { converterPecasSoEmKg, pesoPadraoDaPeca, unificarPecas } from './pesoPecas.js';
 import { reaplicarAjustes } from './cadastroPedido.js';
 import { conciliarCadastros } from './cadastroParaPedido.js';
+import { marcarBaseAlterada } from './versaoBase.js';
 
 export const router = express.Router();
 
@@ -391,6 +392,7 @@ router.post('/importar', corpoDaImportacao, async (req, res) => {
       // o que foi criado, excluído ou reativado no Cadastros base também continua valendo
       conciliarCadastros(db);
       db.exec('COMMIT');
+      marcarBaseAlterada();
     } catch (erro) {
       try {
         db.exec('ROLLBACK');
