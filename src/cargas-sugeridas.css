@@ -10,18 +10,48 @@
 .sug-bloco h3 { margin: 0; font-size: 15px; }
 .sug-grade { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr)); gap: 12px; align-items: start; }
 .sug-carga { display: grid; gap: 8px; min-width: 0; padding: 14px; background: var(--surface); border: 1px solid var(--line-strong); border-radius: var(--radius-sm); }
+.sug-como { padding: 12px 14px; background: var(--blue-soft); border-radius: var(--radius-sm); font-size: 13.5px; line-height: 1.5; color: var(--ink-2); }
+.sug-como summary { cursor: pointer; font-weight: 700; color: var(--blue-deep); }
+.sug-como p { margin: 8px 0 0; max-width: 70ch; }
+.sug-como ol { margin: 8px 0 0; padding-left: 20px; }
+.sug-legenda { display: flex; flex-wrap: wrap; gap: 6px 18px; margin-top: 8px; }
+.sug-legenda span { display: inline-flex; align-items: center; gap: 6px; }
+.sug-legenda i { width: 28px; height: 12px; border-radius: 4px; border: 1px solid var(--line-strong); }
+.sug-legenda .nossa { background: var(--blue); border-color: var(--blue); }
+.sug-legenda .outros,
+.sug-barra { background: repeating-linear-gradient(45deg, var(--surface-3) 0 5px, var(--surface) 5px 10px); }
+
+.sug-data { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; padding-bottom: 6px; border-bottom: 2px solid var(--line-strong); }
+.sug-data p { margin: 0; font-size: 13px; color: var(--muted); }
+
 .sug-carga.fecha { border-color: var(--ok); }
-.sug-carga-topo { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
-.sug-carga-topo h4 { margin: 0; font-size: 14px; }
-.sug-peso { font-size: 20px; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.sug-selos { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; }
-.sug-selo { padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 600; border: 1px solid var(--line-strong); background: var(--surface-2); color: var(--ink-2); }
-.sug-selo.situacao { background: var(--warn-soft); color: #8a5309; border-color: #ecd4a6; }
-.sug-carga.fecha .sug-selo.situacao { background: var(--ok-soft); color: #145c33; border-color: #b9e2c8; }
-.sug-itens { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; font-size: 12px; }
-.sug-itens li { display: flex; justify-content: space-between; gap: 12px; padding-top: 4px; border-top: 1px solid var(--line); }
-.sug-itens li span:first-child { min-width: 0; overflow-wrap: anywhere; }
+.sug-carga-topo { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.sug-carga-topo h4 { margin: 0; font-size: 16px; }
+.sug-carga-topo small { display: block; font-size: 12px; font-weight: 500; color: var(--muted); }
+.sug-selo { padding: 3px 10px; border-radius: 999px; font-size: 11.5px; font-weight: 700; white-space: nowrap; }
+.sug-selo.congelado { background: var(--blue-soft); color: var(--blue-deep); }
+.sug-selo.resfriado { background: var(--caixaria-soft); color: var(--caixaria); }
+
+.sug-ocupacao { display: grid; gap: 6px; }
+.sug-ocupacao p { margin: 0; font-size: 12.5px; color: var(--ink-2); }
+.sug-peso { font-size: 22px; font-variant-numeric: tabular-nums; color: var(--ink); }
+.sug-barra { height: 14px; overflow: hidden; border: 1px solid var(--line-strong); border-radius: 999px; }
+.sug-barra span { display: block; height: 100%; background: var(--blue); }
+.sug-carga.fecha .sug-situacao b { color: var(--ok); }
+.sug-avisos { margin: 0; padding: 8px 10px; list-style: none; font-size: 12px; background: var(--warn-soft); color: #8a5309; border-radius: var(--radius-sm); }
+
+.sug-itens { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; font-size: 12.5px; }
+.sug-itens > li:not(.sug-cliente),
+.sug-cliente { padding-top: 6px; border-top: 1px solid var(--line); }
+.sug-itens > li:not(.sug-cliente),
+.sug-cliente > p,
+.sug-cliente li { display: flex; justify-content: space-between; gap: 12px; }
+.sug-cliente > p { margin: 0; }
+.sug-cliente ul { display: grid; gap: 2px; margin: 2px 0 0; padding: 0; list-style: none; color: var(--ink-2); }
+.sug-cliente small { color: var(--muted); }
+.sug-itens span:first-child,
+.sug-cliente > p b:first-child { min-width: 0; overflow-wrap: anywhere; }
 .sug-kg { white-space: nowrap; font-variant-numeric: tabular-nums; }
 .sug-carga .btn { justify-self: start; }
-.sug-faltas summary { cursor: pointer; font-size: 12.5px; font-weight: 600; color: var(--bad); }
+.sug-faltas summary { cursor: pointer; font-size: 13px; font-weight: 600; color: var(--bad); }
 .sug-faltas .sug-itens { margin-top: 8px; }

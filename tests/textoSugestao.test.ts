@@ -1,6 +1,15 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { seloDaCarga, textoDaCarga, toneladas, type CargaSugerida } from '../src/cargas/textoSugestao.ts';
+import {
+  itensPorCliente,
+  numVeiculo,
+  parteDaCarga,
+  resumoDoDia,
+  seloDaCarga,
+  textoDaCarga,
+  toneladas,
+  type CargaSugerida,
+} from '../src/cargas/textoSugestao.ts';
 
 const carga: CargaSugerida = {
   embarque: '2026-12-10',
@@ -14,6 +23,7 @@ const carga: CargaSugerida = {
   outraUnidade: false,
   itens: [{ numero: '123', cliente: 'CLIENTE TESTE', codigo: '40', descricao: 'COXAO MOLE RESFRIADO', kg: 16000 }],
 };
+const parcial: CargaSugerida = { ...carga, fecha: false, kg: 7600 };
 
 test('texto da carga para pedir a alocação', () => {
   const texto = textoDaCarga(carga);
@@ -22,11 +32,40 @@ test('texto da carga para pedir a alocação', () => {
   }
   assert.ok(!texto.includes('previsão'));
   assert.match(textoDaCarga({ ...carga, previsao: true }), /previsão/);
+  assert.match(textoDaCarga(parcial), /As outras 8,4 t ficam para outros representantes/);
+  assert.equal(numVeiculo(16000), 'num caminhão');
+  assert.equal(numVeiculo(28000), 'numa carreta');
 });
 
-test('selo da carga', () => {
-  assert.equal(seloDaCarga(carga), 'Fecha caminhão');
-  assert.equal(seloDaCarga({ ...carga, capacidade: 28000, kg: 28000 }), 'Fecha carreta');
-  assert.equal(seloDaCarga({ ...carga, fecha: false, kg: 7600 }), 'Incompleta, faltam 8,4 t');
+test('selo diz se os nossos pedidos enchem o veículo ou se ele é dividido', () => {
+  assert.equal(seloDaCarga(carga), 'Nossos pedidos enchem o caminhão');
+  assert.equal(seloDaCarga({ ...carga, capacidade: 28000, kg: 28000 }), 'Nossos pedidos enchem a carreta');
+  assert.equal(seloDaCarga(parcial), 'Carga dividida com outros representantes');
   assert.equal(toneladas(16000), '16,0 t');
+});
+
+test('parte da carga que é nossa e quanto sobra', () => {
+  assert.deepEqual(parteDaCarga(parcial), { percentual: 48, resto: 8400 });
+  assert.deepEqual(parteDaCarga(carga), { percentual: 100, resto: 0 });
+});
+
+test('itens juntos por cliente, com o total de cada um', () => {
+  const item = carga.itens[0]!;
+  const grupos = itensPorCliente([
+    { ...item, kg: 1000 },
+    { ...item, cliente: 'OUTRO', kg: 500 },
+    { ...item, numero: '124', kg: 200 },
+  ]);
+  assert.deepEqual(
+    grupos.map((g) => [g.cliente, g.kg, g.itens.length]),
+    [
+      ['CLIENTE TESTE', 1200, 2],
+      ['OUTRO', 500, 1],
+    ],
+  );
+});
+
+test('resumo do dia soma o que está nas cargas e o que ficou de fora', () => {
+  const falta = { ...carga.itens[0]!, embarque: '2026-12-10', kg: 300 };
+  assert.deepEqual(resumoDoDia([carga, parcial], [falta]), { cargas: 2, kg: 23600, falta: 300 });
 });
