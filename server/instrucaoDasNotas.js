@@ -36,6 +36,25 @@ function agruparNotas(notas) {
 // O número se repete entre séries e unidades; só as revisões (mesmo tipo e unidade) são o mesmo pedido.
 const chaveDoPedido = (p) => `${p.type}|${p.number}|${p.route}`;
 
+/**
+ * Placas das notas de cada Inst. Filial, para o pedido que já tem a instrução anotada (à mão ou
+ * confirmada pela sugestão): a instrução vale mesmo quando as notas trazem cliente a mais.
+ * @returns {Map<string, string>} dígitos da instrução (sem zeros à esquerda) -> placas.
+ */
+export function placasPorInstrucao(notas) {
+  const mapa = new Map();
+  for (const [inst, grupo] of agruparNotas(notas)) {
+    if (grupo.placas.size) mapa.set(String(Number(inst)), [...grupo.placas].join(' / '));
+  }
+  return mapa;
+}
+
+/** Placas da instrução anotada num pedido, ou null. */
+export function placasDaInstrucaoAnotada(mapa, instrucao) {
+  const digitos = soDigitos(instrucao);
+  return digitos ? (mapa.get(String(Number(digitos))) ?? null) : null;
+}
+
 /** Melhor pedido para uma instrução, ou null se não houver ou empatar. */
 function melhorPedido(grupo, pedidos, nomesPorPedido, casar) {
   const clientes = [...grupo.clientes];

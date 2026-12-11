@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import { lerTransporte, transporteDoPedido } from './transporteInstrucao.js';
 import { sugerirInstrucoes } from './sugestaoInstrucao.js';
-import { instrucoesPelasNotas } from './instrucaoDasNotas.js';
+import { instrucoesPelasNotas, placasDaInstrucaoAnotada, placasPorInstrucao } from './instrucaoDasNotas.js';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { DB_FILE } from './config.js';
@@ -1200,6 +1200,20 @@ function instrucoesDasNotasDrive(orders, usadas) {
   }
 }
 
+/** Placas das notas de cada instrução filial (60 dias), para pedidos que já têm a instrução anotada. */
+function placasDasNotasPorInstrucao() {
+  try {
+    const notas = db
+      .prepare(`SELECT inst_filial, emissao, destinatario, placa_veiculo FROM notas_drive
+        WHERE COALESCE(situacao, '') <> 'cancelada' AND inst_filial IS NOT NULL AND emissao >= date('now', '-60 days')`)
+      .all();
+    return placasPorInstrucao(notas.map((n) => ({ ...n, destinatario: n.destinatario ?? '-' })));
+  } catch (erro) {
+    if (/no such table/i.test(String(erro?.message))) return new Map();
+    throw erro;
+  }
+}
+
 /** Transporte da instrução de cada pedido de caixaria; null para os demais. */
 function transporteDasInstrucoes() {
   const linhas = lerTransporte(db);
@@ -1261,6 +1275,7 @@ export function refreshAutoFields() {
     new Set([...billingByOrder.values()].map(instructionTextOf).filter(Boolean)),
   );
   const daInstrucaoDe = transporteDasInstrucoes();
+  const placasDasNotas = placasDasNotasPorInstrucao();
   let changed = false;
   db.exec('BEGIN');
   try {
@@ -1269,10 +1284,13 @@ export function refreshAutoFields() {
       const daInstrucao = daInstrucaoDe(order);
       const daNota = pelasNotas.get(order.id);
       // nota e faturamento valem mais que a instrução: são o que de fato carregou
+      const desiredInstruction = instructionTextOf(billing) ?? daNota?.instrucao ?? daInstrucao?.instrucao ?? null;
+      // por último, a instrução já anotada no pedido (à mão ou confirmada pela sugestão)
       const desiredPlates = billing?.plates?.length
         ? billing.plates.join(', ')
-        : (daNota?.placas ?? (daInstrucao?.placas.join(', ') || null));
-      const desiredInstruction = instructionTextOf(billing) ?? daNota?.instrucao ?? daInstrucao?.instrucao ?? null;
+        : (daNota?.placas ??
+          (daInstrucao?.placas.join(', ') || null) ??
+          placasDaInstrucaoAnotada(placasDasNotas, desiredInstruction ?? order.branch_instruction));
 
       let plates = order.plates;
       let platesAuto = order.plates_auto;
