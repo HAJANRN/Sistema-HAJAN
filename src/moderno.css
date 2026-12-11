@@ -981,3 +981,9 @@
 .sem-instrucao small { color: var(--muted); }
 .filtro-sem-instrucao { min-height: 36px; padding: 0 12px; border-radius: 999px; border: 1px solid #eec4c0; background: var(--surface); color: #7d1f16; font: inherit; font-size: 12.5px; font-weight: 700; cursor: pointer; }
 .filtro-sem-instrucao[aria-pressed='true'] { background: var(--bad); border-color: var(--bad); color: #fff; }
+
+/* E-mail de atraso, aberto pelo cartão da carga */
+.email-atraso { width: min(640px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); overflow: auto; padding: 0; border: 1px solid var(--line); border-radius: var(--radius); }
+.email-atraso .email-carro { margin: 0; border: 0; }
+.email-atraso select { padding: 8px 10px; border: 1px solid var(--line-strong); border-radius: 9px; background: var(--surface); color: var(--ink); font: inherit; font-size: 13px; }
+.order-card footer .abrir-atraso { margin-right: auto; background: none; border: 0; padding: 0; color: var(--blue); font: inherit; font-size: 12.5px; font-weight: 600; cursor: pointer; }
