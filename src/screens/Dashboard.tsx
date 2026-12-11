@@ -35,6 +35,8 @@ import {
   todayISO,
   weekdayShort,
 } from '../utils';
+import { contarSemInstrucao, faltaInstrucao } from '../semInstrucao';
+import { SemInstrucao } from './SemInstrucao';
 import { mesDe, mesesComPedidos, rotuloMes } from '../filtros';
 import { FiltroMes } from './FiltroMes';
 import { FiltroPesquisavel } from './FiltroPesquisavel';
@@ -68,6 +70,7 @@ export function Dashboard({ date, onDateChange, onOpenOrder, onShowImport, offli
   const [query, setQuery] = useState('');
   const [client, setClient] = useState<string | null>(null);
   const [product, setProduct] = useState<string | null>(null);
+  const [soSemInstrucao, setSoSemInstrucao] = useState(false);
   /** Mês escolhido (AAAA-MM): mostra todos os pedidos com entrega naquele mês. */
   const [mes, setMes] = useState<string | null>(null);
   const stripRef = useRef<HTMLDivElement | null>(null);
@@ -132,7 +135,8 @@ export function Dashboard({ date, onDateChange, onOpenOrder, onShowImport, offli
 
   /** Escolher um mês mostra o mês inteiro (visão "Tudo"); Semana e Dia limpam o mês. */
   /** Quantos filtros estão ligados (tipo, situação, mês, cliente, produto, pesquisa). */
-  const filtrosAtivos = [filter !== 'all', situation !== null, mes !== null, client !== null, product !== null, query.trim() !== ''].filter(Boolean).length;
+  const filtrosAtivos = [filter !== 'all', situation !== null, mes !== null, client !== null, product !== null, query.trim() !== '', soSemInstrucao].filter(Boolean).length;
+  const totalSemInstrucao = useMemo(() => contarSemInstrucao(allOrders ?? []), [allOrders]);
 
   const escolherMes = (novo: string | null) => {
     setMes(novo);
@@ -154,6 +158,7 @@ export function Dashboard({ date, onDateChange, onOpenOrder, onShowImport, offli
     const term = query.trim().toLowerCase();
     return list.filter((order) => {
       if (filter !== 'all' && order.type !== filter) return false;
+      if (soSemInstrucao && !faltaInstrucao(order)) return false;
       if (product && !order.deliveries.some((delivery) => deliveryHasProduct(delivery, product)))
         return false;
       if (situation && isFinalizado(order) !== (situation === 'finalizado')) return false;
@@ -181,7 +186,7 @@ export function Dashboard({ date, onDateChange, onOpenOrder, onShowImport, offli
         .toLowerCase();
       return haystack.includes(term);
     });
-  }, [periodOrders, filter, situation, query, view, product]);
+  }, [periodOrders, filter, situation, query, view, product, soSemInstrucao]);
 
   /** O seletor lista os clientes das entregas do período que está na tela. */
   const clientNames = useMemo(() => {
@@ -308,6 +313,7 @@ export function Dashboard({ date, onDateChange, onOpenOrder, onShowImport, offli
     query.trim() !== '' ||
     client !== null ||
     product !== null ||
+    soSemInstrucao ||
     mes !== null;
 
   const productName = selectedProduct ? selectedProduct.label.replace(/^[^·]*·\s*/, '') : null;
@@ -671,6 +677,21 @@ export function Dashboard({ date, onDateChange, onOpenOrder, onShowImport, offli
               contagem: option.count,
             }))}
           />
+          {(totalSemInstrucao > 0 || soSemInstrucao) && (
+            <button
+              type="button"
+              className="filtro-sem-instrucao"
+              aria-pressed={soSemInstrucao}
+              onClick={() => {
+                // eles podem estar em qualquer data: mostra tudo
+                if (!soSemInstrucao) escolherVisao('all');
+                if (!soSemInstrucao) setMes(null);
+                setSoSemInstrucao(!soSemInstrucao);
+              }}
+            >
+              Sem instrução ({totalSemInstrucao})
+            </button>
+          )}
           {filtrosAtivos > 0 && (
             <button
               type="button"
@@ -682,6 +703,7 @@ export function Dashboard({ date, onDateChange, onOpenOrder, onShowImport, offli
                 setClient(null);
                 setProduct(null);
                 setQuery('');
+                setSoSemInstrucao(false);
               }}
             >
               <X size={14} aria-hidden="true" />
@@ -1016,6 +1038,7 @@ function OrderCard({
         motoristas={ouDaInstrucao(transporte?.motoristas, order.instrucaoTransporte?.motorista)}
         conferir={order.instrucaoTransporte?.conferir ?? null}
       />
+      <SemInstrucao order={order} />
       {billing && (
         <p className="billing-line">
           <span className="field-label">Faturamento</span>

@@ -971,3 +971,13 @@
 .pedido-acoes { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
 .pedido-acoes .alert { flex-basis: 100%; }
 .emissor-cadastros { display: flex; flex-wrap: wrap; gap: 14px; margin: 6px 0; font-size: 12px; color: var(--muted); }
+
+/* Caixaria sem Inst. Filial: aviso no cartão e filtro na barra. */
+.sem-instrucao { display: grid; gap: 6px; padding: 8px 10px; border-radius: var(--radius-sm); border: 1px solid #eec4c0; background: var(--bad-soft); color: #7d1f16; font-size: 12.5px; }
+.sem-instrucao p { margin: 0; }
+.sem-instrucao ul { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.sem-instrucao li { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.sem-instrucao li span { display: grid; min-width: 0; overflow-wrap: anywhere; color: var(--ink); }
+.sem-instrucao small { color: var(--muted); }
+.filtro-sem-instrucao { min-height: 36px; padding: 0 12px; border-radius: 999px; border: 1px solid #eec4c0; background: var(--surface); color: #7d1f16; font: inherit; font-size: 12.5px; font-weight: 700; cursor: pointer; }
+.filtro-sem-instrucao[aria-pressed='true'] { background: var(--bad); border-color: var(--bad); color: #fff; }
