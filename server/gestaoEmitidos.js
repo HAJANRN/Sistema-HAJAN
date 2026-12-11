@@ -135,7 +135,7 @@ export function excluirEmitido(entrada, db = gravar()) {
 }
 
 /** Refaz o PDF a partir do clone, com o número que estiver nele. */
-async function pdfDoClone(db, clone) {
+export async function pdfDoClone(db, clone) {
   const catalogo = new Map(db.prepare('SELECT codigo, categoria FROM emissor_produtos').all().map((p) => [String(p.codigo), p.categoria]));
   const clientes = new Map(
     db

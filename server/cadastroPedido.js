@@ -4,6 +4,8 @@
  * o que foi alterado aqui fica em emissor_ajustes e é reaplicado depois de importar.
  */
 
+import { aplicarNosPedidos, clonesEmAndamento } from './cadastroNosPedidos.js';
+
 const erro = (mensagem, status = 400) => Object.assign(new Error(mensagem), { status, publico: true });
 
 const texto = (max) => (valor) => String(valor ?? '').trim().slice(0, max);
@@ -90,6 +92,28 @@ function espelharNoCadastro(db, config, codigo, mudancas) {
   );
 }
 
+/** Campos que, ao mudar, exigem refazer os pedidos em andamento que usam o cliente ou o produto. */
+const AFETAM_PEDIDOS = {
+  cliente: ['prazo_padrao', 'cnpj', 'cidade', 'uf'],
+  produto: ['descricao', 'unidade', 'peso', 'categoria'],
+};
+
+/** Carrega os módulos de arquivos e cargas só quando há pedido a refazer (e não nos testes). */
+let carregarAgentes = async (db) => (await import('./pedidosRegerar.js')).agentesReais(db);
+export const trocarAgentes = (funcao) => {
+  carregarAgentes = funcao;
+};
+
+/** Depois de gravar: leva a mudança aos pedidos em andamento, sem segurar a resposta da tela. */
+function levarAosPedidos(db, tipo, antes, depois, mudancas) {
+  if (!Object.keys(mudancas).some((campo) => AFETAM_PEDIDOS[tipo]?.includes(campo))) return;
+  if (!clonesEmAndamento(db).length) return;
+  const cadastro = { tipo, codigo: String(depois.codigo), nome: depois.nome, antes, depois };
+  void carregarAgentes(db)
+    .then((agentes) => aplicarNosPedidos(db, cadastro, agentes))
+    .catch((e) => console.error('cadastro nos pedidos em andamento:', e));
+}
+
 /** Grava só os campos que mudaram; devolve o registro como ficou. */
 export function salvarCadastroDoPedido(db, tipo, codigo, dados, agora = new Date().toISOString()) {
   const config = entidade(tipo);
@@ -114,7 +138,9 @@ export function salvarCadastroDoPedido(db, tipo, codigo, dados, agora = new Date
     db.exec('ROLLBACK');
     throw e;
   }
-  return lerCadastroDoPedido(db, tipo, codigo);
+  const depois = lerCadastroDoPedido(db, tipo, codigo);
+  levarAosPedidos(db, tipo, atual, depois, mudancas);
+  return depois;
 }
 
 /** Depois da importação das planilhas (dentro da transação dela). */
