@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { api } from '../../api';
+import { usePodeGerir } from '../EditarCadastro';
 
 export type TipoCadastro = 'cliente' | 'produto';
 
@@ -29,6 +30,7 @@ export function CadastroRapido({ tipo, codigo: codigoInicial, onCadastrado, onFe
   const [erro, setErro] = useState<string | null>(null);
   const [salvando, setSalvando] = useState(false);
   const ehProduto = tipo === 'produto';
+  const podeCadastrar = usePodeGerir();
 
   useEffect(() => {
     const el = dialogo.current;
@@ -74,23 +76,44 @@ export function CadastroRapido({ tipo, codigo: codigoInicial, onCadastrado, onFe
           void salvar();
         }}
       >
-        <h2 id="vendas-dialogo-titulo">{ehProduto ? 'Produto não cadastrado' : 'Cliente não cadastrado'}</h2>
+        <h2 id="vendas-dialogo-titulo">
+          {ehProduto ? 'Produto não cadastrado' : 'Cliente não cadastrado'}
+        </h2>
         <p className="hint">
-          O código <strong>{codigoInicial}</strong> não está no banco. Cadastre agora para usar nesta e nas próximas vendas.
+          {podeCadastrar ? (
+            <>
+              O código <strong>{codigoInicial}</strong> não está no banco. Cadastre agora para usar
+              nesta e nas próximas vendas.
+            </>
+          ) : (
+            <>
+              O código <strong>{codigoInicial}</strong> não está no banco. Só Administração e TI
+              cadastram: peça o cadastro e digite o código de novo.
+            </>
+          )}
         </p>
-        <label>
-          <span>{ehProduto ? 'Cód JBS' : 'Terceiro cód'}</span>
-          <input value={codigo} onChange={(event) => setCodigo(event.target.value)} required />
-        </label>
-        <label>
-          <span>{ehProduto ? 'Descrição' : 'Nome do cliente'}</span>
-          <input ref={campoNome} value={nome} onChange={(event) => setNome(event.target.value)} required />
-        </label>
-        {ehProduto && (
-          <label>
-            <span>Unidade</span>
-            <input value={unidade} onChange={(event) => setUnidade(event.target.value)} />
-          </label>
+        {podeCadastrar && (
+          <>
+            <label>
+              <span>{ehProduto ? 'Cód JBS' : 'Terceiro cód'}</span>
+              <input value={codigo} onChange={(event) => setCodigo(event.target.value)} required />
+            </label>
+            <label>
+              <span>{ehProduto ? 'Descrição' : 'Nome do cliente'}</span>
+              <input
+                ref={campoNome}
+                value={nome}
+                onChange={(event) => setNome(event.target.value)}
+                required
+              />
+            </label>
+            {ehProduto && (
+              <label>
+                <span>Unidade</span>
+                <input value={unidade} onChange={(event) => setUnidade(event.target.value)} />
+              </label>
+            )}
+          </>
         )}
         {erro && (
           <p className="alert" role="alert">
@@ -98,11 +121,13 @@ export function CadastroRapido({ tipo, codigo: codigoInicial, onCadastrado, onFe
           </p>
         )}
         <div className="emissor-acoes">
-          <button type="submit" className="btn" disabled={salvando}>
-            {salvando ? 'Cadastrando…' : 'Cadastrar'}
-          </button>
+          {podeCadastrar && (
+            <button type="submit" className="btn" disabled={salvando}>
+              {salvando ? 'Cadastrando…' : 'Cadastrar'}
+            </button>
+          )}
           <button type="button" className="btn ghost" onClick={onFechar} disabled={salvando}>
-            Agora não
+            {podeCadastrar ? 'Agora não' : 'Entendi'}
           </button>
         </div>
       </form>
