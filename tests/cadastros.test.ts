@@ -15,6 +15,7 @@ import {
   prepararCadastros,
   resumoCadastros,
 } from '../server/cadastros.js';
+import { reaplicarAjustes } from '../server/cadastroPedido.js';
 
 /** Banco com as tabelas de origem do Emissor e dos pedidos, só com dados fictícios. */
 function bancoDeOrigem() {
@@ -163,4 +164,50 @@ test('busca ignora curingas digitados', () => {
   importarDadosExistentes(db);
   assert.equal(listar('produtos', { q: '%' }, db).total, 0);
   assert.equal(listar('produtos', { q: 'corte exemplo' }, db).total, 1);
+});
+
+const lojaDe = (db: DatabaseSync, nome: string) =>
+  db.prepare('SELECT * FROM cad_clientes_lojas WHERE nome = ?').get(nome) as Record<string, any>;
+const doPedido = (db: DatabaseSync, nome: string) => ({
+  ...(db.prepare('SELECT prazo_padrao, cnpj, cidade, uf FROM emissor_clientes WHERE nome_formatado = ?').get(nome) as object),
+}) as Record<string, string>;
+
+test('editar a loja no Cadastros leva o prazo ao pedido e sobrevive à importação', () => {
+  const db = bancoDeOrigem();
+  importarDadosExistentes(db);
+  const loja = lojaDe(db, 'MERCADO EXEMPLO MATRIZ');
+
+  atualizar('lojas', loja.id, { prazo_padrao: '21/28/35 dias', cidade: 'Macaíba' }, db);
+
+  const depois = doPedido(db, 'MERCADO EXEMPLO MATRIZ (100)');
+  assert.equal(depois.prazo_padrao, '21/28/35 dias');
+  assert.equal(depois.cidade, 'Macaíba');
+
+  // a importação das planilhas regrava o valor antigo e reaplica os ajustes
+  db.prepare("UPDATE emissor_clientes SET prazo_padrao = '28 dias' WHERE codigo = '100'").run();
+  reaplicarAjustes(db);
+  assert.equal(doPedido(db, 'MERCADO EXEMPLO MATRIZ (100)').prazo_padrao, '21/28/35 dias');
+});
+
+test('só o campo alterado vai para o pedido, mesmo com o formulário inteiro', () => {
+  const db = bancoDeOrigem();
+  importarDadosExistentes(db);
+  db.prepare("UPDATE emissor_clientes SET prazo_padrao = '14 dias' WHERE codigo = '101'").run();
+  const loja = lojaDe(db, 'MERCADO EXEMPLO FILIAL');
+
+  atualizar('lojas', loja.id, { prazo_padrao: loja.prazo_padrao, cidade: 'Extremoz' }, db);
+
+  const depois = doPedido(db, 'MERCADO EXEMPLO FILIAL (101)');
+  assert.equal(depois.cidade, 'Extremoz');
+  assert.equal(depois.prazo_padrao, '14 dias');
+});
+
+test('código 0 é de vários clientes: editar a loja não mexe em nenhum deles', () => {
+  const db = bancoDeOrigem();
+  importarDadosExistentes(db);
+  const cliente = db.prepare('SELECT id FROM cad_clientes LIMIT 1').get() as { id: number };
+  const loja = criar('lojas', { cliente_id: cliente.id, codigo: '0', nome: 'ESC TESTE' }, db) as { id: number };
+  atualizar('lojas', loja.id, { prazo_padrao: '99 dias' }, db);
+  const afetados = db.prepare("SELECT count(*) AS n FROM emissor_clientes WHERE prazo_padrao = '99 dias'").get() as { n: number };
+  assert.equal(afetados.n, 0);
 });
