@@ -30,14 +30,14 @@ const texto = (valor) => (valor === null || valor === undefined ? '' : String(va
 const moeda = (valor) => numero(valor).toFixed(2);
 const milhar = (valor) => Math.round(numero(valor)).toLocaleString('pt-BR');
 
-/** "NOME (123)" → "NOME (123 - CNPJ 00.000.000/0000-00)"; sem CNPJ fica como está. */
+/** "NOME (123)" → "NOME (123 - 00.000.000/0000-00)"; sem CNPJ fica como está. */
 function nomeComCnpj(nome, cadastro) {
   const cnpj = texto(cadastro?.cnpj);
   if (!cnpj) return texto(nome);
   const completo = texto(nome);
   const comCodigo = /\((\d+)\)$/;
-  if (!comCodigo.test(completo)) return `${completo} (CNPJ ${cnpj})`;
-  return completo.replace(comCodigo, (_, codigo) => `(${codigo} - CNPJ ${cnpj})`);
+  if (!comCodigo.test(completo)) return `${completo} (${cnpj})`;
+  return completo.replace(comCodigo, (_, codigo) => `(${codigo} - ${cnpj})`);
 }
 
 /** "Cidade - UF" do cadastro; "CIDADE" é o marcador de quando não há cidade. */
