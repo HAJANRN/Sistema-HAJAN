@@ -3,12 +3,18 @@ type Props = {
   instrucao: string | null;
   transportadoras: string[];
   motoristas: string[];
+  /** Motivo para a instrução não ter preenchido o transporte. */
+  conferir?: string | null;
 };
+
+/** O que veio das notas; sem nota ainda, o que veio da instrução. */
+export const ouDaInstrucao = (notas: string[] | undefined, instrucao: string | null | undefined) =>
+  notas?.length ? notas : instrucao ? [instrucao] : [];
 
 const PROVISORIO = /^Motorista CPF\s+/i;
 
 /** Placa, instrução filial, transportadora e motorista do pedido numa ficha só. */
-export function TransporteCartao({ placas, instrucao, transportadoras, motoristas }: Props) {
+export function TransporteCartao({ placas, instrucao, transportadoras, motoristas, conferir }: Props) {
   const linhas: { rotulo: string; valor: React.ReactNode }[] = [];
   if (placas) linhas.push({ rotulo: 'Placa', valor: <span className="placa">{placas}</span> });
   if (instrucao) linhas.push({ rotulo: 'Inst. filial', valor: <span className="instrucao">{instrucao}</span> });
@@ -31,6 +37,7 @@ export function TransporteCartao({ placas, instrucao, transportadoras, motorista
       )),
     });
   }
+  if (conferir) linhas.push({ rotulo: 'Conferir', valor: <span className="provisorio">{conferir}</span> });
   if (!linhas.length) return null;
   return (
     <dl className="transporte">

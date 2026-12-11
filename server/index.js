@@ -72,6 +72,9 @@ import {
 } from './pesoPecas.js';
 import { iniciarNotasDrive } from './driveNotas.js';
 import { iniciarInstrucoesDrive } from './driveInstrucoes.js';
+import { gravar as bancoDoEmissor } from './emissorBanco.js';
+import { pedidosEmitidos } from './emissorJbs.js';
+import { atualizarTransporte } from './transporteInstrucao.js';
 import { getScanState, scanAll, startWatch } from './importer.js';
 import { getBillingState, startBillingWatch, syncBilling } from './billing.js';
 import {
@@ -100,6 +103,7 @@ import {
   lastErrors,
   listOrders,
   refreshAutoFields,
+  marcarAlterado,
   revisionNow,
   setEtaSettings,
   summary,
@@ -769,7 +773,13 @@ const server = app.listen(PORT, HOST, () => {
       void recalcularPendentes(depsPrevisaoMaps());
     },
   });
-  iniciarInstrucoesDrive();
+  iniciarInstrucoesDrive({
+    // pedidos de caixaria puxam o transporte das instruções recebidas
+    aoSincronizar: async () => {
+      if (atualizarTransporte(bancoDoEmissor(), await pedidosEmitidos())) marcarAlterado();
+      refreshAutoFields();
+    },
+  });
   // antes dos cadastros, para eles não receberem de volta os códigos com "-"
   try {
     if (paresDePecas(gravarEmissor()).length || pecasSoEmKg(gravarEmissor()).length) {

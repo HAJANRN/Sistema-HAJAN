@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import { lerTransporte, transporteDoPedido } from './transporteInstrucao.js';
 import { instrucoesPelasNotas } from './instrucaoDasNotas.js';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
@@ -1109,7 +1110,7 @@ function mapBilling(row) {
   }
 }
 
-function mapOrder(row, deliveries, attachments = [], billing = null) {
+function mapOrder(row, deliveries, attachments = [], billing = null, instrucaoTransporte = null) {
   const bySeq = new Map();
   for (const item of attachments) {
     if (!bySeq.has(item.seq)) bySeq.set(item.seq, []);
@@ -1133,6 +1134,7 @@ function mapOrder(row, deliveries, attachments = [], billing = null) {
     branchInstruction: row.branch_instruction ?? null,
     history: row.history ?? null,
     billing: billing ?? null,
+    instrucaoTransporte,
     updatedAt: row.updated_at,
     deliveries: list,
   };
@@ -1195,6 +1197,23 @@ function instrucoesDasNotasDrive(orders, usadas) {
   }
 }
 
+/** Transporte da instrução de cada pedido de caixaria; null para os demais. */
+function transporteDasInstrucoes() {
+  const linhas = lerTransporte(db);
+  const rotas = new Map();
+  if (linhas.length) {
+    for (const { number, route } of db.prepare("SELECT DISTINCT number, route FROM orders WHERE type = 'CXS'").all()) {
+      rotas.set(number, [...(rotas.get(number) ?? []), route]);
+    }
+  }
+  return (order) =>
+    order.type === 'CXS' && linhas.length ? transporteDoPedido(order, linhas, rotas.get(order.number) ?? []) : null;
+}
+
+/** Com placa ou faturamento no pedido, a dúvida sobre a instrução já não importa. */
+const resumoDoTransporte = (t, pedido, faturado) =>
+  t ? { transportadora: t.transportadora, motorista: t.motorista, conferir: pedido.plates || faturado ? null : t.conferir } : null;
+
 export function refreshAutoFields() {
   const billingRows = db
     .prepare('SELECT * FROM billing ORDER BY data_date DESC, updated_at DESC')
@@ -1202,7 +1221,7 @@ export function refreshAutoFields() {
   const billingByOrder = billingByOrderFromRows(billingRows);
   const orders = db
     .prepare(
-      `SELECT id, type, number, route, ship_date, delivery_date, plates, plates_auto, branch_instruction, branch_instruction_auto FROM orders`,
+      `SELECT id, type, number, route, ship_date, delivery_date, total_kg, plates, plates_auto, branch_instruction, branch_instruction_auto FROM orders`,
     )
     .all();
   const update = db.prepare(`
@@ -1214,14 +1233,19 @@ export function refreshAutoFields() {
     orders.filter((o) => !instructionTextOf(billingByOrder.get(o.id))),
     new Set([...billingByOrder.values()].map(instructionTextOf).filter(Boolean)),
   );
+  const daInstrucaoDe = transporteDasInstrucoes();
   let changed = false;
   db.exec('BEGIN');
   try {
     for (const order of orders) {
       const billing = billingByOrder.get(order.id);
+      const daInstrucao = daInstrucaoDe(order);
       const daNota = pelasNotas.get(order.id);
-      const desiredPlates = billing?.plates?.length ? billing.plates.join(', ') : (daNota?.placas ?? null);
-      const desiredInstruction = instructionTextOf(billing) ?? daNota?.instrucao ?? null;
+      // nota e faturamento valem mais que a instrução: são o que de fato carregou
+      const desiredPlates = billing?.plates?.length
+        ? billing.plates.join(', ')
+        : (daNota?.placas ?? (daInstrucao?.placas.join(', ') || null));
+      const desiredInstruction = instructionTextOf(billing) ?? daNota?.instrucao ?? daInstrucao?.instrucao ?? null;
 
       let plates = order.plates;
       let platesAuto = order.plates_auto;
@@ -1321,12 +1345,14 @@ export function listOrders({ from, to } = {}) {
   }
   const attachments = attachmentsOf(ids);
   const billing = billingOf(ids);
+  const daInstrucaoDe = transporteDasInstrucoes();
   return orders.map((order) =>
     mapOrder(
       order,
       grouped.get(order.id) ?? [],
       attachments.get(order.id) ?? [],
       billing.get(order.id) ?? null,
+      resumoDoTransporte(daInstrucaoDe(order), order, billing.has(order.id)),
     ),
   );
 }
@@ -1342,6 +1368,7 @@ export function getOrder(id) {
     deliveries,
     attachmentsOf([id]).get(id) ?? [],
     billingOf([id]).get(id) ?? null,
+    resumoDoTransporte(transporteDasInstrucoes()(row), row, billingOf([id]).has(id)),
   );
 }
 
