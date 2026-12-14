@@ -131,6 +131,34 @@ test('CNPJ divergente liga pela razão social curta e pela cidade', () => {
   assert.deepEqual(numeros(notasDasEntregas([p], [nf], cadastroLins), '2659', 1), ['235069']);
 });
 
+test('pedido 2659 entrega 6: venda a ordem encontra o destinatário remessa pelo CNPJ da filial', () => {
+  const cadastroUrbano = [
+    { codigo: '142461', nome: 'A L URBANO & CIA', cnpj: '07.110.635/0001-90', cidade: 'MOSSORÓ' },
+    { codigo: '2366113', nome: 'A L URBANO & CIA CAICÓ', cnpj: '07.110.635/0002-71', cidade: 'CAICÓ' },
+  ];
+  const p = pedido('2659', [entrega(1, 'A L URBANO & CIA (Caicó)', 'MOSSORÓ')], {
+    shipDate: '2026-12-10',
+    instrucao: '363.889',
+  });
+  const venda = nota(235063, '18871432000133', {
+    inst_filial: '363889',
+    emissao: '2026-12-10T14:22:15-03:00',
+    natureza: 'Venda de Prod.Estab Venda a Ordem',
+    destinatario: 'CENTRAL DE DISTRIBUICAO QUEIROZ LTDA',
+    cidade: 'MOSSORO',
+    peso_liquido: 1013.803,
+  });
+  const remessa = nota(235064, '07110635000190', {
+    inst_filial: '363889',
+    emissao: '2026-12-10T14:22:06-03:00',
+    natureza: 'Remessa de Merc.por conta e ordem tercVenda ord.',
+    destinatario: 'A L URBANO E CIA LTDA',
+    cidade: 'MOSSORO',
+    peso_liquido: 1013.803,
+  });
+  assert.deepEqual(numeros(notasDasEntregas([p], [venda, remessa], cadastroUrbano), '2659', 1), ['235063']);
+});
+
 test('número seguinte de outra carga não vira par de venda a ordem', () => {
   const p = pedido('1', [entrega(1, 'LOJA BETA', '222')]);
   const venda = nota(90, '99999999000199', { natureza: 'Venda de Prod.Estab Venda a Ordem' });
