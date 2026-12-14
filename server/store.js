@@ -877,14 +877,14 @@ export function applyBilling(sourceFile, parsed) {
     : [];
   const namesById = new Map();
   const countById = new Map();
-  for (const row of db.prepare('SELECT order_id, name FROM deliveries').all()) {
-    if (row.name) {
+  const linhas = db.prepare('SELECT d.order_id, d.name, o.type FROM deliveries d JOIN orders o ON o.id = d.order_id').all();
+  for (const row of linhas) {
+    // entrega de outro representante (ESC) não casa nota nossa; no SPG as paradas ESC são lojas de verdade
+    if (row.name && (row.type === 'SPG' || !isEscName(row.name))) {
       const list = namesById.get(row.order_id) ?? [];
       list.push(row.name);
       namesById.set(row.order_id, list);
-      if (!isEscName(row.name)) {
-        countById.set(row.order_id, (countById.get(row.order_id) ?? 0) + 1);
-      }
+      if (!isEscName(row.name)) countById.set(row.order_id, (countById.get(row.order_id) ?? 0) + 1);
     }
   }
 

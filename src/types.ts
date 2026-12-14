@@ -519,7 +519,10 @@ const weightContradictsName = (invoice: BillingInvoice, slot: number, deliveries
  * aponta a loja e a cidade desempata praças da mesma rede (DUBAIÃO OURICURI x SALGUEIRO).
  * Nota da central (CD QUEIROZ, JL CENTRAL) sem itens não traz loja no nome: fica para o rateio.
  */
-const invoiceTargets = (invoice: BillingInvoice, deliveries: Delivery[]): number[] => {
+const invoiceTargets = (invoice: BillingInvoice, order: Order): number[] => {
+  const { deliveries } = order;
+  // entrega de outro representante leva o nome do cliente dele, mas a nota nossa não é dela
+  const deOutro = deliveries.map((delivery) => isEscDelivery(order, delivery.name));
   const itemScores = deliveries.map((delivery) => invoiceItemMatch(invoice, delivery));
   const bestItem = Math.max(0, ...itemScores);
   const itemWinners =
@@ -533,8 +536,8 @@ const invoiceTargets = (invoice: BillingInvoice, deliveries: Delivery[]): number
     return itemWinners;
 
   const names = clientNames(invoice);
-  const matches = deliveries.map((delivery) =>
-    names.length
+  const matches = deliveries.map((delivery, slot) =>
+    names.length && !deOutro[slot]
       ? names.reduce(
           (best, name) => {
             const match = clientNameMatch(name, delivery.name);
@@ -576,6 +579,7 @@ const invoiceTargets = (invoice: BillingInvoice, deliveries: Delivery[]): number
         .map((_, index) => index)
         .filter(
           (index) =>
+            !deOutro[index] &&
             cityMatches(invoice.city, deliveries[index].city) &&
             sharesClientToken(invoice, deliveries[index].name),
         )
@@ -676,7 +680,7 @@ const invoiceAssignments = (order: Order) => {
     }
   });
 
-  const targets = invoices.map((invoice) => invoiceTargets(invoice, deliveries));
+  const targets = invoices.map((invoice) => invoiceTargets(invoice, order));
 
   // devolução e revenda primeiro: a venda faturada na central pode herdar a loja delas
   invoices.forEach((invoice, index) => {

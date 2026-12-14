@@ -156,6 +156,9 @@ test('instrução fechada: Escala, ESC com peso bruto e aviso de escala faltando
     ],
   );
   assert.equal(montado.entregas[1].cliente_jbs, 'DISTRIBUIDOR EXEMPLO (7000001)');
+  // a prévia mostra quem recebe a carga do outro representante; a nossa não repete o cliente
+  assert.equal(montado.linhas[1].clienteFinal, 'DISTRIBUIDOR EXEMPLO (7000001)');
+  assert.equal(montado.linhas[0].clienteFinal, undefined);
   assert.equal(montado.categoria, 'CXS-PÇS');
   assert.equal(montado.observacao, 'ENTREGAR CEDO');
   assert.ok(montado.avisos.includes('Escala(s) 2 não estão no PDF; confira se falta alguma entrega.'));

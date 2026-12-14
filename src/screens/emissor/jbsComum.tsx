@@ -92,7 +92,14 @@ export function TabelaPrevia({ linhas, modo }: { linhas: LinhaJbs[]; modo: 'grup
               <td>{linha.escala || '—'}</td>
               <td className="codigo">{linha.pedidoJbs}</td>
               {modo === 'grupo' ? <td>{linha.operacao ?? '—'}</td> : <td>{linha.representante || '—'}</td>}
-              <td className="jbs-cliente">{linha.cliente}</td>
+              <td className="jbs-cliente">
+                {linha.cliente}
+                {(linha.clienteFinal || linha.cidadeFinal) && (
+                  <small className="jbs-final">
+                    {[linha.clienteFinal, linha.cidadeFinal].filter(Boolean).join(' · ')}
+                  </small>
+                )}
+              </td>
               <td className="jbs-cliente">{linha.destino || '—'}</td>
               <td className="jbs-itens">{linha.itens || '—'}</td>
               <td className="num">{formatarNumero(linha.peso, modo === 'instrucao' ? 3 : 0)}</td>
