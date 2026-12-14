@@ -9,6 +9,7 @@ import { ajusteDoArquivo, esquecerExclusao, moverCarga } from './gestaoCargas.js
 import { criarNotificacao } from './notificacoes.js';
 import { bancoNotificacoes } from './notificacoesRoutes.js';
 import { orderIdOf } from './parsers/orderXlsx.js';
+import { esquecerTransporte, renumerarTransporte } from './transporteInstrucao.js';
 import { marcarAlterado } from './store.js';
 
 const hojeISO = () => new Date().toLocaleDateString('sv-SE');
@@ -173,6 +174,7 @@ export function sincronizarCargas(db, clone, { somenteNovas = false, pedidoNovo 
 
 /** Pedido excluído no Histórico: as cargas que nasceram dele saem junto. */
 export function removerCargasDoPedido(db, numero) {
+  esquecerTransporte(db, numero);
   if (!temCargas(db)) return;
   const { changes } = db.prepare('DELETE FROM orders WHERE number = ? AND source_file IS NULL').run(Number(numero));
   if (changes) marcarAlterado();
@@ -180,6 +182,7 @@ export function removerCargasDoPedido(db, numero) {
 
 /** Pedido renumerado no Histórico: leva junto as cargas que nasceram dele, com o status. */
 export function renumerarCargasDoPedido(db, numero, novo) {
+  renumerarTransporte(db, numero, novo);
   if (!temCargas(db)) return;
   for (const carga of db.prepare('SELECT id, type, revision, route FROM orders WHERE number = ? AND source_file IS NULL').all(Number(numero))) {
     const novoId = orderIdOf({ ...carga, number: Number(novo) });

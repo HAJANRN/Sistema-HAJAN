@@ -9,6 +9,8 @@ import { gerarPdf } from './emissorPdf.js';
 import { normalizarClone } from './cloneAntigo.js';
 import { versaoDaBase } from './versaoBase.js';
 import { sincronizarCargas } from './cargaDoPedido.js';
+import { gravarTransporteDoPedido } from './transporteInstrucao.js';
+import { refreshAutoFields } from './store.js';
 import { emitidoDaLinha, emitidoDe, gravarAtomico, pastasDoPdf, pdfDoClone, pdfGuardado, retirarPdfs, siglaDaUnidade } from './gestaoEmitidos.js';
 import {
   categoriasDoPedido,
@@ -420,6 +422,14 @@ router.post('/pedidos', async (req, res) => {
     } catch (erro) {
       console.error(`carga do pedido ${numero}:`, erro);
       avisos.push('o pedido foi gerado, mas não entrou em Cargas');
+    }
+
+    // Inst. Filial, placa, motorista e transportadora do PDF vão para a carga de caixaria
+    try {
+      if (gravarTransporteDoPedido(db, payloadClone)) refreshAutoFields();
+    } catch (erro) {
+      console.error(`transporte do pedido ${numero}:`, erro);
+      avisos.push('o pedido foi gerado, mas a carga não recebeu placa e instrução');
     }
 
     res.json({
