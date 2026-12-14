@@ -475,7 +475,7 @@ const grupoDaSolicitacao = (g) => ({
   })),
 });
 
-router.post('/jbs/solicitacao', express.json({ limit: '2mb' }), async (req, res) => {
+router.post('/jbs/solicitacao', async (req, res) => {
   try {
     const grupos = lista(req.body?.grupos, 100).map(grupoDaSolicitacao).filter((g) => g.linhas.length);
     if (!grupos.length) return res.status(400).json({ error: 'escolha ao menos uma instrução' });

@@ -354,10 +354,16 @@ function linhasDaSolicitacao(cadastro, lista) {
         carga,
         entrega,
       );
-      const itens = entrega.produtos
-        .map((p) => `${inteiroOuDecimal(p.qtd)} ${p.unidade} ${String(p.codigo).replace(/^-/, '')} - ${p.descricao}`)
-        .join(', ');
-      return { escala, pedidoJbs, operacao, cliente, destino, itens, peso, valor, situacao };
+      // fora do cadastro não se sabe o peso: o item entra no quadro, marcado, mas não nas somas
+      const fora = (carga?.itens ?? pedido.itens ?? []).filter((item) => !produtoJbs(cadastro, item.codigo, item.un));
+      const itens = [
+        ...entrega.produtos.map(
+          (p) => `${inteiroOuDecimal(p.qtd)} ${p.unidade} ${String(p.codigo).replace(/^-/, '')} - ${p.descricao}`,
+        ),
+        ...fora.map((i) => `${inteiroOuDecimal(i.qtde)} ${i.un} ${i.codigo} - ${i.descricao} (fora do cadastro)`),
+      ].join(', ');
+      const foraDoCadastro = fora.map((i) => `${i.codigo} - ${i.descricao}`);
+      return { escala, pedidoJbs, operacao, cliente, destino, itens, peso, valor, situacao, foraDoCadastro };
     });
 }
 

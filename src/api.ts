@@ -629,7 +629,13 @@ export const api = {
     const resposta = await fetch('/api/emissor/jbs/solicitacao', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ data, grupos }),
+      // só o que o PDF desenha: a situação e os demais campos da lista ficam de fora
+      body: JSON.stringify({
+        data,
+        grupos: grupos.map(({ instFilial, instrucao, unidade, embarque, entrega, linhas }) => ({
+          instFilial, instrucao, unidade, embarque, entrega, linhas,
+        })),
+      }),
       signal: AbortSignal.timeout(TIMEOUT_MS),
     });
     if (!resposta.ok) await lerResposta(resposta);

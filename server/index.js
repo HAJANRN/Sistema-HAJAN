@@ -168,6 +168,8 @@ try {
 }
 
 const app = express();
+// o quadro das instruções de um dia cheio passa do limite comum; quem vem antes é que vale
+app.use('/api/emissor/jbs/solicitacao', express.json({ limit: '2mb' }));
 app.use(express.json({ limit: '64kb' }));
 app.use('/api', (req, res, next) => {
   // "private": atrás do Firebase Hosting, resposta sem "private" perde o Set-Cookie (o login)

@@ -27,6 +27,7 @@ test('cada instrução do relatório traz as linhas do quadro', () => {
       peso: 1500 + 30 * 110,
       valor: 1500 * 29 + 30 * 110 * 20.5,
       situacao: 'Liberado',
+      foraDoCadastro: [],
     },
   ]);
   assert.match(inst.linhas[0].cliente, /CLIENTE TESTE/);
@@ -87,4 +88,18 @@ test('o PDF de controle tem título, quadros e quebra em várias páginas', asyn
 test('sem instrução escolhida não há PDF', async () => {
   assert.equal((await pedirPdf({ data: '2026-12-10', grupos: [] })).status, 400);
   assert.equal((await pedirPdf({ grupos: 'x' })).status, 400);
+});
+
+test('produto fora do cadastro continua no quadro, marcado', () => {
+  const pedido = { ...pedidoNosso, itens: [...pedidoNosso.itens, ['99999', 'PRODUTO NOVO', '40,00', 'KG', '10,00']] };
+  const pedidos = extrairPedidos(montarPdf([paginaPedido(pedido)]));
+  const [linhaDoQuadro] = analisarRelatorio(cadastro, pedidos, []).instrucoes[0].linhas;
+  assert.ok(linhaDoQuadro.itens.endsWith(', 40 KG 99999 - PRODUTO NOVO (fora do cadastro)'), linhaDoQuadro.itens);
+  assert.deepEqual(linhaDoQuadro.foraDoCadastro, ['99999 - PRODUTO NOVO']);
+});
+
+test('um dia cheio, com mais de 64 KB de linhas, ainda gera o PDF', async () => {
+  const grupos = Array.from({ length: 40 }, (_, i) => grupo(i + 1));
+  assert.ok(JSON.stringify(grupos).length > 64 * 1024);
+  assert.equal((await pedirPdf({ data: '2026-12-10', grupos })).status, 200);
 });

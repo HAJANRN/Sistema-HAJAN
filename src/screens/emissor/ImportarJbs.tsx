@@ -232,6 +232,8 @@ function Relatorio({
 }) {
   const [relatorio, setRelatorio] = useState<RelatorioJbs | null>(null);
   const [arquivo, setArquivo] = useState('');
+  // muda a cada leitura: o mesmo nome de arquivo pode trazer outro relatório
+  const [leitura, setLeitura] = useState(0);
   const [indice, setIndice] = useState(0);
   const [ocupado, setOcupado] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
@@ -244,6 +246,7 @@ function Relatorio({
       const lido = await api.emissorJbsRelatorio(pdf);
       setRelatorio(lido);
       setArquivo(pdf.name);
+      setLeitura((n) => n + 1);
       setIndice(0);
       onLido();
     } catch (cause) {
@@ -312,7 +315,7 @@ function Relatorio({
                 <>
                   <ContagemStatus statuses={relatorio.instrucoes.map((i) => i.status)} />
                   <TabelaInstrucoes instrucoes={relatorio.instrucoes} />
-                  <SolicitarInstrucoes key={arquivo} instrucoes={relatorio.instrucoes} />
+                  <SolicitarInstrucoes key={leitura} instrucoes={relatorio.instrucoes} />
                   {relatorio.salvas > 0 && (
                     <p className="hint">
                       {relatorio.salvas} instrução(ões) guardada(s) na lista. Envie o PDF de cada instrução em

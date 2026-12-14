@@ -191,6 +191,8 @@ export interface LinhaSolicitacao {
   peso: number;
   valor: number;
   situacao: string;
+  /** Itens sem cadastro: aparecem no quadro, mas ficam fora do peso e do valor. */
+  foraDoCadastro: string[];
 }
 
 export interface InstrucaoRelatorioJbs extends InstrucaoJbs {

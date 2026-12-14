@@ -23,6 +23,7 @@ export function SolicitarInstrucoes({ instrucoes }: { instrucoes: InstrucaoRelat
   const [ocupado, setOcupado] = useState(false);
 
   const escolhidas = instrucoes.filter((i) => marcadas.has(linhaDaInstrucao(i)));
+  const semCadastro = [...new Set(escolhidas.flatMap((i) => i.linhas.flatMap((l) => l.foraDoCadastro)))];
   const texto = escolhidas.length ? textoDaSolicitacao(escolhidas, { hora: new Date().getHours(), assinatura }) : '';
 
   const marcar = (chave: string, sim: boolean) => {
@@ -83,6 +84,11 @@ export function SolicitarInstrucoes({ instrucoes }: { instrucoes: InstrucaoRelat
           Texto do e-mail
           <textarea readOnly rows={Math.min(16, texto.split('\n').length + 1)} value={texto} />
         </label>
+      )}
+      {semCadastro.length > 0 && (
+        <p className="alert" role="alert">
+          Produto fora do cadastro: vai no PDF marcado, sem contar no peso e no valor. {semCadastro.join('; ')}
+        </p>
       )}
       <div className="jbs-botoes">
         <button type="button" className="btn primary" disabled={!texto} onClick={() => void copiar()}>
