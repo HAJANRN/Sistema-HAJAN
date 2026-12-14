@@ -155,6 +155,63 @@ test('CNPJ divergente liga pela razão social curta e pela cidade', () => {
   assert.deepEqual(numeros(notasDasEntregas([p], [nf], cadastroLins), '2659', 1), ['235069']);
 });
 
+test('nomes abreviados do pedido 2654 ligam pela razão social completa e cidade', () => {
+  const casos = [
+    ['I L SUPERMERCADOS LIMOEIRO DO NORTE', 'LIMOEIRO DO NORTE', 'IL SUPERMERCADOS LIMOEIRO DO NORTE LTDA'],
+    ['I L SUPERMERCADOS ARACATI', 'ARACATI', 'IL SUPERMERCADOS ARACATI LTDA'],
+    ['GP COM. ALIMENTOS (Baraúna)', 'BARAUNA', 'GP COMERCIO DE ALIMENTOS LTDA'],
+    ['MFM ATACADISTA LTDA', 'AREIA BRANCA', 'MFM ATACADISTA LTDA'],
+    ['COM. QUEIROZ & CIA (Santa Delmira)', 'MOSSORO', 'COMERCIAL QUEIROZ E CIA LTDA'],
+    ['I L SUPERMERCADOS (Alto São Manoel)', 'MOSSORO', 'IL SUPERMERCADOS LTDA'],
+    ['CIA QUEIROZ SUPERMERCADOS (Aeroporto)', 'MOSSORO', 'CIA QUEIROZ SUPERMERCADOS LTDA'],
+    ['GFI SUPERMERCADO (Apodi)', 'APODI', 'GFI SUPERMERCADO LTDA'],
+    ['QUEIROZ E URBANO (Pau dos Ferros)', 'PAU DOS FERROS', 'QUEIROZ E URBANO LTDA'],
+    ['A L URBANO & CIA CAICÓ (Dom Jaime)', 'CAICO', 'A L URBANO E CIA LTDA'],
+  ] as const;
+  const entregas = casos.map(([name, city], index) => entrega(index + 1, name, city));
+  const notas = casos.map(([, city, destinatario], index) =>
+    nota(200 + index, `99.999.999/0001-${String(index + 1).padStart(2, '0')}`, {
+      inst_filial: '211236',
+      destinatario,
+      cidade: city,
+    }),
+  );
+  const mapa = notasDasEntregas(
+    [pedido('2654', entregas, { shipDate: '2026-12-07', instrucao: '211.236' })],
+    notas,
+    [],
+  );
+
+  casos.forEach((_, index) => {
+    assert.deepEqual(numeros(mapa, '2654', index + 1), [String(200 + index)]);
+  });
+});
+
+test('razão social mais específica desambigua clientes Queiroz na mesma cidade', () => {
+  const entregas = [
+    entrega(1, 'COM. QUEIROZ & CIA (Santa Delmira)', 'MOSSORO'),
+    entrega(2, 'CIA QUEIROZ SUPERMERCADOS (Aeroporto)', 'MOSSORO'),
+  ];
+  const notaQueirozCia = nota(210, '99.999.999/0001-01', {
+    inst_filial: '211236',
+    destinatario: 'COMERCIAL QUEIROZ E CIA LTDA',
+    cidade: 'MOSSORO',
+  });
+  const notaSupermercados = nota(211, '99.999.999/0001-02', {
+    inst_filial: '211236',
+    destinatario: 'CIA QUEIROZ SUPERMERCADOS LTDA',
+    cidade: 'MOSSORO',
+  });
+  const mapa = notasDasEntregas(
+    [pedido('2654', entregas, { shipDate: '2026-12-07', instrucao: '211236' })],
+    [notaQueirozCia, notaSupermercados],
+    [],
+  );
+
+  assert.deepEqual(numeros(mapa, '2654', 1), ['210']);
+  assert.deepEqual(numeros(mapa, '2654', 2), ['211']);
+});
+
 test('pedido 2659 entrega 6: venda a ordem encontra o destinatário remessa pelo CNPJ da filial', () => {
   const cadastroUrbano = [
     { codigo: '142461', nome: 'A L URBANO & CIA', cnpj: '07.110.635/0001-90', cidade: 'MOSSORÓ' },
