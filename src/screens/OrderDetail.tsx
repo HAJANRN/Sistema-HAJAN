@@ -34,6 +34,7 @@ import {
   TYPE_SOURCE,
   invoiceKindOf,
   invoicesForDelivery,
+  invoicesForProduct,
   isPhoto,
   isEscDelivery,
   isSchedulable,
@@ -293,20 +294,7 @@ function DeliveryRow({
       </div>
 
       {(notas.length > 0 || (delivery.products && delivery.products.length > 0)) && (
-        <div className="delivery-context">
-          {notas.length > 0 && (
-            <div className="delivery-invoices" aria-label="Notas fiscais desta entrega">
-              <span className="field-label">Notas fiscais</span>
-              {notas.map((invoice, index) => (
-                <InvoiceChip invoice={invoice} key={`${invoice.number}-${index}`} />
-              ))}
-            </div>
-          )}
-
-          {delivery.products && delivery.products.length > 0 && (
-            <DeliveryProducts products={delivery.products} />
-          )}
-        </div>
+        <DeliveryBilling products={delivery.products ?? []} invoices={notas} />
       )}
 
       {((isSchedulable(delivery.name) && (isCaixaria || exigeAgendamento(order.type, delivery.name))) || delivery.scheduledAt) && (
@@ -388,28 +376,92 @@ function InvoiceChip({ invoice }: { invoice: BillingInvoice }) {
   );
 }
 
-function DeliveryProducts({ products }: { products: DeliveryProduct[] }) {
+function DeliveryBilling({
+  products,
+  invoices,
+}: {
+  products: DeliveryProduct[];
+  invoices: BillingInvoice[];
+}) {
   const peso = products.reduce((soma, item) => soma + (item.kg ?? 0), 0);
   const caixas = products.reduce((soma, item) => soma + (item.boxes ?? 0), 0);
   const total = peso > 0 ? fmtKg(peso) : caixas > 0 ? `${caixas} cx` : '';
+  const invoicesWithoutProduct = invoices.filter(
+    (invoice) => !products.some((product) => invoicesForProduct([invoice], product).length > 0),
+  );
+  const invoiceCount = invoices.reduce((count, invoice) => count + 1 + (invoice.remessas?.length ?? 0), 0);
+
+  if (!products.length) {
+    return (
+      <div className="delivery-billing">
+        <div className="unmatched-invoices" aria-label="Notas fiscais sem produtos no pedido">
+          <span className="field-label">Notas fiscais da entrega</span>
+          <div className="product-invoices">
+            {invoices.map((invoice, index) => (
+              <InvoiceChip invoice={invoice} key={`${invoice.number}-${index}`} />
+            ))}
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   return (
-    <details className="products" open={products.length <= 3}>
-      <summary>
-        {products.length} {products.length === 1 ? 'produto' : 'produtos'}
-        {total ? ` · ${total}` : ''}
-      </summary>
-      <ul>
-        {products.map((item, index) => (
-          <li key={[item.code, index].join('-')}>
-            <span className="product-code">{item.code}</span>
-            <span className="product-name">{item.name}</span>
-            <span className="product-kg">
-              {item.kg != null ? fmtKg(item.kg) : item.boxes != null ? `${item.boxes} cx` : ''}
-            </span>
-          </li>
-        ))}
-      </ul>
-    </details>
+    <div className="delivery-billing">
+      <details className="products" open={products.length <= 3}>
+        <summary>
+          {products.length} {products.length === 1 ? 'produto' : 'produtos'}
+          {total ? ` · ${total}` : ''}
+          {invoiceCount ? ` · ${invoiceCount} ${invoiceCount === 1 ? 'NF' : 'NFs'}` : ''}
+        </summary>
+        <div className="products-grid">
+          <div className="products-heading" aria-hidden="true">
+            <span>Produto · quantidade</span>
+            <span>Nota fiscal correspondente</span>
+          </div>
+          <ul>
+            {products.map((item, index) => {
+              const productInvoices = invoicesForProduct(invoices, item);
+              return (
+                <li key={[item.code, index].join('-')}>
+                  <div className="product-main">
+                    <span className="product-code">{item.code}</span>
+                    <span className="product-name">{item.name}</span>
+                    <span className="product-kg">
+                      {item.kg != null ? fmtKg(item.kg) : item.boxes != null ? `${item.boxes} cx` : ''}
+                    </span>
+                  </div>
+                  <div className="product-invoices">
+                    {productInvoices.length ? (
+                      productInvoices.map((invoice, invoiceIndex) => (
+                        <InvoiceChip
+                          invoice={invoice}
+                          key={`${invoice.number}-${invoiceIndex}`}
+                        />
+                      ))
+                    ) : (
+                      <span className="product-no-invoice">
+                        {invoicesWithoutProduct.length ? 'Vínculo não identificado' : 'Sem NF'}
+                      </span>
+                    )}
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+          {invoicesWithoutProduct.length > 0 && (
+            <div className="unmatched-invoices" aria-label="Notas sem produto identificado">
+              <span className="field-label">Notas sem produto identificado</span>
+              <div className="product-invoices">
+                {invoicesWithoutProduct.map((invoice, index) => (
+                  <InvoiceChip invoice={invoice} key={`${invoice.number}-${index}`} />
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
+      </details>
+    </div>
   );
 }
 
