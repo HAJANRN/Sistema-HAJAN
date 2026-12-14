@@ -76,6 +76,11 @@ function FaixaStatus({ status, rotulo, extra }: { status: StatusJbs; rotulo: str
       <div>
         <strong>{titulo}</strong>
         <small>{extra ? `${detalhe} ${extra}` : detalhe}</small>
+        {status.mudancas?.map((mudanca) => (
+          <small key={mudanca} className="jbs-mudanca" role="alert">
+            {mudanca}
+          </small>
+        ))}
       </div>
       <SeloStatus status={status} />
     </div>
@@ -132,7 +137,10 @@ function Avisos({ avisos }: { avisos: string[] }) {
   );
 }
 
-/** "Carregar com o próximo nº" (primário) e "Só carregar entregas". */
+/**
+ * "Carregar com o próximo nº" (primário) e "Só carregar entregas". Com pedido já feito, gerar
+ * outro número só depois de marcar "Gerar mesmo assim".
+ */
 function BotoesCarregar({
   pedido,
   onCarregar,
@@ -140,19 +148,31 @@ function BotoesCarregar({
   pedido: PedidoJbs;
   onCarregar: (pedido: PedidoJbs, comNumero: boolean) => void;
 }) {
+  // Guarda o pedido confirmado: outro grupo ou outro PDF volta a pedir a confirmação.
+  const [confirmado, setConfirmado] = useState<PedidoJbs | null>(null);
   const jaGerado = pedido.status.tipo === 'gerado';
   return (
     <div className="jbs-botoes">
-      <button
-        type="button"
-        className={jaGerado ? 'btn ghost' : 'btn'}
-        onClick={() => onCarregar(pedido, true)}
-        title="Carrega entregas, datas, unidade e observação, com o próximo nº da série, A/C Kassius e local Natal."
-      >
-        {jaGerado
-          ? `Carregar outro pedido (já existe nº ${pedido.status.numeros.join(', ')})`
-          : `Carregar com o próximo nº${pedido.numero ? ` (${pedido.numero})` : ''}`}
-      </button>
+      {jaGerado && (
+        <label className="jbs-confirmar">
+          <input
+            type="checkbox"
+            checked={confirmado === pedido}
+            onChange={(event) => setConfirmado(event.target.checked ? pedido : null)}
+          />
+          <span>Gerar mesmo assim (já existe nº {pedido.status.numeros.join(', ')})</span>
+        </label>
+      )}
+      {(!jaGerado || confirmado === pedido) && (
+        <button
+          type="button"
+          className={jaGerado ? 'btn ghost' : 'btn'}
+          onClick={() => onCarregar(pedido, true)}
+          title="Carrega entregas, datas, unidade e observação, com o próximo nº da série, A/C Kassius e local Natal."
+        >
+          {`Carregar com o próximo nº${pedido.numero ? ` (${pedido.numero})` : ''}`}
+        </button>
+      )}
       <button
         type="button"
         className="btn ghost"
