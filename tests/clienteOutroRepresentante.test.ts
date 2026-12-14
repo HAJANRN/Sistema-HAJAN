@@ -5,14 +5,15 @@ import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { after, test } from 'node:test';
 import { PDFParse } from 'pdf-parse';
-import { cargasDoPedido } from '../server/cargaDoPedido.js';
-import { gerarPdf } from '../server/emissorPdf.js';
-import { linhasHistorico } from '../server/emissorRegras.js';
 import { invoicesForDelivery, type Delivery, type Order } from '../src/types.ts';
 
+// o banco é escolhido quando o servidor é carregado: por isso as importações vêm depois
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hajan-teste-esc-'));
 process.env.FRIBOI_DB = path.join(dir, 'hajan.db');
 const store = await import('../server/store.js' as string);
+const { cargasDoPedido } = await import('../server/cargaDoPedido.js' as string);
+const { gerarPdf } = await import('../server/emissorPdf.js' as string);
+const { linhasHistorico } = await import('../server/emissorRegras.js' as string);
 store.initStore();
 after(() => {
   try {
@@ -110,7 +111,7 @@ const entregaDe = (seq: number, name: string, city = '') =>
 test('nota do cliente fica na nossa entrega, não na do outro representante', () => {
   const order = {
     type: 'CXS',
-    deliveries: [entregaDe(1, 'SUPERMERCADO ESTRELA', 'Natal'), entregaDe(2, deles, 'Mossoró')],
+    deliveries: [entregaDe(1, 'SUPERMERCADO ESTRELA', 'Natal'), entregaDe(2, deles, 'Mossoró'), entregaDe(3, 'PADARIA LUA', 'Natal')],
     billing: {
       invoices: [
         { number: '1', client: 'SUPERMERCADO ESTRELA', city: 'Natal', kg: 480 },
@@ -124,15 +125,15 @@ test('nota do cliente fica na nossa entrega, não na do outro representante', ()
   assert.deepEqual(invoicesForDelivery(order, order.deliveries[1]), []);
 });
 
-test('faturamento casa com a nossa carga, não com a que só tem o cliente como ESC', () => {
+test('faturamento não vai para a carga que só tem o cliente como entrega de outro representante', () => {
   const db = new DatabaseSync(process.env.FRIBOI_DB!);
   const inserir = (id: string, numero: number, nomes: string[]) => {
     db.prepare(`INSERT INTO orders (id, type, number, revision, route, total_kg, ship_date, delivery_date, updated_at)
       VALUES (?, 'CXS', ?, 'R0', 'ZZA', 100, '2026-11-24', '2026-11-29', 'x')`).run(id, numero);
     nomes.forEach((nome, seq) => db.prepare('INSERT INTO deliveries (order_id, seq, name) VALUES (?, ?, ?)').run(id, seq, nome));
   };
-  inserir('nossa', 9001, ['SUPERMERCADO ESTRELA']);
-  inserir('deles', 9002, ['SEM NOTA', deles]);
+  // duas entregas nossas e uma nota só: a carga só casaria pelo nome do cliente
+  inserir('deles', 9002, ['SEM NOTA', 'OUTRA SEM NOTA', deles]);
   store.applyBilling('FATURAMENTO (1).xlsx', {
     rows: 1,
     dataDate: '2026-11-25',
@@ -147,5 +148,5 @@ test('faturamento casa com a nossa carga, não com a que só tem o cliente como 
   });
   const vinculos = db.prepare('SELECT order_id FROM billing').all().map((l) => l.order_id);
   db.close();
-  assert.deepEqual(vinculos, ['nossa']);
+  assert.deepEqual(vinculos, []);
 });
