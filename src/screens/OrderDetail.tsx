@@ -292,17 +292,21 @@ function DeliveryRow({
         </div>
       </div>
 
-      {notas.length > 0 && (
-        <div className="delivery-invoices" aria-label="Notas fiscais desta entrega">
-          <span className="field-label">Notas:</span>
-          {notas.map((invoice, index) => (
-            <InvoiceChip invoice={invoice} key={`${invoice.number}-${index}`} />
-          ))}
-        </div>
-      )}
+      {(notas.length > 0 || (delivery.products && delivery.products.length > 0)) && (
+        <div className="delivery-context">
+          {notas.length > 0 && (
+            <div className="delivery-invoices" aria-label="Notas fiscais desta entrega">
+              <span className="field-label">Notas:</span>
+              {notas.map((invoice, index) => (
+                <InvoiceChip invoice={invoice} key={`${invoice.number}-${index}`} />
+              ))}
+            </div>
+          )}
 
-      {delivery.products && delivery.products.length > 0 && (
-        <DeliveryProducts products={delivery.products} />
+          {delivery.products && delivery.products.length > 0 && (
+            <DeliveryProducts products={delivery.products} />
+          )}
+        </div>
       )}
 
       {((isSchedulable(delivery.name) && (isCaixaria || exigeAgendamento(order.type, delivery.name))) || delivery.scheduledAt) && (
