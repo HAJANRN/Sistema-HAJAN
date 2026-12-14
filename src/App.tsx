@@ -354,7 +354,13 @@ export default function App() {
             <span>{TITULOS[rota].grupo}</span>
             <h1>{TITULOS[rota].titulo}</h1>
           </div>
-          <Notificacoes onAbrir={(nova) => podeAbrir(sessao.papel, nova) && navegar(nova)} />
+          <Notificacoes
+            onAbrir={(nova, pedidoId) => {
+              if (!podeAbrir(sessao.papel, nova)) return;
+              navegar(nova);
+              if (pedidoId) abrirPedido(pedidoId);
+            }}
+          />
         </header>
 
         {erroSaida && (
