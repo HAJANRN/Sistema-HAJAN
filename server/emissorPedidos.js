@@ -6,9 +6,10 @@ import { gravar, ler, responderSemBanco } from './emissorBanco.js';
 import { lerDestinatarios, prepararEmailCarro, salvarDestinatarios } from './emailCarroDestinatarios.js';
 import { carteira } from './emissorCarteira.js';
 import { gerarPdf } from './emissorPdf.js';
+import { normalizarClone } from './cloneAntigo.js';
 import { versaoDaBase } from './versaoBase.js';
 import { sincronizarCargas } from './cargaDoPedido.js';
-import { emitidoDe, gravarAtomico, pastasDoPdf, retirarPdfs, siglaDaUnidade } from './gestaoEmitidos.js';
+import { emitidoDaLinha, emitidoDe, gravarAtomico, pastasDoPdf, pdfDoClone, pdfGuardado, retirarPdfs, siglaDaUnidade } from './gestaoEmitidos.js';
 import {
   categoriasDoPedido,
   dataBr,
@@ -140,7 +141,7 @@ router.get('/clones/:numero', (req, res) => {
         // mesmo regime tolerante da rede: payload corrompido no banco cai para o arquivo
         // (legado `_carregar_clone_banco` devolve None e segue para `_carregar_clone_rede`)
         const payload = JSON.parse(registro.payload);
-        return res.json({ encontrado: true, fonte: 'banco', payload });
+        return res.json({ encontrado: true, fonte: 'banco', payload: normalizarClone(payload) });
       } catch {
         console.warn(`payload de clonagem inválido para o pedido nº ${numero}, tentando a rede`);
       }
@@ -152,7 +153,7 @@ router.get('/clones/:numero', (req, res) => {
         return res.json({
           encontrado: true,
           fonte: 'rede',
-          payload: JSON.parse(fs.readFileSync(arquivo, 'utf8')),
+          payload: normalizarClone(JSON.parse(fs.readFileSync(arquivo, 'utf8'))),
         });
       } catch {
         // JSON corrompido na rede: segue para o histórico
@@ -440,6 +441,31 @@ router.post('/pedidos', async (req, res) => {
   } catch (erro) {
     if (erro?.status === 400) return res.status(400).json({ error: erro.message });
     responderErro(res, erro, 'não consegui gerar o pedido');
+  }
+});
+
+/**
+ * PDF pelo número, para o Histórico de pedidos: o arquivo emitido; se ele não está nesta máquina,
+ * um refeito pelo clone com o cadastro de hoje, marcado no nome e sem gravar nada.
+ */
+router.get('/pedidos/:numero/pdf', async (req, res) => {
+  const numero = String(req.params.numero ?? '');
+  if (!/^\d{1,10}$/.test(numero)) return res.status(400).json({ error: 'número de pedido inválido' });
+  try {
+    const db = ler();
+    const registro = emitidoDaLinha(db, numero, String(req.query.sigla ?? ''), String(req.query.embarque ?? ''));
+    const guardado = pdfGuardado(registro);
+    let nome = guardado?.nome;
+    let buffer = guardado ? fs.readFileSync(guardado.caminho) : null;
+    if (!buffer && registro.clone) {
+      const refeito = await pdfDoClone(db, registro.clone, registro.categoria);
+      nome = refeito.arquivo.replace(/\.pdf$/, ' (refeito com o cadastro atual).pdf');
+      buffer = refeito.buffer;
+    }
+    if (!buffer) return res.status(404).json({ error: 'PDF não encontrado para este pedido' });
+    res.attachment(nome).type('application/pdf').send(buffer);
+  } catch (erro) {
+    responderErro(res, erro, 'não consegui ler o PDF do pedido');
   }
 });
 

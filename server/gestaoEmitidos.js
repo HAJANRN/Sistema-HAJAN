@@ -4,6 +4,7 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
+import { normalizarClone } from './cloneAntigo.js';
 import { CLONES_DIR, PDF_DIRS, PDF_LOCAL_DIR } from './config.js';
 import { gravar } from './emissorBanco.js';
 import { backupDoBanco } from './emissorImportar.js';
@@ -62,12 +63,52 @@ export function emitidoDe(db, numero) {
   const clone = cloneDe(db, numero);
   const sigla = semana[0]?.sigla ?? (clone ? siglaDaUnidade(clone.unidade) : null);
   const embarque = semana[0]?.data_embarque ?? brParaIso(clone?.data_embarque);
-  let fimDoNome = null;
-  if (sigla && embarque) {
-    const nome = nomeArquivoPdf({ numero, categorias: 'X', sigla, dataEmbarque: embarque });
-    fimDoNome = nome.slice(nome.indexOf('nº '));
+  return { numero, clone, fimDoNome: fimDoNomeDoPdf(numero, sigla, embarque) };
+}
+
+/** "nº 7300 (Embarque MRB 27.11.26).pdf": o que separa os PDFs de um número repetido. */
+export function fimDoNomeDoPdf(numero, sigla, embarque) {
+  if (!sigla || !embarque) return null;
+  const nome = nomeArquivoPdf({ numero, categorias: 'X', sigla, dataEmbarque: embarque });
+  return nome.slice(nome.indexOf('nº '));
+}
+
+/**
+ * O pedido da linha clicada no histórico (mesmo número já foi usado por outra unidade ou data):
+ * `clone` só vem se for desta linha; `categoria` só quando a linha é de um tipo só.
+ */
+export function emitidoDaLinha(db, numero, sigla, embarque) {
+  const linhas = semanaDe(db, numero);
+  const clone = cloneDe(db, numero);
+  const alvoSigla = sigla || linhas[0]?.sigla || (clone ? siglaDaUnidade(clone.unidade) : null);
+  const alvoData = embarque || linhas[0]?.data_embarque || brParaIso(clone?.data_embarque);
+  const doClone = clone && siglaDaUnidade(clone.unidade) === alvoSigla && brParaIso(clone.data_embarque) === alvoData;
+  const categorias = new Set(linhas.filter((l) => l.sigla === alvoSigla && l.data_embarque === alvoData).map((l) => l.categoria));
+  return {
+    numero,
+    fimDoNome: fimDoNomeDoPdf(numero, alvoSigla, alvoData),
+    clone: doClone ? clone : null,
+    categoria: categorias.size === 1 ? [...categorias][0] : null,
+  };
+}
+
+/** O PDF emitido que está em disco (o mais novo), ou null. */
+export function pdfGuardado(registro) {
+  if (!registro?.fimDoNome) return null;
+  let achado = null;
+  for (const pasta of pastasDoPdf()) {
+    try {
+      for (const nome of fs.readdirSync(pasta)) {
+        if (!nome.startsWith('Pedido Hajan ') || !nome.endsWith(registro.fimDoNome)) continue;
+        const caminho = path.join(pasta, nome);
+        const { mtimeMs } = fs.statSync(caminho);
+        if (!achado || mtimeMs > achado.mtimeMs) achado = { caminho, nome, mtimeMs };
+      }
+    } catch {
+      // pasta de rede fora do ar: segue para a próxima
+    }
   }
-  return { numero, clone, fimDoNome };
+  return achado;
 }
 
 function moverParaExcluidos(arquivo) {
@@ -135,7 +176,8 @@ export function excluirEmitido(entrada, db = gravar()) {
 }
 
 /** Refaz o PDF a partir do clone, com o número que estiver nele. */
-export async function pdfDoClone(db, clone) {
+export async function pdfDoClone(db, guardado, categoria = null) {
+  const clone = normalizarClone(guardado);
   const catalogo = new Map(db.prepare('SELECT codigo, categoria FROM emissor_produtos').all().map((p) => [String(p.codigo), p.categoria]));
   const clientes = new Map(
     db
@@ -150,7 +192,7 @@ export async function pdfDoClone(db, clone) {
     const produtos = (e.produtos ?? []).map((p) => ({
       ...p,
       // pedidos gerados antes de o clone guardar a categoria: vale a do cadastro
-      categoria: String(p.categoria ?? '').trim() || String(catalogo.get(String(p.codigo)) ?? '').trim() || 'PÇS',
+      categoria: String(p.categoria ?? '').trim() || categoria || String(catalogo.get(String(p.codigo)) ?? '').trim() || 'PÇS',
     }));
     const pesoManual = e.peso_manual ?? null;
     return {

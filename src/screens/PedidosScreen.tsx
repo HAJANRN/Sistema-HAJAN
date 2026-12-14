@@ -1,4 +1,4 @@
-import { ChevronRight, MapPin, Search } from 'lucide-react';
+import { Download, ChevronRight, MapPin, Search } from 'lucide-react';
 import { Fragment, useEffect, useMemo, useState } from 'react';
 import { api, type EmissorPedido } from '../api';
 import { TYPE_CLASS, TYPE_SOURCE } from '../types';
@@ -72,6 +72,31 @@ function DestinosDoPedido({ pedido }: { pedido: EmissorPedido }) {
         );
       })}
     </ol>
+  );
+}
+
+function BaixarPdf({ pedido }: { pedido: EmissorPedido }) {
+  const [ocupado, setOcupado] = useState(false);
+  const [erro, setErro] = useState<string | null>(null);
+  const baixar = async () => {
+    setOcupado(true);
+    setErro(null);
+    try {
+      // o mesmo número se repete: unidade e embarque dizem qual linha é
+      await api.baixarPdfDoPedido(pedido.numero, pedido.unidade.replace(/^R0 /, ''), pedido.embarque ?? '');
+    } catch (causa) {
+      setErro(causa instanceof Error ? causa.message : 'Não consegui baixar o PDF.');
+    } finally {
+      setOcupado(false);
+    }
+  };
+  return (
+    <div className="pedido-acoes">
+      <button type="button" className="btn small" disabled={ocupado} onClick={() => void baixar()}>
+        <Download size={13} aria-hidden="true" /> {ocupado ? 'Baixando…' : 'Baixar PDF'}
+      </button>
+      {erro && <p className="alert">{erro}</p>}
+    </div>
   );
 }
 
@@ -321,6 +346,7 @@ export function PedidosScreen() {
                         <tr className="emitidos-detalhe" id={idDetalhe(chave)}>
                           <td colSpan={COLUNAS}>
                             <DestinosDoPedido pedido={pedido} />
+                            <BaixarPdf pedido={pedido} />
                             <AcoesDoPedido
                               numero={pedido.numero}
                               onRenumerar={async (novo) => {

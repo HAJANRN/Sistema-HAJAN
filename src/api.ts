@@ -530,6 +530,20 @@ export const api = {
       method: 'PATCH',
       body: JSON.stringify(patch),
     }),
+  baixarPdfDoPedido: async (numero: string, sigla: string, embarque: string): Promise<void> => {
+    const linha = new URLSearchParams({ sigla, embarque });
+    const resposta = await fetch(`/api/emissor/pedidos/${encodeURIComponent(numero)}/pdf?${linha}`, {
+      signal: AbortSignal.timeout(TIMEOUT_MS),
+    });
+    if (!resposta.ok) await lerResposta(resposta);
+    const nome = /filename\*=UTF-8''([^;]+)/i.exec(resposta.headers.get('content-disposition') ?? '')?.[1];
+    const url = URL.createObjectURL(await resposta.blob());
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = nome ? decodeURIComponent(nome) : `Pedido ${numero}.pdf`;
+    link.click();
+    URL.revokeObjectURL(url);
+  },
   emissorPedidos: (de: string, ate: string) =>
     request<EmissorLista>(
       `/api/emissor/pedidos?de=${encodeURIComponent(de)}&ate=${encodeURIComponent(ate)}`,
