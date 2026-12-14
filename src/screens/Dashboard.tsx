@@ -1094,42 +1094,50 @@ function OrderCard({
               <span className={`dot ${delivery.status}`} aria-hidden="true" />
               <span className="mini-client">
                 <span className="mini-name">{delivery.name}</span>
-                {notas.map((invoice, index) => {
+                {notas.flatMap((invoice, index) => {
                   const kind = invoiceKindOf(invoice);
-                  const danfe = linkDanfe(pdfs, invoice.number, invoice.series);
-                  const titulo = [
-                    kind === 'devolucao'
-                      ? 'Nota de devolução deste cliente'
-                      : kind === 'revenda'
-                        ? 'Nota de revenda da mercadoria devolvida'
-                        : 'Nota fiscal de venda',
-                    invoice.series ? `série ${invoice.series}` : null,
-                    invoice.date ? fmtDate(invoice.date) : null,
-                    fmtMoney(invoice.value),
-                  ]
-                    .filter(Boolean)
-                    .join(' · ');
-                  const rotulo =
-                    kind === 'venda'
-                      ? `NF ${invoice.number}`
-                      : `${kind === 'devolucao' ? 'Dev' : 'Rev'} ${invoice.number}`;
-                  return danfe ? (
-                    <a
-                      className={`mini-nf ${kind} com-danfe`}
-                      key={`${invoice.number}-${index}`}
-                      href={danfe}
-                      target="_blank"
-                      rel="noreferrer"
-                      title={`Abrir o DANFE · ${titulo}`}
-                    >
-                      <FileDown size={11} aria-hidden="true" />
-                      {rotulo}
-                    </a>
-                  ) : (
-                    <span className={`mini-nf ${kind}`} key={`${invoice.number}-${index}`} title={titulo}>
-                      {rotulo}
-                    </span>
-                  );
+                  const notasAssociadas = [
+                    { number: invoice.number, series: invoice.series, kind, rotuloTipo: 'Venda' },
+                    ...(invoice.remessas ?? []).map((remessa) => ({
+                      number: remessa.number,
+                      series: remessa.series,
+                      kind: 'venda' as const,
+                      rotuloTipo: 'Remessa',
+                    })),
+                  ];
+                  return notasAssociadas.map((notaAssociada, remessaIndex) => {
+                    const danfe = linkDanfe(pdfs, notaAssociada.number, notaAssociada.series);
+                    const titulo = [
+                      notaAssociada.rotuloTipo === 'Venda'
+                        ? 'Nota fiscal de venda'
+                        : 'Nota fiscal de remessa',
+                      notaAssociada.series ? `série ${notaAssociada.series}` : null,
+                      invoice.date ? fmtDate(invoice.date) : null,
+                      fmtMoney(invoice.value),
+                    ].filter(Boolean).join(' · ');
+                    const rotulo = `${notaAssociada.rotuloTipo} · NF ${notaAssociada.number}`;
+                    return danfe ? (
+                      <a
+                        className={`mini-nf ${notaAssociada.kind} com-danfe`}
+                        key={`${invoice.number}-${notaAssociada.number}-${index}-${remessaIndex}`}
+                        href={danfe}
+                        target="_blank"
+                        rel="noreferrer"
+                        title={`Abrir o DANFE · ${titulo}`}
+                      >
+                        <FileDown size={11} aria-hidden="true" />
+                        {rotulo}
+                      </a>
+                    ) : (
+                      <span
+                        className={`mini-nf ${notaAssociada.kind}`}
+                        key={`${invoice.number}-${notaAssociada.number}-${index}-${remessaIndex}`}
+                        title={titulo}
+                      >
+                        {rotulo}
+                      </span>
+                    );
+                  });
                 })}
               </span>
               <span className="mini-city">
