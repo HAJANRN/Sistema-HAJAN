@@ -110,7 +110,7 @@ export function gravarTransporteDoPedido(db, clone) {
   db.prepare('INSERT INTO transporte_instrucao (numero, sigla, dados) VALUES (?, ?, ?)').run(
     numero,
     sigla,
-    JSON.stringify({ numero, sigla, ...dados }),
+    JSON.stringify({ numero, sigla, doPedido: true, ...dados }),
   );
   return true;
 }
@@ -186,7 +186,10 @@ function motivoParaConferir({ instFiliais, placas, motoristas, transportadoras }
  * @param rotas unidades em que existe caixaria com este número
  */
 export function transporteDoPedido(pedido, linhas, rotas) {
-  const peloNumero = linhas.filter((l) => l.numero === String(pedido.number) && (rotas.length < 2 || l.sigla === pedido.route));
+  // o que veio de um pedido gerado só vale na mesma unidade: o número pode repetir o de outra carga
+  const peloNumero = linhas.filter(
+    (l) => l.numero === String(pedido.number) && ((rotas.length < 2 && !l.doPedido) || l.sigla === pedido.route),
+  );
   const filial = String(pedido.branch_instruction ?? '').replace(/\D/g, '');
   // sem ligação pelo número JBS, vale a Inst. Filial anotada no pedido
   const dele = peloNumero.length ? peloNumero : linhas.filter((l) => l.numero === '' && filial && l.sigla === filial);

@@ -101,3 +101,13 @@ test('renumerar leva os dados junto e excluir remove', async () => {
   assert.equal((await gestao('DELETE', '/emitidos/9910008')).status, 200);
   assert.equal(dados('9910008').length, 0);
 });
+
+test('carga de planilha com o mesmo número e outra unidade não recebe os dados', async () => {
+  gravar()
+    .prepare(`INSERT INTO orders (id, type, number, revision, route, updated_at, source_file)
+              VALUES ('cxs-9910009-r0-ato', 'CXS', 9910009, 'R0', 'ATO', 'x', 'planilha.xlsx')`)
+    .run();
+  await gerar('9910009');
+  refreshAutoFields();
+  assert.deepEqual([carga('9910009').plates, carga('9910009').branch_instruction], [null, null]);
+});
