@@ -43,3 +43,9 @@ test('avisos repetidos do mesmo pedido viram um só, o mais novo', () => {
   ]);
   assert.deepEqual(juntos.map((a) => [a.id, a.ids, a.lida]), [[3, [3, 1], false], [2, [2], false]]);
 });
+
+test('o prefixo ESC do representante some do nome mostrado, mas não do usado na busca', () => {
+  const r = resumirNotificacao({ titulo: aviso.titulo, mensagem: 'ESC JBS - Fulano (0) LOJA FINAL' });
+  assert.equal(r.detalhe, 'LOJA FINAL');
+  assert.deepEqual(r.nomes, ['ESC JBS - Fulano (0) LOJA FINAL']);
+});

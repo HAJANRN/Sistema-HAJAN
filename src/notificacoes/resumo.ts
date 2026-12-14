@@ -16,6 +16,9 @@ export interface ResumoNotificacao {
   nomes: string[];
 }
 
+/** "ESC JBS - Rep (0) LOJA" → "LOJA": no aviso interessa a loja. */
+const semEsc = (nome: string) => nome.replace(/^ESC\b.*?\(\d+\)\s*/i, '') || nome;
+
 export function resumirNotificacao({ titulo, mensagem }: { titulo: string; mensagem: string }): ResumoNotificacao {
   const linhas = [...new Set(mensagem.split('\n').map((l) => l.trim()).filter(Boolean))];
   const agendar = AGENDAR.exec(titulo);
@@ -24,7 +27,7 @@ export function resumirNotificacao({ titulo, mensagem }: { titulo: string; mensa
   const nomes = linhas.length ? linhas : [resto];
   return {
     titulo: 'Agendar entrega',
-    detalhe: nomes.length > 1 ? `${nomes[0]} +${nomes.length - 1}` : nomes[0],
+    detalhe: nomes.length > 1 ? `${semEsc(nomes[0])} +${nomes.length - 1}` : semEsc(nomes[0]),
     pedido: { tipo: TIPOS[tipo], numero: Number(numero) },
     nomes,
   };
