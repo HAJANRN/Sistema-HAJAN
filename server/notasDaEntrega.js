@@ -79,7 +79,7 @@ function juntarVendaAOrdem(notas) {
     const seguinte = porCasamento.get(`${Number(digitos(nota.numero)) + 1}-${Number(digitos(nota.serie))}`);
     if (!seguinte || !/^remessa/i.test(seguinte.natureza ?? '') || seguinte.peso_liquido !== nota.peso_liquido || seguinte.inst_filial !== nota.inst_filial) continue;
     remessas.add(seguinte);
-    lista.push({ nota, documentos: [digitos(seguinte.documento), digitos(nota.documento)] });
+    lista.push({ nota, remessa: seguinte, documentos: [digitos(seguinte.documento), digitos(nota.documento)] });
   }
   const juntadas = new Set(lista.map((item) => item.nota));
   for (const nota of notas) {
@@ -107,30 +107,30 @@ const FOLGA_DE_PESO = 0.05;
  * Notas de um cliente entre as linhas dele. Só divide quando cada nota bate com uma linha só e
  * nenhuma linha recebe duas; senão todas aparecem em todas: é o mesmo cliente, sem chute.
  */
-function repartir(entregas, notas) {
-  const linhas = notas.map((nota) =>
+function repartir(entregas, pares) {
+  const linhas = pares.map(({ nota }) =>
     entregas.filter((e) => e.weightKg > 0 && Math.abs(e.weightKg - nota.peso_liquido) <= e.weightKg * FOLGA_DE_PESO),
   );
   const exato =
     linhas.every((l) => l.length === 1) && new Set(linhas.map((l) => l[0]?.seq)).size === linhas.length;
-  return entregas.map((e) => [e.seq, exato ? notas.filter((_, i) => linhas[i][0] === e) : notas]);
+  return entregas.map((e) => [e.seq, exato ? pares.filter((_, i) => linhas[i][0] === e) : pares]);
 }
 
 /**
  * Nota reemitida sem o cancelamento chegar ao Drive: mesma instrução, peso e valor para o mesmo
  * cliente. O faturamento nunca lança as duas; lança a mais recente, e só ela aparece.
  */
-function semReemitidas(notas) {
+function semReemitidas(pares) {
   // a devolução repete peso e valor da venda e não a substitui
-  const chave = (nota) => `${ehDevolucao(nota)}|${nota.inst_filial}|${nota.peso_liquido}|${nota.valor}`;
-  const quando = (nota) => Date.parse(nota.emissao ?? '') || 0;
+  const chave = ({ nota }) => `${ehDevolucao(nota)}|${nota.inst_filial}|${nota.peso_liquido}|${nota.valor}`;
+  const quando = ({ nota }) => Date.parse(nota.emissao ?? '') || 0;
   const ultima = new Map();
-  for (const nota of notas) {
-    const atual = ultima.get(chave(nota));
+  for (const par of pares) {
+    const atual = ultima.get(chave(par));
     // as notas chegam em ordem de número: no empate de horário fica a de número maior
-    if (!atual || quando(nota) >= quando(atual)) ultima.set(chave(nota), nota);
+    if (!atual || quando(par) >= quando(atual)) ultima.set(chave(par), par);
   }
-  return notas.filter((nota) => ultima.get(chave(nota)) === nota);
+  return pares.filter((par) => ultima.get(chave(par)) === par);
 }
 
 /**
@@ -151,7 +151,8 @@ export function notasDasEntregas(pedidos, notas, cadastro, faturadas = new Set()
   }
   // pedido + linhas do cliente → as notas dele; a divisão só se decide com todas juntas
   const doCliente = new Map();
-  for (const { nota, documentos } of juntarVendaAOrdem(notas)) {
+  for (const par of juntarVendaAOrdem(notas)) {
+    const { nota, documentos } = par;
     const emissao = Date.parse(String(nota.emissao ?? '').slice(0, 10));
     const daCarga = (porInstrucao.get(digitos(nota.inst_filial)) ?? []).filter(
       (p) => Math.abs(emissao - Date.parse(String(p.shipDate ?? ''))) <= DIAS_DA_CARGA * 864e5,
@@ -179,18 +180,30 @@ export function notasDasEntregas(pedidos, notas, cadastro, faturadas = new Set()
     if (achados.length !== 1) continue;
     const [{ pedido, entregas }] = achados;
     const chave = `${pedido.id}|${entregas.map((e) => e.seq).join()}`;
-    const grupo = doCliente.get(chave) ?? { pedido, entregas, notas: [] };
-    grupo.notas.push(nota);
+    const grupo = doCliente.get(chave) ?? { pedido, entregas, pares: [] };
+    grupo.pares.push(par);
     doCliente.set(chave, grupo);
   }
   const resultado = new Map();
-  for (const { pedido, entregas, notas: doGrupo } of doCliente.values()) {
+  for (const { pedido, entregas, pares: doGrupo } of doCliente.values()) {
     // só depois de achar a reemissão: senão a nota substituída voltaria como se valesse
-    const validas = semReemitidas(doGrupo).filter((nota) => !faturadas.has(nota.casamento));
+    const validas = semReemitidas(doGrupo).filter(({ nota }) => !faturadas.has(nota.casamento));
     if (!validas.length) continue;
     const porEntrega = resultado.get(pedido.id) ?? new Map();
     for (const [seq, lista] of repartir(entregas, validas)) {
-      if (lista.length) porEntrega.set(seq, [...(porEntrega.get(seq) ?? []), ...lista.map(comoNotaDoFaturamento)]);
+      if (lista.length) {
+        const notasDaLinha = lista.map(({ nota, remessa }) => {
+          const venda = comoNotaDoFaturamento(nota);
+          if (remessa) {
+            venda.remessas = [{
+              number: String(remessa.numero),
+              series: remessa.serie == null ? null : String(remessa.serie),
+            }];
+          }
+          return venda;
+        });
+        porEntrega.set(seq, [...(porEntrega.get(seq) ?? []), ...notasDaLinha]);
+      }
     }
     resultado.set(pedido.id, porEntrega);
   }

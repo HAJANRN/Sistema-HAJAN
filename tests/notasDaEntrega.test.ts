@@ -54,6 +54,30 @@ test('venda a ordem: a remessa leva à loja e o botão mostra o número da venda
   assert.deepEqual(numeros(mapa, '1', 1), ['20']);
 });
 
+test('pedido com venda e remessa identifica as duas notas lado a lado', () => {
+  const p = pedido('2660', [entrega(1, 'SUP. PONTO KENTE ZONA NORTE', '3213557')], {
+    shipDate: '2026-12-11',
+    instrucao: '202.989',
+  });
+  const venda = nota(76806, '55955302000105', {
+    inst_filial: '202989',
+    emissao: '2026-12-11T18:33:25-03:00',
+    natureza: 'Venda de Prod.Estab Venda a Ordem',
+  });
+  const remessa = nota(76807, '07973007000643', {
+    inst_filial: '202989',
+    emissao: '2026-12-11T18:32:48-03:00',
+    natureza: 'Remessa de Merc.por conta e ordem tercVenda ord.',
+  });
+  const cadastroPontoKente = [
+    { codigo: '3213557', nome: 'SUP. PONTO KENTE ZONA NORTE', cnpj: '07.973.007/0006-43', cidade: 'NATAL' },
+  ];
+  const ligadas = notasDasEntregas([p], [venda, remessa], cadastroPontoKente);
+  const notaLigada = ligadas.get('2660')?.get(1)?.[0];
+  assert.equal(notaLigada?.number, '76806');
+  assert.deepEqual(notaLigada?.remessas, [{ number: '76807', series: '1' }]);
+});
+
 test('instrução dividida entre dois pedidos: a nota não aparece nos dois', () => {
   const a = pedido('1', [entrega(1, 'LOJA BETA', '222')]);
   const b = pedido('2', [entrega(1, 'REDE ALFA CENTRO', '111')]);

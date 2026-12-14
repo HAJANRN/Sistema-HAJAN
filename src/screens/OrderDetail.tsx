@@ -24,7 +24,6 @@ import {
   ATTACHMENT_ACCEPT,
   ATTACHMENT_STATUS_LABEL,
   FINAL_STATUSES,
-  INVOICE_KIND_LABEL,
   REASON_GROUPS,
   REASON_LABEL,
   REFUSAL_REASONS,
@@ -320,7 +319,8 @@ function DeliveryRow({
 
 function InvoiceChip({ invoice }: { invoice: BillingInvoice }) {
   const kind = invoiceKindOf(invoice);
-  const danfe = linkDanfe(usePdfsDrive(), invoice.number, invoice.series);
+  const pdfs = usePdfsDrive();
+  const danfe = linkDanfe(pdfs, invoice.number, invoice.series);
   const titulo = [
     kind === 'devolucao'
       ? 'Nota de devolução: mercadoria que voltou deste cliente'
@@ -337,25 +337,50 @@ function InvoiceChip({ invoice }: { invoice: BillingInvoice }) {
   ]
     .filter(Boolean)
     .join(' · ');
-  const rotulo = kind === 'venda' ? `NF ${invoice.number}` : `${INVOICE_KIND_LABEL[kind]} · NF ${invoice.number}`;
-  if (danfe) {
-    return (
-      <a
-        className={`invoice-chip ${kind} com-danfe`}
-        href={danfe}
-        target="_blank"
-        rel="noreferrer"
-        title={`Abrir o DANFE · ${titulo}`}
-      >
-        <FileDown size={12} aria-hidden="true" />
-        {rotulo}
-      </a>
-    );
-  }
+  const chipVenda = danfe
+    ? (
+        <a
+          className={`invoice-chip ${kind} com-danfe`}
+          href={danfe}
+          target="_blank"
+          rel="noreferrer"
+          title={`Venda · Abrir o DANFE · ${titulo}`}
+        >
+          <FileDown size={12} aria-hidden="true" />
+          Venda · NF {invoice.number}
+        </a>
+      )
+    : (
+        <span className={`invoice-chip ${kind}`} title={`Venda · ${titulo}`}>
+          Venda · NF {invoice.number}
+        </span>
+      );
+  const chipsRemessa = (invoice.remessas ?? []).map((remessa) => {
+    const remessaDanfe = linkDanfe(pdfs, remessa.number, remessa.series);
+    const remessaTitulo = `Remessa · NF ${remessa.number}${remessa.series ? ` · série ${remessa.series}` : ''}`;
+    return remessaDanfe
+      ? (
+          <a
+            key={`${remessa.number}-${remessa.series}`}
+            className="invoice-chip venda com-danfe"
+            href={remessaDanfe}
+            target="_blank"
+            rel="noreferrer"
+            title={`Abrir o DANFE da remessa · ${remessaTitulo}`}
+          >
+            <FileDown size={12} aria-hidden="true" />
+            Remessa · NF {remessa.number}
+          </a>
+        )
+      : (
+          <span key={`${remessa.number}-${remessa.series}`} className="invoice-chip venda" title={remessaTitulo}>
+            Remessa · NF {remessa.number}
+          </span>
+        );
+  });
+  if (chipsRemessa.length) return <>{chipVenda}{chipsRemessa}</>;
   return (
-    <span className={`invoice-chip ${kind}`} title={titulo}>
-      {rotulo}
-    </span>
+    chipVenda
   );
 }
 
