@@ -298,7 +298,7 @@ function Relatorio({
               <FaixaStatus status={grupo.status} rotulo="carga" />
               <TabelaPrevia linhas={grupo.linhas} modo="grupo" />
               <Avisos avisos={grupo.avisos} />
-              <BotoesCarregar pedido={grupo} onCarregar={onCarregar} />
+              <BotoesCarregar key={indice} pedido={grupo} onCarregar={onCarregar} />
             </>
           )}
 

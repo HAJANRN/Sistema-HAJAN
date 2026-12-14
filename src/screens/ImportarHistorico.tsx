@@ -1,10 +1,13 @@
-import { useState } from 'react';
+import { useState, useSyncExternalStore } from 'react';
+import { gereSistema } from '../acessos';
 import { api, type ResumoHistorico } from '../api';
+import { subscribeSync, syncSnapshot } from '../sync';
 
 const pedidos = (n: number) => (n === 1 ? '1 pedido' : `${n} pedidos`);
 
 /** Traz uma vez o que foi gerado no Emissor Local; mostra o que entra antes de gravar. */
 export function ImportarHistorico() {
+  const { role } = useSyncExternalStore(subscribeSync, syncSnapshot);
   const [arquivo, setArquivo] = useState<File | null>(null);
   const [resumo, setResumo] = useState<ResumoHistorico | null>(null);
   const [erro, setErro] = useState<string | null>(null);
@@ -23,9 +26,11 @@ export function ImportarHistorico() {
     }
   };
 
+  if (!gereSistema(role)) return null;
+
   return (
-    <>
-      <h3 className="section-title">Histórico do Emissor Local</h3>
+    <details className="jbs-detalhes">
+      <summary>Histórico do Emissor Local (importar)</summary>
       <p className="hint">
         Envie o arquivo <strong>hajan_pedidos.db</strong> para o sistema saber o que já foi pedido. Só
         acrescenta o que falta.
@@ -64,6 +69,6 @@ export function ImportarHistorico() {
           )}
         </>
       )}
-    </>
+    </details>
   );
 }
