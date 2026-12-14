@@ -358,7 +358,7 @@ export default function App() {
             onAbrir={(nova, pedidoId) => {
               if (!podeAbrir(sessao.papel, nova)) return;
               navegar(nova);
-              if (pedidoId) abrirPedido(pedidoId);
+              if (pedidoId) setOpenOrderId(pedidoId);
             }}
           />
         </header>
@@ -414,6 +414,7 @@ export default function App() {
           {rota === 'financeiro-dashboard' && <FinanceiroDashboardScreen />}
           {openOrderId !== null && (
             <OrderDetail
+              key={openOrderId}
               orderId={openOrderId}
               onBack={() => setOpenOrderId(null)}
               onVerCarreta={(id) => {
