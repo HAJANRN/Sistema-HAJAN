@@ -1,4 +1,5 @@
 /** Regras da tela de vendas de grandes contas (planilha "Pedidos - Grandes Contas" da JBS). */
+import { converterNumero } from '../emissor/formato.ts';
 import type { ClienteBase, ProdutoBase } from '../emissor/tipos';
 
 export const MAX_CLIENTES = 10;
@@ -87,6 +88,12 @@ export function removerItem(venda: VendaForm, indice: number): VendaForm {
   const itens = venda.itens.filter((_, i) => i !== indice);
   return { ...venda, itens: itens.length ? itens : [itemVazio(venda.clientes.length)] };
 }
+
+/** Número digitado em pt-BR ("12,5", "1.200"); vazio ou inválido vale 0. */
+export const lerQuantidade = (texto: string): number => converterNumero(texto.trim().replace(/[.,]$/, '')) ?? 0;
+
+/** Zero fica em branco; decimal com vírgula, para a leitura de volta não confundir com milhar. */
+export const mostrarQuantidade = (n: number): string => (n ? String(n).replace('.', ',') : '');
 
 export const totalItem = (item: ItemVenda) => item.qtds.reduce((soma, q) => soma + (Number(q) || 0), 0);
 

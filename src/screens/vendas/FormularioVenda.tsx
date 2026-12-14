@@ -10,6 +10,8 @@ import {
   CODIGOS_UNIDADE,
   MAX_CLIENTES,
   MAX_PRODUTOS,
+  lerQuantidade,
+  mostrarQuantidade,
   produtoPeloCodigo,
   removerCliente,
   removerItem,
@@ -31,12 +33,24 @@ interface Props {
   onCancelar: () => void;
 }
 
-const numero = (texto: string) => {
-  const n = Number(texto.replace(',', '.'));
-  return Number.isFinite(n) ? n : 0;
-};
-const mostrar = (n: number) => (n ? String(n) : '');
-
+/**
+ * Campo de número: enquanto está em foco mostra o que foi digitado (senão a vírgula some e "12,5"
+ * vira 125); fora dele mostra o valor da linha, mesmo depois de outra linha ser removida.
+ */
+function CampoNumero({ valor, onMudar, ...props }: { valor: number; onMudar: (n: number) => void } & React.InputHTMLAttributes<HTMLInputElement>) {
+  const [texto, setTexto] = useState<string | null>(null);
+  return (
+    <input
+      {...props}
+      value={texto ?? mostrarQuantidade(valor)}
+      onChange={(event) => {
+        setTexto(event.target.value);
+        onMudar(lerQuantidade(event.target.value));
+      }}
+      onBlur={() => setTexto(null)}
+    />
+  );
+}
 
 /** Procura o código exato no Cadastros base (clientes e produtos criados no sistema). */
 async function buscarNoCadastro(tipo: TipoCadastro, codigo: string): Promise<Cadastrado | null> {
@@ -274,12 +288,12 @@ export function FormularioVenda({ inicial, editando, base, onSalvar, onCancelar 
                     />
                   </td>
                   <td>
-                    <input
+                    <CampoNumero
                       className="vendas-num"
                       inputMode="decimal"
                       aria-label={`Preço do produto ${i + 1}`}
-                      defaultValue={mostrar(item.preco)}
-                      onBlur={(event) => mudarItem(i, { preco: numero(event.target.value) })}
+                      valor={item.preco}
+                      onMudar={(preco) => mudarItem(i, { preco })}
                     />
                   </td>
                   <td>
@@ -306,33 +320,31 @@ export function FormularioVenda({ inicial, editando, base, onSalvar, onCancelar 
                     />
                   </td>
                   <td>
-                    <input
+                    <CampoNumero
                       className="vendas-curto"
                       inputMode="numeric"
                       aria-label={`Amarração mínima do produto ${i + 1}`}
-                      value={mostrar(item.min)}
-                      onChange={(event) => mudarItem(i, { min: numero(event.target.value) })}
+                      valor={item.min}
+                      onMudar={(min) => mudarItem(i, { min })}
                     />
                   </td>
                   <td>
-                    <input
+                    <CampoNumero
                       className="vendas-curto"
                       inputMode="numeric"
                       aria-label={`Amarração máxima do produto ${i + 1}`}
-                      value={mostrar(item.max)}
-                      onChange={(event) => mudarItem(i, { max: numero(event.target.value) })}
+                      valor={item.max}
+                      onMudar={(max) => mudarItem(i, { max })}
                     />
                   </td>
                   {venda.clientes.map((c, ci) => (
                     <td key={ci}>
-                      <input
+                      <CampoNumero
                         className="vendas-num"
                         inputMode="decimal"
                         aria-label={`Quantidade do produto ${i + 1} para ${c.terceiro || `cliente ${ci + 1}`}`}
-                        value={mostrar(item.qtds[ci])}
-                        onChange={(event) =>
-                          mudarItem(i, { qtds: item.qtds.map((q, k) => (k === ci ? numero(event.target.value) : q)) })
-                        }
+                        valor={item.qtds[ci]}
+                        onMudar={(qtd) => mudarItem(i, { qtds: item.qtds.map((q, k) => (k === ci ? qtd : q)) })}
                       />
                     </td>
                   ))}

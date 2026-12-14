@@ -419,6 +419,12 @@ const estado = { configurado: false, sincronizando: false, erro: null, cliente: 
 
 export function iniciarNotasDrive({ log = console.log, aposSincronizar = null } = {}) {
   estado.aposSincronizar = aposSincronizar;
+  // mesmo sem o Drive ligado: Cargas lê estas colunas, e um banco antigo não as tem
+  try {
+    banco();
+  } catch (erro) {
+    log(`notas do Drive: ${erro.message}`);
+  }
   try {
     const credenciais = lerCredenciais();
     const pasta = String(process.env.FRIBOI_DRIVE_NOTAS_PASTA ?? '').trim();

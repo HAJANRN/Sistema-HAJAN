@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { api, type AnomaliaNotaBusca } from '../../api';
-import { deAnomalia, fichaVazia, numeroParaCalculo, paraEnvio, primeiroNumeroInvalido, rascunho, type FichaForm } from '../../anomalias/formulario';
+import { daNota, deAnomalia, fichaVazia, numeroParaCalculo, paraEnvio, primeiroNumeroInvalido, rascunho, type FichaForm } from '../../anomalias/formulario';
 import { dataHoraBr, emAndamento, ROTULO_ETAPA } from '../../anomalias/rotulos';
 import { diferencaAprovado, ETAPAS, percentualQuebra, proximaEtapa, quebraTolerada, TIPOS, type Anomalia } from '../../anomalias/regras';
 import { fmtMoney } from '../../utils';
@@ -98,8 +98,7 @@ export function FichaAnomalia({ id, onVoltar, onMudou }: Props) {
       cliente: nota.destinatario ?? f.cliente,
       planta: nota.inst_filial ?? f.planta,
       placa: nota.placa ?? f.placa,
-      peso_faturado: nota.peso_liquido === null ? f.peso_faturado : String(nota.peso_liquido),
-      valor_faturado: nota.valor === null ? f.valor_faturado : String(nota.valor),
+      ...daNota(nota),
     }));
   };
 

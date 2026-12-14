@@ -60,6 +60,16 @@ function listBillingFiles(dir) {
   }
 }
 
+/** Pasta que dá para listar agora: com o S: fora do ar, "não achei o arquivo" não prova nada. */
+function pastaAcessivel(dir) {
+  try {
+    fs.readdirSync(dir);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 /** Devolve null quando o arquivo não mudou; senão o resumo da importação. */
 function syncFile(file, force) {
   let stat;
@@ -164,6 +174,7 @@ async function doSync({ force }) {
     // arquivo removido da pasta: o faturamento que veio dele sai dos pedidos
     for (const tracked of knownBillingFiles()) {
       if (seen.has(path.resolve(tracked.path).toLowerCase())) continue;
+      if (!pastaAcessivel(path.dirname(tracked.path))) continue;
       if (clearBillingSource(path.basename(tracked.path))) clearedAny = true;
       forgetFile(tracked.path);
     }
