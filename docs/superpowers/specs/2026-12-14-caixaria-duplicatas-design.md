@@ -29,10 +29,11 @@ e-mail pedindo as instruções fechadas e tela mais clara.
 1. **Importação** (só administrador): envia o arquivo, vê um resumo do que vai entrar e confirma.
    Entram o histórico semanal, os pedidos para clonagem e a lista de instruções.
    O que já existe no site fica como está. Importar duas vezes não duplica nada.
-2. **Regra do pedido já feito** (a mesma do Emissor Local):
-   - A Inst. Filial decide. Pedido feito com outra Inst. Filial não é o mesmo pedido.
-   - Sem Inst. Filial nos dois lados, o nº do pedido JBS liga os dois.
-   - Pedido sem Inst. Filial, com mesma unidade e datas: "possível".
+2. **Regra do pedido já feito:** fica a que o site já usa.
+   - Mesmo nº de pedido JBS **ou** mesma Inst. Filial: feito.
+   - Mesma unidade e datas, sem essa ligação: "possível".
+   - A regra do Emissor Local ("a Inst. Filial decide") foi testada sobre o backup e descartada:
+     desfaria 10 das 45 ligações atuais e avisaria menos, não mais.
 3. **Cargas:** Inst. Filial já anotada numa carga também conta como pedido feito.
 4. **Confirmação:** com pedido já feito, carregar para gerar outro pede "gerar mesmo assim".
 5. **Mudança:** PDF novo com outra placa, transportadora ou local de carregamento avisa qual
