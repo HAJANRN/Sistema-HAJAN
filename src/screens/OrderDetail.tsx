@@ -296,7 +296,7 @@ function DeliveryRow({
         <div className="delivery-context">
           {notas.length > 0 && (
             <div className="delivery-invoices" aria-label="Notas fiscais desta entrega">
-              <span className="field-label">Notas:</span>
+              <span className="field-label">Notas fiscais</span>
               {notas.map((invoice, index) => (
                 <InvoiceChip invoice={invoice} key={`${invoice.number}-${index}`} />
               ))}
