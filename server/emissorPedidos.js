@@ -9,6 +9,7 @@ import { gerarPdf } from './emissorPdf.js';
 import { normalizarClone } from './cloneAntigo.js';
 import { versaoDaBase } from './versaoBase.js';
 import { sincronizarCargas } from './cargaDoPedido.js';
+import { pedidosJaFeitos } from './emissorJbs.js';
 import { gravarTransporteDoPedido } from './transporteInstrucao.js';
 import { refreshAutoFields } from './store.js';
 import { emitidoDaLinha, emitidoDe, gravarAtomico, pastasDoPdf, pdfDoClone, pdfGuardado, retirarPdfs, siglaDaUnidade } from './gestaoEmitidos.js';
@@ -215,6 +216,11 @@ router.post('/pedidos', async (req, res) => {
     const anterior = emitidoDe(db, numero);
     if (anterior && bruto.substituir !== true) {
       return res.status(409).json({ error: `já existe o pedido ${numero}`, existe: true });
+    }
+    // lote: a situação mostrada na tela pode ser antiga; a instrução não ganha um segundo pedido
+    if (bruto.semDuplicar === true) {
+      const feitos = await pedidosJaFeitos(entregasBrutas);
+      if (feitos.length) return res.status(409).json({ error: `a instrução já tem o pedido nº ${feitos.join(', ')}` });
     }
     const catalogo = new Map(
       db

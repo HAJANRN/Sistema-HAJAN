@@ -71,7 +71,8 @@ export function diaDaEmissao(criadoEm: string | null | undefined): string | null
 }
 
 const valorDe = (pedido: PedidoListado, campo: CampoOrdem): string => {
-  if (campo === 'emissao') return pedido.criadoEm ? new Date(pedido.criadoEm).toISOString() : '';
+  // data estragada vale como sem data (toISOString lançaria e derrubaria a tela)
+  if (campo === 'emissao') return diaDaEmissao(pedido.criadoEm) ? new Date(pedido.criadoEm as string).toISOString() : '';
   if (campo === 'embarque') return pedido.embarque ?? '';
   if (campo === 'entrega') return pedido.entrega ?? '';
   return '';

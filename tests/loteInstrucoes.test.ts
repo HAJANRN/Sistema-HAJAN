@@ -77,7 +77,9 @@ test('numera os marcados em sequência por série, sem repetir o que já foi ger
     { chave: 'd', serie: 'CXS', sugerido: '' },
   ];
   assert.deepEqual(numerarLote(linhas, []), { a: '3900', b: '3901', c: '007', d: '3902' });
-  assert.deepEqual(numerarLote(linhas.slice(0, 2), ['3905']), { a: '3906', b: '3907' });
+  assert.deepEqual(numerarLote(linhas.slice(0, 2), [{ serie: 'CXS', numero: '3905' }]), { a: '3906', b: '3907' });
+  // um gerado de outra série não empurra esta
+  assert.deepEqual(numerarLote([{ chave: 'p', serie: 'PÇS', sugerido: '2995' }], [{ serie: 'CXS', numero: '3001' }]), { p: '2995' });
   // número digitado à mão é respeitado e os automáticos pulam ele
   assert.deepEqual(numerarLote(linhas.slice(0, 2), [], { a: '3901' }), { a: '3901', b: '3900' });
   // sem sugestão nenhuma da série, fica para digitar

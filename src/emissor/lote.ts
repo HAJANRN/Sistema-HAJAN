@@ -60,7 +60,7 @@ export function montarParaLote(montado: InstrucaoMontadaJbs, base: BaseEmissor):
  */
 export function numerarLote(
   linhas: { chave: string; serie: string; sugerido: string }[],
-  gerados: string[],
+  gerados: { serie: string; numero: string }[],
   digitados: Record<string, string> = {},
 ): Record<string, string> {
   const series = new Map<string, { proximo: number; casas: number }>();
@@ -70,12 +70,11 @@ export function numerarLote(
     const proximo = Math.max(atual?.proximo ?? 0, Number(sugerido));
     series.set(serie, { proximo, casas: Math.max(atual?.casas ?? 0, sugerido.length) });
   }
-  // as faixas das séries não se cruzam: um gerado só empurra a série da mesma ordem de grandeza
-  for (const serie of series.values()) {
-    const vizinhos = gerados.map(Number).filter((n) => Math.abs(n - serie.proximo) < 500 && n >= serie.proximo);
-    if (vizinhos.length) serie.proximo = Math.max(...vizinhos) + 1;
+  for (const { serie, numero } of gerados) {
+    const atual = series.get(serie);
+    if (atual && Number(numero) >= atual.proximo) atual.proximo = Number(numero) + 1;
   }
-  const ocupados = new Set([...gerados, ...Object.values(digitados)].map(Number));
+  const ocupados = new Set([...gerados.map((g) => g.numero), ...Object.values(digitados)].map(Number));
   const numeros: Record<string, string> = {};
   for (const { chave, serie } of linhas) {
     if (digitados[chave] !== undefined) {

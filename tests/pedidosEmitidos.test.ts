@@ -89,6 +89,8 @@ test('ordena os pedidos por emissão, entrega, embarque ou número', () => {
   const lista = [p('10', '2026-12-01T12:00:00', '2026-12-09', '2026-12-05'), p('9', '2026-12-03T12:00:00', '2026-12-07', '2026-12-06'), p('11', '2026-12-02T12:00:00', '2026-12-08', '2026-12-04')];
   const numeros = (campo: CampoOrdem, desc: boolean) => ordenarPedidos(lista, { campo, desc }).map((x) => x.numero);
   assert.deepEqual(numeros('emissao', true), ['9', '11', '10']);
+  // data de geração estragada num registro antigo não derruba a tela
+  assert.equal(ordenarPedidos([...lista, p('8', '2026-13-99T99:99:99', '2026-12-01', '2026-12-01')], { campo: 'emissao', desc: true }).at(-1)?.numero, '8');
   assert.deepEqual(numeros('emissao', false), ['10', '11', '9']);
   assert.deepEqual(numeros('entrega', true), ['10', '11', '9']);
   assert.deepEqual(numeros('embarque', true), ['9', '10', '11']);

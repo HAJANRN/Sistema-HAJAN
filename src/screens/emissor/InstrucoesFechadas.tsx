@@ -222,6 +222,18 @@ export function Instrucoes({
     }
   };
 
+  /** Os quadros do que acabou de sair no lote passam a "já tem pedido": carregar de novo pede confirmação. */
+  const marcarGerados = (feitos: { chave: string; numero: string }[]) => {
+    const numeroDe = new Map(feitos.map((f) => [f.chave, f.numero]));
+    enviadasRef.current = enviadasRef.current.map((e) => {
+      const numero = numeroDe.get(chaveEnviada(e));
+      return numero && e.montado
+        ? { ...e, montado: { ...e.montado, status: { tipo: 'gerado' as const, numeros: [numero] } } }
+        : e;
+    });
+    setEnviadas(enviadasRef.current);
+  };
+
   /** Todos os PDFs que chegaram e ainda não viraram pedido, para o resumo em lote. */
   const carregarTodos = async (lista: InstrucaoJbs[]) => {
     setCarregando('todos');
@@ -345,8 +357,9 @@ export function Instrucoes({
       <LoteDeInstrucoes
         base={base}
         montadas={enviadas.flatMap((e) => (e.montado ? [{ chave: chaveEnviada(e), montado: e.montado }] : []))}
-        onGerados={(numeros) => {
-          onGerados(numeros);
+        onGerados={(feitos) => {
+          marcarGerados(feitos);
+          onGerados(feitos.map((f) => f.numero));
           void carregarLista();
         }}
       />

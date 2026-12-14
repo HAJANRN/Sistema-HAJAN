@@ -225,6 +225,10 @@ function Formulario({
         const livre = String(Math.max(Number(nova.proximoNumero) || 0, ...numeros.map((n) => Number(n) + 1)));
         onBase({ ...nova, proximoNumero: livre });
         dispatch({ tipo: 'campo', campo: 'numero', valor: livre });
+        dispatch({
+          tipo: 'aviso',
+          texto: `O número do formulário saiu no lote e passou a ${livre}. Confira se o que está digitado não é um dos pedidos gerados.`,
+        });
       } catch {
         dispatch({ tipo: 'aviso', texto: 'Confira o número do pedido digitado: ele já foi usado no lote.' });
       }

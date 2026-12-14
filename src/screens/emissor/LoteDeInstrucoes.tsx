@@ -7,12 +7,13 @@ import { formatarNumero } from '../../emissor/formato';
 interface Props {
   montadas: { chave: string; montado: InstrucaoMontadaJbs }[];
   base: BaseEmissor;
-  /** Números que acabaram de ser gravados. */
-  onGerados: (numeros: string[]) => void;
+  /** Pedidos que acabaram de ser gravados. */
+  onGerados: (feitos: { chave: string; numero: string }[]) => void;
 }
 
 interface Resultado {
   numero: string;
+  serie: string;
   download?: string;
   avisos?: string[];
   erro?: string;
@@ -37,7 +38,7 @@ export function LoteDeInstrucoes({ montadas, base, onGerados }: Props) {
   const marcadas = linhas.filter((l) => l.marcada);
   const numeros = numerarLote(
     marcadas.map((l) => ({ chave: l.chave, serie: l.montado.categoria, sugerido: l.montado.numero })),
-    Object.values(resultados).filter((r) => r.download).map((r) => r.numero),
+    Object.values(resultados).filter((r) => r.download),
     Object.fromEntries(marcadas.filter((l) => l.chave in digitados).map((l) => [l.chave, digitados[l.chave]])),
   );
   const escolhidos = marcadas.map((l) => numeros[l.chave]);
@@ -50,17 +51,20 @@ export function LoteDeInstrucoes({ montadas, base, onGerados }: Props) {
   const gerar = async () => {
     if (ocupado || problema || !marcadas.length) return;
     setOcupado(true);
-    const feitos: string[] = [];
+    const feitos: { chave: string; numero: string }[] = [];
     // um de cada vez: o servidor ocupa o número antes de aceitar o seguinte
-    for (const { chave, item } of marcadas) {
+    for (const { chave, item, montado } of marcadas) {
       const numero = numeros[chave];
+      const serie = montado.categoria;
       try {
-        const resposta = await api.emitirPedido({ ...item.payload, numero });
-        feitos.push(numero);
-        setResultados((r) => ({ ...r, [chave]: { numero, download: resposta.download, avisos: resposta.avisos } }));
+        const resposta = await api.emitirPedido({ ...item.payload, numero, semDuplicar: true });
+        feitos.push({ chave, numero });
+        setResultados((r) => ({ ...r, [chave]: { numero, serie, download: resposta.download, avisos: resposta.avisos } }));
       } catch (causa) {
         const erro = causa instanceof Error ? causa.message : 'não consegui gerar o pedido';
-        setResultados((r) => ({ ...r, [chave]: { numero, erro } }));
+        setResultados((r) => ({ ...r, [chave]: { numero, serie, erro } }));
+        // falhou: sai da seleção, para ninguém repetir sem olhar o motivo
+        setMarcas((m) => ({ ...m, [chave]: false }));
       }
     }
     setOcupado(false);

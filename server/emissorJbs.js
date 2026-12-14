@@ -263,7 +263,7 @@ export async function pedidosEmitidos(dias = 90) {
 
 /**
  * Cargas CXS recentes com Inst. Filial anotada também contam como pedido feito. Só para a situação
- * mostrada na Caixaria: numeração e transporte continuam olhando apenas `pedidosEmitidos`.
+ * mostrada na Caixaria: o transporte continua olhando apenas `pedidosEmitidos`.
  */
 export function emitidosDasCargas(db, dias = 90) {
   const corte = new Date(Date.now() - dias * DIA).toISOString().slice(0, 10);
@@ -288,7 +288,20 @@ export function emitidosDasCargas(db, dias = 90) {
 
 const emitidosParaSituacao = async () => [...(await pedidosEmitidos()), ...emitidosDasCargas(ler())];
 
-/** Números dos pedidos em Cargas: há os que vieram de planilha e não estão no histórico. */
+/** Pedidos que já cobrem algum pedido JBS ou Inst. Filial destas entregas (o lote não repete). */
+export async function pedidosJaFeitos(entregas) {
+  const emitidos = await emitidosParaSituacao();
+  const numeros = entregas.flatMap(({ jbs = {} }) => {
+    const status = statusPedidoHajan({ pedidosJbs: [jbs.pedido_jbs], instFilial: jbs.inst_filial }, emitidos);
+    return status.tipo === 'gerado' ? status.numeros : [];
+  });
+  return [...new Set(numeros)];
+}
+
+/**
+ * Números dos pedidos em Cargas: há os que vieram de planilha e não estão no histórico. Vale
+ * qualquer tipo; quem separa é a faixa de cada série.
+ */
 function numerosDasCargas(dias) {
   const corte = new Date(Date.now() - dias * DIA).toISOString().slice(0, 10);
   try {
