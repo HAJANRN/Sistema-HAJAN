@@ -20,7 +20,7 @@ import {
   upsertOrder,
 } from './store.js';
 import { ajusteDoArquivo } from './gestaoCargas.js';
-import { entregarParaPlanilha } from './cargaDoPedido.js';
+import { atualizadaPeloSite, entregarParaPlanilha } from './cargaDoPedido.js';
 import { gravar } from './emissorBanco.js';
 
 const hojeISO = () => new Date().toLocaleDateString('sv-SE');
@@ -89,7 +89,7 @@ export async function ingestFile(file, kind, { force = false } = {}) {
     const doNome = orderIdFromName(file);
     // pedido renumerado: o arquivo continua com o número antigo; excluído: não é lido
     const esperado = doNome && ajusteDoArquivo({ id: doNome })?.id;
-    if (!esperado || !hasOrder(esperado)) return 'skipped';
+    if (!esperado || !hasOrder(esperado) || atualizadaPeloSite(gravar(), esperado)) return 'skipped';
   }
 
   let stat;
@@ -112,6 +112,11 @@ export async function ingestFile(file, kind, { force = false } = {}) {
     }
     const parsed = ajusteDoArquivo(lido);
     if (!parsed) {
+      recordFile({ path: file, kind, mtime, size });
+      return 'skipped';
+    }
+    // planilha parada não desfaz o que o site escreveu no cartão (nem no "reimportar tudo")
+    if (atualizadaPeloSite(gravar(), parsed.id, mtime)) {
       recordFile({ path: file, kind, mtime, size });
       return 'skipped';
     }

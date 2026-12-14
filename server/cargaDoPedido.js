@@ -101,7 +101,54 @@ export function cargasDoPedido(clone, { categorias, clientes }) {
   }));
 }
 
-const cargasDoNumero = (db, numero) => db.prepare('SELECT id, type, source_file FROM orders WHERE number = ?').all(Number(numero));
+const cargasDoNumero = (db, numero) =>
+  db.prepare('SELECT id, type, revision, route, delivery_date, source_file FROM orders WHERE number = ?').all(Number(numero));
+
+const JANELA_MESMO_PEDIDO = 30 * 86_400_000;
+const numeroDaRevisao = (carga) => Number(String(carga.revision).replace(/\D/g, '')) || 0;
+
+/** Cartão de planilha que o pedido substituído atualiza: mesma unidade e época, revisão mais nova. */
+const cartaoDaPlanilha = (existentes, carga) =>
+  existentes
+    .filter(
+      (c) =>
+        c.source_file && c.type === carga.type && c.route === carga.route &&
+        Math.abs(Date.parse(c.delivery_date) - Date.parse(carga.deliveryDate)) <= JANELA_MESMO_PEDIDO,
+    )
+    .sort((a, b) => numeroDaRevisao(b) - numeroDaRevisao(a))[0];
+
+/**
+ * Escreve o pedido no cartão que veio da planilha. Ele continua sendo o da planilha (mesmo id,
+ * arquivo, exclusão e renumeração); só o conteúdo muda, até a planilha mudar no S:.
+ */
+function atualizarCartao(db, cartao, carga) {
+  db.exec('SAVEPOINT cartao_do_pedido');
+  try {
+    gravarCarga(db, { ...carga, id: cartao.id });
+    // o PDF ligado era o do pedido antigo
+    db.prepare('UPDATE orders SET site_sobre_mtime = source_mtime, pdf_file = NULL WHERE id = ?').run(cartao.id);
+    // o faturamento casa pelo total: só muda quando todas as entregas têm peso
+    db.prepare(
+      `UPDATE orders SET total_kg = (SELECT SUM(weight_kg) FROM deliveries WHERE order_id = ?)
+        WHERE id = ? AND total_kg IS NOT NULL
+          AND NOT EXISTS (SELECT 1 FROM deliveries WHERE order_id = ? AND weight_kg IS NULL)`,
+    ).run(cartao.id, cartao.id, cartao.id);
+    db.exec('RELEASE cartao_do_pedido');
+  } catch (erro) {
+    db.exec('ROLLBACK TO cartao_do_pedido; RELEASE cartao_do_pedido');
+    throw erro;
+  }
+}
+
+/** O site atualizou este cartão e a planilha (ou o PDF) do S: não mudou desde então. */
+export function atualizadaPeloSite(db, id, mtime = null) {
+  if (!temCargas(db)) return false;
+  return Boolean(
+    db
+      .prepare('SELECT 1 FROM orders WHERE id = ? AND site_sobre_mtime >= COALESCE(?, source_mtime)')
+      .get(id, mtime),
+  );
+}
 
 function gravarCarga(db, carga) {
   const agora = new Date().toISOString();
@@ -132,12 +179,12 @@ function avisar(carga) {
 }
 
 /**
- * Deixa as cargas nascidas do pedido iguais a ele. Não mexe em carga vinda de planilha nem recria
- * a que foi excluída em Cargas. Devolve os tipos que a planilha comanda (não foram alterados).
+ * Deixa as cargas nascidas do pedido iguais a ele. Não recria a que foi excluída em Cargas; carga
+ * vinda de planilha só muda com `assumirPlanilha`. Devolve os tipos que a planilha ainda comanda.
  * Com `somenteNovas`, só cria o que ainda não existe. Com `pedidoNovo` (número que não estava no
  * Histórico), uma exclusão antiga com o mesmo número não vale para ele.
  */
-export function sincronizarCargas(db, clone, { somenteNovas = false, pedidoNovo = false } = {}) {
+export function sincronizarCargas(db, clone, { somenteNovas = false, pedidoNovo = false, assumirPlanilha = false } = {}) {
   // Importado do Emissor Local: a carga dele vem da planilha, e o clone não guarda a categoria.
   if (!temCargas(db) || clone.importado) return [];
   const existentes = cargasDoNumero(db, clone.numero);
@@ -147,7 +194,15 @@ export function sincronizarCargas(db, clone, { somenteNovas = false, pedidoNovo 
   let mudou = false;
 
   for (const carga of desejadas) {
-    if (daPlanilha.has(carga.type)) continue;
+    if (daPlanilha.has(carga.type)) {
+      const cartao = assumirPlanilha ? cartaoDaPlanilha(existentes, carga) : undefined;
+      if (cartao) {
+        atualizarCartao(db, cartao, carga);
+        daPlanilha.delete(carga.type);
+        mudou = true;
+      }
+      continue;
+    }
     const anterior = doSistema.find((c) => c.type === carga.type);
     if (anterior && somenteNovas) continue;
     if (pedidoNovo) esquecerExclusao(carga.id);

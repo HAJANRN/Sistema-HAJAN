@@ -417,7 +417,10 @@ router.post('/pedidos', async (req, res) => {
 
     // o pedido gerado já aparece em Cargas, sem esperar a planilha
     try {
-      const daPlanilha = sincronizarCargas(db, payloadClone, { pedidoNovo: !anterior });
+      const daPlanilha = sincronizarCargas(db, payloadClone, {
+        pedidoNovo: !anterior,
+        assumirPlanilha: Boolean(anterior),
+      });
       if (anterior && daPlanilha.length) avisos.push('a carga deste pedido veio de uma planilha do S: e não foi alterada');
     } catch (erro) {
       console.error(`carga do pedido ${numero}:`, erro);
