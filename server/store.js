@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import { cidadesPorCodigo, comCidade } from './cidadeDoCliente.js';
 import { lerTransporte, transporteDoPedido } from './transporteInstrucao.js';
 import { sugerirInstrucoes } from './sugestaoInstrucao.js';
 import { casamentoDaNota, notasDasEntregas } from './notasDaEntrega.js';
@@ -1114,13 +1115,13 @@ function mapBilling(row) {
   }
 }
 
-function mapOrder(row, deliveries, attachments = [], billing = null, instrucaoTransporte = null, sugestoes = null, doDrive = null) {
+function mapOrder(row, deliveries, attachments = [], billing = null, instrucaoTransporte = null, sugestoes = null, doDrive = null, cidades = new Map()) {
   const bySeq = new Map();
   for (const item of attachments) {
     if (!bySeq.has(item.seq)) bySeq.set(item.seq, []);
     bySeq.get(item.seq).push(mapAttachment(item));
   }
-  const list = deliveries.map(mapDelivery);
+  const list = deliveries.map((d) => comCidade(mapDelivery(d), cidades));
   for (const delivery of list) delivery.attachments = bySeq.get(delivery.seq) ?? [];
   if (!billing?.invoices?.length) {
     for (const delivery of list) delivery.notasDrive = doDrive?.get(delivery.seq) ?? [];
@@ -1435,6 +1436,7 @@ export function listOrders({ from, to } = {}) {
   const daInstrucaoDe = transporteDasInstrucoes();
   const faltando = semInstrucao();
   const doDrive = notasDriveDasEntregas(orders.filter((o) => !billing.get(o.id)?.invoices?.length));
+  const cidades = cidadesPorCodigo(db);
   return orders.map((order) =>
     mapOrder(
       order,
@@ -1444,6 +1446,7 @@ export function listOrders({ from, to } = {}) {
       resumoDoTransporte(daInstrucaoDe(order), order, billing.has(order.id)),
       faltando.get(order.id) ?? null,
       doDrive.get(order.id),
+      cidades,
     ),
   );
 }
@@ -1462,6 +1465,7 @@ export function getOrder(id) {
     resumoDoTransporte(transporteDasInstrucoes()(row), row, billingOf([id]).has(id)),
     semInstrucao().get(id) ?? null,
     notasDriveDasEntregas(billingOf([id]).get(id)?.invoices?.length ? [] : [row]).get(id),
+    cidadesPorCodigo(db),
   );
 }
 
