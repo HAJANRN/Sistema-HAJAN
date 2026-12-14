@@ -1,9 +1,26 @@
 import assert from 'node:assert/strict';
-import { test } from 'node:test';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
+import { after, test } from 'node:test';
 import { PDFParse } from 'pdf-parse';
 import { cargasDoPedido } from '../server/cargaDoPedido.js';
 import { gerarPdf } from '../server/emissorPdf.js';
 import { linhasHistorico } from '../server/emissorRegras.js';
+import { invoicesForDelivery, type Delivery, type Order } from '../src/types.ts';
+
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hajan-teste-esc-'));
+process.env.FRIBOI_DB = path.join(dir, 'hajan.db');
+const store = await import('../server/store.js' as string);
+store.initStore();
+after(() => {
+  try {
+    fs.rmSync(dir, { recursive: true, force: true });
+  } catch {
+    // no Windows o banco aberto segura o arquivo
+  }
+});
 
 const ESC = 'ESC Teste - Rep Fulano (0)';
 const FINAL = { cliente_jbs: 'LOJA DE FORA (999)', cidade: 'Mossoró', uf: 'RN' };
@@ -36,6 +53,17 @@ test('PDF de ESC sem os dados da JBS não imprime o marcador de cidade', async (
   const texto = await textoDoPdf([entrega]);
   assert.doesNotMatch(texto, /\|[^\n]*LOJA|Rep Fulano \(0\) \|/);
   assert.doesNotMatch(texto, /CIDADE/);
+});
+
+test('destino próprio não ganha o cliente do outro representante no nome', () => {
+  const [carga] = cargasDoPedido(
+    {
+      numero: '3834', unidade: 'MRB - MATRIZ', data_entrega: '05/12/2026',
+      entregas: [{ cliente: ESC, destino: 'MERCADO DESTINO (12)', operacao: 9, peso_manual: 500, ...FINAL, produtos: [] }],
+    },
+    { categorias: new Map(), clientes },
+  );
+  assert.equal(carga.deliveries[0].name, 'MERCADO DESTINO');
 });
 
 test('a carga leva o nome do cliente junto do ESC e a cidade real', () => {
@@ -72,4 +100,52 @@ test('ESC digitado à mão continua com a cidade do cadastro', () => {
   );
   // sem cidade a carga inteira perde a previsão de horários
   assert.equal(carga.deliveries[0].city, 'CIDADE');
+});
+
+// --- o nome do cliente na entrega ESC não pode puxar nota nem faturamento nossos
+const deles = 'ESC Teste - Rep Fulano - SUPERMERCADO ESTRELA';
+const entregaDe = (seq: number, name: string, city = '') =>
+  ({ seq, name, city, weightKg: 500, products: [] }) as unknown as Delivery;
+
+test('nota do cliente fica na nossa entrega, não na do outro representante', () => {
+  const order = {
+    type: 'CXS',
+    deliveries: [entregaDe(1, 'SUPERMERCADO ESTRELA', 'Natal'), entregaDe(2, deles, 'Mossoró')],
+    billing: {
+      invoices: [
+        { number: '1', client: 'SUPERMERCADO ESTRELA', city: 'Natal', kg: 480 },
+        // praça onde só há a entrega deles: a nota nossa não vai para lá
+        { number: '2', client: 'SUPERMERCADO AURORA', city: 'Mossoró', kg: 120 },
+      ],
+    },
+  } as unknown as Order;
+
+  assert.deepEqual(invoicesForDelivery(order, order.deliveries[0]).map((n) => n.number), ['1']);
+  assert.deepEqual(invoicesForDelivery(order, order.deliveries[1]), []);
+});
+
+test('faturamento casa com a nossa carga, não com a que só tem o cliente como ESC', () => {
+  const db = new DatabaseSync(process.env.FRIBOI_DB!);
+  const inserir = (id: string, numero: number, nomes: string[]) => {
+    db.prepare(`INSERT INTO orders (id, type, number, revision, route, total_kg, ship_date, delivery_date, updated_at)
+      VALUES (?, 'CXS', ?, 'R0', 'ZZA', 100, '2026-11-24', '2026-11-29', 'x')`).run(id, numero);
+    nomes.forEach((nome, seq) => db.prepare('INSERT INTO deliveries (order_id, seq, name) VALUES (?, ?, ?)').run(id, seq, nome));
+  };
+  inserir('nossa', 9001, ['SUPERMERCADO ESTRELA']);
+  inserir('deles', 9002, ['SEM NOTA', deles]);
+  store.applyBilling('FATURAMENTO (1).xlsx', {
+    rows: 1,
+    dataDate: '2026-11-25',
+    groups: [{
+      planNumber: null, company: 'ZZA', rows: 1,
+      billing: {
+        kg: 100, value: 1000, rows: 1, hasSales: true, hasReturns: false, instruction: 'INSTRUCAO TESTE',
+        instructionCode: '999999', invoices: [{ number: '1', kind: 'venda', kg: 100 }], clients: ['SUPERMERCADO ESTRELA'],
+        cities: [], erpOrders: [], plates: [], deliveryDates: ['2026-11-29'], shipDates: ['2026-11-24'],
+      },
+    }],
+  });
+  const vinculos = db.prepare('SELECT order_id FROM billing').all().map((l) => l.order_id);
+  db.close();
+  assert.deepEqual(vinculos, ['nossa']);
 });

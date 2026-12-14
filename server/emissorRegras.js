@@ -9,7 +9,8 @@ export function ehEsc(texto) {
  * já que o cadastro do ESC não os tem. Aceita a entrega com `jbs` ou no formato do clone.
  */
 export function clienteFinalEsc(entrega) {
-  if (!ehEsc(entrega?.cliente) && !ehEsc(entrega?.destino)) return null;
+  // vale o nome que a entrega leva: com destino próprio, não é a loja de fora que recebe
+  if (!ehEsc(String(entrega?.destino ?? '').trim() || entrega?.cliente)) return null;
   const origem = entrega.jbs ?? entrega;
   const [nome, cidade, uf] = [origem.cliente_jbs, origem.cidade, origem.uf].map((v) => String(v ?? '').trim());
   return nome || cidade ? { nome, cidade, uf } : null;
