@@ -997,6 +997,7 @@
 .email-atraso select { padding: 8px 10px; border: 1px solid var(--line-strong); border-radius: 9px; background: var(--surface); color: var(--ink); font: inherit; font-size: 13px; }
 /* Botão na tela do pedido de caixaria, com o desenho do "Ver entregas" */
 .botao-atraso { --tipo: var(--caixaria); --tipo-soft: var(--caixaria-soft); gap: 8px; margin-top: 12px; }
+.botao-prorrogacao { --tipo: var(--charque); --tipo-soft: var(--charque-soft); }
 
 .jbs-solicitacao {
   display: grid;
