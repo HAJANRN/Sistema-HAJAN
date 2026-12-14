@@ -403,7 +403,10 @@ export function reduzir(estado: Estado, acao: Acao): Estado {
           if (e.id !== acao.id) return e;
           // Operação 9 não tem destino (spec): nem um dispatch direto o reintroduz.
           if (acao.campo === 'destino' && e.operacao === 9) return e;
-          return { ...e, [acao.campo]: acao.valor };
+          if (acao.campo === 'destino' || acao.valor === e.cliente) return { ...e, [acao.campo]: acao.valor };
+          // outro cliente, outro prazo: nenhuma linha fica com o do anterior
+          const prazo = prazoDoCliente(estado.base, acao.valor);
+          return { ...e, cliente: acao.valor, produtos: e.produtos.map((p) => ({ ...p, prazo })) };
         }),
       };
     case 'operacao':
