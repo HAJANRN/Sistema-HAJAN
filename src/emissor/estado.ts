@@ -163,6 +163,14 @@ export function trocarOperacao(estado: Estado, id: string, operacao: 3 | 9): Est
   };
 }
 
+/** Rota digitada na carne com osso que é sigla (ou nome) de unidade: o rótulo dela; senão null. */
+export function unidadeDaRota(unidades: BaseEmissor['unidades'], rota: string | null | undefined): string | null {
+  const busca = normalizarBusca(String(rota ?? '').trim());
+  if (!busca) return null;
+  const achada = unidades.find((u) => [u.sigla, u.rotulo, u.nome].some((texto) => normalizarBusca(texto) === busca));
+  return achada?.rotulo ?? null;
+}
+
 export function aplicarClone(estadoAtual: Estado, payload: ClonePayload, base: BaseEmissor): Estado {
   const buscaUnidade = normalizarBusca(payload.unidade);
   const unidade =
@@ -403,7 +411,10 @@ export function reduzir(estado: Estado, acao: Acao): Estado {
           if (e.id !== acao.id) return e;
           // Operação 9 não tem destino (spec): nem um dispatch direto o reintroduz.
           if (acao.campo === 'destino' && e.operacao === 9) return e;
-          return { ...e, [acao.campo]: acao.valor };
+          if (acao.campo === 'destino' || acao.valor === e.cliente) return { ...e, [acao.campo]: acao.valor };
+          // outro cliente, outro prazo: nenhuma linha fica com o do anterior
+          const prazo = prazoDoCliente(estado.base, acao.valor);
+          return { ...e, cliente: acao.valor, produtos: e.produtos.map((p) => ({ ...p, prazo })) };
         }),
       };
     case 'operacao':

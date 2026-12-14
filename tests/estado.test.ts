@@ -8,6 +8,7 @@ import {
   pedidoDe,
   reduzir,
   trocarOperacao,
+  unidadeDaRota,
 } from '../src/emissor/estado.ts';
 import type { BaseEmissor, ClonePayload } from '../src/emissor/tipos.ts';
 
@@ -242,4 +243,44 @@ test('cadastro alterado com valores de antes só muda a linha que ainda usava o 
   const linhas = comPeso.entregas[0].produtos;
   assert.deepEqual(linhas.map((p) => p.prazo), ['21/28/35', '45']);
   assert.deepEqual(linhas.map((p) => p.peso), [12, 14]);
+});
+
+test('trocar o cliente da entrega leva o prazo dele para todas as linhas', () => {
+  const doisClientes: BaseEmissor = {
+    ...base,
+    clientes: [...base.clientes, { ...base.clientes[0], codigo: '200', nome: 'Cliente B', prazo: '21/28/35' }],
+  };
+  const inicial = estadoInicial(doisClientes);
+  const { id } = inicial.entregas[0];
+  const comDuasLinhas = reduzir(inicial, { tipo: 'novoProduto', entregaId: id });
+
+  const trocado = reduzir(comDuasLinhas, { tipo: 'campoEntrega', id, campo: 'cliente', valor: 'Cliente B' });
+
+  assert.deepEqual(trocado.entregas[0].produtos.map((p) => p.prazo), ['21/28/35', '21/28/35']);
+});
+
+test('trocar para cliente sem prazo não mantém o prazo do anterior', () => {
+  const inicial = estadoInicial(base);
+  const { id } = inicial.entregas[0];
+
+  const trocado = reduzir(inicial, { tipo: 'campoEntrega', id, campo: 'cliente', valor: 'Cliente Fora' });
+
+  assert.deepEqual(trocado.entregas[0].produtos.map((p) => p.prazo), ['']);
+});
+
+test('mudar o destino não mexe no prazo digitado', () => {
+  const inicial = estadoInicial(base);
+  const { id, produtos } = inicial.entregas[0];
+  const digitado = reduzir(inicial, { tipo: 'campoProduto', entregaId: id, produtoId: produtos[0].id, campo: 'prazo', valor: '07' });
+
+  const trocado = reduzir(digitado, { tipo: 'campoEntrega', id, campo: 'destino', valor: 'Cliente A' });
+
+  assert.equal(trocado.entregas[0].produtos[0].prazo, '07');
+});
+
+test('rota da carne com osso que é uma unidade vira a unidade do pedido', () => {
+  assert.equal(unidadeDaRota(base.unidades, 'MRB'), 'MRB - MATRIZ');
+  assert.equal(unidadeDaRota(base.unidades, ' mrb '), 'MRB - MATRIZ');
+  assert.equal(unidadeDaRota(base.unidades, 'NAT'), null);
+  assert.equal(unidadeDaRota(base.unidades, null), null);
 });

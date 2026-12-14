@@ -245,6 +245,8 @@ export interface PedidoDaMontagem {
   titulo: string;
   /** Próximo nº da série PÇS no acompanhamento de cargas; vazio mantém o do formulário. */
   numero: string | null;
+  /** Rota da montagem; quando é uma unidade, vira a unidade do pedido. */
+  rota?: string | null;
   /** Datas ISO (AAAA-MM-DD). */
   data_embarque: string | null;
   data_entrega: string | null;

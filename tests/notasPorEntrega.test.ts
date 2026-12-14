@@ -1,0 +1,82 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { invoicesForDelivery, type BillingInvoice, type Delivery, type Order } from '../src/types.ts';
+
+const entrega = (seq: number, name: string, kg: number): Delivery =>
+  ({ seq, name, city: '', weightKg: kg, products: [{ code: '100', kg }] }) as unknown as Delivery;
+
+const nota = (client: string, kg: number): BillingInvoice =>
+  ({ number: client, client, kg, items: [{ code: '100', kg }] }) as unknown as BillingInvoice;
+
+const pedido = (deliveries: Delivery[], invoices: BillingInvoice[]): Order =>
+  ({ deliveries, billing: { invoices } }) as unknown as Order;
+
+const clientesDaEntrega = (order: Order, index: number) =>
+  invoicesForDelivery(order, order.deliveries[index]).map((invoice) => invoice.client);
+
+test('nota com quebra de peso fica no cliente do nome, não no que pediu o mesmo peso', () => {
+  const order = pedido(
+    [entrega(1, 'MERCADO ALFA', 500), entrega(2, 'MERCADO BETA', 495)],
+    [nota('MERCADO ALFA', 495)],
+  );
+
+  assert.deepEqual(clientesDaEntrega(order, 0), ['MERCADO ALFA']);
+  assert.deepEqual(clientesDaEntrega(order, 1), []);
+});
+
+test('duas notas do mesmo produto vão cada uma para o seu cliente', () => {
+  const order = pedido(
+    [entrega(1, 'MERCADO ALFA', 500), entrega(2, 'MERCADO BETA', 495)],
+    [nota('MERCADO ALFA', 495), nota('MERCADO BETA', 490)],
+  );
+
+  assert.deepEqual(clientesDaEntrega(order, 0), ['MERCADO ALFA']);
+  assert.deepEqual(clientesDaEntrega(order, 1), ['MERCADO BETA']);
+});
+
+test('nota sem loja no nome continua indo pelo peso exato', () => {
+  const order = pedido(
+    [entrega(1, 'MERCADO ALFA', 500), entrega(2, 'MERCADO BETA', 300)],
+    [nota('CD CENTRAL', 300)],
+  );
+
+  assert.deepEqual(clientesDaEntrega(order, 1), ['CD CENTRAL']);
+});
+
+test('filial que o ERP chama pelo nome da matriz continua indo pelo peso', () => {
+  const order = pedido(
+    [entrega(1, 'CASA MODELO', 500), entrega(2, 'CASA MODELO FILIAL NORTE', 300)],
+    [nota('CASA MODELO', 300)],
+  );
+
+  assert.deepEqual(clientesDaEntrega(order, 1), ['CASA MODELO']);
+});
+
+test('lojas da mesma rede: a quebra de peso não joga a nota na outra praça', () => {
+  const order = pedido(
+    [entrega(1, 'REDE BOA NORTE', 500), entrega(2, 'REDE BOA SUL', 495)],
+    [nota('REDE BOA NORTE', 495)],
+  );
+
+  assert.deepEqual(clientesDaEntrega(order, 0), ['REDE BOA NORTE']);
+});
+
+test('nota um pouco mais pesada que o pedido continua no cliente do nome', () => {
+  const order = pedido(
+    [entrega(1, 'MERCADO ALFA', 500), entrega(2, 'MERCADO BETA', 505)],
+    [nota('MERCADO ALFA', 505)],
+  );
+
+  assert.deepEqual(clientesDaEntrega(order, 0), ['MERCADO ALFA']);
+  assert.deepEqual(clientesDaEntrega(order, 1), []);
+});
+
+test('sem faturamento, o botão vem da nota do Drive; com faturamento, o Drive é ignorado', () => {
+  const doDrive = { number: '900', series: '1', client: 'Cliente Drive', kg: 1, value: 1, date: '2026-12-08', kind: 'venda' as const };
+  const semErp = { type: 'CXS', billing: null, deliveries: [{ seq: 1, name: 'Loja', notasDrive: [doDrive] }] } as never;
+  assert.deepEqual(invoicesForDelivery(semErp, (semErp as never as { deliveries: never[] }).deliveries[0]), [doDrive]);
+
+  const erp = { number: '1', series: '1', client: 'Loja', kg: 1, value: 1, date: '2026-12-08', kind: 'venda' };
+  const comErp = { type: 'CXS', billing: { invoices: [erp] }, deliveries: [{ seq: 1, name: 'Loja', notasDrive: [doDrive] }] } as never;
+  assert.deepEqual(invoicesForDelivery(comErp, (comErp as never as { deliveries: never[] }).deliveries[0]), [erp]);
+});

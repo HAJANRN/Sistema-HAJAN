@@ -13,11 +13,12 @@ import {
   ANEXO_MAX_BYTES,
   AUTH_MODO,
   VISITA_TOKEN,
-  USUARIO_AMBIENTE,
 } from './config.js';
 import { papelDoToken } from './firebaseAuth.js';
 import {
   bloqueado,
+  chaveDeLogin,
+  MAX_FALTAS_IP,
   conferirCredenciais,
   conferirSenha,
   decidir,
@@ -56,7 +57,7 @@ import { router as notificacoesRouter } from './notificacoesRoutes.js';
 import { depsReais as depsPrevisaoMaps, router as previsaoMapsRouter } from './previsaoMapsRoutes.js';
 import { prepararPrevisaoMaps, recalcularPendentes } from './previsaoMaps.js';
 import { preencherOrigemDasUnidades } from './origemUnidade.js';
-import { registrarAtividade, router as registroRouter } from './registroRoutes.js';
+import { quemFez, registrarAtividade, router as registroRouter } from './registroRoutes.js';
 import { autenticarUsuario, trocarPropriaSenha } from './usuarios.js';
 import { ehEquipe, podeAcessarApi } from './equipes.js';
 import { criarRouterSincronia } from './sincronia.js';
@@ -275,11 +276,12 @@ app.post('/api/entrada', (req, res) => {
     return res.status(400).json({ error: 'este servidor usa login pelo Firebase' });
   }
   const ip = req.socket.remoteAddress ?? 'desconhecido';
-  if (bloqueado(ip)) {
+  const chave = chaveDeLogin(ip, req.body?.usuario);
+  if (bloqueado(chave) || bloqueado(ip, MAX_FALTAS_IP)) {
     return res.status(429).json({ error: 'muitas tentativas — espere 15 minutos' });
   }
   if (conferirCredenciais(req.body?.usuario, req.body?.senha)) {
-    limparFaltas(ip);
+    limparFaltas(chave);
     res.set('Set-Cookie', headerCookieAdmin());
     return res.json({ role: 'administracao' });
   }
@@ -290,10 +292,11 @@ app.post('/api/entrada', (req, res) => {
     console.error('login das equipes falhou:', erro.message);
   }
   if (!conta) {
+    registrarFalta(chave);
     registrarFalta(ip);
     return res.status(403).json({ error: 'usuário ou senha incorretos' });
   }
-  limparFaltas(ip);
+  limparFaltas(chave);
   res.set('Set-Cookie', headerCookieUsuario(conta.id, conta.sessao));
   res.json({ role: conta.papel });
 });
@@ -351,16 +354,16 @@ app.post('/api/minha-senha', (req, res) => {
   if (modoFirebase()) {
     return res.status(400).json({ error: 'as senhas ficam no Firebase neste servidor' });
   }
-  const ip = req.socket.remoteAddress ?? 'desconhecido';
-  if (bloqueado(ip)) {
+  const id = usuarioDaSessao(req);
+  const chave = chaveDeLogin(req.socket.remoteAddress ?? 'desconhecido', `troca:${id ?? 'mestre'}`);
+  if (bloqueado(chave)) {
     return res.status(429).json({ error: 'muitas tentativas — espere 15 minutos' });
   }
   const { atual, nova } = req.body ?? {};
-  const id = usuarioDaSessao(req);
   try {
     if (id === null) {
       if (!conferirSenha(atual)) {
-        registrarFalta(ip);
+        registrarFalta(chave);
         return res.status(400).json({ error: 'senha atual incorreta' });
       }
       definirSenha(nova);
@@ -370,14 +373,14 @@ app.post('/api/minha-senha', (req, res) => {
       res.set('Set-Cookie', headerCookieUsuario(conta.id, conta.sessao));
     }
   } catch (erro) {
-    if (erro?.message === 'senha atual incorreta') registrarFalta(ip);
+    if (erro?.message === 'senha atual incorreta') registrarFalta(chave);
     if (erro?.status === 400 || erro?.status === 404 || /senha precisa/.test(erro?.message ?? '')) {
       return res.status(400).json({ error: erro.message });
     }
     console.error('troca de senha falhou:', erro);
     return res.status(500).json({ error: 'não consegui trocar a senha' });
   }
-  limparFaltas(ip);
+  limparFaltas(chave);
   res.json({ ok: true });
 });
 
@@ -498,7 +501,7 @@ app.patch('/api/orders/:id', (req, res) => {
     return res.status(400).json({ error: 'nenhuma alteração informada' });
   }
 
-  const updated = updateOrderFields(req.params.id, { plates, branchInstruction, history }, USUARIO_AMBIENTE);
+  const updated = updateOrderFields(req.params.id, { plates, branchInstruction, history }, quemFez(req, res, papel(req)));
   if (!updated) return res.status(404).json({ error: 'pedido não encontrado' });
   res.json(updated);
 });
@@ -553,7 +556,7 @@ app.patch('/api/orders/:id/deliveries/:seq', async (req, res) => {
     resale,
     resaleDate,
     lombador,
-  }, USUARIO_AMBIENTE);
+  }, quemFez(req, res, papel(req)));
   if (!updated) return res.status(404).json({ error: 'entrega não encontrada' });
 
   if (updated.status === 'recusado' || updated.reason) {
@@ -601,7 +604,7 @@ app.post(
   },
 );
 
-app.get('/api/attachments/:id/raw', (req, res) => {
+app.get('/api/attachments/:id/raw', (req, res, next) => {
   const item = getAttachment(req.params.id);
   if (!item) return res.status(404).json({ error: 'anexo não encontrado' });
   const file = storedPath(item);
@@ -609,7 +612,10 @@ app.get('/api/attachments/:id/raw', (req, res) => {
     return res.status(409).json({ error: 'o arquivo ainda não chegou na pasta de relatórios' });
   res.set('Content-Type', item.mime ?? 'application/octet-stream');
   res.set('Content-Disposition', `inline; filename*=UTF-8''${encodeURIComponent(item.name)}`);
-  fs.createReadStream(file).pipe(res);
+  // sem o ouvinte de erro, um arquivo ilegível (S: fora do ar) derruba o servidor inteiro
+  const leitura = fs.createReadStream(file).on('error', next);
+  res.on('close', () => leitura.destroy());
+  leitura.pipe(res);
 });
 
 app.delete('/api/attachments/:id', async (req, res) => {
@@ -808,11 +814,13 @@ const server = app.listen(PORT, HOST, () => {
   } catch (erro) {
     console.warn('Peso padrão por peça não aplicado:', erro.message);
   }
-  runScan().then((result) => {
-    console.log(
-      `Leitura inicial: ${result.lastScan.imported} importados, ${result.lastScan.skipped} inalterados, ${result.lastScan.errors} com erro (${result.lastScanMs} ms)`,
-    );
-  });
+  runScan()
+    .then((result) => {
+      console.log(
+        `Leitura inicial: ${result.lastScan.imported} importados, ${result.lastScan.skipped} inalterados, ${result.lastScan.errors} com erro (${result.lastScanMs} ms)`,
+      );
+    })
+    .catch((error) => console.error('leitura inicial falhou:', error.message));
   setInterval(() => runScan().catch(() => {}), 10 * 60 * 1000);
   if (process.argv.includes('--open')) {
     exec(`start "" http://localhost:${PORT}`);

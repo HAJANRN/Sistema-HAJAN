@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import { lerTransporte, transporteDoPedido } from './transporteInstrucao.js';
 import { sugerirInstrucoes } from './sugestaoInstrucao.js';
+import { casamentoDaNota, notasDasEntregas } from './notasDaEntrega.js';
 import { instrucoesPelasNotas, placasDaInstrucaoAnotada, placasPorInstrucao } from './instrucaoDasNotas.js';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
@@ -1111,7 +1112,7 @@ function mapBilling(row) {
   }
 }
 
-function mapOrder(row, deliveries, attachments = [], billing = null, instrucaoTransporte = null, sugestoes = null) {
+function mapOrder(row, deliveries, attachments = [], billing = null, instrucaoTransporte = null, sugestoes = null, doDrive = null) {
   const bySeq = new Map();
   for (const item of attachments) {
     if (!bySeq.has(item.seq)) bySeq.set(item.seq, []);
@@ -1119,6 +1120,9 @@ function mapOrder(row, deliveries, attachments = [], billing = null, instrucaoTr
   }
   const list = deliveries.map(mapDelivery);
   for (const delivery of list) delivery.attachments = bySeq.get(delivery.seq) ?? [];
+  if (!billing?.invoices?.length) {
+    for (const delivery of list) delivery.notasDrive = doDrive?.get(delivery.seq) ?? [];
+  }
   return {
     id: row.id,
     type: row.type,
@@ -1230,6 +1234,42 @@ function transporteDasInstrucoes() {
 /** Com placa ou faturamento no pedido, a dúvida sobre a instrução já não importa. */
 const resumoDoTransporte = (t, pedido, faturado) =>
   t ? { transportadora: t.transportadora, motorista: t.motorista, conferir: pedido.plates || faturado ? null : t.conferir } : null;
+
+/** Notas do Drive por entrega, para mostrar os botões antes de o faturamento chegar. */
+function notasDriveDasEntregas(semFaturamento) {
+  // só quem ainda não tem faturamento usa: sem nenhum, nada a ler
+  if (!semFaturamento.length) return new Map();
+  const desde = semFaturamento.map((o) => String(o.ship_date ?? '')).sort()[0];
+  const ler = (sql, ...valores) => {
+    try {
+      return db.prepare(sql).all(...valores);
+    } catch (erro) {
+      if (/no such table/i.test(String(erro?.message))) return [];
+      throw erro;
+    }
+  };
+  // SELECT *: banco antigo pode não ter todas as colunas
+  // 30 dias antes do embarque mais antigo cobre a janela da carga e o par de venda a ordem
+  const notas = ler(`SELECT * FROM notas_drive WHERE COALESCE(situacao, '') <> 'cancelada'
+      AND emissao >= date(COALESCE(NULLIF(?, ''), '2000-01-01'), '-30 days')`, desde);
+  if (!notas.length) return new Map();
+  const entregas = new Map();
+  for (const row of ler('SELECT order_id, seq, name, city, weight_kg AS weightKg FROM deliveries ORDER BY seq')) {
+    entregas.set(row.order_id, [...(entregas.get(row.order_id) ?? []), row]);
+  }
+  const pedidos = ler(`SELECT id, number, ship_date AS shipDate, branch_instruction AS instrucao FROM orders
+      WHERE TRIM(COALESCE(branch_instruction, '')) <> ''`).map((p) => ({ ...p, entregas: entregas.get(p.id) ?? [] }));
+  // o cadastro novo vem por último: é o que vale quando o código diverge
+  const cadastro = [
+    ...ler('SELECT * FROM emissor_clientes').map((c) => ({ ...c, nome: c.nome_formatado })),
+    ...ler('SELECT * FROM cad_clientes_lojas'),
+  ];
+  const faturadas = new Set();
+  for (const billing of billingByOrderFromRows(ler('SELECT * FROM billing')).values()) {
+    for (const invoice of billing.invoices ?? []) faturadas.add(casamentoDaNota(invoice.number, invoice.series));
+  }
+  return notasDasEntregas(pedidos, notas, cadastro, faturadas);
+}
 
 /** Pedidos de caixaria sem Inst. Filial, com as sugestões tiradas das notas. */
 function semInstrucao() {
@@ -1392,6 +1432,7 @@ export function listOrders({ from, to } = {}) {
   const billing = billingOf(ids);
   const daInstrucaoDe = transporteDasInstrucoes();
   const faltando = semInstrucao();
+  const doDrive = notasDriveDasEntregas(orders.filter((o) => !billing.get(o.id)?.invoices?.length));
   return orders.map((order) =>
     mapOrder(
       order,
@@ -1400,6 +1441,7 @@ export function listOrders({ from, to } = {}) {
       billing.get(order.id) ?? null,
       resumoDoTransporte(daInstrucaoDe(order), order, billing.has(order.id)),
       faltando.get(order.id) ?? null,
+      doDrive.get(order.id),
     ),
   );
 }
@@ -1417,6 +1459,7 @@ export function getOrder(id) {
     billingOf([id]).get(id) ?? null,
     resumoDoTransporte(transporteDasInstrucoes()(row), row, billingOf([id]).has(id)),
     semInstrucao().get(id) ?? null,
+    notasDriveDasEntregas(billingOf([id]).get(id)?.invoices?.length ? [] : [row]).get(id),
   );
 }
 

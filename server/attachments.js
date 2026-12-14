@@ -95,7 +95,7 @@ function referenceDate(order, delivery) {
     delivery.scheduledAt ??
     order.deliveryDate ??
     order.shipDate ??
-    new Date().toISOString().slice(0, 10)
+    new Date().toLocaleDateString('sv-SE') // dia local: em UTC, à noite já seria amanhã
   );
 }
 

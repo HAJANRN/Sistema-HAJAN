@@ -166,17 +166,22 @@ export function papel(req) {
 }
 
 const MAX_FALTAS = 5;
+/** Teto por endereço: atrás do proxy da nuvem a equipe inteira pode chegar pelo mesmo IP. */
+export const MAX_FALTAS_IP = 30;
 const JANELA_MS = 15 * 60 * 1000;
 const tentativas = new Map();
 
-export function bloqueado(ip) {
+/** Chave do bloqueio de uma pessoa: o erro de senha de uma não trava o login das outras. */
+export const chaveDeLogin = (ip, quem) => `${ip}|${String(quem ?? '').trim().toLowerCase().slice(0, 80)}`;
+
+export function bloqueado(ip, limite = MAX_FALTAS) {
   const registro = tentativas.get(ip);
   if (!registro) return false;
   if (Date.now() - registro.janela > JANELA_MS) {
     tentativas.delete(ip);
     return false;
   }
-  return registro.faltas >= MAX_FALTAS;
+  return registro.faltas >= limite;
 }
 
 function podar() {

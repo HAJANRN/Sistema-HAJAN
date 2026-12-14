@@ -1,0 +1,129 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { notasDasEntregas } from '../server/notasDaEntrega.js';
+
+const cadastro = [
+  { codigo: '111', nome: 'REDE ALFA CENTRO (111)', cnpj: '11.111.111/0001-01' },
+  { codigo: '112', nome: 'REDE ALFA PRAIA (112)', cnpj: '11.111.111/0002-02' },
+  { codigo: '222', nome: 'LOJA BETA (222)', cnpj: '22.222.222/0001-22' },
+];
+const nota = (numero: number, documento: string, extra = {}) => ({
+  numero: String(numero),
+  serie: '1',
+  casamento: `${numero}-1`,
+  inst_filial: '900100',
+  emissao: '2026-12-08T10:00:00-03:00',
+  natureza: 'VENDA PROD  DO ESTABELEC',
+  destinatario: `CLIENTE ${documento.slice(0, 2)}`,
+  documento: documento.replace(/\D/g, ''),
+  cidade: 'NATAL',
+  uf: 'RN',
+  valor: 100,
+  peso_liquido: 500,
+  ...extra,
+});
+const entrega = (seq: number, name: string, city: string, weightKg: number | null = null) => ({ seq, name, city, weightKg });
+const pedido = (id: string, entregas: ReturnType<typeof entrega>[], extra = {}) => ({
+  id, number: id, shipDate: '2026-12-07', instrucao: '900.100', entregas, ...extra,
+});
+const numeros = (mapa: ReturnType<typeof notasDasEntregas>, id: string, seq: number) =>
+  (mapa.get(id)?.get(seq) ?? []).map((n) => n.number);
+
+test('loja da mesma rede é escolhida pelo CNPJ do código, nunca a primeira da lista', () => {
+  const p = pedido('1', [entrega(1, 'REDE ALFA CENTRO', '111'), entrega(2, 'REDE ALFA PRAIA', '112')]);
+  const mapa = notasDasEntregas([p], [nota(10, cadastro[1].cnpj)], cadastro);
+  assert.deepEqual(numeros(mapa, '1', 1), []);
+  assert.deepEqual(numeros(mapa, '1', 2), ['10']);
+});
+
+test('pedido de PÇS (cidade no lugar do código) acha o CNPJ pelo nome exato do cadastro', () => {
+  const p = pedido('1', [entrega(1, 'Loja Beta', 'NATAL RN')]);
+  assert.deepEqual(numeros(notasDasEntregas([p], [nota(11, cadastro[2].cnpj)], cadastro), '1', 1), ['11']);
+});
+
+test('sem CNPJ que bata, nenhuma nota é atribuída', () => {
+  const p = pedido('1', [entrega(1, 'CLIENTE SEM CADASTRO', '999'), entrega(2, 'ESC JBS', '0')]);
+  assert.equal(notasDasEntregas([p], [nota(12, cadastro[0].cnpj)], cadastro).get('1'), undefined);
+});
+
+test('venda a ordem: a remessa leva à loja e o botão mostra o número da venda, como no faturamento', () => {
+  const p = pedido('1', [entrega(1, 'LOJA BETA', '222')]);
+  const venda = nota(20, '99999999000199', { natureza: 'Venda de Prod.Estab Venda a Ordem' });
+  const remessa = nota(21, cadastro[2].cnpj, { natureza: 'Remessa de Merc.por conta e ordem tercVenda ord.' });
+  const mapa = notasDasEntregas([p], [venda, remessa], cadastro);
+  assert.deepEqual(numeros(mapa, '1', 1), ['20']);
+});
+
+test('instrução dividida entre dois pedidos: a nota não aparece nos dois', () => {
+  const a = pedido('1', [entrega(1, 'LOJA BETA', '222')]);
+  const b = pedido('2', [entrega(1, 'REDE ALFA CENTRO', '111')]);
+  const c = pedido('3', [entrega(1, 'REDE ALFA CENTRO', '111')]);
+  const mapa = notasDasEntregas([a, b, c], [nota(30, cadastro[2].cnpj), nota(31, cadastro[0].cnpj)], cadastro);
+  assert.deepEqual(numeros(mapa, '1', 1), ['30']);
+  assert.deepEqual(numeros(mapa, '2', 1), []);
+  assert.deepEqual(numeros(mapa, '3', 1), []);
+});
+
+test('mesma loja em duas entregas: cada nota vai para a entrega de peso mais próximo', () => {
+  const p = pedido('1', [entrega(1, 'LOJA BETA', '222', 2000), entrega(2, 'LOJA BETA', '222', 500)]);
+  const mapa = notasDasEntregas(
+    [p],
+    [nota(40, cadastro[2].cnpj, { peso_liquido: 490 }), nota(41, cadastro[2].cnpj, { peso_liquido: 1990 })],
+    cadastro,
+  );
+  assert.deepEqual(numeros(mapa, '1', 1), ['41']);
+  assert.deepEqual(numeros(mapa, '1', 2), ['40']);
+});
+
+test('instrução reaproveitada meses depois e pedido sem instrução ficam sem nota', () => {
+  const p = pedido('1', [entrega(1, 'LOJA BETA', '222')]);
+  const antiga = nota(50, cadastro[2].cnpj, { emissao: '2026-09-01T10:00:00-03:00' });
+  assert.equal(notasDasEntregas([p], [antiga], cadastro).size, 0);
+  assert.equal(notasDasEntregas([{ ...p, instrucao: null }], [nota(51, cadastro[2].cnpj)], cadastro).size, 0);
+});
+
+test('nota gravada com o número do pedido na frente da instrução (PÇS) também vale', () => {
+  const p = pedido('7400', [entrega(1, 'LOJA BETA', '222')], { instrucao: '900.200' });
+  const n = nota(60, cadastro[2].cnpj, { inst_filial: '7400900200' });
+  assert.deepEqual(numeros(notasDasEntregas([p], [n], cadastro), '7400', 1), ['60']);
+});
+
+test('nota que já está no faturamento de algum pedido não aparece em outro', () => {
+  const p = pedido('1', [entrega(1, 'LOJA BETA', '222')]);
+  const mapa = notasDasEntregas([p], [nota(70, cadastro[2].cnpj)], cadastro, new Set(['70-1']));
+  assert.equal(mapa.size, 0);
+});
+
+const porNome = [
+  { codigo: '333', nome: 'MERCADO GAMA CAICÓ', cnpj: '33.333.333/0001-33', cidade: 'CAICÓ' },
+  { codigo: '444', nome: 'MERCADO DELTA', cnpj: '44.444.444/0001-44', cidade: 'MOSSORÓ' },
+];
+
+test('código entre parênteses no fim do nome vale como o código do cliente', () => {
+  const p = pedido('1', [entrega(1, 'NOME QUE NÃO ESTÁ NO CADASTRO (222)', 'NATAL')]);
+  assert.deepEqual(numeros(notasDasEntregas([p], [nota(80, cadastro[2].cnpj)], cadastro), '1', 1), ['80']);
+});
+
+test('apelido entre parênteses acha o cliente pelo nome, se a cidade confere', () => {
+  const p = pedido('1', [entrega(1, 'MERCADO DELTA (Alto da Serra)', 'MOSSORO')]);
+  assert.deepEqual(numeros(notasDasEntregas([p], [nota(81, porNome[1].cnpj)], porNome), '1', 1), ['81']);
+});
+
+test('pelo nome, loja de outra cidade não serve', () => {
+  const p = pedido('1', [entrega(1, 'MERCADO GAMA (Caicó)', 'MOSSORÓ')]);
+  assert.equal(notasDasEntregas([p], [nota(82, porNome[0].cnpj)], porNome).size, 0);
+});
+
+test('número seguinte de outra carga não vira par de venda a ordem', () => {
+  const p = pedido('1', [entrega(1, 'LOJA BETA', '222')]);
+  const venda = nota(90, '99999999000199', { natureza: 'Venda de Prod.Estab Venda a Ordem' });
+  const alheia = nota(91, cadastro[2].cnpj, { natureza: 'Remessa de Merc.por conta e ordem tercVenda ord.', inst_filial: '555000' });
+  assert.equal(notasDasEntregas([p], [venda, alheia], cadastro).size, 0);
+});
+
+test('mesma loja em duas entregas sem peso: não há como dividir, a nota aparece nas duas', () => {
+  const p = pedido('1', [entrega(1, 'LOJA BETA', '222'), entrega(2, 'LOJA BETA', '222')]);
+  const mapa = notasDasEntregas([p], [nota(95, cadastro[2].cnpj), nota(96, cadastro[2].cnpj)], cadastro);
+  assert.deepEqual(numeros(mapa, '1', 1), ['95', '96']);
+  assert.deepEqual(numeros(mapa, '1', 2), ['95', '96']);
+});

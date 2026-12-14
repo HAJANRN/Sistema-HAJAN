@@ -5,9 +5,10 @@ export function converterNumero(texto: string): number | null {
   let normalizado = limpo;
   if (limpo.includes(',')) {
     normalizado = limpo.replace(/\./g, '').replace(',', '.');
-  } else if (/^\d{1,3}(\.\d{3})+$/.test(limpo)) {
+  } else if (/^[1-9]\d{0,2}(\.\d{3})+$/.test(limpo)) {
     normalizado = limpo.replace(/\./g, '');
   }
+  if (normalizado.startsWith('.')) normalizado = `0${normalizado}`; // ",5"
   if (!/^\d+(\.\d+)?$/.test(normalizado)) return null;
   const valor = Number(normalizado);
   return Number.isFinite(valor) ? valor : null;

@@ -1,4 +1,5 @@
 import type { AnomaliaEnvio } from '../api';
+import { converterNumero } from '../emissor/formato.ts';
 import type { Anomalia, TipoAnomalia } from './regras';
 
 /** Estado da ficha: tudo texto, como digitado. */
@@ -55,7 +56,14 @@ export const fichaVazia = (): FichaForm => ({
   observacoes: '',
 });
 
-const textoNumero = (n: number | null): string => (n === null ? '' : String(n));
+// vírgula decimal: "1.234" seria relido como mil duzentos e trinta e quatro
+const textoNumero = (n: number | null): string => (n === null ? '' : String(n).replace('.', ','));
+
+/** Peso e valor da NF escolhida, no formato que a ficha lê de volta; sem dado, não mexe no campo. */
+export const daNota = (nota: { peso_liquido: number | null; valor: number | null }): Partial<FichaForm> => ({
+  ...(nota.peso_liquido === null ? {} : { peso_faturado: textoNumero(nota.peso_liquido) }),
+  ...(nota.valor === null ? {} : { valor_faturado: textoNumero(nota.valor) }),
+});
 
 export const deAnomalia = (a: Anomalia): FichaForm => ({
   nf: a.nf,
@@ -81,7 +89,7 @@ export const deAnomalia = (a: Anomalia): FichaForm => ({
 /** Vazio vira null; texto que não é número finito vira NaN (a ficha recusa antes de enviar). */
 export const lerNumero = (texto: string): number | null => {
   if (texto.trim() === '') return null;
-  return Number(texto.trim().replace(',', '.'));
+  return converterNumero(texto) ?? NaN;
 };
 
 /** Números válidos ou null quando vazios; NaN passa como null só para os cálculos ao vivo. */

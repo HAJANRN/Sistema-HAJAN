@@ -50,6 +50,8 @@ export interface DeliveryProduct {
 }
 
 export interface Delivery {
+  /** Notas do Drive desta entrega, só quando o pedido não tem faturamento. */
+  notasDrive?: BillingInvoice[];
   seq: number;
   name: string;
   city: string;
@@ -489,6 +491,27 @@ const invoiceItemMatch = (invoice: BillingInvoice, delivery: Delivery) => {
   return total > 0 ? hits / total : 0;
 };
 
+/** O nome da nota é, por inteiro, o nome desta entrega. */
+const namesDelivery = (invoice: BillingInvoice, deliveryName: string) =>
+  clientNames(invoice).some((name) => {
+    const match = clientNameMatch(name, deliveryName);
+    return match.score === 1 && match.precision === 1;
+  });
+
+/**
+ * O peso bateu com uma loja cujo nome não contém o da nota, enquanto o nome é, por inteiro, o de
+ * outra entrega que leva o mesmo produto: foi quebra de peso, e a nota é do cliente do nome.
+ */
+const weightContradictsName = (invoice: BillingInvoice, slot: number, deliveries: Delivery[]) => {
+  const names = clientNames(invoice);
+  if (names.some((name) => clientNameMatch(name, deliveries[slot].name).score === 1)) return false;
+  const codes = (invoice.items ?? []).map((item) => String(item.code ?? '').trim()).filter(Boolean);
+  return deliveries.some((delivery) => {
+    const offered = new Set((delivery.products ?? []).map((product) => String(product.code ?? '').trim()));
+    return codes.every((code) => offered.has(code)) && namesDelivery(invoice, delivery.name);
+  });
+};
+
 /**
  * Onde a nota pode encostar. Os itens da nota (produto + peso líquido) mandam; depois o nome
  * aponta a loja e a cidade desempata praças da mesma rede (DUBAIÃO OURICURI x SALGUEIRO).
@@ -504,7 +527,8 @@ const invoiceTargets = (invoice: BillingInvoice, deliveries: Delivery[]): number
           .filter((entry) => entry.score >= 0.999)
           .map((entry) => entry.index)
       : [];
-  if (itemWinners.length === 1) return itemWinners;
+  if (itemWinners.length === 1 && !weightContradictsName(invoice, itemWinners[0], deliveries))
+    return itemWinners;
 
   const names = clientNames(invoice);
   const matches = deliveries.map((delivery) =>
@@ -564,7 +588,7 @@ const invoiceTargets = (invoice: BillingInvoice, deliveries: Delivery[]): number
   } else {
     candidates = sameCity.length === 1 ? sameCity : [];
   }
-  if (itemWinners.length) {
+  if (itemWinners.some((index) => !weightContradictsName(invoice, index, deliveries))) {
     const narrowed = candidates.filter((index) => itemWinners.includes(index));
     return narrowed.length ? narrowed : itemWinners;
   }
@@ -613,7 +637,9 @@ const invoiceAssignments = (order: Order) => {
     const net = netOf(index);
     if (net == null) return true;
     const capacity = room[slot];
-    return !(capacity > 0) || net <= capacity + Math.max(0.5, capacity * 0.002);
+    // a balança passa um pouco do pedido: na loja que o nome diz por inteiro, até 5% ainda cabe
+    const extra = namesDelivery(invoices[index], deliveries[slot].name) ? 0.05 : 0.002;
+    return !(capacity > 0) || net <= capacity + Math.max(0.5, capacity * extra);
   };
   const place = (index: number, slot: number, load = true) => {
     assigned[index] = slot;
@@ -676,7 +702,8 @@ const invoiceAssignments = (order: Order) => {
         (slot) =>
           weightOf(slot) > 0 && Math.abs(weightOf(slot) - net) <= Math.max(0.5, net * 0.002),
       );
-    if (exact.length === 1) place(index, exact[0]);
+    if (exact.length === 1 && !weightContradictsName(invoices[index], exact[0], deliveries))
+      place(index, exact[0]);
   });
 
   // vendas que o nome/cidade levam a uma loja só (e que cabem na carga dela)
@@ -754,7 +781,8 @@ const invoiceAssignments = (order: Order) => {
 /** Notas da entrega, na ordem em que o cliente aparece no pedido. */
 export const invoicesForDelivery = (order: Order, delivery: Delivery): BillingInvoice[] => {
   const invoices = order.billing?.invoices ?? [];
-  if (!invoices.length) return [];
+  // sem faturamento ainda: as notas do Drive que o servidor ligou pelo CNPJ
+  if (!invoices.length) return delivery.notasDrive ?? [];
   const index = order.deliveries.findIndex((item) => item.seq === delivery.seq);
   if (index < 0) return [];
   const assigned = invoiceAssignments(order);
