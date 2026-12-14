@@ -1,5 +1,5 @@
 /** E-mail pedindo prorrogação do boleto quando a entrega atrasa (pedidos de charque). */
-import { invoiceKindOf } from '../types.ts';
+import { invoiceKindOf, isEscDelivery } from '../types.ts';
 import type { Order } from '../types.ts';
 
 export interface DadosProrrogacao {
@@ -15,12 +15,28 @@ export interface DadosProrrogacao {
   hora?: number;
 }
 
-/** Notas de venda do pedido: do faturamento ou, antes dele, das notas do Drive. */
+/** Notas de venda do pedido, sem as de parada ESC: do faturamento ou, antes dele, das notas do Drive. */
 export function notasDoPedido(pedido: Order): string[] {
   const notas = pedido.billing?.invoices?.length
-    ? pedido.billing.invoices
-    : pedido.deliveries.flatMap((entrega) => entrega.notasDrive ?? []);
+    ? pedido.billing.invoices.filter((n) => !isEscDelivery(pedido, n.client))
+    : pedido.deliveries.filter((e) => !isEscDelivery(pedido, e.name)).flatMap((e) => e.notasDrive ?? []);
   return [...new Set(notas.filter((n) => invoiceKindOf(n) === 'venda').map((n) => n.number))].sort();
+}
+
+export interface Loja {
+  id: number;
+  codigo: string;
+  nome: string;
+  cnpj: string;
+}
+
+/**
+ * Loja que já vem escolhida: a do código da nota; sem código, a lembrada ou a única.
+ * Na dúvida, nenhuma: CNPJ errado no e-mail é pior que escolher à mão.
+ */
+export function escolherLoja(lojas: Loja[], codigoDaNota: string, lembrada: string | null): Loja | undefined {
+  if (codigoDaNota) return lojas.find((l) => l.codigo === codigoDaNota);
+  return lojas.find((l) => String(l.id) === lembrada) ?? (lojas.length === 1 ? lojas[0] : undefined);
 }
 
 const saudacao = (hora: number) => (hora < 12 ? 'Bom dia' : hora < 18 ? 'Boa tarde' : 'Boa noite');

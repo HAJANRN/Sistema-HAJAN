@@ -2,19 +2,13 @@ import { useEffect, useRef, useState } from 'react';
 import { Mail } from 'lucide-react';
 import { api } from '../api';
 import { clientesDoPedido } from '../cargas/emailAtraso';
-import { montarEmailProrrogacao, notasDoPedido } from '../cargas/emailProrrogacao';
+import { escolherLoja, montarEmailProrrogacao, notasDoPedido, type Loja } from '../cargas/emailProrrogacao';
 import { linkGmail } from '../emissor/emailCarro';
 import type { Order } from '../types';
 
 const CHAVE_PARA = 'hajan-prorrogacao-para';
 const CHAVE_UNIDADE = 'hajan-prorrogacao-unidade';
 const chaveLoja = (cliente: string) => `hajan-prorrogacao-loja-${cliente}`;
-
-interface Loja {
-  codigo: string;
-  nome: string;
-  cnpj: string;
-}
 
 /** Botão da tela do pedido de charque. */
 export function BotaoEmailProrrogacao({ order }: { order: Order }) {
@@ -36,7 +30,7 @@ function EmailProrrogacao({ order, onFechar }: { order: Order; onFechar: () => v
   const clientes = clientesDoPedido(order);
   const [indice, setIndice] = useState(0);
   const [lojas, setLojas] = useState<Loja[]>([]);
-  const [codigo, setCodigo] = useState('');
+  const [lojaId, setLojaId] = useState('');
   const [dias, setDias] = useState('');
   const [notas, setNotas] = useState<string | null>(null);
   const [unidade, setUnidade] = useState(() => localStorage.getItem(CHAVE_UNIDADE) ?? 'LIN/LIF');
@@ -59,16 +53,17 @@ function EmailProrrogacao({ order, onFechar }: { order: Order; onFechar: () => v
   useEffect(() => {
     let ativo = true;
     setLojas([]);
-    setCodigo('');
+    setLojaId('');
+    setAviso('');
     if (!apelido) return;
     api
-      .cadastrosListar('lojas', { q: apelido, limite: 50 })
+      .cadastrosListar('lojas', { q: codigoDaNota || apelido, limite: 50 })
       .then(({ itens }) => {
         if (!ativo) return;
-        const achadas = itens.map((i) => ({ codigo: String(i.codigo ?? ''), nome: String(i.nome ?? ''), cnpj: String(i.cnpj ?? '') }));
-        const preferida = [codigoDaNota, localStorage.getItem(chaveLoja(nomeDoCliente))].find((c) => achadas.some((l) => l.codigo === c));
+        const achadas = itens.map((i) => ({ id: Number(i.id), codigo: String(i.codigo ?? ''), nome: String(i.nome ?? ''), cnpj: String(i.cnpj ?? '') }));
+        const escolhida = escolherLoja(achadas, codigoDaNota, localStorage.getItem(chaveLoja(nomeDoCliente)));
         setLojas(achadas);
-        setCodigo(preferida ?? achadas[0]?.codigo ?? '');
+        setLojaId(escolhida ? String(escolhida.id) : '');
         setAviso(achadas.length ? '' : 'Cliente não achado no cadastro: digite o CNPJ no texto.');
       })
       .catch(() => {
@@ -79,14 +74,14 @@ function EmailProrrogacao({ order, onFechar }: { order: Order; onFechar: () => v
     };
   }, [apelido, codigoDaNota, nomeDoCliente]);
 
-  const loja = lojas.find((l) => l.codigo === codigo);
+  const loja = lojas.find((l) => String(l.id) === lojaId);
   const sugeridas = clientes.length === 1 ? notasDoPedido(order) : cliente.notas;
   const textoNotas = notas ?? sugeridas.join(' / ');
   const listaNotas = textoNotas.split(/[\s,;/]+/).filter(Boolean);
   const pronto = montarEmailProrrogacao({
     apelido,
     cliente: nomeDoCliente,
-    codigo: loja?.codigo ?? codigoDaNota,
+    codigo: codigoDaNota || (loja?.codigo ?? ''),
     cnpj: loja?.cnpj ?? '',
     notas: listaNotas,
     dias: Number(dias),
@@ -97,7 +92,7 @@ function EmailProrrogacao({ order, onFechar }: { order: Order; onFechar: () => v
   });
   const assunto = editado.assunto ?? pronto.assunto;
   const corpo = editado.corpo ?? pronto.corpo;
-  const falta = [!(Number(dias) > 0) && 'os dias', !listaNotas.length && 'a nota fiscal'].filter(Boolean).join(' e ');
+  const falta = [lojas.length > 0 && !loja && 'a loja', !(Number(dias) > 0) && 'os dias', !listaNotas.length && 'a nota fiscal'].filter(Boolean).join(', ');
 
   const copiar = async () => {
     try {
@@ -144,15 +139,16 @@ function EmailProrrogacao({ order, onFechar }: { order: Order; onFechar: () => v
           <label>
             <span>Loja / CNPJ</span>
             <select
-              value={codigo}
+              value={lojaId}
               onChange={(event) => {
-                setCodigo(event.target.value);
+                setLojaId(event.target.value);
                 localStorage.setItem(chaveLoja(nomeDoCliente), event.target.value);
                 setEditado({});
               }}
             >
+              <option value="">Escolha a loja</option>
               {lojas.map((l) => (
-                <option key={`${l.codigo}-${l.cnpj}`} value={l.codigo}>
+                <option key={l.id} value={l.id}>
                   {l.nome} · {l.cnpj} ({l.codigo})
                 </option>
               ))}

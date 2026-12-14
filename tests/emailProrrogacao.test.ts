@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { montarEmailProrrogacao, notasDoPedido } from '../src/cargas/emailProrrogacao.ts';
+import { escolherLoja, montarEmailProrrogacao, notasDoPedido } from '../src/cargas/emailProrrogacao.ts';
 import { entrega, pedido } from './fixturasCargas.ts';
 
 const dados = {
@@ -31,4 +31,24 @@ test('as notas vêm do faturamento ou, sem ele, das notas do Drive', () => {
   const nota = { number: '7', series: '1', date: null, client: 'X', city: null, kg: 1, value: 1 };
   assert.deepEqual(notasDoPedido(pedido({ deliveries: [entrega({ notasDrive: [nota] }), entrega({ seq: 2, notasDrive: [nota] })] })), ['7']);
   assert.deepEqual(notasDoPedido(pedido({ deliveries: [entrega()] })), []);
+});
+
+const loja = (id: number, codigo: string) => ({ id, codigo, nome: 'LOJA', cnpj: `${id}` });
+
+test('a loja só vem escolhida quando não há dúvida', () => {
+  const duas = [loja(1, '111'), loja(2, '222')];
+  assert.equal(escolherLoja(duas, '222', null)?.id, 2);
+  // código da nota que não está no cadastro: nada de pegar outra loja
+  assert.equal(escolherLoja([loja(1, '111')], '999', null), undefined);
+  assert.equal(escolherLoja(duas, '', null), undefined);
+  assert.equal(escolherLoja(duas, '', '2')?.id, 2);
+  assert.equal(escolherLoja([loja(1, '111')], '', null)?.id, 1);
+});
+
+test('nota de parada ESC (outro representante) não entra', () => {
+  const nota = (number: string, client: string) => ({ number, series: '1', date: null, client, city: null, kg: 1, value: 1 });
+  const comFaturamento = pedido({ type: 'CHQ', deliveries: [entrega()], billing: { invoices: [nota('1', 'LOJA'), nota('2', 'ESC OUTRO')] } as never });
+  assert.deepEqual(notasDoPedido(comFaturamento), ['1']);
+  const doDrive = pedido({ type: 'CHQ', deliveries: [entrega({ name: 'ESC OUTRO', notasDrive: [nota('3', 'X')] })] });
+  assert.deepEqual(notasDoPedido(doDrive), []);
 });
