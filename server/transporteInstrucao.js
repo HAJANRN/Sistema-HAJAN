@@ -73,6 +73,48 @@ function preparar(db) {
     PRIMARY KEY (numero, sigla))`);
 }
 
+/** O pedido saiu do Histórico, ou o número vai ser regravado: o transporte dele sai junto. */
+export function esquecerTransporte(db, numero) {
+  preparar(db);
+  return db.prepare('DELETE FROM transporte_instrucao WHERE numero = ?').run(String(numero)).changes > 0;
+}
+
+export function renumerarTransporte(db, numero, novo) {
+  esquecerTransporte(db, novo);
+  db.prepare("UPDATE transporte_instrucao SET numero = ?, dados = json_set(dados, '$.numero', ?) WHERE numero = ?").run(
+    String(novo),
+    String(novo),
+    String(numero),
+  );
+}
+
+/**
+ * O pedido gerado já traz a Inst. Filial, a placa, o motorista e a transportadora do PDF: guarda
+ * como a instrução recebida por e-mail, que depois o substitui se chegar. Devolve true se havia ou
+ * passou a haver algo deste número (só então as cargas precisam ser recalculadas).
+ */
+export function gravarTransporteDoPedido(db, clone) {
+  const apagou = esquecerTransporte(db, clone.numero);
+  if (clone.importado) return apagou;
+  const dados = juntarCampos(
+    (clone.entregas ?? []).map((e) => ({
+      instFiliais: [String(e.inst_filial ?? '').replace(/\D/g, '')],
+      placas: placasDe(e.placa),
+      motoristas: [nome(e.motorista)],
+      transportadoras: [nome(e.transportadora)],
+    })),
+  );
+  if (!CAMPOS.some((campo) => dados[campo].length)) return apagou;
+  const numero = String(clone.numero);
+  const sigla = nome(String(clone.unidade ?? '').split(' - ')[0]);
+  db.prepare('INSERT INTO transporte_instrucao (numero, sigla, dados) VALUES (?, ?, ?)').run(
+    numero,
+    sigla,
+    JSON.stringify({ numero, sigla, ...dados }),
+  );
+  return true;
+}
+
 const temTabela = (db, nome) => Boolean(db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?").get(nome));
 
 /** PDFs já lidos, por função de leitura: o mesmo arquivo não é aberto de novo a cada rodada. */
