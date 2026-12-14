@@ -79,7 +79,36 @@ const comoNotaDoFaturamento = (nota) => ({
   kind: /devolu/i.test(nota.natureza ?? '') ? 'devolucao' : 'venda',
 });
 
-const distancia = (entrega, kg) => Math.abs(entrega.weightKg - (kg ?? 0)) / Math.max(entrega.weightKg, kg ?? 0);
+const FOLGA_DE_PESO = 0.05;
+
+/**
+ * Notas de um cliente entre as linhas dele. Só divide quando cada nota bate com uma linha só e
+ * nenhuma linha recebe duas; senão todas aparecem em todas: é o mesmo cliente, sem chute.
+ */
+function repartir(entregas, notas) {
+  const linhas = notas.map((nota) =>
+    entregas.filter((e) => e.weightKg > 0 && Math.abs(e.weightKg - nota.peso_liquido) <= e.weightKg * FOLGA_DE_PESO),
+  );
+  const exato =
+    linhas.every((l) => l.length === 1) && new Set(linhas.map((l) => l[0]?.seq)).size === linhas.length;
+  return entregas.map((e) => [e.seq, exato ? notas.filter((_, i) => linhas[i][0] === e) : notas]);
+}
+
+/**
+ * Nota reemitida sem o cancelamento chegar ao Drive: mesma instrução, peso e valor para o mesmo
+ * cliente. O faturamento nunca lança as duas; lança a mais recente, e só ela aparece.
+ */
+function semReemitidas(notas) {
+  const chave = (nota) => `${nota.inst_filial}|${nota.peso_liquido}|${nota.valor}`;
+  const quando = (nota) => Date.parse(nota.emissao ?? '') || 0;
+  const ultima = new Map();
+  for (const nota of notas) {
+    const atual = ultima.get(chave(nota));
+    // as notas chegam em ordem de número: no empate de horário fica a de número maior
+    if (!atual || quando(nota) >= quando(atual)) ultima.set(chave(nota), nota);
+  }
+  return notas.filter((nota) => ultima.get(chave(nota)) === nota);
+}
 
 /**
  * pedidos: [{ id, number, shipDate, instrucao, entregas: [{ seq, name, city, weightKg }] }]
@@ -97,7 +126,8 @@ export function notasDasEntregas(pedidos, notas, cadastro, faturadas = new Set()
       }
     }
   }
-  const resultado = new Map();
+  // pedido + linhas do cliente → as notas dele; a divisão só se decide com todas juntas
+  const doCliente = new Map();
   for (const { nota, documentos } of juntarVendaAOrdem(notas)) {
     if (faturadas.has(nota.casamento)) continue;
     const emissao = Date.parse(String(nota.emissao ?? '').slice(0, 10));
@@ -114,13 +144,17 @@ export function notasDasEntregas(pedidos, notas, cadastro, faturadas = new Set()
     // instrução dividida e o mesmo cliente nos dois pedidos: não há como saber de qual é
     if (achados.length !== 1) continue;
     const [{ pedido, entregas }] = achados;
+    const chave = `${pedido.id}|${entregas.map((e) => e.seq).join()}`;
+    const grupo = doCliente.get(chave) ?? { pedido, entregas, notas: [] };
+    grupo.notas.push(nota);
+    doCliente.set(chave, grupo);
+  }
+  const resultado = new Map();
+  for (const { pedido, entregas, notas: doGrupo } of doCliente.values()) {
+    const validas = semReemitidas(doGrupo);
     const porEntrega = resultado.get(pedido.id) ?? new Map();
-    // o mesmo cliente em várias entregas: com peso, a mais próxima; sem peso, todas
-    const destinos = entregas.every((e) => e.weightKg > 0)
-      ? [[...entregas].sort((a, b) => distancia(a, nota.peso_liquido) - distancia(b, nota.peso_liquido))[0]]
-      : entregas;
-    for (const destino of destinos) {
-      porEntrega.set(destino.seq, [...(porEntrega.get(destino.seq) ?? []), comoNotaDoFaturamento(nota)]);
+    for (const [seq, lista] of repartir(entregas, validas)) {
+      if (lista.length) porEntrega.set(seq, [...(porEntrega.get(seq) ?? []), ...lista.map(comoNotaDoFaturamento)]);
     }
     resultado.set(pedido.id, porEntrega);
   }
