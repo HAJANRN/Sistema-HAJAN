@@ -795,6 +795,18 @@ export const invoicesForDelivery = (order: Order, delivery: Delivery): BillingIn
   return invoices.filter((_, position) => assigned[position] === index);
 };
 
+/** Notas que contêm o código do produto, sem inferir vínculo por nome ou peso. */
+export const invoicesForProduct = (
+  invoices: BillingInvoice[],
+  product: DeliveryProduct,
+): BillingInvoice[] => {
+  const code = String(product.code ?? '').trim();
+  if (!code) return [];
+  return invoices.filter((invoice) =>
+    (invoice.items ?? []).some((item) => String(item.code ?? '').trim() === code),
+  );
+};
+
 export const REFUSAL_REASONS: {
   key: RefusalReason;
   label: string;

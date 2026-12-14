@@ -1,6 +1,13 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { invoicesForDelivery, type BillingInvoice, type Delivery, type Order } from '../src/types.ts';
+import {
+  invoicesForDelivery,
+  invoicesForProduct,
+  type BillingInvoice,
+  type Delivery,
+  type DeliveryProduct,
+  type Order,
+} from '../src/types.ts';
 
 const entrega = (seq: number, name: string, kg: number): Delivery =>
   ({ seq, name, city: '', weightKg: kg, products: [{ code: '100', kg }] }) as unknown as Delivery;
@@ -13,6 +20,19 @@ const pedido = (deliveries: Delivery[], invoices: BillingInvoice[]): Order =>
 
 const clientesDaEntrega = (order: Order, index: number) =>
   invoicesForDelivery(order, order.deliveries[index]).map((invoice) => invoice.client);
+
+test('nota é vinculada ao produto pelo código informado nos itens da NF', () => {
+  const notas: BillingInvoice[] = [
+    { number: '321317', series: null, date: null, client: null, city: null, kg: 9, value: 1, items: [{ code: '37', kg: 9 }] },
+    { number: '321319', series: null, date: null, client: null, city: null, kg: 4, value: 1, items: [{ code: '41', kg: 4 }] },
+    { number: '321321', series: null, date: null, client: null, city: null, kg: 1, value: 1 },
+  ];
+  const produto = (code: string): DeliveryProduct => ({ code, name: 'Produto', kg: null });
+
+  assert.deepEqual(invoicesForProduct(notas, produto('37')).map((invoice) => invoice.number), ['321317']);
+  assert.deepEqual(invoicesForProduct(notas, produto('41')).map((invoice) => invoice.number), ['321319']);
+  assert.deepEqual(invoicesForProduct(notas, produto('99')), []);
+});
 
 test('nota com quebra de peso fica no cliente do nome, não no que pediu o mesmo peso', () => {
   const order = pedido(
