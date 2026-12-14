@@ -3,6 +3,7 @@ import { api } from '../api';
 import { entrar, sair, subscribeSync, syncNow, syncSnapshot, trocarSenha } from '../sync';
 import type { ImportStatus } from '../types';
 import { relativeTime } from '../utils';
+import { ImportarHistorico } from './ImportarHistorico';
 
 interface Props {
   onClose: () => void;
@@ -446,6 +447,8 @@ function Painel({ onClose }: Props) {
                 </ul>
               </>
             )}
+
+            <ImportarHistorico />
 
             <h3 className="section-title">Senha e servidor</h3>
             <div className="eta-form">

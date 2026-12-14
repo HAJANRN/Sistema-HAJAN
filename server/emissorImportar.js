@@ -1,5 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import express from 'express';
 import XLSX from 'xlsx';
@@ -10,6 +11,7 @@ import { reaplicarAjustes } from './cadastroPedido.js';
 import { alinharPedidoComCadastro } from './alinharComCadastro.js';
 import { conciliarCadastros } from './cadastroParaPedido.js';
 import { marcarBaseAlterada } from './versaoBase.js';
+import { importarHistorico, lerHistorico, planejarImportacao } from './historicoEmissor.js';
 
 export const router = express.Router();
 
@@ -415,5 +417,36 @@ router.post('/importar', corpoDaImportacao, async (req, res) => {
   } catch (erro) {
     if (erro.status === 400) return res.status(400).json({ error: erro.message });
     responderErro(res, erro);
+  }
+});
+
+const corpoDoHistorico = express.raw({ type: () => true, limit: LIMITE_ARQUIVO });
+
+/**
+ * Histórico do Emissor Local (`hajan_pedidos.db`). Fica sob `/importar` para valer a mesma trava
+ * de Administração e TI. Sem `?confirmar=1` só devolve o resumo do que entraria.
+ */
+router.post('/importar/historico', corpoDoHistorico, (req, res) => {
+  const temporario = path.join(os.tmpdir(), `hist-emissor-${randomBytes(8).toString('hex')}.db`);
+  try {
+    if (!Buffer.isBuffer(req.body) || req.body.length === 0) throw erro400('envie o arquivo hajan_pedidos.db');
+    fs.writeFileSync(temporario, req.body);
+    const historico = lerHistorico(temporario);
+    const db = gravar();
+    const plano = planejarImportacao(db, historico);
+    const importado = req.query.confirmar === '1';
+    let instrucoes = plano.instrucoes.length;
+    if (importado) {
+      backupDoBanco(db);
+      ({ instrucoes } = importarHistorico(db, plano));
+      marcarBaseAlterada();
+    }
+    const { novos, jaExistem, conflitos, invalidos } = plano;
+    res.json({ novos, jaExistem, conflitos, invalidos, instrucoes, importado });
+  } catch (erro) {
+    if (erro.status === 400) return res.status(400).json({ error: erro.message });
+    responderErro(res, erro);
+  } finally {
+    for (const sufixo of ['', '-wal', '-shm']) fs.rmSync(temporario + sufixo, { force: true });
   }
 });

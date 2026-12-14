@@ -263,6 +263,15 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   return lerResposta<T>(response);
 }
 
+export interface ResumoHistorico {
+  novos: string[];
+  jaExistem: string[];
+  conflitos: string[];
+  invalidos: string[];
+  instrucoes: number;
+  importado: boolean;
+}
+
 export interface LojaPcs {
   chave: string;
   nome: string;
@@ -621,6 +630,8 @@ export const api = {
     ),
   cadastrosCampos: () => request<Record<string, CadastroDefinicao>>('/api/cadastros/campos'),
   cadastrosResumo: () => request<Record<string, number>>('/api/cadastros/resumo'),
+  emissorImportarHistorico: (arquivo: File, confirmar: boolean) =>
+    requestPlanilha<ResumoHistorico>(`/api/emissor/importar/historico${confirmar ? '?confirmar=1' : ''}`, arquivo),
   cadastrosImportar: () =>
     request<{ acrescentados: Record<string, number>; resumo: Record<string, number> }>('/api/cadastros/importar', {
       method: 'POST',
