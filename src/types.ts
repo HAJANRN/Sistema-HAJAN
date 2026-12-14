@@ -50,6 +50,8 @@ export interface DeliveryProduct {
 }
 
 export interface Delivery {
+  /** Notas do Drive desta entrega, só quando o pedido não tem faturamento. */
+  notasDrive?: BillingInvoice[];
   seq: number;
   name: string;
   city: string;
@@ -779,7 +781,8 @@ const invoiceAssignments = (order: Order) => {
 /** Notas da entrega, na ordem em que o cliente aparece no pedido. */
 export const invoicesForDelivery = (order: Order, delivery: Delivery): BillingInvoice[] => {
   const invoices = order.billing?.invoices ?? [];
-  if (!invoices.length) return [];
+  // sem faturamento ainda: as notas do Drive que o servidor ligou pelo CNPJ
+  if (!invoices.length) return delivery.notasDrive ?? [];
   const index = order.deliveries.findIndex((item) => item.seq === delivery.seq);
   if (index < 0) return [];
   const assigned = invoiceAssignments(order);

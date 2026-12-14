@@ -70,3 +70,13 @@ test('nota um pouco mais pesada que o pedido continua no cliente do nome', () =>
   assert.deepEqual(clientesDaEntrega(order, 0), ['MERCADO ALFA']);
   assert.deepEqual(clientesDaEntrega(order, 1), []);
 });
+
+test('sem faturamento, o botão vem da nota do Drive; com faturamento, o Drive é ignorado', () => {
+  const doDrive = { number: '900', series: '1', client: 'Cliente Drive', kg: 1, value: 1, date: '2026-12-08', kind: 'venda' as const };
+  const semErp = { type: 'CXS', billing: null, deliveries: [{ seq: 1, name: 'Loja', notasDrive: [doDrive] }] } as never;
+  assert.deepEqual(invoicesForDelivery(semErp, (semErp as never as { deliveries: never[] }).deliveries[0]), [doDrive]);
+
+  const erp = { number: '1', series: '1', client: 'Loja', kg: 1, value: 1, date: '2026-12-08', kind: 'venda' };
+  const comErp = { type: 'CXS', billing: { invoices: [erp] }, deliveries: [{ seq: 1, name: 'Loja', notasDrive: [doDrive] }] } as never;
+  assert.deepEqual(invoicesForDelivery(comErp, (comErp as never as { deliveries: never[] }).deliveries[0]), [erp]);
+});
