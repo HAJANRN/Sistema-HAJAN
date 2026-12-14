@@ -451,9 +451,15 @@ router.post('/pedidos', async (req, res) => {
 router.get('/pedidos/:numero/pdf', async (req, res) => {
   const numero = String(req.params.numero ?? '');
   if (!/^\d{1,10}$/.test(numero)) return res.status(400).json({ error: 'número de pedido inválido' });
+  // vazios valem "não informado"
+  const sigla = String(req.query.sigla ?? '');
+  const embarque = String(req.query.embarque ?? '');
+  if (!/^[A-Za-z0-9]{0,8}$/.test(sigla) || !/^(\d{4}-\d{2}-\d{2})?$/.test(embarque)) {
+    return res.status(400).json({ error: 'unidade ou embarque inválido' });
+  }
   try {
     const db = ler();
-    const registro = emitidoDaLinha(db, numero, String(req.query.sigla ?? ''), String(req.query.embarque ?? ''));
+    const registro = emitidoDaLinha(db, numero, sigla, embarque);
     const guardado = pdfGuardado(registro);
     let nome = guardado?.nome;
     let buffer = guardado ? fs.readFileSync(guardado.caminho) : null;

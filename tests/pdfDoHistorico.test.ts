@@ -69,15 +69,15 @@ const ANTIGO = {
   local: 'Natal',
   unidade: 'PIB - PIMENTA BUENO',
   observacao: '',
-  data_pedido: '26/11/2026',
-  data_embarque: '26/11/2026',
-  data_entrega: '04/12/2026',
+  data_pedido: '01/11/2026',
+  data_embarque: '02/11/2026',
+  data_entrega: '09/11/2026',
   entregas: [
     {
       cliente: 'Cliente A',
       operacao: 'Operação 9',
       destino: '',
-      produtos: [{ produto: '40 - C. Mole Resfriado', qtd: 2000, unidade: 'kg', peso: 1, preco: 35.75, prazo: '' }],
+      produtos: [{ produto: '40 - C. Mole Resfriado', qtd: 1000, unidade: 'kg', peso: 1, preco: 10, prazo: '' }],
     },
   ],
 };
@@ -85,11 +85,11 @@ const ANTIGO = {
 const gravarAntigo = () => {
   const db = new DatabaseSync(api.db);
   db.prepare('INSERT OR REPLACE INTO emissor_pedidos_clonagem (numero, payload, criado_em) VALUES (?, ?, ?)').run(
-    '7200', JSON.stringify(ANTIGO), '2026-11-26',
+    '7200', JSON.stringify(ANTIGO), '2026-11-01',
   );
   db.prepare(
     `INSERT OR REPLACE INTO emissor_pedidos_semana (numero, categoria, sigla, data_embarque, data_entrega, criado_em, linhas)
-     VALUES ('7200', 'CXS', 'PIB', '2026-11-26', '2026-12-04', '2026-11-26', '[]')`,
+     VALUES ('7200', 'CXS', 'PIB', '2026-11-02', '2026-11-09', '2026-11-01', '[]')`,
   ).run();
   db.close();
 };
@@ -106,7 +106,7 @@ const textoDoPdf = async (resposta: Response) => {
 test('pedido no formato antigo é refeito com código, produto, operação e categoria', async () => {
   gravarAntigo();
 
-  const resposta = await api.get('/api/emissor/pedidos/7200/pdf?sigla=PIB&embarque=2026-11-26');
+  const resposta = await api.get('/api/emissor/pedidos/7200/pdf?sigla=PIB&embarque=2026-11-02');
 
   assert.match(decodeURIComponent(resposta.headers.get('content-disposition') ?? ''), /Pedido Hajan CXS/);
   const texto = await textoDoPdf(resposta);
@@ -142,4 +142,10 @@ test('número repetido baixa o PDF da linha escolhida, nunca o de outro pedido',
 
   const outro = await api.get('/api/emissor/pedidos/7300/pdf?sigla=ARA&embarque=2026-11-19');
   assert.equal(outro.status, 404);
+});
+
+test('sigla ou embarque fora do formato são recusados', async () => {
+  const caminho = '/api/emissor/pedidos/7001/pdf';
+  assert.equal((await api.get(`${caminho}?sigla=${encodeURIComponent('../x')}`)).status, 400);
+  assert.equal((await api.get(`${caminho}?sigla=MRB&embarque=27-11-2026`)).status, 400);
 });
