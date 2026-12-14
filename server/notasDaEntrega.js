@@ -39,7 +39,10 @@ function cnpjPorEntrega(cadastro) {
     const codigo = CODIGO_NO_FIM.exec(entrega.name ?? '')?.[1] ?? (/^\d+$/.test(cidade) ? cidade : null);
     if (codigo) return porCodigo.get(codigo) ?? null;
     const nome = String(entrega.name ?? '');
-    const lojas = porNome.get(nomeSimples(nome)) ?? porNome.get(nomeSimples(nome.replace(/\([^)]*\)/g, ' '))) ?? [];
+    const nomeSemApelido = nome.replace(/\([^)]*\)/g, ' ');
+    const lojas = porNome.get(nomeSimples(nomeSemApelido))
+      ?? porNome.get(nomeSimples(nome))
+      ?? [];
     const daCidade = lojas.filter((l) => !l.cidade || !cidade || l.cidade === nomeSimples(cidade));
     const cnpjs = new Set(daCidade.map((l) => l.cnpj));
     return cnpjs.size === 1 ? [...cnpjs][0] : null;
