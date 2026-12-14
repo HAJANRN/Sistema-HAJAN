@@ -66,11 +66,11 @@ function momentoDe(data) {
 }
 
 /**
- * Junta os arquivos `.json` da pasta `_clone_data` ao que veio do banco. O banco ganha quando os
- * dois têm o mesmo nº; arquivo ilegível segue adiante para ser contado como incompleto.
+ * Junta os arquivos `.json` da pasta `_clone_data` ao que veio do banco. O clone do banco ganha do
+ * arquivo com o mesmo nº; arquivo ilegível segue adiante para ser contado como incompleto.
  */
 export function juntarPasta(historico = SEM_HISTORICO, arquivos = []) {
-  const noBanco = new Set([...historico.semana, ...historico.clones].map((r) => String(r.numero)));
+  const noBanco = new Set(historico.clones.map((r) => String(r.numero)));
   const daPasta = arquivos.map(({ nome, texto }) => {
     const payload = lerJson(texto);
     return {
@@ -155,7 +155,9 @@ export function planejarImportacao(db, historico) {
 
   const semanaDoSite = db.prepare('SELECT sigla, data_embarque FROM emissor_pedidos_semana WHERE numero = ?');
   const cloneDoSite = db.prepare('SELECT payload FROM emissor_pedidos_clonagem WHERE numero = ?');
-  const plano = { novos: [], jaExistem: [], conflitos: [], invalidos: [], semana: [], clones: [], instrucoes: [] };
+  const plano = {
+    novos: [], jaExistem: [], completados: [], conflitos: [], invalidos: [], semana: [], clones: [], instrucoes: [],
+  };
 
   for (const [numero, local] of porNumero) {
     if (!NUMERO.test(numero) || !local.semana.every(linhaValida) || !local.clones.every(cloneValido)) {
@@ -165,7 +167,16 @@ export function planejarImportacao(db, historico) {
     const noSite = semanaDoSite.all(numero);
     const clone = cloneDoSite.get(numero);
     if (noSite.length || clone) {
-      (mesmoPedido(local, noSite, clone?.payload) ? plano.jaExistem : plano.conflitos).push(numero);
+      if (!mesmoPedido(local, noSite, clone?.payload)) {
+        plano.conflitos.push(numero);
+        continue;
+      }
+      // Banco e pasta podem vir em envios separados: entra a parte que ainda falta deste pedido.
+      const faltaResumo = !noSite.length && lerJson(clone.payload)?.importado && local.semana.length > 0;
+      const faltaClone = !clone && local.clones.length > 0;
+      if (faltaResumo) plano.semana.push(...local.semana);
+      if (faltaClone) plano.clones.push(...local.clones);
+      (faltaResumo || faltaClone ? plano.completados : plano.jaExistem).push(numero);
       continue;
     }
     plano.novos.push(numero);

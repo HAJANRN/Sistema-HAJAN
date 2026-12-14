@@ -469,8 +469,8 @@ router.post('/importar/historico', corpoDoHistorico, async (req, res) => {
       ({ instrucoes } = importarHistorico(db, plano));
       marcarBaseAlterada();
     }
-    const { novos, jaExistem, conflitos, invalidos } = plano;
-    res.json({ novos, jaExistem, conflitos, invalidos, instrucoes, importado });
+    const { novos, jaExistem, completados, conflitos, invalidos } = plano;
+    res.json({ novos, jaExistem, completados, conflitos, invalidos, instrucoes, importado });
   } catch (erro) {
     if (erro.status === 400) return res.status(400).json({ error: erro.message });
     responderErro(res, erro);

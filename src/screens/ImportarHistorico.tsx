@@ -64,6 +64,7 @@ export function ImportarHistorico() {
           <p className="hint">
             {resumo.importado ? 'Importados' : 'Vão entrar'}: <strong>{pedidos(resumo.novos.length)}</strong> e{' '}
             {resumo.instrucoes} instrução(ões). Já no sistema: {resumo.jaExistem.length}.
+            {resumo.completados.length > 0 && ` Já no sistema, com dados a completar: ${resumo.completados.length}.`}
           </p>
           {resumo.conflitos.length > 0 && (
             <p className="hint">
@@ -73,9 +74,9 @@ export function ImportarHistorico() {
           {resumo.invalidos.length > 0 && (
             <p className="hint">Não entram, porque vieram incompletos: {resumo.invalidos.join(', ')}.</p>
           )}
-          {!resumo.importado && arquivos.length > 0 && (resumo.novos.length > 0 || resumo.instrucoes > 0) && (
+          {!resumo.importado && arquivos.length > 0 && (resumo.novos.length > 0 || resumo.completados.length > 0 || resumo.instrucoes > 0) && (
             <button type="button" className="btn" disabled={ocupado} onClick={() => void enviar(arquivos, true)}>
-              Importar {pedidos(resumo.novos.length)}
+              Importar {pedidos(resumo.novos.length + resumo.completados.length)}
             </button>
           )}
         </>

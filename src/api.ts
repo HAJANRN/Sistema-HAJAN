@@ -274,6 +274,8 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 export interface ResumoHistorico {
   novos: string[];
   jaExistem: string[];
+  /** Já estavam no sistema, mas faltava o resumo ou os dados de clonagem. */
+  completados: string[];
   conflitos: string[];
   invalidos: string[];
   instrucoes: number;

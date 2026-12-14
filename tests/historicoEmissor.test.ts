@@ -5,7 +5,7 @@ import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { after, test } from 'node:test';
 
-const { lerHistorico, planejarImportacao, importarHistorico } = await import(
+const { lerHistorico, juntarPasta, planejarImportacao, importarHistorico } = await import(
   '../server/historicoEmissor.js' as string
 );
 
@@ -81,7 +81,8 @@ const tudo = (db: DatabaseSync) =>
 test('planeja só o que falta, decidindo pelo nº', () => {
   const historico = lerHistorico(bancoLocal([{ numero: '9001' }, { numero: '9002' }, { numero: '9003' }]));
   const plano = planejarImportacao(bancoSite([{ numero: '9002' }, { numero: '9003', sigla: 'BBB' }]), historico);
-  assert.deepEqual([plano.novos, plano.jaExistem, plano.conflitos], [['9001'], ['9002'], ['9003']]);
+  // o 9002 do site não tem os dados de clonagem: entram só eles
+  assert.deepEqual([plano.novos, plano.completados, plano.conflitos], [['9001'], ['9002'], ['9003']]);
 });
 
 test('linha quebrada não derruba o resto', () => {
@@ -101,7 +102,8 @@ test('acrescenta com a data original, e importar de novo não muda nada', () => 
   assert.equal(novo?.criado_em, '2026-11-01T10:00:00');
   const antigo = db.prepare("SELECT linhas FROM emissor_pedidos_semana WHERE numero = '9002'").all();
   assert.deepEqual(antigo.map((r) => r.linhas), ['["do site"]']);
-  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM emissor_pedidos_clonagem WHERE numero = '9002'").get()?.n, 0);
+  // os dados de clonagem que faltavam entram sem mexer no resumo que já existia
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM emissor_pedidos_clonagem WHERE numero = '9002'").get()?.n, 1);
 
   const antes = tudo(db);
   assert.deepEqual(importarHistorico(db, planejarImportacao(db, historico)), { pedidos: 0, instrucoes: 0 });
@@ -148,4 +150,44 @@ test('registro fora do formato fica de fora, inclusive instrução', () => {
   assert.deepEqual(plano.novos, ['9001']);
   assert.deepEqual(plano.instrucoes.map((i: { instrucao: string }) => i.instrucao), ['111']);
   assert.deepEqual(plano.invalidos, ['9006', '9007', 'instrução 333', 'instrução 555', 'instrução <b>']);
+});
+
+const daPasta = (numero: string, sigla = 'AAA') => ({
+  nome: `${numero}.json`,
+  texto: JSON.stringify({
+    numero, unidade: `${sigla} - TESTE`, data_pedido: '01/11/2026', data_embarque: '03/11/2026', entregas: [],
+  }),
+});
+const linhasDe = (db: DatabaseSync, tabela: string, numero: string) =>
+  db.prepare(`SELECT COUNT(*) AS n FROM ${tabela} WHERE numero = ?`).get(numero)?.n;
+
+test('o arquivo da pasta completa o pedido que no banco só tem o resumo semanal', () => {
+  const banco = lerHistorico(bancoLocal([{ numero: '9001' }]));
+  const semClone = { ...banco, clones: [] };
+  const db = bancoSite();
+  importarHistorico(db, planejarImportacao(db, juntarPasta(semClone, [daPasta('9001')])));
+  assert.equal(linhasDe(db, 'emissor_pedidos_clonagem', '9001'), 1);
+});
+
+test('pasta e banco enviados em qualquer ordem terminam iguais', () => {
+  const banco = lerHistorico(bancoLocal([{ numero: '9001' }]));
+  for (const [primeiro, depois] of [
+    [juntarPasta(undefined, [daPasta('9001')]), banco],
+    [{ ...banco, clones: [] }, juntarPasta(undefined, [daPasta('9001')])],
+  ]) {
+    const db = bancoSite();
+    importarHistorico(db, planejarImportacao(db, primeiro));
+    const plano = planejarImportacao(db, depois);
+    assert.deepEqual([plano.completados, plano.novos, plano.conflitos], [['9001'], [], []]);
+    importarHistorico(db, plano);
+    assert.equal(linhasDe(db, 'emissor_pedidos_semana', '9001'), 1);
+    assert.equal(linhasDe(db, 'emissor_pedidos_clonagem', '9001'), 1);
+    assert.deepEqual(planejarImportacao(db, depois).completados, []);
+  }
+});
+
+test('outro pedido com o mesmo nº não completa o que já está no site', () => {
+  const db = bancoSite([{ numero: '9001', sigla: 'BBB' }]);
+  const plano = planejarImportacao(db, juntarPasta(undefined, [daPasta('9001')]));
+  assert.deepEqual([plano.conflitos, plano.completados, plano.clones], [['9001'], [], []]);
 });
