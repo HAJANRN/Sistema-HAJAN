@@ -4,6 +4,7 @@ import {
   agruparPorDia,
   contarPorTipo,
   filtrarPedidos,
+  limitesDosPedidos,
   ordenarPedidos,
   type CampoOrdem,
   resumoClientes,
@@ -96,4 +97,11 @@ test('ordena os pedidos por emissão, entrega, embarque ou número', () => {
   assert.deepEqual(numeros('embarque', true), ['9', '10', '11']);
   assert.deepEqual(numeros('numero', false), ['9', '10', '11']);
   assert.deepEqual(agruparPorDia(ordenarPedidos(lista, { campo: 'emissao', desc: true }), 'emissao').map((g) => g.data), ['2026-12-03', '2026-12-02', '2026-12-01']);
+});
+
+test('o período do histórico inclui as entregas que ainda vão acontecer', () => {
+  assert.deepEqual(limitesDosPedidos('30d', '2026-12-14'), { de: '2026-11-14', ate: '2027-03-14' });
+  assert.deepEqual(limitesDosPedidos('mes', '2026-12-14'), { de: '2026-12-01', ate: '2026-12-31' });
+  assert.deepEqual(limitesDosPedidos('ano', '2026-12-14'), { de: '2026-01-01', ate: '2027-03-14' });
+  assert.deepEqual(limitesDosPedidos('ano', '2026-02-10'), { de: '2026-01-01', ate: '2026-12-31' });
 });
