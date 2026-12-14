@@ -126,3 +126,20 @@ test('gerar de novo não apaga o que veio do PDF de instrução', async () => {
   assert.equal(carga('9910010').plates, 'DDD4D44');
   assert.equal(dados('9910010').length, 1);
 });
+
+test('número reaproveitado não herda o que o PDF trouxe para a outra unidade', async () => {
+  await gerar('9910011', { jbs: null });
+  gravar()
+    .prepare('INSERT INTO transporte_instrucao (numero, sigla, dados) VALUES (?, ?, ?)')
+    .run('9910011', 'MRB', JSON.stringify({
+      numero: '9910011', sigla: 'MRB', instFiliais: ['500999'], placas: ['DDD4D44'], motoristas: [], transportadoras: [],
+    }));
+  refreshAutoFields();
+  await gerar('9910011', { jbs: null, unidade: 'ATO - TESTE' });
+  assert.deepEqual([carga('9910011').plates, carga('9910011').branch_instruction], [null, null]);
+});
+
+test('unidade escrita sem espaços no traço também recebe', async () => {
+  await gerar('9910012', { unidade: 'MRB-MATRIZ' });
+  assert.equal(carga('9910012').plates, 'AAA1A11');
+});

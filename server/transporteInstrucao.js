@@ -95,10 +95,14 @@ export function renumerarTransporte(db, numero, novo) {
  */
 export function gravarTransporteDoPedido(db, clone) {
   preparar(db);
-  // sai só o que um pedido gerado gravou: o que veio do PDF de instrução fica
+  const numero = String(clone.numero);
+  // a mesma sigla que a carga usa como rota
+  const sigla = nome(String(clone.unidade ?? '').split('-')[0]);
+  // sai o que um pedido gerado gravou e o que é de outra unidade (número reaproveitado);
+  // o que veio do PDF de instrução desta unidade fica
   const apagou = db
-    .prepare("DELETE FROM transporte_instrucao WHERE numero = ? AND json_extract(dados, '$.doPedido')")
-    .run(String(clone.numero)).changes > 0;
+    .prepare("DELETE FROM transporte_instrucao WHERE numero = ? AND (sigla <> ? OR json_extract(dados, '$.doPedido'))")
+    .run(numero, sigla).changes > 0;
   if (clone.importado) return apagou;
   const dados = juntarCampos(
     (clone.entregas ?? []).map((e) => ({
@@ -109,8 +113,6 @@ export function gravarTransporteDoPedido(db, clone) {
     })),
   );
   if (!CAMPOS.some((campo) => dados[campo].length)) return apagou;
-  const numero = String(clone.numero);
-  const sigla = nome(String(clone.unidade ?? '').split(' - ')[0]);
   const { changes } = db.prepare('INSERT OR IGNORE INTO transporte_instrucao (numero, sigla, dados) VALUES (?, ?, ?)').run(
     numero,
     sigla,
