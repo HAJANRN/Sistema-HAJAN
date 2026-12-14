@@ -1,0 +1,345 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { api } from '../../api';
+import type {
+  InstrucaoJbs,
+  InstrucaoMontadaJbs,
+  PedidoJbs,
+  RecebidoJbs,
+  SituacaoDriveInstrucoes,
+} from '../../emissor/tipos';
+import { Avisos, BotoesCarregar, CampoPdf, ContagemStatus, FaixaStatus, SeloStatus, TabelaPrevia } from './jbsComum';
+
+/** "PDF chegou 14:32" hoje; "PDF chegou 03/12 14:32" em outro dia. */
+export function textoChegou(iso: string, agora = new Date()): string {
+  const data = new Date(iso);
+  if (Number.isNaN(data.getTime())) return 'PDF chegou';
+  const dois = (n: number) => String(n).padStart(2, '0');
+  const hora = `${dois(data.getHours())}:${dois(data.getMinutes())}`;
+  const mesmoDia = data.toDateString() === agora.toDateString();
+  return mesmoDia ? `PDF chegou ${hora}` : `PDF chegou ${dois(data.getDate())}/${dois(data.getMonth() + 1)} ${hora}`;
+}
+
+export function TabelaInstrucoes({
+  instrucoes,
+  onCarregarRecebido,
+  carregando,
+}: {
+  instrucoes: InstrucaoJbs[];
+  /** Só na lista guardada: mostra a coluna do PDF recebido pelo Gmail. */
+  onCarregarRecebido?: (recebido: RecebidoJbs, instrucao: string, instFilial: string) => void;
+  carregando?: string | null;
+}) {
+  return (
+    <div className="jbs-tabela-wrap">
+      <table className="pedidos-table jbs-tabela">
+        <thead>
+          <tr>
+            {onCarregarRecebido && <th>PDF</th>}
+            <th>Situação</th>
+            <th>Unidade</th>
+            <th>Inst. Filial</th>
+            <th>Instrução</th>
+            <th>Data instrução</th>
+            <th>Embarque → Entrega</th>
+            <th>Pedidos JBS (op.)</th>
+          </tr>
+        </thead>
+        <tbody>
+          {instrucoes.map((inst) => (
+            <tr key={`${inst.instrucao}-${inst.instFilial}-${inst.unidade}`}>
+              {onCarregarRecebido && (
+                <td>
+                  {inst.recebido ? (
+                    <BotaoRecebido
+                      recebido={inst.recebido}
+                      carregando={carregando === inst.recebido.driveId + inst.instrucao + inst.instFilial}
+                      bloqueado={carregando !== null}
+                      onCarregar={() => onCarregarRecebido(inst.recebido!, inst.instrucao, inst.instFilial)}
+                    />
+                  ) : (
+                    '—'
+                  )}
+                </td>
+              )}
+              <td>
+                <SeloStatus status={inst.status} />
+              </td>
+              <td>{inst.unidade}</td>
+              <td className="codigo">{inst.instFilial || '—'}</td>
+              <td className="codigo">{inst.instrucao || '—'}</td>
+              <td>{inst.dtInstrucao || '—'}</td>
+              <td>
+                {inst.embarque} → {inst.entrega}
+              </td>
+              <td>{inst.pedidosTexto || inst.pedidosJbs.join(', ')}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+function BotaoRecebido({
+  recebido,
+  carregando,
+  bloqueado,
+  onCarregar,
+}: {
+  recebido: RecebidoJbs;
+  carregando: boolean;
+  /** Outro PDF está carregando: espera terminar. */
+  bloqueado?: boolean;
+  onCarregar: () => void;
+}) {
+  return (
+    <span className="jbs-recebido" title={recebido.nome}>
+      <span className="jbs-recebido-hora">{textoChegou(recebido.recebidoEm)}</span>
+      <button type="button" className="btn ghost jbs-recebido-botao" disabled={carregando || bloqueado} onClick={onCarregar}>
+        {carregando ? 'Carregando…' : 'Carregar'}
+      </button>
+    </span>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// 2ª forma: PDF de instrução fechada
+// ---------------------------------------------------------------------------
+
+interface Enviada {
+  arquivo: string;
+  montado: InstrucaoMontadaJbs | null;
+  erro?: string;
+}
+
+const chaveEnviada = (e: Enviada) =>
+  e.montado ? `${e.montado.instrucao}|${e.montado.instFilial}` : `arquivo|${e.arquivo}`;
+
+const idQuadro = (instrucao: string, instFilial: string) => `jbs-instrucao-${instrucao}-${instFilial}`;
+
+export function Instrucoes({
+  onCarregar,
+  versaoLista,
+}: {
+  onCarregar: (p: PedidoJbs, c: boolean) => void;
+  versaoLista: number;
+}) {
+  const [salvas, setSalvas] = useState<InstrucaoJbs[] | null>(null);
+  const [foraDaLista, setForaDaLista] = useState<RecebidoJbs[]>([]);
+  const [comErro, setComErro] = useState<RecebidoJbs[]>([]);
+  const [drive, setDrive] = useState<SituacaoDriveInstrucoes | null>(null);
+  const [erroLista, setErroLista] = useState<string | null>(null);
+  const [enviadas, setEnviadas] = useState<Enviada[]>([]);
+  // Lista atual, para duas cargas seguidas (Carregar + envio de PDF) não apagarem uma à outra.
+  const enviadasRef = useRef<Enviada[]>([]);
+  const [substituicoes, setSubstituicoes] = useState<string[]>([]);
+  const [ocupado, setOcupado] = useState(false);
+  const [carregando, setCarregando] = useState<string | null>(null);
+  const [procurando, setProcurando] = useState(false);
+  const [erroRecebido, setErroRecebido] = useState<string | null>(null);
+
+  const carregarLista = useCallback(async () => {
+    try {
+      const resposta = await api.emissorJbsInstrucoes();
+      setSalvas(resposta.instrucoes);
+      setForaDaLista(resposta.recebidosForaDaLista ?? []);
+      setComErro(resposta.recebidosComErro ?? []);
+      setDrive(resposta.drive ?? null);
+      setErroLista(null);
+    } catch (cause) {
+      setErroLista(cause instanceof Error ? cause.message : 'não consegui ler a lista');
+    }
+  }, []);
+
+  useEffect(() => {
+    void carregarLista();
+  }, [carregarLista, versaoLista]);
+
+  const ler = async (arquivos: File[]) => {
+    setOcupado(true);
+    const lidas: Enviada[] = [];
+    for (const arquivo of arquivos) {
+      try {
+        const resposta = await api.emissorJbsInstrucao(arquivo);
+        if (resposta.montadas.length) {
+          for (const montado of resposta.montadas) lidas.push({ arquivo: arquivo.name, montado });
+        } else {
+          lidas.push({ arquivo: arquivo.name, montado: null });
+        }
+      } catch (cause) {
+        lidas.push({
+          arquivo: arquivo.name,
+          montado: null,
+          erro: cause instanceof Error ? cause.message : 'não consegui ler o PDF',
+        });
+      }
+    }
+    juntar(lidas);
+    setOcupado(false);
+    void carregarLista();
+  };
+
+  // Um quadro por instrução: outro PDF da mesma instrução substitui o anterior (vale o último).
+  const juntar = (lidas: Enviada[]) => {
+    const trocas: string[] = [];
+    const porChave = new Map<string, Enviada>();
+    for (const item of [...enviadasRef.current, ...lidas]) {
+      const k = chaveEnviada(item);
+      const anterior = porChave.get(k);
+      if (anterior && anterior.arquivo !== item.arquivo) {
+        trocas.push(`${item.arquivo} substituiu ${anterior.arquivo} (mesma instrução).`);
+      }
+      porChave.delete(k);
+      porChave.set(k, item);
+    }
+    enviadasRef.current = [...porChave.values()];
+    setEnviadas(enviadasRef.current);
+    setSubstituicoes(trocas);
+  };
+
+  /** Carregar um PDF que chegou pelo Gmail: vira um quadro igual ao do envio manual. */
+  const carregarRecebido = async (recebido: RecebidoJbs, instrucao: string, instFilial: string) => {
+    setCarregando(recebido.driveId + instrucao + instFilial);
+    setErroRecebido(null);
+    try {
+      const montado = await api.emissorJbsInstrucaoRecebida(recebido.driveId, instrucao, instFilial);
+      juntar([{ arquivo: recebido.nome, montado }]);
+      // Rola até o quadro depois de desenhado.
+      window.setTimeout(() => {
+        document.getElementById(idQuadro(instrucao, instFilial))?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }, 50);
+    } catch (cause) {
+      setErroRecebido(`${recebido.nome}: ${cause instanceof Error ? cause.message : 'não consegui carregar o PDF'}`);
+    } finally {
+      setCarregando(null);
+    }
+  };
+
+  const procurarAgora = async () => {
+    setProcurando(true);
+    setErroRecebido(null);
+    try {
+      const resposta = await api.emissorJbsSincronizarInstrucoes();
+      setDrive(resposta.drive);
+    } catch (cause) {
+      setErroRecebido(cause instanceof Error ? cause.message : 'não consegui procurar PDFs novos');
+    } finally {
+      setProcurando(false);
+      void carregarLista();
+    }
+  };
+
+  const pendentes = (salvas ?? []).filter((i) => i.status.tipo !== 'gerado').length;
+  const chegaram = (salvas ?? []).filter((i) => i.recebido && i.status.tipo !== 'gerado').length;
+
+  return (
+    <div className="jbs-etapa">
+      <details className="jbs-detalhes">
+        <summary>
+          Lista de instruções guardadas ({salvas?.length ?? '…'})
+          {pendentes > 0 ? ` · ${pendentes} sem pedido confirmado` : ''}
+          {chegaram > 0 ? ` · ${chegaram} PDF(s) chegaram` : ''}
+        </summary>
+        {erroLista && <p className="alert">{erroLista}</p>}
+        {salvas && salvas.length > 0 ? (
+          <>
+            <ContagemStatus statuses={salvas.map((i) => i.status)} />
+            <TabelaInstrucoes instrucoes={salvas} onCarregarRecebido={carregarRecebido} carregando={carregando} />
+          </>
+        ) : (
+          salvas && <p className="hint">Importe o relatório de pedidos JBS para montar a lista.</p>
+        )}
+      </details>
+
+      {drive?.configurado && (
+        <div className="jbs-procurar">
+          <button type="button" className="btn ghost" disabled={procurando || drive.sincronizando} onClick={() => void procurarAgora()}>
+            {procurando ? 'Procurando…' : 'Procurar agora'}
+          </button>
+          <span className="hint">
+            PDFs que o Leandro responde no Gmail chegam sozinhos
+            {drive.ultima ? ` · última procura ${textoChegou(drive.ultima).replace('PDF chegou ', '')}` : ''}
+          </span>
+        </div>
+      )}
+      {drive?.erro && <p className="alert">Pasta do Drive: {drive.erro}</p>}
+      {erroRecebido && <p className="alert">{erroRecebido}</p>}
+
+      {foraDaLista.length > 0 && (
+        <div className="jbs-recebidos">
+          <strong>Recebidos sem instrução na lista</strong>
+          <ul>
+            {foraDaLista.map((r) => (
+              <li key={`${r.driveId}|${r.instrucao}|${r.instFilial}`}>
+                <span className="codigo">
+                  Instrução {r.instrucao} · Inst. Filial {r.instFilial}
+                </span>
+                <BotaoRecebido
+                  recebido={r}
+                  carregando={carregando === r.driveId + r.instrucao + r.instFilial}
+                  bloqueado={carregando !== null}
+                  onCarregar={() => void carregarRecebido(r, r.instrucao ?? '', r.instFilial ?? '')}
+                />
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      {comErro.map((r) => (
+        <p key={r.driveId} className="alert">
+          {r.nome}: {r.erro}
+        </p>
+      ))}
+
+      <p className="hint">
+        Monta o pedido pela Escala. Pedidos de outros representantes entram como ESC, só com o peso bruto.
+      </p>
+      <CampoPdf
+        rotulo="Escolher PDF(s) de instrução fechada"
+        multiplo
+        ocupado={ocupado}
+        onArquivos={(a) => void ler(a)}
+      />
+      {substituicoes.map((texto) => (
+        <p key={texto} className="hint">
+          {texto}
+        </p>
+      ))}
+
+      {enviadas.map((enviada) => {
+        const { arquivo, montado, erro } = enviada;
+        return (
+        <section
+          key={chaveEnviada(enviada)}
+          id={montado ? idQuadro(montado.instrucao, montado.instFilial) : undefined}
+          className="jbs-instrucao"
+        >
+          {!montado ? (
+            <p className="alert">{erro ? `${arquivo}: ${erro}` : `${arquivo}: não encontrei instrução JBS neste PDF.`}</p>
+          ) : (
+            <>
+              <header className="jbs-instrucao-topo">
+                <strong>
+                  Instrução {montado.instrucao} · Inst. Filial {montado.instFilial} · {montado.sigla}
+                </strong>
+                <span>
+                  embarque {montado.data_embarque} → entrega {montado.data_entrega} · {montado.categoria} ·{' '}
+                  <span className="codigo">{arquivo}</span>
+                </span>
+              </header>
+              <FaixaStatus
+                status={montado.status}
+                rotulo="instrução"
+                extra={montado.naLista ? '' : 'Atenção: esta instrução não está na lista guardada (1ª etapa).'}
+              />
+              <TabelaPrevia linhas={montado.linhas} modo="instrucao" />
+              <Avisos avisos={montado.avisos} />
+              <BotoesCarregar pedido={montado} onCarregar={onCarregar} />
+            </>
+          )}
+        </section>
+        );
+      })}
+    </div>
+  );
+}

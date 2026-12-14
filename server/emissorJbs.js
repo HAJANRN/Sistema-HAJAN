@@ -33,6 +33,7 @@ import {
   situacaoInstrucoesDrive,
 } from './driveInstrucoes.js';
 import { extrairPedidos } from './parsers/pedidoJbs.js';
+import { gerarSolicitacaoPdf } from './solicitacaoPdf.js';
 
 export const router = express.Router();
 
@@ -437,9 +438,59 @@ router.post('/jbs/relatorio', corpoPdf, async (req, res) => {
       ...grupo,
       numero: numeros.get(serieDoPedido(grupo.categoria)) ?? '',
     }));
-    res.json({ ...analise, grupos, salvas, avisos });
+    // já chegou o PDF desta instrução? então ela não precisa ser pedida de novo
+    let recebidas = new Map();
+    try {
+      recebidas = recebidasPorInstrucao();
+    } catch (erro) {
+      console.error('falha ao ler os PDFs de instrução recebidos:', erro);
+    }
+    const instrucoes = analise.instrucoes.map((i) => ({ ...i, pdfRecebido: recebidas.has(`${i.instrucao}|${i.instFilial}`) }));
+    res.json({ ...analise, instrucoes, grupos, salvas, avisos });
   } catch (erro) {
     responderErro(res, erro, 'não consegui ler o relatório de pedidos JBS');
+  }
+});
+
+/**
+ * O quadro das instruções de um dia cheio passa do limite comum de 64 KB. Quem monta o
+ * servidor aplica este leitor antes do leitor comum: o primeiro que lê o corpo é o que vale.
+ */
+export function aceitarSolicitacaoGrande(app) {
+  app.use('/api/emissor/jbs/solicitacao', express.json({ limit: '2mb' }));
+}
+
+const texto = (valor, limite = 300) => String(valor ?? '').slice(0, limite);
+const lista = (valor, limite) => (Array.isArray(valor) ? valor.slice(0, limite) : []);
+
+/** Só o que o PDF desenha, com tamanho limitado. */
+const grupoDaSolicitacao = (g) => ({
+  instFilial: texto(g?.instFilial, 20),
+  instrucao: texto(g?.instrucao, 20),
+  unidade: texto(g?.unidade, 12),
+  embarque: texto(g?.embarque, 10),
+  entrega: texto(g?.entrega, 10),
+  linhas: lista(g?.linhas, 100).map((l) => ({
+    escala: texto(l?.escala, 10),
+    pedidoJbs: texto(l?.pedidoJbs, 20),
+    operacao: texto(l?.operacao, 4),
+    cliente: texto(l?.cliente),
+    destino: texto(l?.destino),
+    itens: texto(l?.itens, 4000),
+    peso: Number(l?.peso) || 0,
+    valor: Number(l?.valor) || 0,
+    situacao: texto(l?.situacao, 40),
+  })),
+});
+
+router.post('/jbs/solicitacao', async (req, res) => {
+  try {
+    const grupos = lista(req.body?.grupos, 100).map(grupoDaSolicitacao).filter((g) => g.linhas.length);
+    if (!grupos.length) return res.status(400).json({ error: 'escolha ao menos uma instrução' });
+    const data = /^\d{4}-\d{2}-\d{2}$/.test(req.body?.data) ? req.body.data : new Date().toISOString().slice(0, 10);
+    res.type('application/pdf').send(await gerarSolicitacaoPdf({ data, grupos }));
+  } catch (erro) {
+    responderErro(res, erro, 'não consegui gerar o PDF das instruções');
   }
 });
 

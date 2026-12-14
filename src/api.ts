@@ -19,6 +19,7 @@ import type {
   ClonePayload,
   EntregaForm,
   InstrucaoMontadaJbs,
+  InstrucaoRelatorioJbs,
   ListaInstrucoesJbs,
   PedidoForm,
   SituacaoDriveInstrucoes,
@@ -624,6 +625,27 @@ export const api = {
   emissorJbsInstrucao: (arquivo: File) =>
     requestPdf<{ encontrado: boolean; montadas: InstrucaoMontadaJbs[] }>('/api/emissor/jbs/instrucao', arquivo),
   emissorJbsInstrucoes: () => request<ListaInstrucoesJbs>('/api/emissor/jbs/instrucoes'),
+  emissorJbsSolicitacaoPdf: async (data: string, grupos: InstrucaoRelatorioJbs[]): Promise<void> => {
+    const resposta = await fetch('/api/emissor/jbs/solicitacao', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      // só o que o PDF desenha: a situação e os demais campos da lista ficam de fora
+      body: JSON.stringify({
+        data,
+        grupos: grupos.map(({ instFilial, instrucao, unidade, embarque, entrega, linhas }) => ({
+          instFilial, instrucao, unidade, embarque, entrega, linhas,
+        })),
+      }),
+      signal: AbortSignal.timeout(TIMEOUT_MS),
+    });
+    if (!resposta.ok) await lerResposta(resposta);
+    const url = URL.createObjectURL(await resposta.blob());
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `Cargas solicitadas ${data.split('-').reverse().join('.')}.pdf`;
+    link.click();
+    URL.revokeObjectURL(url);
+  },
   emissorJbsInstrucaoRecebida: (driveId: string, instrucao: string, instFilial: string) =>
     request<InstrucaoMontadaJbs>(
       `/api/emissor/jbs/instrucao-recebida/${encodeURIComponent(driveId)}?${new URLSearchParams({ instrucao, instFilial })}`,

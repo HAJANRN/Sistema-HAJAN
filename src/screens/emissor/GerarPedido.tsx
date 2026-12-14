@@ -9,6 +9,8 @@ interface Props {
   estado: Estado;
   /** Relê a base e reinicia o formulário; devolve o motivo quando não conseguiu. */
   onNovo: (numeroEmitido: string) => Promise<string | null>;
+  /** Pedido gravado (novo ou substituído). */
+  onGerado?: () => void;
 }
 
 function problemasDoPedido(estado: Estado): string[] {
@@ -29,7 +31,7 @@ function problemasDoPedido(estado: Estado): string[] {
   return problemas;
 }
 
-export function GerarPedido({ estado, onNovo }: Props) {
+export function GerarPedido({ estado, onNovo, onGerado }: Props) {
   const [erro, setErro] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [resultado, setResultado] = useState<EmissaoResultado | null>(null);
@@ -66,6 +68,7 @@ export function GerarPedido({ estado, onNovo }: Props) {
       }
       setResultado(resposta);
       setEmitido(numero);
+      onGerado?.();
     } catch (cause) {
       setErro(cause instanceof Error ? cause.message : 'não consegui gerar o pedido');
     } finally {

@@ -997,3 +997,49 @@
 .email-atraso select { padding: 8px 10px; border: 1px solid var(--line-strong); border-radius: 9px; background: var(--surface); color: var(--ink); font: inherit; font-size: 13px; }
 /* Botão na tela do pedido de caixaria, com o desenho do "Ver entregas" */
 .botao-atraso { --tipo: var(--caixaria); --tipo-soft: var(--caixaria-soft); gap: 8px; margin-top: 12px; }
+
+.jbs-solicitacao {
+  display: grid;
+  gap: 10px;
+  margin-top: 14px;
+}
+.jbs-solicitacao-lista {
+  display: grid;
+  gap: 6px;
+}
+.jbs-solicitacao-lista label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.jbs-solicitacao-campo {
+  display: grid;
+  gap: 4px;
+}
+.jbs-solicitacao textarea {
+  width: 100%;
+  font: inherit;
+}
+
+/* ---- Caixaria: abas, lista e detalhe ---- */
+.emissor-screen [hidden] { display: none !important; }
+.cx-abas { align-self: flex-start; flex-wrap: wrap; }
+.cx-digitar { display: flex; flex-direction: column; gap: 16px; }
+.cx-resumo { display: flex; flex-wrap: wrap; gap: 28px; margin: 0; }
+.cx-resumo dt { font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+.cx-resumo dd { margin: 0; font-size: 22px; font-weight: 700; }
+.cx-dois { display: grid; grid-template-columns: minmax(230px, 300px) minmax(0, 1fr); gap: 16px; align-items: start; }
+.cx-coluna { display: flex; flex-direction: column; gap: 8px; }
+.cx-busca { padding: 8px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); color: var(--ink); }
+.cx-lista { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; max-height: 70vh; overflow: auto; }
+.cx-item { display: flex; flex-direction: column; gap: 3px; width: 100%; text-align: left; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); color: var(--ink); cursor: pointer; }
+.cx-item small { color: var(--muted); }
+.cx-item.ativo { border-color: var(--blue); box-shadow: 0 0 0 1px var(--blue); }
+.cx-selos { display: flex; flex-wrap: wrap; gap: 6px; }
+.cx-detalhe { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.cx-detalhe h3 { margin: 0; }
+.cx-detalhe td small { display: block; color: var(--muted); font-weight: 400; }
+@media (max-width: 900px) {
+  .cx-dois { grid-template-columns: minmax(0, 1fr); }
+  .cx-lista { max-height: 320px; }
+}
