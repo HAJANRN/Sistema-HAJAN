@@ -35,6 +35,11 @@ function arredondarPar(valor) {
 
 const unicos = (lista) => [...new Set(lista)];
 
+/** Placas citadas num texto, sem hífen: "abc-1d23 / XYZ0A11" vira duas. */
+export const placasDe = (texto) =>
+  (String(texto ?? '').toUpperCase().match(/[A-Z]{3}-?\d[A-Z0-9]\d{2}/g) ?? []).map((p) => p.replace('-', ''));
+export const nome = (texto) => String(texto ?? '').replace(/\s+/g, ' ').trim().toUpperCase();
+
 export function clienteJbs(cadastro, codigo, nome) {
   const alvo = String(codigo ?? '').trim();
   if (alvo) {
@@ -204,7 +209,63 @@ export function emitidoDoPayload(numero, payload) {
     entrega: String(payload?.data_entrega ?? ''),
     pedidosJbs: new Set(entregas.map((e) => e?.pedido_jbs).filter(Boolean).map(String)),
     instFiliais: new Set(entregas.map((e) => e?.inst_filial).filter(Boolean).map(String)),
+    placas: new Set(entregas.flatMap((e) => placasDe(e?.placa))),
+    transportadoras: new Set(entregas.map((e) => nome(e?.transportadora)).filter(Boolean)),
   };
+}
+
+/** Junta as fontes (clonagem, resumo semanal) do mesmo pedido, por número e unidade. */
+function juntarEmitidos(emitidos) {
+  const juntos = new Map();
+  for (const e of emitidos) {
+    const chave = `${e.numero}|${e.sigla}`;
+    if (!juntos.has(chave)) {
+      juntos.set(chave, {
+        numero: e.numero,
+        sigla: e.sigla,
+        pedidosJbs: new Set(),
+        instFiliais: new Set(),
+        placas: new Set(),
+        transportadoras: new Set(),
+      });
+    }
+    const item = juntos.get(chave);
+    for (const campo of ['pedidosJbs', 'instFiliais', 'placas', 'transportadoras']) {
+      for (const valor of e[campo] ?? []) item[campo].add(valor);
+    }
+  }
+  return [...juntos.values()];
+}
+
+const semNenhumEmComum = (a, b) => a.length > 0 && b.size > 0 && !a.some((v) => b.has(v));
+const listar = (itens) => [...itens].sort().join(', ');
+
+/**
+ * Troca de carro ou de local de carregamento em relação a um pedido já feito para a mesma
+ * Inst. Filial: um aviso por pedido que precisa ser atualizado.
+ */
+export function mudancasDoPedido(fonte, emitidos) {
+  const instFilial = String(fonte.instFilial ?? '');
+  if (!instFilial) return [];
+  const numerosJbs = (fonte.pedidosJbs ?? []).filter(Boolean).map(String);
+  const unidade = nome(fonte.unidade);
+  const placas = unicos((fonte.placas ?? []).flatMap(placasDe));
+  const transportadoras = unicos((fonte.transportadoras ?? []).map(nome).filter(Boolean));
+  const avisos = [];
+  for (const e of juntarEmitidos(emitidos)) {
+    if (!e.instFiliais.has(instFilial)) continue;
+    // outra unidade com o mesmo nº de Inst. Filial é outro pedido, salvo se o pedido JBS ligar os dois
+    if (e.sigla !== unidade && !numerosJbs.some((n) => e.pedidosJbs.has(n))) continue;
+    const mudou = [];
+    if (unidade && e.sigla && e.sigla !== unidade) mudou.push(`local de carregamento de ${e.sigla} para ${unidade}`);
+    if (semNenhumEmComum(placas, e.placas)) {
+      mudou.push(`carro (placa ${listar(e.placas)} → ${listar(placas)})`);
+    } else if (semNenhumEmComum(transportadoras, e.transportadoras)) {
+      mudou.push(`transportadora de ${listar(e.transportadoras)} para ${listar(transportadoras)}`);
+    }
+    if (mudou.length) avisos.push(`Pedido nº ${e.numero}: mudou ${mudou.join(' e ')}. Atualize o pedido.`);
+  }
+  return avisos;
 }
 
 /** Próximo nº livre da série (CXS 3000–9999, PÇS 2000–2999, SPG < 1000). */
@@ -328,9 +389,18 @@ export function instrucoesDoRelatorio(
     }));
 }
 
+const pedidosDaInstrucao = (pedidos, inst) => {
+  const numeros = new Set(inst.pedidosJbs.map(String));
+  return pedidos.filter((p) => numeros.has(String(p.numero)));
+};
+
 /** Lê o relatório inteiro: grupos montados, instruções CXS e pedidos ignorados. */
 export function analisarRelatorio(cadastro, pedidos, emitidos) {
   const { grupos, ignorados } = agruparPedidos(pedidos);
+  const situacao = (fonte) => ({
+    ...statusPedidoHajan(fonte, emitidos),
+    mudancas: mudancasDoPedido(fonte, emitidos),
+  });
   return {
     total: pedidos.length,
     grupos: grupos.map((grupo) => {
@@ -340,21 +410,24 @@ export function analisarRelatorio(cadastro, pedidos, emitidos) {
         rotulo:
           `Embarque ${grupo.data_embarque} → entrega ${grupo.data_entrega} · ${grupo.unidade || '?'} · ` +
           `Inst. Filial ${grupo.inst_filial || 'sem inst.'} · ${grupo.pedidos.length} pedido(s)`,
-        status: statusPedidoHajan(
-          {
-            pedidosJbs: grupo.pedidos.map((p) => p.numero),
-            instFilial: grupo.inst_filial,
-            unidade: grupo.unidade,
-            embarque: grupo.data_embarque,
-            entrega: grupo.data_entrega,
-          },
-          emitidos,
-        ),
+        status: situacao({
+          pedidosJbs: grupo.pedidos.map((p) => p.numero),
+          instFilial: grupo.inst_filial,
+          unidade: grupo.unidade,
+          embarque: grupo.data_embarque,
+          entrega: grupo.data_entrega,
+          placas: grupo.pedidos.map((p) => p.placa),
+          transportadoras: grupo.pedidos.map((p) => p.transportadora),
+        }),
       };
     }),
     instrucoes: instrucoesDoRelatorio(cadastro, pedidos).map((inst) => ({
       ...inst,
-      status: statusPedidoHajan(inst, emitidos),
+      status: situacao({
+        ...inst,
+        placas: pedidosDaInstrucao(pedidos, inst).map((p) => p.placa),
+        transportadoras: pedidosDaInstrucao(pedidos, inst).map((p) => p.transportadora),
+      }),
     })),
     ignorados: ignorados.map(([pedido, motivo]) => ({
       pedidoJbs: pedido.numero,

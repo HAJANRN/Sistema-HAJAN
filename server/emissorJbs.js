@@ -22,6 +22,7 @@ import {
   proximoNumeroSerie,
   serieDoPedido,
   statusPedidoHajan,
+  mudancasDoPedido,
 } from './emissorJbsMontagem.js';
 import { dataBr } from './emissorRegras.js';
 import {
@@ -259,6 +260,33 @@ export async function pedidosEmitidos(dias = 90) {
   return emitidos;
 }
 
+/**
+ * Cargas CXS recentes com Inst. Filial anotada também contam como pedido feito. Só para a situação
+ * mostrada na Caixaria: numeração e transporte continuam olhando apenas `pedidosEmitidos`.
+ */
+export function emitidosDasCargas(db, dias = 90) {
+  const corte = new Date(Date.now() - dias * DIA).toISOString().slice(0, 10);
+  return db
+    .prepare(
+      `SELECT number, ship_date, delivery_date, branch_instruction FROM orders
+        WHERE type = 'CXS' AND ship_date >= ? AND COALESCE(branch_instruction, '') <> ''`,
+    )
+    .all(corte)
+    .map((carga) => ({
+      numero: String(carga.number),
+      sigla: '',
+      embarque: dataBr(carga.ship_date),
+      entrega: dataBr(carga.delivery_date),
+      pedidosJbs: new Set(),
+      // o sistema preenche com ponto ("500.123"); o PDF da JBS traz só os dígitos
+      instFiliais: new Set(
+        (String(carga.branch_instruction).match(/\d{1,3}(?:\.\d{3})+|\d{4,}/g) ?? []).map((n) => n.replaceAll('.', '')),
+      ),
+    }));
+}
+
+const emitidosParaSituacao = async () => [...(await pedidosEmitidos()), ...emitidosDasCargas(ler())];
+
 /** Próximo nº de cada série pedida, olhando as pastas uma vez só e os pedidos registrados. */
 async function proximosNumeros(series) {
   const registrados = (await pedidosEmitidos(120)).map((e) => Number(e.numero)).filter(Number.isInteger);
@@ -300,7 +328,7 @@ if (!process.env.NODE_TEST_CONTEXT) {
   }, 10_000).unref();
 }
 
-const TABELA_INSTRUCOES = `CREATE TABLE IF NOT EXISTS emissor_instrucoes_jbs (
+export const TABELA_INSTRUCOES = `CREATE TABLE IF NOT EXISTS emissor_instrucoes_jbs (
   instrucao TEXT NOT NULL,
   inst_filial TEXT NOT NULL,
   unidade TEXT NOT NULL,
@@ -393,7 +421,7 @@ router.post('/jbs/relatorio', corpoPdf, async (req, res) => {
       pedidos = [];
     }
     const base = cadastro();
-    const emitidos = await pedidosEmitidos();
+    const emitidos = await emitidosParaSituacao();
     const analise = analisarRelatorio(base, pedidos, emitidos);
     let salvas = 0;
     const avisos = [];
@@ -418,7 +446,7 @@ router.post('/jbs/relatorio', corpoPdf, async (req, res) => {
 router.get('/jbs/instrucoes', async (req, res) => {
   try {
     const instrucoes = instrucoesSalvas();
-    const emitidos = instrucoes.length ? await pedidosEmitidos() : [];
+    const emitidos = instrucoes.length ? await emitidosParaSituacao() : [];
     // PDFs que chegaram pelo Gmail (pasta do Drive); sem eles, a lista funciona como antes.
     let recebidas = new Map();
     let comErro = [];
@@ -485,16 +513,17 @@ router.get('/jbs/instrucao-recebida/:driveId', async (req, res) => {
 
 /** Pedido montado de uma instrução + situação do pedido HAJAN, se está na lista e o próximo nº. */
 async function completarMontado(montado) {
-  const status = statusPedidoHajan(
-    {
-      instFilial: montado.instFilial,
-      pedidosJbs: montado.entregas.map((e) => e.pedido_jbs),
-      unidade: montado.sigla,
-      embarque: montado.data_embarque,
-      entrega: montado.data_entrega,
-    },
-    await pedidosEmitidos(),
-  );
+  const fonte = {
+    instFilial: montado.instFilial,
+    pedidosJbs: montado.entregas.map((e) => e.pedido_jbs),
+    unidade: montado.sigla,
+    embarque: montado.data_embarque,
+    entrega: montado.data_entrega,
+    placas: montado.entregas.map((e) => e.placa),
+    transportadoras: montado.entregas.map((e) => e.transportadora),
+  };
+  const emitidos = await emitidosParaSituacao();
+  const status = { ...statusPedidoHajan(fonte, emitidos), mudancas: mudancasDoPedido(fonte, emitidos) };
   const naLista = instrucoesSalvas().some(
     (inst) => inst.instrucao === montado.instrucao && inst.instFilial === montado.instFilial,
   );

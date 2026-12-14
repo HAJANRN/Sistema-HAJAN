@@ -136,7 +136,8 @@ function avisar(carga) {
  * Histórico), uma exclusão antiga com o mesmo número não vale para ele.
  */
 export function sincronizarCargas(db, clone, { somenteNovas = false, pedidoNovo = false } = {}) {
-  if (!temCargas(db)) return [];
+  // Importado do Emissor Local: a carga dele vem da planilha, e o clone não guarda a categoria.
+  if (!temCargas(db) || clone.importado) return [];
   const existentes = cargasDoNumero(db, clone.numero);
   const daPlanilha = new Set(existentes.filter((c) => c.source_file).map((c) => c.type));
   const doSistema = existentes.filter((c) => !c.source_file);

@@ -1,5 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import express from 'express';
 import XLSX from 'xlsx';
@@ -10,6 +11,7 @@ import { reaplicarAjustes } from './cadastroPedido.js';
 import { alinharPedidoComCadastro } from './alinharComCadastro.js';
 import { conciliarCadastros } from './cadastroParaPedido.js';
 import { marcarBaseAlterada } from './versaoBase.js';
+import { importarHistorico, juntarPasta, lerHistorico, planejarImportacao } from './historicoEmissor.js';
 
 export const router = express.Router();
 
@@ -415,5 +417,64 @@ router.post('/importar', corpoDaImportacao, async (req, res) => {
   } catch (erro) {
     if (erro.status === 400) return res.status(400).json({ error: erro.message });
     responderErro(res, erro);
+  }
+});
+
+const corpoDoHistorico = express.raw({ type: () => true, limit: LIMITE_ARQUIVO });
+
+/** Separa o que a tela enviou: no máximo um banco `.db` e os `.json` da pasta `_clone_data`. */
+async function arquivosDoHistorico(req) {
+  if (!Buffer.isBuffer(req.body) || req.body.length === 0) throw erro400('envie o arquivo hajan_pedidos.db');
+  let formulario;
+  try {
+    formulario = await new Request('http://local/historico', {
+      method: 'POST',
+      headers: { 'content-type': req.headers['content-type'] },
+      body: req.body,
+    }).formData();
+  } catch {
+    throw erro400('envie o arquivo hajan_pedidos.db');
+  }
+  const enviados = formulario.getAll('arquivos').filter((a) => typeof a !== 'string');
+  const bancos = enviados.filter((a) => /\.db$/i.test(a.name));
+  const pedidos = enviados.filter((a) => /\.json$/i.test(a.name));
+  if (bancos.length > 1) throw erro400('envie só um arquivo .db');
+  if (!bancos.length && !pedidos.length) throw erro400('envie o hajan_pedidos.db ou os arquivos .json da pasta');
+  return {
+    banco: bancos[0] ? Buffer.from(await bancos[0].arrayBuffer()) : null,
+    pedidos: await Promise.all(pedidos.map(async (a) => ({ nome: a.name, texto: await a.text() }))),
+  };
+}
+
+/**
+ * Histórico do Emissor Local (`hajan_pedidos.db` e a pasta `_clone_data`). Fica sob `/importar`
+ * para valer a mesma trava de Administração e TI. Sem `?confirmar=1` só devolve o resumo.
+ */
+router.post('/importar/historico', corpoDoHistorico, async (req, res) => {
+  const temporario = path.join(os.tmpdir(), `hist-emissor-${randomBytes(8).toString('hex')}.db`);
+  try {
+    const { banco, pedidos } = await arquivosDoHistorico(req);
+    let doBanco;
+    if (banco) {
+      fs.writeFileSync(temporario, banco);
+      doBanco = lerHistorico(temporario);
+    }
+    const historico = juntarPasta(doBanco, pedidos);
+    const db = gravar();
+    const plano = planejarImportacao(db, historico);
+    const importado = req.query.confirmar === '1';
+    let instrucoes = plano.instrucoes.length;
+    if (importado) {
+      backupDoBanco(db);
+      ({ instrucoes } = importarHistorico(db, plano));
+      marcarBaseAlterada();
+    }
+    const { novos, jaExistem, completados, conflitos, invalidos } = plano;
+    res.json({ novos, jaExistem, completados, conflitos, invalidos, instrucoes, importado });
+  } catch (erro) {
+    if (erro.status === 400) return res.status(400).json({ error: erro.message });
+    responderErro(res, erro);
+  } finally {
+    for (const sufixo of ['', '-wal', '-shm']) fs.rmSync(temporario + sufixo, { force: true });
   }
 });

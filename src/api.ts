@@ -241,6 +241,14 @@ async function requestPdf<T>(path: string, arquivo: File): Promise<T> {
   return lerResposta<T>(response);
 }
 
+/** Vários arquivos num formulário; o navegador define o Content-Type com o separador. */
+async function requestArquivos<T>(path: string, arquivos: File[]): Promise<T> {
+  const corpo = new FormData();
+  for (const arquivo of arquivos) corpo.append('arquivos', arquivo);
+  const response = await fetch(path, { method: 'POST', body: corpo, signal: AbortSignal.timeout(UPLOAD_TIMEOUT_MS) });
+  return lerResposta<T>(response);
+}
+
 /** Planilha do Excel no corpo da requisição (sem multipart), como o PDF acima. */
 async function requestPlanilha<T>(path: string, arquivo: File): Promise<T> {
   const response = await fetch(path, {
@@ -261,6 +269,17 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
     headers: { 'Content-Type': 'application/json', ...(init?.headers ?? {}) },
   });
   return lerResposta<T>(response);
+}
+
+export interface ResumoHistorico {
+  novos: string[];
+  jaExistem: string[];
+  /** Já estavam no sistema, mas faltava o resumo ou os dados de clonagem. */
+  completados: string[];
+  conflitos: string[];
+  invalidos: string[];
+  instrucoes: number;
+  importado: boolean;
 }
 
 export interface LojaPcs {
@@ -621,6 +640,8 @@ export const api = {
     ),
   cadastrosCampos: () => request<Record<string, CadastroDefinicao>>('/api/cadastros/campos'),
   cadastrosResumo: () => request<Record<string, number>>('/api/cadastros/resumo'),
+  emissorImportarHistorico: (arquivos: File[], confirmar: boolean) =>
+    requestArquivos<ResumoHistorico>(`/api/emissor/importar/historico${confirmar ? '?confirmar=1' : ''}`, arquivos),
   cadastrosImportar: () =>
     request<{ acrescentados: Record<string, number>; resumo: Record<string, number> }>('/api/cadastros/importar', {
       method: 'POST',
