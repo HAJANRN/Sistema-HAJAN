@@ -6,7 +6,7 @@
  * último, depois do que foi digitado e do que veio da nota ou do faturamento. A tabela não é
  * limpa quando o PDF sai da janela guardada: o que o pedido já recebeu continua.
  */
-import { statusPedidoHajan } from './emissorJbsMontagem.js';
+import { nome, placasDe, statusPedidoHajan } from './emissorJbsMontagem.js';
 import { extrairPedidos } from './parsers/pedidoJbs.js';
 
 /** Até este peso a carga vai de bitruck (uma placa); acima, carreta (até duas). */
@@ -14,9 +14,6 @@ const LIMITE_BITRUCK_KG = 18000;
 
 const unicos = (lista) => [...new Set(lista.filter(Boolean))].sort();
 // o leitor do PDF tira os espaços: acha cada placa mesmo que venham coladas
-const placasDe = (texto) =>
-  (String(texto ?? '').toUpperCase().match(/[A-Z]{3}-?\d[A-Z0-9]\d{2}/g) ?? []).map((p) => p.replace('-', ''));
-const nome = (texto) => String(texto ?? '').replace(/\s+/g, ' ').trim().toUpperCase();
 const formatarInst = (codigo) => {
   const digitos = String(codigo ?? '').replace(/\D/g, '');
   return digitos.length > 3 ? `${digitos.slice(0, -3)}.${digitos.slice(-3)}` : null;

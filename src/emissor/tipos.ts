@@ -134,6 +134,8 @@ export interface StatusJbs {
   /** gerado: ligado pelo nº do pedido JBS ou Inst. Filial; provavel: mesma unidade e datas. */
   tipo: 'gerado' | 'provavel' | 'pendente';
   numeros: string[];
+  /** Pedidos já feitos cujo carro ou local de carregamento mudou no PDF novo. */
+  mudancas?: string[];
 }
 
 export interface LinhaJbs {
