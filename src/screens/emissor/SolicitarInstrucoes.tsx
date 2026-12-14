@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { api } from '../../api';
-import { linhaDaInstrucao, textoDaSolicitacao } from '../../emissor/solicitacao';
+import { instrucoesAPedir, linhaDaInstrucao, textoDaSolicitacao } from '../../emissor/solicitacao';
 import type { InstrucaoRelatorioJbs } from '../../emissor/tipos';
 
 const CHAVE_ASSINATURA = 'hajan.assinatura-instrucoes';
@@ -14,9 +14,7 @@ function hojeIso(): string {
 /** Monta o e-mail que pede os PDFs das instruções e o PDF de controle que vai anexado. */
 export function SolicitarInstrucoes({ instrucoes }: { instrucoes: InstrucaoRelatorioJbs[] }) {
   const chaves = [...new Set(instrucoes.map(linhaDaInstrucao))];
-  const [marcadas, setMarcadas] = useState(
-    () => new Set(instrucoes.filter((i) => i.instrucao && !i.pdfRecebido).map(linhaDaInstrucao)),
-  );
+  const [marcadas, setMarcadas] = useState(() => instrucoesAPedir(instrucoes));
   const [assinatura, setAssinatura] = useState(() => localStorage.getItem(CHAVE_ASSINATURA) ?? '');
   const [aviso, setAviso] = useState('');
   const [erro, setErro] = useState<string | null>(null);
@@ -64,6 +62,7 @@ export function SolicitarInstrucoes({ instrucoes }: { instrucoes: InstrucaoRelat
   return (
     <div className="jbs-solicitacao">
       <h4>Pedir as instruções por e-mail</h4>
+      <p className="hint">Vêm marcadas as Inst. Filiais que ainda não têm pedido.</p>
       <div className="jbs-solicitacao-lista">
         {chaves.map((chave) => (
           <label key={chave}>

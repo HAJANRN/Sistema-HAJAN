@@ -12,6 +12,16 @@ const saudacao = (hora: number) => (hora < 12 ? 'Bom dia' : hora < 18 ? 'Boa tar
 export const linhaDaInstrucao = (i: InstrucaoPedida): string =>
   `JBS - ${i.instrucao || 'sem instrução'} (${i.unidade || '?'} - ${i.instFilial || '?'})`;
 
+/**
+ * O que vem marcado: toda Inst. Filial ainda sem pedido HAJAN ligado a ela (a "provável" também,
+ * porque só as datas batem), menos a que já teve o PDF recebido.
+ */
+export function instrucoesAPedir(
+  instrucoes: (InstrucaoPedida & { status: { tipo: string }; pdfRecebido: boolean })[],
+): Set<string> {
+  return new Set(instrucoes.filter((i) => i.status.tipo !== 'gerado' && !i.pdfRecebido).map(linhaDaInstrucao));
+}
+
 export function textoDaSolicitacao(
   instrucoes: InstrucaoPedida[],
   { hora, assinatura }: { hora: number; assinatura: string },

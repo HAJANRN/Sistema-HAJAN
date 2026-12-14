@@ -11,7 +11,7 @@ de controle anexado, sem montar nada à mão.
 | Criar o rascunho no Gmail por script | Descartada por ora: exige script na conta que envia |
 
 ## Decisões
-- Na aba "Relatório de pedidos": lista de instruções CXS; vêm marcadas as que têm número e ainda não têm PDF recebido.
+- Na aba "Relatório de pedidos": lista de instruções CXS; vêm marcadas todas as Inst. Filiais sem pedido (com ou sem número de instrução), menos as que já tiveram o PDF recebido.
 - Texto: saudação pela hora, "Prezado Leandro, por favor encaminhar os arquivos PDF das seguintes instruções:", uma linha "JBS - <instrução> (<sigla> - <Inst. Filial>)" por instrução, "Atenciosamente," e a assinatura.
 - A assinatura é digitada na tela e guardada no navegador. Não entra no código (repositório público).
 - PDF "Cargas solicitadas DD.MM.AAAA.pdf", paisagem: logo, título "Solicitação de instruções fechadas - HAJAN (FRIBOI)", um quadro por instrução e par de datas, colunas Entrega, Escala, Pedido JBS, Op., Cliente, Destino, Itens, Peso (kg), Valor, Situação.

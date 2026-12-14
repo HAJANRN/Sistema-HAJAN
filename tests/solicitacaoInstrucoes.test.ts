@@ -4,7 +4,7 @@ import { PDFParse } from 'pdf-parse';
 import { montarApi } from './helpers.ts';
 import { extrairPedidos } from '../server/parsers/pedidoJbs.js';
 import { analisarRelatorio } from '../server/emissorJbsMontagem.js';
-import { textoDaSolicitacao } from '../src/emissor/solicitacao.ts';
+import { instrucoesAPedir, textoDaSolicitacao } from '../src/emissor/solicitacao.ts';
 import { cadastro, montarPdf, paginaPedido, pedidoNosso } from './jbsPdf.ts';
 
 const api = await montarApi();
@@ -102,4 +102,20 @@ test('um dia cheio, com mais de 64 KB de linhas, ainda gera o PDF', async () => 
   const grupos = Array.from({ length: 70 }, (_, i) => grupo(i + 1));
   assert.ok(JSON.stringify(grupos).length > 64 * 1024);
   assert.equal((await pedirPdf({ data: '2026-12-10', grupos })).status, 200);
+});
+
+test('vêm marcadas todas as Inst. Filiais sem pedido, com ou sem número de instrução', () => {
+  const item = (numero: string, instFilial: string, tipo: string, pdfRecebido = false) => ({
+    ...instrucao(numero, 'ITB', instFilial), status: { tipo, numeros: [] }, pdfRecebido,
+  });
+  const marcadas = instrucoesAPedir([
+    item('1', '500001', 'pendente'),
+    item('', '500002', 'pendente'),
+    item('3', '500003', 'provavel'),
+    item('4', '500004', 'gerado'),
+    item('5', '500005', 'pendente', true),
+  ]);
+  assert.deepEqual([...marcadas], [
+    'JBS - 1 (ITB - 500001)', 'JBS - sem instrução (ITB - 500002)', 'JBS - 3 (ITB - 500003)',
+  ]);
 });
