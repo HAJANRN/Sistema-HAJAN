@@ -99,6 +99,8 @@ export interface BillingInvoiceItem {
 export interface BillingInvoice {
   number: string;
   series: string | null;
+  /** NF de remessa ligada à venda a ordem, mostrada ao lado da venda. */
+  remessas?: Array<{ number: string; series: string | null }>;
   date: string | null;
   client: string | null;
   /** Código JBS do terceiro que recebeu a nota. */
