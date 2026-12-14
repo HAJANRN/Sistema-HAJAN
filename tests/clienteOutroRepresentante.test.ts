@@ -26,15 +26,15 @@ async function textoDoPdf(entregas: object[]) {
 
 test('PDF do pedido mostra o cliente e a cidade do outro representante', async () => {
   const texto = await textoDoPdf([{ ...entrega, jbs: FINAL }]);
-  assert.match(texto, /Cliente: ESC Teste - Rep Fulano/);
-  assert.match(texto, /Cliente final: LOJA DE FORA \(999\)/);
+  // o mesmo formato do PDF que o Emissor Local já mandava
+  assert.match(texto, /Cliente: ESC Teste - Rep Fulano \(0\) \| LOJA DE FORA \(999\)/);
   assert.match(texto, /Cidade: Mossoró - RN/);
   assert.doesNotMatch(texto, /Cidade: CIDADE/);
 });
 
 test('PDF de ESC sem os dados da JBS não imprime o marcador de cidade', async () => {
   const texto = await textoDoPdf([entrega]);
-  assert.doesNotMatch(texto, /Cliente final/);
+  assert.doesNotMatch(texto, /\|[^\n]*LOJA|Rep Fulano \(0\) \|/);
   assert.doesNotMatch(texto, /CIDADE/);
 });
 
@@ -50,7 +50,7 @@ test('a carga leva o nome do cliente junto do ESC e a cidade real', () => {
   // começa por ESC: as telas continuam sabendo que a entrega não é nossa
   assert.deepEqual(
     [parada.name, parada.city, parada.uf],
-    ['ESC Teste - Rep Fulano · LOJA DE FORA', 'Mossoró', 'RN'],
+    ['ESC Teste - Rep Fulano - LOJA DE FORA', 'Mossoró', 'RN'],
   );
 });
 
@@ -58,6 +58,18 @@ test('o histórico guarda o cliente e a cidade do outro representante', () => {
   const [linha] = linhasHistorico([{ ...entrega, jbs: FINAL }], clientes, 'PÇS');
   assert.deepEqual(
     [linha.cliente, linha.localizacao],
-    ['ESC Teste - Rep Fulano · LOJA DE FORA', 'Mossoró-RN'],
+    ['ESC Teste - Rep Fulano - LOJA DE FORA', 'Mossoró-RN'],
   );
+});
+
+test('ESC digitado à mão continua com a cidade do cadastro', () => {
+  const [carga] = cargasDoPedido(
+    {
+      numero: '3834', unidade: 'MRB - MATRIZ', data_entrega: '05/12/2026',
+      entregas: [{ cliente: ESC, destino: '', operacao: 9, peso_manual: 500, produtos: [] }],
+    },
+    { categorias: new Map(), clientes },
+  );
+  // sem cidade a carga inteira perde a previsão de horários
+  assert.equal(carga.deliveries[0].city, 'CIDADE');
 });

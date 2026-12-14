@@ -15,10 +15,10 @@ export function clienteFinalEsc(entrega) {
   return nome || cidade ? { nome, cidade, uf } : null;
 }
 
-/** "ESC … · NOME DO CLIENTE": continua começando por ESC, que é como as telas sabem que não é nosso. */
+/** "ESC … - NOME DO CLIENTE", como o Emissor Local gravava: continua começando por ESC, que é como as telas sabem que não é nosso. */
 export function nomeComClienteFinal(esc, final) {
   const nome = String(final?.nome ?? '').replace(/\s*\(\d+\)\s*$/, '');
-  return nome ? `${esc} · ${nome}` : esc;
+  return nome ? `${esc} - ${nome}` : esc;
 }
 
 export function categoriaDoProduto(categoria) {

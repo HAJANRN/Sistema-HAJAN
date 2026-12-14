@@ -198,6 +198,8 @@ function desenhar(doc, pedido, contexto) {
   entregas.forEach((item, indice) => {
     espacoPara(doc, ESPACO_ENTREGA);
     const dados = clientes.get(item.cliente) ?? {};
+    // entrega de outro representante: quem recebe e onde vêm do PDF da JBS
+    const final = clienteFinalEsc(item);
     doc
       .font('Helvetica-Bold')
       .fontSize(8)
@@ -206,11 +208,9 @@ function desenhar(doc, pedido, contexto) {
     doc
       .font('Helvetica')
       .fontSize(8)
-      .text(`Cliente: ${nomeComCnpj(item.cliente, dados)}`, MARGEM, doc.y + 1, { width: LARGURA_UTIL });
-
-    // entrega de outro representante: quem recebe e onde vêm do PDF da JBS
-    const final = clienteFinalEsc(item);
-    if (final?.nome) doc.text(`Cliente final: ${final.nome}`, MARGEM, doc.y + 1, { width: LARGURA_UTIL });
+      .text(`Cliente: ${nomeComCnpj(item.cliente, dados)}${final?.nome ? ` | ${final.nome}` : ''}`, MARGEM, doc.y + 1, {
+        width: LARGURA_UTIL,
+      });
 
     const localizacao = localDe(final?.cidade ? final : dados);
     if (localizacao) {

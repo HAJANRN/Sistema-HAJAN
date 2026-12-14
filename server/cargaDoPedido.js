@@ -80,7 +80,7 @@ export function cargasDoPedido(clone, { categorias, clientes }) {
       const linha = {
         seq: indice + 1,
         name: nomeComClienteFinal(semCodigo(local), final),
-        city: final?.cidade || (dados?.cidade === 'CIDADE' ? '' : (dados?.cidade ?? '')),
+        city: final?.cidade || (dados?.cidade ?? ''),
         uf: final?.cidade ? final.uf : (dados?.uf ?? ''),
         weightKg: (esc && Number(e.peso_manual)) || kg || null,
         items: itens.map((i) => ({ code: i.codigo, name: i.nome, kg: i.kg, boxes: i.caixas })),
