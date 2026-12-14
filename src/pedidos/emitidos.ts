@@ -3,6 +3,26 @@
 export type TipoEmitido = 'CXS' | 'PCS' | 'CHQ' | 'SPG';
 export type FiltroTipo = 'todos' | TipoEmitido;
 
+/** Quanto à frente o histórico olha: o pedido recém-gerado quase sempre ainda vai ser entregue. */
+const DIAS_A_FRENTE = 90;
+
+const somarDias = (iso: string, dias: number) =>
+  new Date(Date.parse(`${iso}T12:00:00Z`) + dias * 86_400_000).toISOString().slice(0, 10);
+
+/** Faixa de datas de entrega de cada período do histórico (`hoje` em AAAA-MM-DD). */
+export function limitesDosPedidos(periodo: '30d' | 'mes' | 'ano', hoje: string): { de: string; ate: string } {
+  const [ano, mes] = hoje.split('-').map(Number);
+  if (periodo === 'mes') {
+    return { de: `${hoje.slice(0, 7)}-01`, ate: new Date(Date.UTC(ano, mes, 0)).toISOString().slice(0, 10) };
+  }
+  const frente = somarDias(hoje, DIAS_A_FRENTE);
+  if (periodo === 'ano') {
+    const fim = `${ano}-12-31`;
+    return { de: `${ano}-01-01`, ate: frente > fim ? frente : fim };
+  }
+  return { de: somarDias(hoje, -30), ate: frente };
+}
+
 export const TIPOS_EMITIDOS: TipoEmitido[] = ['CXS', 'PCS', 'CHQ', 'SPG'];
 
 export type ParadaEmitida = { destino: string; cliente: string; cidade: string | null };

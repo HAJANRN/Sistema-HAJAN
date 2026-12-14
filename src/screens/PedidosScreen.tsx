@@ -2,8 +2,8 @@ import { Download, ChevronRight, MapPin, Search } from 'lucide-react';
 import { Fragment, useEffect, useMemo, useState } from 'react';
 import { api, type EmissorPedido } from '../api';
 import { TYPE_CLASS, TYPE_SOURCE } from '../types';
-import { fmtDate } from '../utils';
-import { PERIODOS, limites, type Periodo } from '../periodo';
+import { fmtDate, todayISO } from '../utils';
+import { PERIODOS, type Periodo } from '../periodo';
 import {
   CAMPOS_ORDEM,
   TIPOS_EMITIDOS,
@@ -14,6 +14,7 @@ import {
   type Ordem,
   contarPorTipo,
   filtrarPedidos,
+  limitesDosPedidos,
   resumoClientes,
   rotuloDia,
   tipoDoPedido,
@@ -107,7 +108,7 @@ function BaixarPdf({ pedido }: { pedido: EmissorPedido }) {
 
 export function PedidosScreen() {
   const [periodo, setPeriodo] = useState<Periodo | null>('30d');
-  const inicial = limites('30d');
+  const inicial = limitesDosPedidos('30d', todayISO());
   const [de, setDe] = useState(inicial.de);
   const [ate, setAte] = useState(inicial.ate);
   const [busca, setBusca] = useState('');
@@ -120,7 +121,7 @@ export function PedidosScreen() {
   const [recarga, setRecarga] = useState(0);
 
   const escolherPeriodo = (opcao: Periodo) => {
-    const faixa = limites(opcao);
+    const faixa = limitesDosPedidos(opcao, todayISO());
     setPeriodo(opcao);
     setDe(faixa.de);
     setAte(faixa.ate);
