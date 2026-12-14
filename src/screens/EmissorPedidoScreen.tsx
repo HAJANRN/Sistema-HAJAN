@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useReducer, useRef, useState } from 'react';
+import { useCallback, useEffect, useReducer, useRef, useState, type MutableRefObject } from 'react';
 import { api, type CadastroDoPedido } from '../api';
 import { estadoInicial, reduzir, unidadeDaRota } from '../emissor/estado';
 import { mudancasDaBase, usaNoPedido } from '../emissor/baseViva';
@@ -8,9 +8,16 @@ import { DadosGerais } from './emissor/DadosGerais';
 import { EntregaCard } from './emissor/EntregaCard';
 import { GerarPedido } from './emissor/GerarPedido';
 import { ImportarHistorico } from './ImportarHistorico';
-import { ImportarJbs } from './emissor/ImportarJbs';
+import { ImportarJbs, type AbaCaixaria } from './emissor/ImportarJbs';
 import { PainelCredito } from './emissor/PainelCredito';
 import { ResumoCarga } from './emissor/ResumoCarga';
+
+const ABAS_CAIXARIA: [AbaCaixaria, string][] = [
+  ['grupos', 'Grupos do relatório'],
+  ['email', 'E-mail de instruções'],
+  ['instrucoes', 'Instruções fechadas'],
+  ['digitar', 'Digitar pedido'],
+];
 
 /** De quanto em quanto tempo a tela aberta pergunta se o cadastro mudou. */
 const INTERVALO_BASE_MS = 20_000;
@@ -28,6 +35,7 @@ export function EmissorPedidoScreen({ montagem = null, onMontagemAplicada, caixa
   const [chave, setChave] = useState(0);
   const [erro, setErro] = useState<string | null>(null);
   const [tentativa, setTentativa] = useState(0);
+  const relatorioLido = useRef<File | null>(null);
 
   // O StrictMode roda o efeito duas vezes: o cleanup aborta a primeira carga em
   // vez de deixá-la competir com a segunda (e de responder depois da desmontagem).
@@ -95,7 +103,7 @@ export function EmissorPedidoScreen({ montagem = null, onMontagemAplicada, caixa
   }
 
   return (
-    <Formulario key={chave} base={base} onBase={setBase} onNovo={iniciarNovo} montagem={montagem} onMontagemAplicada={onMontagemAplicada} caixaria={caixaria} />
+    <Formulario key={chave} base={base} onBase={setBase} onNovo={iniciarNovo} montagem={montagem} onMontagemAplicada={onMontagemAplicada} caixaria={caixaria} relatorioLido={relatorioLido} />
   );
 }
 
@@ -112,7 +120,9 @@ function Formulario({
   montagem,
   onMontagemAplicada,
   caixaria,
+  relatorioLido,
 }: {
+  relatorioLido: MutableRefObject<File | null>;
   caixaria: boolean;
   montagem: PedidoDaMontagem | null;
   onMontagemAplicada?: () => void;
@@ -124,6 +134,10 @@ function Formulario({
   const [estado, dispatch] = useReducer(reduzir, base, estadoInicial);
   const [daMontagem, setDaMontagem] = useState<string | null>(null);
   const aplicada = useRef(false);
+  const [aba, setAba] = useState<AbaCaixaria>('grupos');
+  const [carregado, setCarregado] = useState<string | null>(null);
+  const [pedidosGerados, setPedidosGerados] = useState(0);
+  const digitando = !caixaria || aba === 'digitar';
 
   const cadastroAlterado = useCallback(
     async (entidade: 'cliente' | 'produto', depois: CadastroDoPedido, antes: CadastroDoPedido) => {
@@ -208,7 +222,7 @@ function Formulario({
           <span className="eyebrow">Digitação de pedidos</span>
           <h1>{caixaria ? 'Caixaria' : 'Revisor de pedidos'}</h1>
         </div>
-        <ResumoCarga estado={estado} />
+        {digitando && <ResumoCarga estado={estado} />}
       </header>
 
       <datalist id="destinos-pedido">
@@ -223,36 +237,73 @@ function Formulario({
         </p>
       )}
 
-      <Clonagem dispatch={dispatch} base={base} />
-      {caixaria && <ImportarJbs dispatch={dispatch} base={base} />}
-      {caixaria && <ImportarHistorico />}
-      <DadosGerais estado={estado} dispatch={dispatch} base={base} />
-
-      <div className="emissor-entregas">
-        {estado.entregas.map((entrega, indice) => (
-          <EntregaCard
-            key={entrega.id}
-            entrega={entrega}
-            indice={indice}
-            total={estado.entregas.length}
-            base={base}
+      {caixaria && (
+        <>
+          <div className="segmented cx-abas" role="tablist" aria-label="Partes da Caixaria">
+            {ABAS_CAIXARIA.map(([id, rotulo]) => (
+              <button
+                key={id}
+                type="button"
+                role="tab"
+                aria-selected={aba === id}
+                className={aba === id ? 'active' : ''}
+                onClick={() => setAba(id)}
+              >
+                {rotulo}
+              </button>
+            ))}
+          </div>
+          <ImportarJbs
+            aba={aba}
             dispatch={dispatch}
-            onCadastro={cadastroAlterado}
+            base={base}
+            relatorioLido={relatorioLido}
+            pedidosGerados={pedidosGerados}
+            onCarregado={(mensagem) => {
+              setCarregado(mensagem);
+              setAba('digitar');
+              window.scrollTo({ top: 0 });
+            }}
           />
-        ))}
-      </div>
+        </>
+      )}
 
-      <div className="emissor-acoes">
-        <button type="button" className="btn ghost" onClick={() => dispatch({ tipo: 'novaEntrega' })}>
-          + Entrega
-        </button>
-      </div>
+      <div className="cx-digitar" hidden={!digitando}>
+        {carregado && (
+          <p className="jbs-carregado" role="status">
+            {carregado}
+          </p>
+        )}
+        <Clonagem dispatch={dispatch} base={base} />
+        {caixaria && <ImportarHistorico />}
+        <DadosGerais estado={estado} dispatch={dispatch} base={base} />
 
-      <div className="emissor-lateral">
-        <PainelCredito estado={estado} base={base} />
-      </div>
+        <div className="emissor-entregas">
+          {estado.entregas.map((entrega, indice) => (
+            <EntregaCard
+              key={entrega.id}
+              entrega={entrega}
+              indice={indice}
+              total={estado.entregas.length}
+              base={base}
+              dispatch={dispatch}
+              onCadastro={cadastroAlterado}
+            />
+          ))}
+        </div>
 
-      <GerarPedido estado={estado} onNovo={onNovo} />
+        <div className="emissor-acoes">
+          <button type="button" className="btn ghost" onClick={() => dispatch({ tipo: 'novaEntrega' })}>
+            + Entrega
+          </button>
+        </div>
+
+        <div className="emissor-lateral">
+          <PainelCredito estado={estado} base={base} />
+        </div>
+
+        <GerarPedido estado={estado} onNovo={onNovo} onGerado={() => setPedidosGerados((n) => n + 1)} />
+      </div>
     </section>
   );
 }
