@@ -41,7 +41,7 @@ import {
 import { router as emissorRouter } from './emissor.js';
 import { router as emissorPedidosRouter } from './emissorPedidos.js';
 import { backupDoBanco, router as emissorImportarRouter } from './emissorImportar.js';
-import { router as emissorJbsRouter } from './emissorJbs.js';
+import { aceitarSolicitacaoGrande, router as emissorJbsRouter } from './emissorJbs.js';
 import { router as notasRouter } from './notasRoutes.js';
 import { router as cadastrosRouter } from './cadastrosRoutes.js';
 import { router as montagemPcsRouter } from './montagemPcsRoutes.js';
@@ -168,8 +168,7 @@ try {
 }
 
 const app = express();
-// o quadro das instruções de um dia cheio passa do limite comum; quem vem antes é que vale
-app.use('/api/emissor/jbs/solicitacao', express.json({ limit: '2mb' }));
+aceitarSolicitacaoGrande(app);
 app.use(express.json({ limit: '64kb' }));
 app.use('/api', (req, res, next) => {
   // "private": atrás do Firebase Hosting, resposta sem "private" perde o Set-Cookie (o login)

@@ -99,7 +99,7 @@ test('produto fora do cadastro continua no quadro, marcado', () => {
 });
 
 test('um dia cheio, com mais de 64 KB de linhas, ainda gera o PDF', async () => {
-  const grupos = Array.from({ length: 40 }, (_, i) => grupo(i + 1));
+  const grupos = Array.from({ length: 70 }, (_, i) => grupo(i + 1));
   assert.ok(JSON.stringify(grupos).length > 64 * 1024);
   assert.equal((await pedirPdf({ data: '2026-12-10', grupos })).status, 200);
 });

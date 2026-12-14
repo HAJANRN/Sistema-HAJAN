@@ -452,6 +452,14 @@ router.post('/jbs/relatorio', corpoPdf, async (req, res) => {
   }
 });
 
+/**
+ * O quadro das instruções de um dia cheio passa do limite comum de 64 KB. Quem monta o
+ * servidor aplica este leitor antes do leitor comum: o primeiro que lê o corpo é o que vale.
+ */
+export function aceitarSolicitacaoGrande(app) {
+  app.use('/api/emissor/jbs/solicitacao', express.json({ limit: '2mb' }));
+}
+
 const texto = (valor, limite = 300) => String(valor ?? '').slice(0, limite);
 const lista = (valor, limite) => (Array.isArray(valor) ? valor.slice(0, limite) : []);
 
