@@ -89,14 +89,14 @@
 .btn svg { flex: none; }
 
 /* ---- Campos ---- */
-.week-jump select, .client-jump select, .product-jump select, .filtro-pesquisa-campo input, .periodo-jump input,
+.week-jump select, .client-jump select, .product-jump select, .filtro-pesquisa-campo input, .periodo-jump input, .periodo-jump select,
 .search, .order-input, .obs-input, .date-input, .reason-select, .reason-text, .eta-form input,
 .emissor-grade input, .emissor-grade select, .emissor-observacao textarea, .emissor-tabela select, .emissor-tabela input, .login-form input {
   border-color: var(--line-strong); border-radius: 10px; background-color: var(--surface);
   transition: border-color 0.16s var(--ease), box-shadow 0.16s var(--ease), background-color 0.16s var(--ease);
 }
-.week-jump select:hover, .client-jump select:hover, .product-jump select:hover, .filtro-pesquisa-campo input:hover, .periodo-jump input:hover, .search:hover { border-color: #b4bcb3; }
-.week-jump select:focus, .filtro-pesquisa-campo input:focus, .periodo-jump input:focus, .search:focus, .order-input:focus, .obs-input:focus,
+.week-jump select:hover, .client-jump select:hover, .product-jump select:hover, .filtro-pesquisa-campo input:hover, .periodo-jump input:hover, .periodo-jump select:hover, .search:hover { border-color: #b4bcb3; }
+.week-jump select:focus, .filtro-pesquisa-campo input:focus, .periodo-jump input:focus, .periodo-jump select:focus, .search:focus, .order-input:focus, .obs-input:focus,
 .date-input:focus, .reason-select:focus, .reason-text:focus, .eta-form input:focus, .emissor-grade input:focus, .emissor-grade select:focus,
 .emissor-observacao textarea:focus, .emissor-tabela select:focus, .emissor-tabela input:focus, .login-form input:focus {
   outline: none; border-color: var(--blue); box-shadow: 0 0 0 4px var(--blue-ring);
