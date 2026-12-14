@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useReducer, useRef, useState } from 'react';
 import { api, type CadastroDoPedido } from '../api';
-import { estadoInicial, reduzir } from '../emissor/estado';
+import { estadoInicial, reduzir, unidadeDaRota } from '../emissor/estado';
 import { mudancasDaBase, usaNoPedido } from '../emissor/baseViva';
 import type { BaseEmissor, PedidoDaMontagem } from '../emissor/tipos';
 import { Clonagem } from './emissor/Clonagem';
@@ -184,7 +184,7 @@ function Formulario({
         numero: montagem.numero || dados.numero,
         atencao: dados.atencao,
         local: dados.local,
-        unidade: dados.unidade,
+        unidade: unidadeDaRota(base.unidades, montagem.rota) ?? dados.unidade,
         observacao: dados.observacao,
         data_pedido: isoParaBr(dados.dataEmissao),
         data_embarque: isoParaBr(montagem.data_embarque) || isoParaBr(dados.dataEmbarque),

@@ -163,6 +163,14 @@ export function trocarOperacao(estado: Estado, id: string, operacao: 3 | 9): Est
   };
 }
 
+/** Rota digitada na carne com osso que é sigla (ou nome) de unidade: o rótulo dela; senão null. */
+export function unidadeDaRota(unidades: BaseEmissor['unidades'], rota: string | null | undefined): string | null {
+  const busca = normalizarBusca(String(rota ?? '').trim());
+  if (!busca) return null;
+  const achada = unidades.find((u) => [u.sigla, u.rotulo, u.nome].some((texto) => normalizarBusca(texto) === busca));
+  return achada?.rotulo ?? null;
+}
+
 export function aplicarClone(estadoAtual: Estado, payload: ClonePayload, base: BaseEmissor): Estado {
   const buscaUnidade = normalizarBusca(payload.unidade);
   const unidade =

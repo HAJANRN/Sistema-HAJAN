@@ -694,6 +694,7 @@ export function MontagemPcsScreen({ pedidoInicial, onPedidoAberto, onGerarPedido
     onGerarPedido({
       titulo: salva.titulo,
       numero,
+      rota: salva.rota,
       data_embarque: salva.data_embarque,
       data_entrega: salva.data_entrega,
       // Como nos pedidos emitidos: operação 9 fatura na própria loja (sem destino); operação 3

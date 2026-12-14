@@ -8,6 +8,7 @@ import {
   pedidoDe,
   reduzir,
   trocarOperacao,
+  unidadeDaRota,
 } from '../src/emissor/estado.ts';
 import type { BaseEmissor, ClonePayload } from '../src/emissor/tipos.ts';
 
@@ -275,4 +276,11 @@ test('mudar o destino não mexe no prazo digitado', () => {
   const trocado = reduzir(digitado, { tipo: 'campoEntrega', id, campo: 'destino', valor: 'Cliente A' });
 
   assert.equal(trocado.entregas[0].produtos[0].prazo, '07');
+});
+
+test('rota da carne com osso que é uma unidade vira a unidade do pedido', () => {
+  assert.equal(unidadeDaRota(base.unidades, 'MRB'), 'MRB - MATRIZ');
+  assert.equal(unidadeDaRota(base.unidades, ' mrb '), 'MRB - MATRIZ');
+  assert.equal(unidadeDaRota(base.unidades, 'NAT'), null);
+  assert.equal(unidadeDaRota(base.unidades, null), null);
 });
