@@ -13,6 +13,7 @@ const cargas = await import('../server/gestaoCargas.js' as string);
 const doPedido = await import('../server/cargaDoPedido.js' as string);
 const banco = await import('../server/emissorBanco.js' as string);
 const { ingestFile } = await import('../server/importer.js' as string);
+const { forgetFile } = await import('../server/store.js' as string);
 
 const hoje = new Date().toLocaleDateString('sv-SE');
 const produto = (categoria: string) => ({ codigo: `T-${categoria}`, descricao: 'TESTE', qtd: 100, unidade: 'kg', peso: 1, preco: 5, prazo: '7', categoria });
@@ -49,11 +50,11 @@ const gerar = async (numero: string, over: Record<string, unknown> = {}) => {
 };
 const gestao = (metodo: string, rota: string, dados?: unknown) =>
   fetch(`${api.url}/api/gestao${rota}`, { method: metodo, headers: { 'Content-Type': 'application/json' }, body: dados ? JSON.stringify(dados) : undefined });
-const planilha = (numero: number, revisao = 'R0') => {
+const planilha = (numero: number, revisao = 'R0', rota = 'MRB') => {
   const pasta = fs.mkdtempSync(path.join(api.dir, 'planilha-'));
-  const arquivo = path.join(pasta, `2026-12- 2 Pedido HAJAN PÇS nº${numero} - ${revisao} MRB.xlsx`);
+  const arquivo = path.join(pasta, `2026-12- 2 Pedido HAJAN PÇS nº${numero} - ${revisao} ${rota}.xlsx`);
   const wb = XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([[`Pedido HAJAN PÇS nº ${numero} - ${revisao} MRB`], [1, 'NOME DA PLANILHA', 10]]), 'P');
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([[`Pedido HAJAN PÇS nº ${numero} - ${revisao} ${rota}`], [1, 'NOME DA PLANILHA', 10]]), 'P');
   XLSX.writeFile(wb, arquivo);
   return arquivo;
 };
@@ -94,9 +95,117 @@ test('a planilha do mesmo pedido assume a carga, mesmo com outra revisão', asyn
   const [primeira] = entregas('pcs-55004-r1-mrb');
   assert.equal(primeira.name, 'NOME DA PLANILHA');
   assert.equal(primeira.status, 'entregue');
-  const resposta = await gerar('55004', { substituir: true });
-  assert.deepEqual(cargasDe(55004), ['pcs-55004-r1-mrb']);
-  assert.match(resposta.avisos.join(), /planilha/);
+});
+
+const sql = (comando: string) => {
+  const db = new DatabaseSync(api.db);
+  db.exec(comando);
+  db.close();
+};
+/** Pedido gerado cuja carga depois veio da planilha do S: (e é ela que está em Cargas). */
+const comPlanilha = async (numero: string, revisao = 'R1') => {
+  await gerar(numero);
+  const arquivo = planilha(Number(numero), revisao);
+  await ingestFile(arquivo, 'xlsx', { force: true });
+  return arquivo;
+};
+const nomes = (id: string) => entregas(id).map((e) => e.name);
+const substituir = (numero: string, over: Record<string, unknown> = {}) => gerar(numero, { substituir: true, ...over });
+const comQtd = (qtd: number) => ({ entregas: [{ cliente: 'LOJA UM (123)', operacao: 9, destino: '', produtos: [{ ...produto('PÇS'), qtd }] }] });
+const maisNovo = (arquivo: string) => {
+  const depois = new Date(Date.now() + 60_000);
+  fs.utimesSync(arquivo, depois, depois);
+};
+
+test('substituir o pedido no site atualiza o cartão da planilha, sem trocar o cartão', async () => {
+  const arquivo = await comPlanilha('55014');
+  marcarEntregue('pcs-55014-r1-mrb');
+  sql("UPDATE orders SET total_kg = 999, pdf_file = 'antigo.pdf' WHERE number = 55014");
+  const resposta = await substituir('55014');
+  assert.deepEqual(resposta.avisos, []);
+  assert.deepEqual(cargasDe(55014), ['pcs-55014-r1-mrb']);
+  assert.deepEqual(entregas('pcs-55014-r1-mrb'), [{ seq: 1, name: 'LOJA UM', status: 'entregue', weight_kg: 100 }]);
+  assert.deepEqual(consultar('SELECT revision, total_kg, pdf_file FROM orders WHERE number = 55014'), [
+    { revision: 'R1', total_kg: 100, pdf_file: null },
+  ]);
+  // a planilha e o PDF parados não desfazem: nem relidos, nem no "reimportar tudo", nem esquecidos
+  await ingestFile(arquivo, 'xlsx');
+  await ingestFile(arquivo, 'xlsx', { force: true });
+  forgetFile(arquivo);
+  await ingestFile(arquivo, 'xlsx');
+  const pdf = path.join(path.dirname(arquivo), 'Pedido HAJAN PÇS nº 55014 - R1 MRB.pdf');
+  fs.writeFileSync(pdf, 'PDF do pedido antigo');
+  assert.equal(await ingestFile(pdf, 'pdf', { force: true }), 'skipped');
+  assert.deepEqual(nomes('pcs-55014-r1-mrb'), ['LOJA UM']);
+  // substituir de novo continua valendo
+  await substituir('55014', comQtd(150));
+  assert.equal(consultar('SELECT total_kg FROM orders WHERE number = 55014')[0].total_kg, 150);
+  // planilha alterada no S: volta a mandar
+  maisNovo(arquivo);
+  await ingestFile(arquivo, 'xlsx');
+  assert.deepEqual(nomes('pcs-55014-r1-mrb'), ['NOME DA PLANILHA']);
+  // com os pesos dela, não os que o site tinha escrito
+  assert.notEqual(entregas('pcs-55014-r1-mrb')[0].weight_kg, 150);
+});
+
+test('só o cartão da mesma unidade e época muda; os outros ficam', async () => {
+  await comPlanilha('55015');
+  await ingestFile(planilha(55015, 'R1', 'AFT'), 'xlsx', { force: true });
+  await substituir('55015');
+  assert.deepEqual(nomes('pcs-55015-r1-aft'), ['NOME DA PLANILHA']);
+  assert.deepEqual(nomes('pcs-55015-r1-mrb'), ['LOJA UM']);
+
+  await comPlanilha('55016');
+  sql("UPDATE orders SET delivery_date = '2024-01-10' WHERE number = 55016");
+  assert.match((await substituir('55016')).avisos.join(), /planilha/);
+  assert.deepEqual(nomes('pcs-55016-r1-mrb'), ['NOME DA PLANILHA']);
+});
+
+test('com duas revisões em Cargas, só a mais nova é atualizada', async () => {
+  await comPlanilha('55017', 'R2');
+  await ingestFile(planilha(55017, 'R10'), 'xlsx', { force: true });
+  await substituir('55017');
+  assert.deepEqual(cargasDe(55017), ['pcs-55017-r10-mrb', 'pcs-55017-r2-mrb']);
+  assert.deepEqual(nomes('pcs-55017-r10-mrb'), ['LOJA UM']);
+  assert.deepEqual(nomes('pcs-55017-r2-mrb'), ['NOME DA PLANILHA']);
+});
+
+test('o cartão atualizado continua sendo o da planilha: excluir e renumerar valem', async () => {
+  const arquivo = await comPlanilha('55018');
+  await substituir('55018');
+  cargas.excluirCarga('pcs-55018-r1-mrb');
+  await ingestFile(arquivo, 'xlsx', { force: true });
+  assert.deepEqual(cargasDe(55018), []);
+
+  const outra = await comPlanilha('55019');
+  await substituir('55019');
+  cargas.renumerarCarga('pcs-55019-r1-mrb', '55020');
+  await ingestFile(outra, 'xlsx', { force: true });
+  assert.deepEqual(cargasDe(55019), []);
+  assert.deepEqual(cargasDe(55020), ['pcs-55020-r1-mrb']);
+});
+
+test('excluir ou renumerar no Histórico não mexe no cartão atualizado', async () => {
+  await comPlanilha('55021');
+  await substituir('55021');
+  marcarEntregue('pcs-55021-r1-mrb');
+  doPedido.renumerarCargasDoPedido(banco.gravar(), 55021, 55022);
+  doPedido.removerCargasDoPedido(banco.gravar(), 55021);
+  assert.deepEqual(cargasDe(55021), ['pcs-55021-r1-mrb']);
+  assert.equal(entregas('pcs-55021-r1-mrb')[0].status, 'entregue');
+});
+
+test('entrega sem peso não apaga o total do cartão', async () => {
+  await comPlanilha('55023');
+  sql('UPDATE orders SET total_kg = 999 WHERE number = 55023');
+  // produto em caixa sem peso (clone antigo): a carga não sabe o peso da entrega
+  doPedido.sincronizarCargas(
+    banco.gravar(),
+    { numero: '55023', unidade: 'MRB - MARABÁ', data_entrega: hoje, entregas: [{ cliente: 'LOJA UM (123)', operacao: 9, produtos: [{ codigo: 'T-PÇS', qtd: 2, unidade: 'cx' }] }] },
+    { assumirPlanilha: true },
+  );
+  assert.equal(entregas('pcs-55023-r1-mrb')[0].weight_kg, null);
+  assert.equal(consultar('SELECT total_kg FROM orders WHERE number = 55023')[0].total_kg, 999);
 });
 
 test('pedidos gerados antes entram quando o servidor sobe, uma vez só', async () => {

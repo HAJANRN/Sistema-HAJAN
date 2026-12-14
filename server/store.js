@@ -33,6 +33,8 @@ const ORDER_COLUMNS = [
   ['branch_instruction_auto', 'INTEGER'],
   // histórico do pedido: texto da equipe + linhas automáticas com data e autor
   ['history', 'TEXT'],
+  // mtime da planilha quando o site atualizou o cartão dela; parada, ela não desfaz a atualização
+  ['site_sobre_mtime', 'INTEGER'],
 ];
 
 let db = null;
