@@ -10,56 +10,98 @@ import { SolicitarInstrucoes } from './SolicitarInstrucoes';
 
 export type AbaCaixaria = 'grupos' | 'email' | 'instrucoes' | 'digitar';
 
+/** O que sobrevive ao "Novo pedido": o PDF lido e o que o usuário escolheu sobre ele. */
+export interface MemoriaDoRelatorio {
+  pdf: File | null;
+  /** Grupo aberto. */
+  rotulo: string;
+  /** Instruções marcadas ou desmarcadas à mão no e-mail. */
+  escolhas: Record<string, boolean>;
+}
+
+export const memoriaVazia = (): MemoriaDoRelatorio => ({ pdf: null, rotulo: '', escolhas: {} });
+
 interface Props {
   aba: AbaCaixaria;
   dispatch: Dispatch<Acao>;
   base: BaseEmissor;
-  /** O PDF lido: fica fora do formulário para sobreviver ao "Novo pedido". */
-  relatorioLido: MutableRefObject<File | null>;
+  /** Fica fora do formulário. */
+  memoria: MutableRefObject<MemoriaDoRelatorio>;
   /** Sobe a cada pedido gerado: o relatório é relido para a situação dos grupos ficar em dia. */
   pedidosGerados: number;
   onCarregado: (mensagem: string) => void;
 }
 
 /** As abas da Caixaria que vêm dos PDFs da JBS. Ficam montadas: trocar de aba não perde nada. */
-export function ImportarJbs({ aba, dispatch, base, relatorioLido, pedidosGerados, onCarregado }: Props) {
+export function ImportarJbs({ aba, dispatch, base, memoria, pedidosGerados, onCarregado }: Props) {
   const [relatorio, setRelatorio] = useState<RelatorioJbs | null>(null);
   const [arquivo, setArquivo] = useState('');
-  // muda a cada PDF escolhido: o mesmo nome de arquivo pode trazer outro relatório
+  // muda a cada leitura: o grupo aberto volta a pedir a confirmação
   const [leitura, setLeitura] = useState(0);
+  // muda a cada PDF escolhido: limpa a busca
+  const [escolha, setEscolha] = useState(0);
   const [indice, setIndice] = useState(0);
+  const [escolhas, setEscolhas] = useState(() => memoria.current.escolhas);
   const [ocupado, setOcupado] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
   // Ler um relatório atualiza a lista guardada que a aba de instruções mostra.
   const [versaoLista, setVersaoLista] = useState(0);
-  const rotuloAberto = useRef('');
-  rotuloAberto.current = relatorio?.grupos[indice]?.rotulo ?? '';
+  // só a leitura mais nova vale: a resposta de uma anterior que chegue depois é descartada
+  const ultima = useRef(0);
 
+  /** Lê o PDF guardado na memória; `anterior` volta a valer se a leitura de um PDF novo falhar. */
   const ler = useCallback(
-    async (pdf: File, novo: boolean) => {
+    async (anterior?: MemoriaDoRelatorio) => {
+      const pdf = memoria.current.pdf;
+      if (!pdf) return;
+      const vez = ++ultima.current;
       setOcupado(true);
       setErro(null);
       try {
         const lido = await api.emissorJbsRelatorio(pdf);
-        relatorioLido.current = pdf;
+        if (vez !== ultima.current) return;
+        const aberto = Math.max(0, lido.grupos.findIndex((g) => g.rotulo === memoria.current.rotulo));
+        memoria.current.rotulo = lido.grupos[aberto]?.rotulo ?? '';
         setRelatorio(lido);
         setArquivo(pdf.name);
-        // releitura mantém o grupo aberto; PDF escolhido começa do primeiro
-        setIndice(novo ? 0 : Math.max(0, lido.grupos.findIndex((g) => g.rotulo === rotuloAberto.current)));
+        setIndice(aberto);
         setLeitura((n) => n + 1);
         setVersaoLista((n) => n + 1);
       } catch (cause) {
+        if (vez !== ultima.current) return;
+        if (anterior) {
+          memoria.current = anterior;
+          setEscolhas(anterior.escolhas);
+        }
         setErro(cause instanceof Error ? cause.message : 'não consegui ler o PDF');
       } finally {
-        setOcupado(false);
+        if (vez === ultima.current) setOcupado(false);
       }
     },
-    [relatorioLido],
+    [memoria],
   );
 
   useEffect(() => {
-    if (relatorioLido.current) void ler(relatorioLido.current, false);
-  }, [ler, relatorioLido, pedidosGerados]);
+    void ler();
+  }, [ler, pedidosGerados]);
+
+  const escolherPdf = (pdf: File) => {
+    const anterior = memoria.current;
+    memoria.current = { ...memoriaVazia(), pdf };
+    setEscolhas({});
+    setEscolha((n) => n + 1);
+    void ler(anterior);
+  };
+
+  const abrirGrupo = (novo: number) => {
+    memoria.current.rotulo = relatorio?.grupos[novo]?.rotulo ?? '';
+    setIndice(novo);
+  };
+
+  const mudarEscolhas = (novas: Record<string, boolean>) => {
+    memoria.current.escolhas = novas;
+    setEscolhas(novas);
+  };
 
   const carregar = (pedido: PedidoJbs, comNumero: boolean) => {
     dispatch({ tipo: 'aplicarJbs', pedido, comNumero, base });
@@ -74,14 +116,15 @@ export function ImportarJbs({ aba, dispatch, base, relatorioLido, pedidosGerados
     <>
       <section className="card emissor-jbs" hidden={aba !== 'grupos'}>
         <GruposRelatorio
+          key={escolha}
           relatorio={relatorio}
           arquivo={arquivo}
           leitura={leitura}
           indice={indice}
           ocupado={ocupado}
           erro={erro}
-          onArquivo={(pdf) => void ler(pdf, true)}
-          onEscolher={setIndice}
+          onArquivo={escolherPdf}
+          onEscolher={abrirGrupo}
           onCarregar={carregar}
         />
       </section>
@@ -95,7 +138,13 @@ export function ImportarJbs({ aba, dispatch, base, relatorioLido, pedidosGerados
           </p>
         ) : (
           <>
-            <SolicitarInstrucoes key={leitura} instrucoes={relatorio.instrucoes} />
+            <SolicitarInstrucoes instrucoes={relatorio.instrucoes} escolhas={escolhas} onEscolhas={mudarEscolhas} />
+            {relatorio.salvas > 0 && (
+              <p className="hint">
+                {relatorio.salvas} instrução(ões) guardada(s) na lista. Envie o PDF de cada instrução em “Instruções
+                fechadas” para montar o pedido.
+              </p>
+            )}
             <details className="jbs-detalhes">
               <summary>Instruções CXS · Operação 3 e 9 ({relatorio.instrucoes.length})</summary>
               <ContagemStatus statuses={relatorio.instrucoes.map((i) => i.status)} />

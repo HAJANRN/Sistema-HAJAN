@@ -22,6 +22,15 @@ export function instrucoesAPedir(
   return new Set(instrucoes.filter((i) => i.status.tipo !== 'gerado' && !i.pdfRecebido).map(linhaDaInstrucao));
 }
 
+/** O padrão acima com o que o usuário mudou à mão (chave: a linha da instrução). */
+export function instrucoesMarcadas(
+  instrucoes: Parameters<typeof instrucoesAPedir>[0],
+  escolhas: Record<string, boolean>,
+): Set<string> {
+  const padrao = instrucoesAPedir(instrucoes);
+  return new Set(instrucoes.map(linhaDaInstrucao).filter((chave) => escolhas[chave] ?? padrao.has(chave)));
+}
+
 export function textoDaSolicitacao(
   instrucoes: InstrucaoPedida[],
   { hora, assinatura }: { hora: number; assinatura: string },

@@ -4,7 +4,7 @@ import { PDFParse } from 'pdf-parse';
 import { montarApi } from './helpers.ts';
 import { extrairPedidos } from '../server/parsers/pedidoJbs.js';
 import { analisarRelatorio } from '../server/emissorJbsMontagem.js';
-import { instrucoesAPedir, textoDaSolicitacao } from '../src/emissor/solicitacao.ts';
+import { instrucoesAPedir, instrucoesMarcadas, textoDaSolicitacao } from '../src/emissor/solicitacao.ts';
 import { cadastro, montarPdf, paginaPedido, pedidoNosso } from './jbsPdf.ts';
 
 const api = await montarApi();
@@ -118,4 +118,16 @@ test('vêm marcadas todas as Inst. Filiais sem pedido, com ou sem número de ins
   assert.deepEqual([...marcadas], [
     'JBS - 1 (ITB - 500001)', 'JBS - sem instrução (ITB - 500002)', 'JBS - 3 (ITB - 500003)',
   ]);
+});
+
+test('o que o usuário marcou ou desmarcou sobrevive à releitura do relatório', () => {
+  const item = (numero: string, tipo: string) => ({
+    ...instrucao(numero, 'ITB', '500001'), status: { tipo, numeros: [] }, pdfRecebido: false,
+  });
+  const escolhas = { 'JBS - 1 (ITB - 500001)': false, 'JBS - 3 (ITB - 500001)': true };
+  // o 2 ganhou pedido entre uma leitura e outra: sai sozinho, porque não foi mexido à mão
+  assert.deepEqual(
+    [...instrucoesMarcadas([item('1', 'pendente'), item('2', 'gerado'), item('3', 'gerado'), item('4', 'pendente')], escolhas)],
+    ['JBS - 3 (ITB - 500001)', 'JBS - 4 (ITB - 500001)'],
+  );
 });

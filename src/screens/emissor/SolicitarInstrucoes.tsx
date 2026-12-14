@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { api } from '../../api';
-import { instrucoesAPedir, linhaDaInstrucao, textoDaSolicitacao } from '../../emissor/solicitacao';
+import { instrucoesMarcadas, linhaDaInstrucao, textoDaSolicitacao } from '../../emissor/solicitacao';
 import type { InstrucaoRelatorioJbs } from '../../emissor/tipos';
 
 const CHAVE_ASSINATURA = 'hajan.assinatura-instrucoes';
@@ -12,9 +12,18 @@ function hojeIso(): string {
 }
 
 /** Monta o e-mail que pede os PDFs das instruções e o PDF de controle que vai anexado. */
-export function SolicitarInstrucoes({ instrucoes }: { instrucoes: InstrucaoRelatorioJbs[] }) {
+export function SolicitarInstrucoes({
+  instrucoes,
+  escolhas,
+  onEscolhas,
+}: {
+  instrucoes: InstrucaoRelatorioJbs[];
+  /** O que foi marcado ou desmarcado à mão; o resto segue o padrão. */
+  escolhas: Record<string, boolean>;
+  onEscolhas: (escolhas: Record<string, boolean>) => void;
+}) {
   const chaves = [...new Set(instrucoes.map(linhaDaInstrucao))];
-  const [marcadas, setMarcadas] = useState(() => instrucoesAPedir(instrucoes));
+  const marcadas = instrucoesMarcadas(instrucoes, escolhas);
   const [assinatura, setAssinatura] = useState(() => localStorage.getItem(CHAVE_ASSINATURA) ?? '');
   const [aviso, setAviso] = useState('');
   const [erro, setErro] = useState<string | null>(null);
@@ -25,10 +34,7 @@ export function SolicitarInstrucoes({ instrucoes }: { instrucoes: InstrucaoRelat
   const texto = escolhidas.length ? textoDaSolicitacao(escolhidas, { hora: new Date().getHours(), assinatura }) : '';
 
   const marcar = (chave: string, sim: boolean) => {
-    const nova = new Set(marcadas);
-    if (sim) nova.add(chave);
-    else nova.delete(chave);
-    setMarcadas(nova);
+    onEscolhas({ ...escolhas, [chave]: sim });
     setAviso('');
   };
 

@@ -8,7 +8,7 @@ import { DadosGerais } from './emissor/DadosGerais';
 import { EntregaCard } from './emissor/EntregaCard';
 import { GerarPedido } from './emissor/GerarPedido';
 import { ImportarHistorico } from './ImportarHistorico';
-import { ImportarJbs, type AbaCaixaria } from './emissor/ImportarJbs';
+import { ImportarJbs, memoriaVazia, type AbaCaixaria, type MemoriaDoRelatorio } from './emissor/ImportarJbs';
 import { PainelCredito } from './emissor/PainelCredito';
 import { ResumoCarga } from './emissor/ResumoCarga';
 
@@ -35,7 +35,7 @@ export function EmissorPedidoScreen({ montagem = null, onMontagemAplicada, caixa
   const [chave, setChave] = useState(0);
   const [erro, setErro] = useState<string | null>(null);
   const [tentativa, setTentativa] = useState(0);
-  const relatorioLido = useRef<File | null>(null);
+  const memoria = useRef(memoriaVazia());
 
   // O StrictMode roda o efeito duas vezes: o cleanup aborta a primeira carga em
   // vez de deixá-la competir com a segunda (e de responder depois da desmontagem).
@@ -103,7 +103,7 @@ export function EmissorPedidoScreen({ montagem = null, onMontagemAplicada, caixa
   }
 
   return (
-    <Formulario key={chave} base={base} onBase={setBase} onNovo={iniciarNovo} montagem={montagem} onMontagemAplicada={onMontagemAplicada} caixaria={caixaria} relatorioLido={relatorioLido} />
+    <Formulario key={chave} base={base} onBase={setBase} onNovo={iniciarNovo} montagem={montagem} onMontagemAplicada={onMontagemAplicada} caixaria={caixaria} memoria={memoria} />
   );
 }
 
@@ -120,9 +120,9 @@ function Formulario({
   montagem,
   onMontagemAplicada,
   caixaria,
-  relatorioLido,
+  memoria,
 }: {
-  relatorioLido: MutableRefObject<File | null>;
+  memoria: MutableRefObject<MemoriaDoRelatorio>;
   caixaria: boolean;
   montagem: PedidoDaMontagem | null;
   onMontagemAplicada?: () => void;
@@ -257,7 +257,7 @@ function Formulario({
             aba={aba}
             dispatch={dispatch}
             base={base}
-            relatorioLido={relatorioLido}
+            memoria={memoria}
             pedidosGerados={pedidosGerados}
             onCarregado={(mensagem) => {
               setCarregado(mensagem);
