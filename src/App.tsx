@@ -354,7 +354,13 @@ export default function App() {
             <span>{TITULOS[rota].grupo}</span>
             <h1>{TITULOS[rota].titulo}</h1>
           </div>
-          <Notificacoes onAbrir={(nova) => podeAbrir(sessao.papel, nova) && navegar(nova)} />
+          <Notificacoes
+            onAbrir={(nova, pedidoId) => {
+              if (!podeAbrir(sessao.papel, nova)) return;
+              navegar(nova);
+              if (pedidoId) setOpenOrderId(pedidoId);
+            }}
+          />
         </header>
 
         {erroSaida && (
@@ -408,6 +414,7 @@ export default function App() {
           {rota === 'financeiro-dashboard' && <FinanceiroDashboardScreen />}
           {openOrderId !== null && (
             <OrderDetail
+              key={openOrderId}
               orderId={openOrderId}
               onBack={() => setOpenOrderId(null)}
               onVerCarreta={(id) => {

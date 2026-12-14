@@ -1,15 +1,16 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Bell } from 'lucide-react';
+import { Bell, BellOff, CalendarClock, ChevronRight, Info } from 'lucide-react';
 import { api, type ListaNotificacoes } from '../api';
 import type { Rota } from '../acessos';
+import { db } from '../db';
+import { acharPedido, juntarAvisos, resumirNotificacao, type ResumoNotificacao } from '../notificacoes/resumo';
+import { TYPE_CLASS, TYPE_SOURCE } from '../types';
+import { relativeTime } from '../utils';
 
 const INTERVALO_MS = 60_000;
 
-const quando = (iso: string) =>
-  new Date(iso).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
-
 interface Props {
-  onAbrir: (rota: Rota) => void;
+  onAbrir: (rota: Rota, pedidoId?: string) => void;
 }
 
 /** Sino do topo: contador de não lidas e a lista das notificações da equipe. */
@@ -51,52 +52,83 @@ export function Notificacoes({ onAbrir }: Props) {
     }
   };
 
+  const avisos = juntarAvisos(dados.itens);
+  const novas = avisos.filter((a) => !a.lida).length;
+
+  /** Marca como lido e vai direto ao pedido do aviso; sem ele neste aparelho, à tela. */
+  const abrir = async (ids: number[], lida: boolean, rota: string | null, { pedido, nomes }: ResumoNotificacao) => {
+    if (!lida) void marcar(ids);
+    if (!rota) return;
+    setAberto(false);
+    const achado = pedido
+      ? acharPedido(await db.orders.where('type').equals(pedido.tipo).toArray(), pedido, nomes)
+      : undefined;
+    onAbrir(rota as Rota, achado?.id);
+  };
+
   return (
     <div className="notif" ref={caixa}>
       <button
         type="button"
         className="notif-sino"
-        aria-label={`Notificações${dados.naoLidas ? ` (${dados.naoLidas} não lidas)` : ''}`}
+        aria-label={`Notificações${novas ? ` (${novas} não lidas)` : ''}`}
         aria-expanded={aberto}
         onClick={() => setAberto((atual) => !atual)}
       >
         <Bell size={18} aria-hidden="true" />
-        {dados.naoLidas > 0 && <span className="notif-contador">{dados.naoLidas > 99 ? '99+' : dados.naoLidas}</span>}
+        {novas > 0 && <span className="notif-contador">{novas > 99 ? '99+' : novas}</span>}
       </button>
       {aberto && (
         <div className="notif-painel" role="dialog" aria-label="Notificações">
           <div className="notif-cabeca">
             <strong>Notificações</strong>
-            {dados.naoLidas > 0 && (
-              <button type="button" className="btn ghost small" onClick={() => void marcar(null)}>
-                Marcar todas como lidas
+            {novas > 0 && (
+              <button type="button" className="notif-limpar" onClick={() => void marcar(null)}>
+                Marcar como lidas
               </button>
             )}
           </div>
           {erro && <p className="alert">{erro}</p>}
-          {dados.itens.length === 0 ? (
-            <p className="notif-vazio">Nenhuma notificação.</p>
+          {avisos.length === 0 ? (
+            <p className="notif-vazio">
+              <BellOff size={22} aria-hidden="true" />
+              Tudo em dia
+            </p>
           ) : (
             <ul className="notif-lista">
-              {dados.itens.map((n) => (
-                <li key={n.id}>
-                  <button
-                    type="button"
-                    className={`notif-item${n.lida ? '' : ' nova'}`}
-                    onClick={() => {
-                      if (!n.lida) void marcar([n.id]);
-                      if (n.rota) {
-                        onAbrir(n.rota as Rota);
-                        setAberto(false);
-                      }
-                    }}
-                  >
-                    <span className="notif-titulo">{n.titulo}</span>
-                    {n.mensagem && <span className="notif-texto">{n.mensagem}</span>}
-                    <span className="notif-quando">{quando(n.criadaEm)}</span>
-                  </button>
-                </li>
-              ))}
+              {avisos.map((n) => {
+                const resumo = resumirNotificacao(n);
+                const tipo = resumo.pedido?.tipo;
+                const Icone = tipo ? CalendarClock : Info;
+                return (
+                  <li key={n.id}>
+                    <button
+                      type="button"
+                      className={`notif-item${n.lida ? '' : ' nova'}${tipo ? ` ${TYPE_CLASS[tipo]}` : ''}`}
+                      onClick={() => void abrir(n.ids, n.lida, n.rota, resumo)}
+                    >
+                      <span className="notif-icone">
+                        <Icone size={17} aria-hidden="true" />
+                      </span>
+                      <span className="notif-corpo">
+                        <span className="notif-titulo">
+                          {resumo.titulo}
+                          {resumo.pedido && (
+                            <em>
+                              {TYPE_SOURCE[resumo.pedido.tipo]} {resumo.pedido.numero}
+                            </em>
+                          )}
+                        </span>
+                        {resumo.detalhe && <span className="notif-texto">{resumo.detalhe}</span>}
+                      </span>
+                      <span className="notif-lado">
+                        <span className="notif-quando">{relativeTime(n.criadaEm)}</span>
+                        {n.rota && <ChevronRight size={15} aria-hidden="true" />}
+                      </span>
+                    </button>
+                  </li>
+                );
+              })}
             </ul>
           )}
         </div>
