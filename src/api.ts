@@ -204,6 +204,8 @@ export interface NotaDrive {
 export type PedidoEnvio = Omit<PedidoForm, 'entregas'> & {
   /** Confirmado pelo operador: regravar o pedido que já tem esse número. */
   substituir?: boolean;
+  /** Lote: recusar se a instrução já tiver pedido. */
+  semDuplicar?: boolean;
   entregas: Array<
     Omit<EntregaForm, 'id' | 'produtos'> & {
       produtos: Array<Omit<ProdutoForm, 'id' | 'categoria'> & { categoria?: string }>;

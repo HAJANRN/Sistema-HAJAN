@@ -263,7 +263,7 @@ export async function pedidosEmitidos(dias = 90) {
 
 /**
  * Cargas CXS recentes com Inst. Filial anotada também contam como pedido feito. Só para a situação
- * mostrada na Caixaria: numeração e transporte continuam olhando apenas `pedidosEmitidos`.
+ * mostrada na Caixaria: o transporte continua olhando apenas `pedidosEmitidos`.
  */
 export function emitidosDasCargas(db, dias = 90) {
   const corte = new Date(Date.now() - dias * DIA).toISOString().slice(0, 10);
@@ -288,9 +288,35 @@ export function emitidosDasCargas(db, dias = 90) {
 
 const emitidosParaSituacao = async () => [...(await pedidosEmitidos()), ...emitidosDasCargas(ler())];
 
-/** Próximo nº de cada série pedida, olhando as pastas uma vez só e os pedidos registrados. */
+/** Pedidos que já cobrem algum pedido JBS ou Inst. Filial destas entregas (o lote não repete). */
+export async function pedidosJaFeitos(entregas) {
+  const emitidos = await emitidosParaSituacao();
+  const numeros = entregas.flatMap(({ jbs = {} }) => {
+    const status = statusPedidoHajan({ pedidosJbs: [jbs.pedido_jbs], instFilial: jbs.inst_filial }, emitidos);
+    return status.tipo === 'gerado' ? status.numeros : [];
+  });
+  return [...new Set(numeros)];
+}
+
+/**
+ * Números dos pedidos em Cargas: há os que vieram de planilha e não estão no histórico. Vale
+ * qualquer tipo; quem separa é a faixa de cada série.
+ */
+function numerosDasCargas(dias) {
+  const corte = new Date(Date.now() - dias * DIA).toISOString().slice(0, 10);
+  try {
+    return ler().prepare('SELECT number FROM orders WHERE ship_date >= ?').all(corte).map((c) => Number(c.number));
+  } catch {
+    return []; // banco sem a parte de Cargas
+  }
+}
+
+/** Próximo nº de cada série pedida, olhando as pastas uma vez só, os pedidos registrados e as Cargas. */
 async function proximosNumeros(series) {
-  const registrados = (await pedidosEmitidos(120)).map((e) => Number(e.numero)).filter(Number.isInteger);
+  const registrados = [
+    ...(await pedidosEmitidos(120)).map((e) => Number(e.numero)).filter(Number.isInteger),
+    ...numerosDasCargas(120),
+  ];
   const limite = Date.now() - 120 * DIA;
   const padroes = series.map((serie) => [
     serie,
