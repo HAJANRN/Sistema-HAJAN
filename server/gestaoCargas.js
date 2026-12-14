@@ -73,6 +73,17 @@ export function esquecerExclusao(id, db = banco()) {
   db.prepare('DELETE FROM pedidos_ajustes WHERE id_planilha = ? AND id_atual IS NULL').run(id);
 }
 
+/**
+ * O cartão deste pedido (em qualquer revisão) foi excluído ou renumerado em Cargas desde `desde`?
+ * O pedido gerado é sempre R0, e o ajuste pode estar na revisão da planilha.
+ */
+export function mexidaEmCargas({ id }, desde, db = banco()) {
+  const qualquerRevisao = id.replace(/-r0-/, '-r%-');
+  return Boolean(
+    db.prepare('SELECT 1 FROM pedidos_ajustes WHERE id_planilha LIKE ? AND alterado_em >= ?').get(qualquerRevisao, desde),
+  );
+}
+
 /** Troca o id (e o número) de uma carga levando entregas, anexos e faturamento. */
 export function moverCarga(db, idAntigo, idNovo, numero) {
   db.exec('SAVEPOINT mover_carga');
