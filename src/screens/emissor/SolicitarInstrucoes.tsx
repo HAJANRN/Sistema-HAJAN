@@ -1,0 +1,107 @@
+import { useState } from 'react';
+import { api } from '../../api';
+import { linhaDaInstrucao, textoDaSolicitacao } from '../../emissor/solicitacao';
+import type { InstrucaoRelatorioJbs } from '../../emissor/tipos';
+
+const CHAVE_ASSINATURA = 'hajan.assinatura-instrucoes';
+
+function hojeIso(): string {
+  const agora = new Date();
+  const dois = (n: number) => String(n).padStart(2, '0');
+  return `${agora.getFullYear()}-${dois(agora.getMonth() + 1)}-${dois(agora.getDate())}`;
+}
+
+/** Monta o e-mail que pede os PDFs das instruções e o PDF de controle que vai anexado. */
+export function SolicitarInstrucoes({ instrucoes }: { instrucoes: InstrucaoRelatorioJbs[] }) {
+  const chaves = [...new Set(instrucoes.map(linhaDaInstrucao))];
+  const [marcadas, setMarcadas] = useState(
+    () => new Set(instrucoes.filter((i) => i.instrucao && !i.pdfRecebido).map(linhaDaInstrucao)),
+  );
+  const [assinatura, setAssinatura] = useState(() => localStorage.getItem(CHAVE_ASSINATURA) ?? '');
+  const [aviso, setAviso] = useState('');
+  const [erro, setErro] = useState<string | null>(null);
+  const [ocupado, setOcupado] = useState(false);
+
+  const escolhidas = instrucoes.filter((i) => marcadas.has(linhaDaInstrucao(i)));
+  const texto = escolhidas.length ? textoDaSolicitacao(escolhidas, { hora: new Date().getHours(), assinatura }) : '';
+
+  const marcar = (chave: string, sim: boolean) => {
+    const nova = new Set(marcadas);
+    if (sim) nova.add(chave);
+    else nova.delete(chave);
+    setMarcadas(nova);
+    setAviso('');
+  };
+
+  const mudarAssinatura = (valor: string) => {
+    setAssinatura(valor);
+    localStorage.setItem(CHAVE_ASSINATURA, valor);
+    setAviso('');
+  };
+
+  const copiar = async () => {
+    try {
+      await navigator.clipboard.writeText(texto);
+      setAviso('Texto copiado. Cole na resposta do Gmail.');
+    } catch {
+      setAviso('O navegador não deixou copiar: selecione o texto abaixo e copie.');
+    }
+  };
+
+  const baixar = async () => {
+    setOcupado(true);
+    setErro(null);
+    try {
+      await api.emissorJbsSolicitacaoPdf(hojeIso(), escolhidas);
+    } catch (cause) {
+      setErro(cause instanceof Error ? cause.message : 'não consegui gerar o PDF');
+    } finally {
+      setOcupado(false);
+    }
+  };
+
+  return (
+    <div className="jbs-solicitacao">
+      <h4>Pedir as instruções por e-mail</h4>
+      <div className="jbs-solicitacao-lista">
+        {chaves.map((chave) => (
+          <label key={chave}>
+            <input type="checkbox" checked={marcadas.has(chave)} onChange={(e) => marcar(chave, e.target.checked)} />
+            <span>
+              {chave}
+              {instrucoes.some((i) => i.pdfRecebido && linhaDaInstrucao(i) === chave) && ' · PDF já recebido'}
+            </span>
+          </label>
+        ))}
+      </div>
+      <label className="jbs-solicitacao-campo">
+        Sua assinatura (fica guardada neste computador)
+        <textarea rows={4} value={assinatura} onChange={(e) => mudarAssinatura(e.target.value)} />
+      </label>
+      {texto && (
+        <label className="jbs-solicitacao-campo">
+          Texto do e-mail
+          <textarea readOnly rows={Math.min(16, texto.split('\n').length + 1)} value={texto} />
+        </label>
+      )}
+      <div className="jbs-botoes">
+        <button type="button" className="btn primary" disabled={!texto} onClick={() => void copiar()}>
+          Copiar texto
+        </button>
+        <button type="button" className="btn" disabled={!texto || ocupado} onClick={() => void baixar()}>
+          {ocupado ? 'Gerando…' : 'Baixar PDF'}
+        </button>
+      </div>
+      {aviso && (
+        <p className="hint" role="status">
+          {aviso}
+        </p>
+      )}
+      {erro && (
+        <p className="alert" role="alert">
+          {erro}
+        </p>
+      )}
+    </div>
+  );
+}

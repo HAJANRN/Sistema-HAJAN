@@ -15,6 +15,7 @@ import type {
   SituacaoDriveInstrucoes,
   StatusJbs,
 } from '../../emissor/tipos';
+import { SolicitarInstrucoes } from './SolicitarInstrucoes';
 
 interface Props {
   dispatch: Dispatch<Acao>;
@@ -311,6 +312,7 @@ function Relatorio({
                 <>
                   <ContagemStatus statuses={relatorio.instrucoes.map((i) => i.status)} />
                   <TabelaInstrucoes instrucoes={relatorio.instrucoes} />
+                  <SolicitarInstrucoes key={arquivo} instrucoes={relatorio.instrucoes} />
                   {relatorio.salvas > 0 && (
                     <p className="hint">
                       {relatorio.salvas} instrução(ões) guardada(s) na lista. Envie o PDF de cada instrução em

@@ -181,6 +181,23 @@ export interface GrupoJbs extends PedidoJbs {
   rotulo: string;
 }
 
+export interface LinhaSolicitacao {
+  escala: string;
+  pedidoJbs: string;
+  operacao: number;
+  cliente: string;
+  destino: string;
+  itens: string;
+  peso: number;
+  valor: number;
+  situacao: string;
+}
+
+export interface InstrucaoRelatorioJbs extends InstrucaoJbs {
+  linhas: LinhaSolicitacao[];
+  pdfRecebido: boolean;
+}
+
 export interface InstrucaoJbs {
   unidade: string;
   instFilial: string;
@@ -230,7 +247,7 @@ export interface IgnoradoJbs {
 export interface RelatorioJbs {
   total: number;
   grupos: GrupoJbs[];
-  instrucoes: InstrucaoJbs[];
+  instrucoes: InstrucaoRelatorioJbs[];
   ignorados: IgnoradoJbs[];
   salvas: number;
   avisos: string[];

@@ -990,3 +990,26 @@
 .email-atraso select { padding: 8px 10px; border: 1px solid var(--line-strong); border-radius: 9px; background: var(--surface); color: var(--ink); font: inherit; font-size: 13px; }
 /* Botão na tela do pedido de caixaria, com o desenho do "Ver entregas" */
 .botao-atraso { --tipo: var(--caixaria); --tipo-soft: var(--caixaria-soft); gap: 8px; margin-top: 12px; }
+
+.jbs-solicitacao {
+  display: grid;
+  gap: 10px;
+  margin-top: 14px;
+}
+.jbs-solicitacao-lista {
+  display: grid;
+  gap: 6px;
+}
+.jbs-solicitacao-lista label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.jbs-solicitacao-campo {
+  display: grid;
+  gap: 4px;
+}
+.jbs-solicitacao textarea {
+  width: 100%;
+  font: inherit;
+}

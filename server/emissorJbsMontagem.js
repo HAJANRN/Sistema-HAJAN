@@ -340,6 +340,27 @@ export function montarGrupoJbs(cadastro, grupo) {
   };
 }
 
+const inteiroOuDecimal = (n) => Number(n).toLocaleString('pt-BR', { maximumFractionDigits: 3 });
+
+/** Linhas do quadro que vai no pedido das instruções fechadas, na ordem da Escala. */
+function linhasDaSolicitacao(cadastro, lista) {
+  return [...lista]
+    .sort(([, a], [, b]) => (Number(a?.escala) || 0) - (Number(b?.escala) || 0))
+    .map(([pedido, carga], i) => {
+      const { entrega } = entregaDePedidoJbs(cadastro, pedido, carga);
+      const { escala, pedidoJbs, operacao, cliente, destino, peso, valor, situacao } = linhaPrevia(
+        i + 1,
+        pedido,
+        carga,
+        entrega,
+      );
+      const itens = entrega.produtos
+        .map((p) => `${inteiroOuDecimal(p.qtd)} ${p.unidade} ${String(p.codigo).replace(/^-/, '')} - ${p.descricao}`)
+        .join(', ');
+      return { escala, pedidoJbs, operacao, cliente, destino, itens, peso, valor, situacao };
+    });
+}
+
 /** Instruções (Inst. Filial + Instrução + unidade) do relatório; só a categoria pedida. */
 export function instrucoesDoRelatorio(
   cadastro,
@@ -379,6 +400,7 @@ export function instrucoesDoRelatorio(
       dtInstrucao,
       embarque,
       entrega,
+      linhas: linhasDaSolicitacao(cadastro, lista),
       pedidosJbs: lista.map(([p]) => p.numero),
       pedidosTexto: lista
         .map(
