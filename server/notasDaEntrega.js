@@ -68,6 +68,8 @@ function juntarVendaAOrdem(notas) {
   return lista.sort((a, b) => Number(digitos(a.nota.numero)) - Number(digitos(b.nota.numero)));
 }
 
+const ehDevolucao = (nota) => /devolu/i.test(nota.natureza ?? '');
+
 const comoNotaDoFaturamento = (nota) => ({
   number: String(nota.numero),
   series: nota.serie == null ? null : String(nota.serie),
@@ -76,7 +78,7 @@ const comoNotaDoFaturamento = (nota) => ({
   city: nota.cidade ?? null,
   kg: nota.peso_liquido ?? null,
   value: nota.valor ?? 0,
-  kind: /devolu/i.test(nota.natureza ?? '') ? 'devolucao' : 'venda',
+  kind: ehDevolucao(nota) ? 'devolucao' : 'venda',
 });
 
 const FOLGA_DE_PESO = 0.05;
@@ -99,7 +101,8 @@ function repartir(entregas, notas) {
  * cliente. O faturamento nunca lança as duas; lança a mais recente, e só ela aparece.
  */
 function semReemitidas(notas) {
-  const chave = (nota) => `${nota.inst_filial}|${nota.peso_liquido}|${nota.valor}`;
+  // a devolução repete peso e valor da venda e não a substitui
+  const chave = (nota) => `${ehDevolucao(nota)}|${nota.inst_filial}|${nota.peso_liquido}|${nota.valor}`;
   const quando = (nota) => Date.parse(nota.emissao ?? '') || 0;
   const ultima = new Map();
   for (const nota of notas) {
@@ -129,7 +132,6 @@ export function notasDasEntregas(pedidos, notas, cadastro, faturadas = new Set()
   // pedido + linhas do cliente → as notas dele; a divisão só se decide com todas juntas
   const doCliente = new Map();
   for (const { nota, documentos } of juntarVendaAOrdem(notas)) {
-    if (faturadas.has(nota.casamento)) continue;
     const emissao = Date.parse(String(nota.emissao ?? '').slice(0, 10));
     const daCarga = (porInstrucao.get(digitos(nota.inst_filial)) ?? []).filter(
       (p) => Math.abs(emissao - Date.parse(String(p.shipDate ?? ''))) <= DIAS_DA_CARGA * 864e5,
@@ -151,7 +153,9 @@ export function notasDasEntregas(pedidos, notas, cadastro, faturadas = new Set()
   }
   const resultado = new Map();
   for (const { pedido, entregas, notas: doGrupo } of doCliente.values()) {
-    const validas = semReemitidas(doGrupo);
+    // só depois de achar a reemissão: senão a nota substituída voltaria como se valesse
+    const validas = semReemitidas(doGrupo).filter((nota) => !faturadas.has(nota.casamento));
+    if (!validas.length) continue;
     const porEntrega = resultado.get(pedido.id) ?? new Map();
     for (const [seq, lista] of repartir(entregas, validas)) {
       if (lista.length) porEntrega.set(seq, [...(porEntrega.get(seq) ?? []), ...lista.map(comoNotaDoFaturamento)]);

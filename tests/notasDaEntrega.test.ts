@@ -156,3 +156,17 @@ test('nota reemitida (mesma instrução, cliente, peso e valor): vale só a mais
   const outra = nota(106, cadastro[2].cnpj, { peso_liquido: 80, valor: 9 });
   assert.deepEqual(numeros(notasDasEntregas([p], [antiga, reemitida, outra], cadastro), '1', 1), ['105', '106']);
 });
+
+test('devolução total não esconde a venda que ela devolve', () => {
+  const p = pedido('1', [entrega(1, 'LOJA BETA', '222')]);
+  const venda = nota(110, cadastro[2].cnpj, { emissao: '2026-12-07T10:00:00-03:00' });
+  const volta = nota(111, cadastro[2].cnpj, { natureza: 'DEVOLUCAO DE VEND.PROD.DO ESTABELECIMENTO' });
+  assert.deepEqual(numeros(notasDasEntregas([p], [venda, volta], cadastro), '1', 1), ['110', '111']);
+});
+
+test('nota substituída não volta quando a reemitida já está faturada', () => {
+  const p = pedido('1', [entrega(1, 'LOJA BETA', '222')]);
+  const antiga = nota(112, cadastro[2].cnpj, { emissao: '2026-12-07T10:00:00-03:00' });
+  const mapa = notasDasEntregas([p], [antiga, nota(113, cadastro[2].cnpj)], cadastro, new Set(['113-1']));
+  assert.deepEqual(numeros(mapa, '1', 1), []);
+});
