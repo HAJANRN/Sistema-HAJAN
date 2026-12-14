@@ -8,16 +8,16 @@ const pedidos = (n: number) => (n === 1 ? '1 pedido' : `${n} pedidos`);
 /** Traz uma vez o que foi gerado no Emissor Local; mostra o que entra antes de gravar. */
 export function ImportarHistorico() {
   const { role } = useSyncExternalStore(subscribeSync, syncSnapshot);
-  const [arquivo, setArquivo] = useState<File | null>(null);
+  const [arquivos, setArquivos] = useState<File[]>([]);
   const [resumo, setResumo] = useState<ResumoHistorico | null>(null);
   const [erro, setErro] = useState<string | null>(null);
   const [ocupado, setOcupado] = useState(false);
 
-  const enviar = async (escolhido: File, confirmar: boolean) => {
+  const enviar = async (escolhidos: File[], confirmar: boolean) => {
     setOcupado(true);
     setErro(null);
     try {
-      setResumo(await api.emissorImportarHistorico(escolhido, confirmar));
+      setResumo(await api.emissorImportarHistorico(escolhidos, confirmar));
     } catch (cause) {
       setResumo(null);
       setErro(cause instanceof Error ? cause.message : 'não consegui ler o arquivo');
@@ -32,21 +32,32 @@ export function ImportarHistorico() {
     <details className="jbs-detalhes">
       <summary>Histórico do Emissor Local (importar)</summary>
       <p className="hint">
-        Envie o arquivo <strong>hajan_pedidos.db</strong> para o sistema saber o que já foi pedido. Só
-        acrescenta o que falta.
+        Para o sistema saber o que já foi pedido, escolha o arquivo <strong>hajan_pedidos.db</strong>. Os
+        pedidos que só existem na pasta <strong>Pedidos Ped+\_clone_data</strong> também podem ir: escolha os
+        arquivos .json dela no segundo campo. Só acrescenta o que falta.
       </p>
-      <input
-        type="file"
-        accept=".db"
-        aria-label="Arquivo hajan_pedidos.db"
-        disabled={ocupado}
-        onChange={(event) => {
-          const escolhido = event.target.files?.[0] ?? null;
-          setArquivo(escolhido);
-          setResumo(null);
-          if (escolhido) void enviar(escolhido, false);
-        }}
-      />
+      {[
+        { rotulo: 'Arquivo hajan_pedidos.db', tipo: '.db', varios: false },
+        { rotulo: 'Arquivos .json da pasta _clone_data', tipo: '.json', varios: true },
+      ].map(({ rotulo, tipo, varios }) => (
+        <label key={tipo} className="jbs-campo">
+          <span>{rotulo}</span>
+          <input
+            type="file"
+            accept={tipo}
+            multiple={varios}
+            disabled={ocupado}
+            onChange={(event) => {
+              // o que foi escolhido no outro campo continua valendo
+              const outros = arquivos.filter((a) => !a.name.toLowerCase().endsWith(tipo));
+              const juntos = [...outros, ...(event.target.files ?? [])];
+              setArquivos(juntos);
+              setResumo(null);
+              if (juntos.length) void enviar(juntos, false);
+            }}
+          />
+        </label>
+      ))}
       {erro && <p className="hint" role="alert">{erro}</p>}
       {resumo && (
         <>
@@ -62,8 +73,8 @@ export function ImportarHistorico() {
           {resumo.invalidos.length > 0 && (
             <p className="hint">Não entram, porque vieram incompletos: {resumo.invalidos.join(', ')}.</p>
           )}
-          {!resumo.importado && arquivo && (resumo.novos.length > 0 || resumo.instrucoes > 0) && (
-            <button type="button" className="btn" disabled={ocupado} onClick={() => void enviar(arquivo, true)}>
+          {!resumo.importado && arquivos.length > 0 && (resumo.novos.length > 0 || resumo.instrucoes > 0) && (
+            <button type="button" className="btn" disabled={ocupado} onClick={() => void enviar(arquivos, true)}>
               Importar {pedidos(resumo.novos.length)}
             </button>
           )}

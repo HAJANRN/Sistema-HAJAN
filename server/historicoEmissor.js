@@ -56,6 +56,32 @@ export function lerHistorico(caminho) {
   }
 }
 
+const SEM_HISTORICO = { semana: [], clones: [], instrucoes: [] };
+
+/** "27/11/2026" (ou já em ISO) no formato de `criado_em`. */
+function momentoDe(data) {
+  const br = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(String(data ?? ''));
+  if (br) return `${br[3]}-${br[2]}-${br[1]}T00:00:00`;
+  return DATA_ISO.test(String(data ?? '')) ? `${data}T00:00:00` : '';
+}
+
+/**
+ * Junta os arquivos `.json` da pasta `_clone_data` ao que veio do banco. O banco ganha quando os
+ * dois têm o mesmo nº; arquivo ilegível segue adiante para ser contado como incompleto.
+ */
+export function juntarPasta(historico = SEM_HISTORICO, arquivos = []) {
+  const noBanco = new Set([...historico.semana, ...historico.clones].map((r) => String(r.numero)));
+  const daPasta = arquivos.map(({ nome, texto }) => {
+    const payload = lerJson(texto);
+    return {
+      numero: String(payload?.numero ?? nome.replace(/\.json$/i, '')),
+      criado_em: momentoDe(payload?.data_pedido) || momentoDe(payload?.data_embarque),
+      payload: texto,
+    };
+  });
+  return { ...historico, clones: [...historico.clones, ...daPasta.filter((c) => !noBanco.has(c.numero))] };
+}
+
 function lerJson(texto) {
   try {
     return JSON.parse(texto);
@@ -91,19 +117,29 @@ const instrucaoValida = (i) =>
 const temTabela = (db, nome) =>
   Boolean(db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?").get(nome));
 
-const unidadeDoPayload = (payload) =>
-  String(JSON.parse(payload)?.unidade ?? '').split(' - ')[0].trim().toUpperCase();
+const unidadeDe = (payload) => String(payload?.unidade ?? '').split(' - ')[0].trim().toUpperCase();
 
 /** O pedido do site com o mesmo nº é este mesmo (e não outro que reusou o número)? */
 function mesmoPedido(local, noSite, cloneNoSite) {
   const chaveDe = (r) => `${r.sigla}|${r.data_embarque}`;
-  if (noSite.length) {
-    const doSite = new Set(noSite.map(chaveDe));
-    return local.semana.every((r) => doSite.has(chaveDe(r)));
+  const doSite = lerJson(cloneNoSite);
+  // sem histórico semanal no arquivo (pedido só da pasta), compara clone com clone
+  if (!local.semana.length) {
+    return local.clones.every((c) => {
+      const dele = lerJson(c.payload);
+      const sigla = unidadeDe(dele);
+      const embarque = momentoDe(dele?.data_embarque).slice(0, 10);
+      if (noSite.length) {
+        return noSite.some((r) => r.sigla === sigla && (!embarque || r.data_embarque === embarque));
+      }
+      return unidadeDe(doSite) === sigla && momentoDe(doSite?.data_embarque).slice(0, 10) === embarque;
+    });
   }
-  if (lerJson(cloneNoSite) === undefined) return false;
-  const sigla = unidadeDoPayload(cloneNoSite);
-  return local.semana.every((r) => r.sigla === sigla);
+  if (noSite.length) {
+    const chaves = new Set(noSite.map(chaveDe));
+    return local.semana.every((r) => chaves.has(chaveDe(r)));
+  }
+  return doSite !== undefined && local.semana.every((r) => r.sigla === unidadeDe(doSite));
 }
 
 /** Separa, por nº de pedido, o que entra do que já existe, conflita ou veio quebrado. */
