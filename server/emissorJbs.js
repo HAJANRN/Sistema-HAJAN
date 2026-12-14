@@ -278,7 +278,10 @@ export function emitidosDasCargas(db, dias = 90) {
       embarque: dataBr(carga.ship_date),
       entrega: dataBr(carga.delivery_date),
       pedidosJbs: new Set(),
-      instFiliais: new Set(String(carga.branch_instruction).match(/\d{4,}/g) ?? []),
+      // o sistema preenche com ponto ("500.123"); o PDF da JBS traz só os dígitos
+      instFiliais: new Set(
+        (String(carga.branch_instruction).match(/\d{1,3}(?:\.\d{3})+|\d{4,}/g) ?? []).map((n) => n.replaceAll('.', '')),
+      ),
     }));
 }
 

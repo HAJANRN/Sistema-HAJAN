@@ -72,3 +72,12 @@ test('junta as fontes do mesmo pedido antes de comparar', () => {
   const semana = { numero: '9001', sigla: 'AAA', pedidosJbs: new Set(), instFiliais: new Set() };
   assert.equal(mudancasDoPedido(novo({ placas: ['BBB2B22'] }), [semana, feito]).length, 1);
 });
+
+test('Inst. Filial gravada com ponto, como o sistema preenche, também conta', () => {
+  const db = cargas();
+  db.prepare('INSERT INTO orders VALUES (?, ?, ?, ?, ?, 1)').run('CXS', '9004', iso(5), iso(2), '500.123 / 1.234.567');
+  const emitidos = emitidosDasCargas(db);
+  for (const instFilial of ['500123', '1234567']) {
+    assert.deepEqual(statusPedidoHajan(instrucao(instFilial), emitidos).numeros, ['9004']);
+  }
+});

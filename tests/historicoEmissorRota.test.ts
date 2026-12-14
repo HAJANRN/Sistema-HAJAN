@@ -22,6 +22,7 @@ const temporarios = () => fs.readdirSync(os.tmpdir()).filter((n) => n.startsWith
 
 function bancoLocal() {
   const arquivo = path.join(api.dir, 'local.db');
+  fs.rmSync(arquivo, { force: true });
   const db = new DatabaseSync(arquivo);
   db.exec(`
     CREATE TABLE pedidos_semana (numero TEXT, categoria TEXT, sigla TEXT, data_embarque TEXT, data_entrega TEXT,
@@ -67,4 +68,28 @@ test('mostra o resumo sem gravar e só grava quando confirmado', async () => {
   assert.equal(ruim.status, 400);
   assert.match((await ruim.json()).error, /hajan_pedidos\.db/);
   assert.deepEqual(temporarios(), antes);
+});
+
+test('pedido importado não cria carga quando o servidor sobe', async () => {
+  const arquivo = path.join(api.dir, 'antigo.db');
+  fs.writeFileSync(arquivo, bancoLocal());
+  const db = new DatabaseSync(arquivo);
+  // formato do Emissor Local: produto junto, operação por extenso e sem categoria
+  const payload = {
+    numero: '9900002', unidade: 'AAA - TESTE', data_embarque: '01/12/2098', data_entrega: '05/12/2098',
+    entregas: [{ cliente: 'Cliente A', operacao: 'Operação 9', produtos: [{ produto: '40 - PRODUTO', qtd: 10, unidade: 'kg', peso: 1 }] }],
+  };
+  db.prepare('INSERT INTO pedidos_clonagem VALUES (?, ?, ?)').run('9900002', '2026-12-01T10:00:00', JSON.stringify(payload));
+  db.close();
+  await enviar('?confirmar=1', fs.readFileSync(arquivo));
+
+  const { gravar } = await import('../server/emissorBanco.js' as string);
+  const { trazerPedidosGerados } = await import('../server/cargaDoPedido.js' as string);
+  const site = gravar();
+  trazerPedidosGerados(site);
+  assert.equal(site.prepare('SELECT COUNT(*) AS n FROM orders WHERE number = 9900002').get()?.n, 0);
+  // o mesmo pedido gerado no site continua entrando em Cargas
+  site.prepare('UPDATE emissor_pedidos_clonagem SET payload = ? WHERE numero = ?').run(JSON.stringify(payload), '9900002');
+  trazerPedidosGerados(site);
+  assert.equal(site.prepare('SELECT COUNT(*) AS n FROM orders WHERE number = 9900002').get()?.n, 1);
 });

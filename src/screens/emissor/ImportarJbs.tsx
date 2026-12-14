@@ -138,8 +138,8 @@ function Avisos({ avisos }: { avisos: string[] }) {
 }
 
 /**
- * "Carregar com o próximo nº" (primário) e "Só carregar entregas". Com pedido já feito, gerar
- * outro número só depois de marcar "Gerar mesmo assim".
+ * "Carregar com o próximo nº" (primário) e "Só carregar entregas". Com pedido já feito, os dois só
+ * aparecem depois de marcar "Gerar mesmo assim": o segundo também leva a gerar um número novo.
  */
 function BotoesCarregar({
   pedido,
@@ -164,23 +164,25 @@ function BotoesCarregar({
         </label>
       )}
       {(!jaGerado || confirmado === pedido) && (
-        <button
-          type="button"
-          className={jaGerado ? 'btn ghost' : 'btn'}
-          onClick={() => onCarregar(pedido, true)}
-          title="Carrega entregas, datas, unidade e observação, com o próximo nº da série, A/C Kassius e local Natal."
-        >
-          {`Carregar com o próximo nº${pedido.numero ? ` (${pedido.numero})` : ''}`}
-        </button>
+        <>
+          <button
+            type="button"
+            className={jaGerado ? 'btn ghost' : 'btn'}
+            onClick={() => onCarregar(pedido, true)}
+            title="Carrega entregas, datas, unidade e observação, com o próximo nº da série, A/C Kassius e local Natal."
+          >
+            {`Carregar com o próximo nº${pedido.numero ? ` (${pedido.numero})` : ''}`}
+          </button>
+          <button
+            type="button"
+            className="btn ghost"
+            onClick={() => onCarregar(pedido, false)}
+            title="Substitui entregas, datas, unidade e observação; mantém nº, A/C e local do pedido atual."
+          >
+            Só carregar entregas
+          </button>
+        </>
       )}
-      <button
-        type="button"
-        className="btn ghost"
-        onClick={() => onCarregar(pedido, false)}
-        title="Substitui entregas, datas, unidade e observação; mantém nº, A/C e local do pedido atual."
-      >
-        Só carregar entregas
-      </button>
     </div>
   );
 }

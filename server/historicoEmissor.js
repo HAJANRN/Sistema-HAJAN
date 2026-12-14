@@ -147,6 +147,12 @@ export function planejarImportacao(db, historico) {
   return plano;
 }
 
+/** Marca o clone como vindo do Emissor Local: as cargas dele já vieram das planilhas. */
+const marcado = (clone) => ({
+  ...clone,
+  payload: JSON.stringify({ ...JSON.parse(clone.payload), importado: 'emissor-local' }),
+});
+
 /** Grava o plano numa transação só. Devolve quantos pedidos e instruções entraram. */
 export function importarHistorico(db, plano) {
   db.exec(TABELA_INSTRUCOES);
@@ -159,7 +165,7 @@ export function importarHistorico(db, plano) {
   db.exec('BEGIN IMMEDIATE');
   try {
     inserir('emissor_pedidos_semana', COLUNAS.semana, plano.semana);
-    inserir('emissor_pedidos_clonagem', COLUNAS.clones, plano.clones);
+    inserir('emissor_pedidos_clonagem', COLUNAS.clones, plano.clones.map(marcado));
     const instrucoes = inserir('emissor_instrucoes_jbs', COLUNAS.instrucoes, plano.instrucoes);
     db.exec('COMMIT');
     return { pedidos: plano.novos.length, instrucoes };
