@@ -300,7 +300,7 @@ if (!process.env.NODE_TEST_CONTEXT) {
   }, 10_000).unref();
 }
 
-const TABELA_INSTRUCOES = `CREATE TABLE IF NOT EXISTS emissor_instrucoes_jbs (
+export const TABELA_INSTRUCOES = `CREATE TABLE IF NOT EXISTS emissor_instrucoes_jbs (
   instrucao TEXT NOT NULL,
   inst_filial TEXT NOT NULL,
   unidade TEXT NOT NULL,

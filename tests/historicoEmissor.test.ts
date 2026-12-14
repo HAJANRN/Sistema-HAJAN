@@ -1,0 +1,131 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
+import { after, test } from 'node:test';
+
+const { lerHistorico, planejarImportacao, importarHistorico } = await import(
+  '../server/historicoEmissor.js' as string
+);
+
+const pasta = fs.mkdtempSync(path.join(os.tmpdir(), 'hist-'));
+after(() => fs.rmSync(pasta, { recursive: true, force: true }));
+let sequencia = 0;
+const caminho = () => path.join(pasta, `b${++sequencia}.db`);
+
+const ESQUEMA = `
+  CREATE TABLE pedidos_semana (id INTEGER PRIMARY KEY AUTOINCREMENT, numero TEXT NOT NULL,
+    categoria TEXT NOT NULL, sigla TEXT NOT NULL, data_embarque TEXT NOT NULL, data_entrega TEXT NOT NULL,
+    criado_em TEXT NOT NULL, linhas TEXT NOT NULL, data_registro TEXT,
+    UNIQUE (numero, categoria, sigla, data_embarque, data_entrega));
+  CREATE TABLE pedidos_clonagem (numero TEXT PRIMARY KEY, criado_em TEXT NOT NULL, payload TEXT NOT NULL);
+  CREATE TABLE instrucoes_jbs (instrucao TEXT NOT NULL, inst_filial TEXT NOT NULL, unidade TEXT NOT NULL,
+    dt_instrucao TEXT, embarque TEXT, entrega TEXT, pedidos_jbs TEXT NOT NULL, pedidos_texto TEXT,
+    criado_em TEXT NOT NULL, atualizado_em TEXT NOT NULL, PRIMARY KEY (instrucao, inst_filial));`;
+
+interface Pedido {
+  numero: string;
+  sigla?: string;
+  embarque?: string;
+  payload?: string;
+}
+
+/** Banco no formato do Emissor Local, com nomes e números inventados. */
+function bancoLocal(pedidos: Pedido[], modo = 'DELETE') {
+  const arquivo = caminho();
+  const db = new DatabaseSync(arquivo);
+  db.exec(`PRAGMA journal_mode=${modo}`);
+  db.exec(ESQUEMA);
+  for (const p of pedidos) {
+    const sigla = p.sigla ?? 'AAA';
+    const embarque = p.embarque ?? '2026-11-03';
+    db.prepare(
+      `INSERT INTO pedidos_semana (numero, categoria, sigla, data_embarque, data_entrega, criado_em, linhas)
+       VALUES (?, 'CXS', ?, ?, '2026-11-06', '2026-11-01T10:00:00', '[]')`,
+    ).run(p.numero, sigla, embarque);
+    db.prepare('INSERT INTO pedidos_clonagem VALUES (?, ?, ?)').run(
+      p.numero,
+      '2026-11-01T10:00:00',
+      p.payload ?? JSON.stringify({ numero: p.numero, unidade: `${sigla} - TESTE`, entregas: [] }),
+    );
+  }
+  db.prepare("INSERT INTO instrucoes_jbs VALUES ('111', '222', 'AAA', '', '', '', '[]', '', 'x', 'x')").run();
+  db.close();
+  return arquivo;
+}
+
+function bancoSite(pedidos: Pedido[] = []) {
+  const db = new DatabaseSync(':memory:');
+  db.exec(`
+    CREATE TABLE emissor_pedidos_semana (id INTEGER PRIMARY KEY AUTOINCREMENT, numero TEXT NOT NULL,
+      categoria TEXT NOT NULL, sigla TEXT NOT NULL, data_embarque TEXT NOT NULL, data_entrega TEXT NOT NULL,
+      criado_em TEXT NOT NULL, linhas TEXT NOT NULL,
+      UNIQUE (numero, categoria, sigla, data_embarque, data_entrega));
+    CREATE TABLE emissor_pedidos_clonagem (numero TEXT PRIMARY KEY, criado_em TEXT NOT NULL, payload TEXT NOT NULL);`);
+  for (const p of pedidos) {
+    db.prepare(
+      `INSERT INTO emissor_pedidos_semana (numero, categoria, sigla, data_embarque, data_entrega, criado_em, linhas)
+       VALUES (?, 'CXS', ?, ?, '2026-11-06', '2026-10-01T10:00:00', '["do site"]')`,
+    ).run(p.numero, p.sigla ?? 'AAA', p.embarque ?? '2026-11-03');
+  }
+  return db;
+}
+
+const tudo = (db: DatabaseSync) =>
+  JSON.stringify([
+    db.prepare('SELECT * FROM emissor_pedidos_semana ORDER BY id').all(),
+    db.prepare('SELECT * FROM emissor_pedidos_clonagem ORDER BY numero').all(),
+  ]);
+
+test('planeja só o que falta, decidindo pelo nº', () => {
+  const historico = lerHistorico(bancoLocal([{ numero: '9001' }, { numero: '9002' }, { numero: '9003' }]));
+  const plano = planejarImportacao(bancoSite([{ numero: '9002' }, { numero: '9003', sigla: 'BBB' }]), historico);
+  assert.deepEqual([plano.novos, plano.jaExistem, plano.conflitos], [['9001'], ['9002'], ['9003']]);
+});
+
+test('linha quebrada não derruba o resto', () => {
+  const historico = lerHistorico(
+    bancoLocal([{ numero: '9001' }, { numero: '9004', payload: '{' }, { numero: '9005', embarque: '03/11/2026' }]),
+  );
+  const plano = planejarImportacao(bancoSite(), historico);
+  assert.deepEqual([plano.invalidos, plano.novos], [['9004', '9005'], ['9001']]);
+});
+
+test('acrescenta com a data original, e importar de novo não muda nada', () => {
+  const db = bancoSite([{ numero: '9002' }]);
+  const historico = lerHistorico(bancoLocal([{ numero: '9001' }, { numero: '9002' }]));
+
+  assert.deepEqual(importarHistorico(db, planejarImportacao(db, historico)), { pedidos: 1, instrucoes: 1 });
+  const novo = db.prepare("SELECT criado_em FROM emissor_pedidos_clonagem WHERE numero = '9001'").get();
+  assert.equal(novo?.criado_em, '2026-11-01T10:00:00');
+  const antigo = db.prepare("SELECT linhas FROM emissor_pedidos_semana WHERE numero = '9002'").all();
+  assert.deepEqual(antigo.map((r) => r.linhas), ['["do site"]']);
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM emissor_pedidos_clonagem WHERE numero = '9002'").get()?.n, 0);
+
+  const antes = tudo(db);
+  assert.deepEqual(importarHistorico(db, planejarImportacao(db, historico)), { pedidos: 0, instrucoes: 0 });
+  assert.equal(tudo(db), antes);
+});
+
+test('recusa arquivo que não é o banco do Emissor Local', () => {
+  const texto = caminho();
+  fs.writeFileSync(texto, 'isto não é um banco');
+  assert.throws(() => lerHistorico(texto), { status: 400 });
+
+  const outro = caminho();
+  const db = new DatabaseSync(outro);
+  db.exec('CREATE TABLE qualquer (x)');
+  db.close();
+  assert.throws(() => lerHistorico(outro), { status: 400 });
+});
+
+test('cópia de banco em modo WAL não vira erro 500', () => {
+  const copia = caminho();
+  fs.copyFileSync(bancoLocal([{ numero: '9001' }], 'WAL'), copia);
+  try {
+    assert.equal(lerHistorico(copia).semana.length, 1);
+  } catch (erro) {
+    assert.equal((erro as { status?: number }).status, 400);
+  }
+});
