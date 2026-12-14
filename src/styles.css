@@ -407,7 +407,10 @@ select { color-scheme: light; }
 .dest .eta { display: block; margin-top: 2px; font-family: var(--font-data); font-size: 11px; font-weight: 600; color: var(--warn); }
 .dest .eta.anchored { color: var(--blue); }
 .dest .dest-flag { display: inline-block; margin-top: 5px; }
-.delivery-invoices { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; margin: 7px 0 0 46px; }
+.delivery-context { display: grid; grid-template-columns: minmax(220px, 0.8fr) minmax(280px, 1.2fr); align-items: start; gap: 8px; margin: 7px 0 0 46px; }
+.delivery-context > .delivery-invoices,
+.delivery-context > .products { margin: 0; }
+.delivery-invoices { display: flex; flex-wrap: wrap; align-items: center; align-self: stretch; gap: 5px; min-height: 36px; }
 .delivery-invoices .field-label { margin-right: 3px; }
 .status-actions { display: flex; flex-wrap: wrap; gap: 5px; }
 .status-btn { border: 1px solid var(--line-strong); background: var(--surface); border-radius: 7px; padding: 6px 10px; font-size: 11.5px; font-weight: 600; color: var(--muted); transition: background 0.12s ease, color 0.12s ease, border-color 0.12s ease; }
@@ -534,6 +537,9 @@ code { font-family: var(--font-data); font-size: 0.9em; background: var(--surfac
   .status-actions { grid-column: 1 / -1; padding-left: 42px; }
   .delivery-list .field { margin-left: 42px; }
   .products, .obs-open, .obs-line, .delivery-invoices { margin-left: 42px; }
+  .delivery-context { margin-left: 42px; grid-template-columns: minmax(180px, 0.8fr) minmax(240px, 1.2fr); }
+  .delivery-context > .delivery-invoices,
+  .delivery-context > .products { margin-left: 0; }
 }
 @media (max-width: 640px) {
   .content { padding: 14px 14px 48px; }
@@ -581,6 +587,7 @@ code { font-family: var(--font-data); font-size: 0.9em; background: var(--surfac
   .delivery-list .field { margin-left: 0; }
   .status-actions { padding-left: 0; }
   .products, .obs-open, .obs-line, .delivery-invoices { margin-left: 0; }
+  .delivery-context { margin-left: 0; grid-template-columns: 1fr; }
   .billing-block { padding: 12px 13px; }
   .import-summary { grid-template-columns: 1fr; }
   .share-link { grid-template-columns: 1fr; }
