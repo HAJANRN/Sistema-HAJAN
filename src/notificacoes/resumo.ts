@@ -54,7 +54,9 @@ export function juntarAvisos<T extends Aviso>(itens: T[]) {
   const grupos = new Map<string, T & { ids: number[] }>();
   for (const item of itens) {
     const { pedido, titulo } = resumirNotificacao(item);
-    const chave = pedido ? `${titulo}-${pedido.tipo}-${pedido.numero}` : `id-${item.id}`;
+    // o mesmo número fatura por rota: cada uma tem os seus clientes
+    const rota = titulo === ACAO.faturado ? item.mensagem : '';
+    const chave = pedido ? `${titulo}-${pedido.tipo}-${pedido.numero}-${rota}` : `id-${item.id}`;
     const atual = grupos.get(chave);
     grupos.set(
       chave,

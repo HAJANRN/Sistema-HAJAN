@@ -43,3 +43,16 @@ test('o aviso de faturado não se mistura com o de agendar do mesmo pedido', () 
   const base = { mensagem: 'LOJA UM', lida: false };
   assert.equal(juntarAvisos([{ ...base, id: 2, titulo: aviso.titulo }, { ...base, id: 1, titulo: 'Pedido 10 (caixaria): agendar LOJA UM' }]).length, 2);
 });
+
+test('se gravar o aviso falhar, o pedido não fica marcado como avisado', () => {
+  const { db, avisos, criar } = cenario();
+  avisarFaturados(db, [semNota], criar);
+  assert.throws(() => avisarFaturados(db, [faturado], () => { throw new Error('banco ocupado'); }), /ocupado/);
+  avisarFaturados(db, [faturado], criar);
+  assert.equal(avisos.length, 1);
+});
+
+test('o mesmo número em duas rotas aparece em dois avisos de faturado', () => {
+  const titulo = 'Pedido 10 (caixaria): faturado';
+  assert.equal(juntarAvisos([{ id: 2, titulo, mensagem: 'LOJA DOIS', lida: false }, { id: 1, titulo, mensagem: 'LOJA UM', lida: false }]).length, 2);
+});

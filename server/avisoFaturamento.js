@@ -15,6 +15,18 @@ const temVenda = (pedido) => {
 };
 
 export function avisarFaturados(db, pedidos, criar) {
+  // tudo ou nada: falhando no meio, a próxima passada refaz sem perder nem repetir aviso
+  db.exec('BEGIN IMMEDIATE');
+  try {
+    anotarEAvisar(db, pedidos, criar);
+    db.exec('COMMIT');
+  } catch (erro) {
+    db.exec('ROLLBACK');
+    throw erro;
+  }
+}
+
+function anotarEAvisar(db, pedidos, criar) {
   db.exec('CREATE TABLE IF NOT EXISTS faturamento_avisado (chave TEXT PRIMARY KEY, em TEXT NOT NULL)');
   const anotar = db.prepare('INSERT OR IGNORE INTO faturamento_avisado (chave, em) VALUES (?, ?)');
   const agora = new Date().toISOString();
