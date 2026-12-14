@@ -2,7 +2,8 @@
 import type { Order, OrderType } from '../types.ts';
 
 const TIPOS: Record<string, OrderType> = { caixaria: 'CXS', charque: 'CHQ', SPG: 'SPG', PCS: 'PCS' };
-const AGENDAR = /^Pedido (\d+) \((caixaria|charque|SPG|PCS)\): agendar (.*)$/s;
+const DE_PEDIDO = /^Pedido (\d+) \((caixaria|charque|SPG|PCS)\): (agendar|faturado)\b ?(.*)$/s;
+const ACAO: Record<string, string> = { agendar: 'Agendar entrega', faturado: 'Pedido faturado' };
 
 export interface PedidoDoAviso {
   tipo: OrderType;
@@ -21,12 +22,12 @@ const semEsc = (nome: string) => nome.replace(/^ESC\b.*?\(\d+\)\s*/i, '') || nom
 
 export function resumirNotificacao({ titulo, mensagem }: { titulo: string; mensagem: string }): ResumoNotificacao {
   const linhas = [...new Set(mensagem.split('\n').map((l) => l.trim()).filter(Boolean))];
-  const agendar = AGENDAR.exec(titulo);
-  if (!agendar) return { titulo, detalhe: linhas[0] ?? '', pedido: null, nomes: [] };
-  const [, numero, tipo, resto] = agendar;
+  const doPedido = DE_PEDIDO.exec(titulo);
+  if (!doPedido) return { titulo, detalhe: linhas[0] ?? '', pedido: null, nomes: [] };
+  const [, numero, tipo, acao, resto] = doPedido;
   const nomes = linhas.length ? linhas : [resto];
   return {
-    titulo: 'Agendar entrega',
+    titulo: ACAO[acao],
     detalhe: nomes.length > 1 ? `${semEsc(nomes[0])} +${nomes.length - 1}` : semEsc(nomes[0]),
     pedido: { tipo: TIPOS[tipo], numero: Number(numero) },
     nomes,
@@ -52,8 +53,10 @@ interface Aviso {
 export function juntarAvisos<T extends Aviso>(itens: T[]) {
   const grupos = new Map<string, T & { ids: number[] }>();
   for (const item of itens) {
-    const { pedido } = resumirNotificacao(item);
-    const chave = pedido ? `${pedido.tipo}-${pedido.numero}` : `id-${item.id}`;
+    const { pedido, titulo } = resumirNotificacao(item);
+    // o mesmo número fatura por rota: cada uma tem os seus clientes
+    const rota = titulo === ACAO.faturado ? item.mensagem : '';
+    const chave = pedido ? `${titulo}-${pedido.tipo}-${pedido.numero}-${rota}` : `id-${item.id}`;
     const atual = grupos.get(chave);
     grupos.set(
       chave,

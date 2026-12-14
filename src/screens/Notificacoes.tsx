@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Bell, BellOff, CalendarClock, ChevronRight, Info } from 'lucide-react';
+import { Bell, BellOff, CalendarClock, ChevronRight, Info, ReceiptText } from 'lucide-react';
 import { api, type ListaNotificacoes } from '../api';
 import type { Rota } from '../acessos';
 import { db } from '../db';
@@ -99,7 +99,7 @@ export function Notificacoes({ onAbrir }: Props) {
               {avisos.map((n) => {
                 const resumo = resumirNotificacao(n);
                 const tipo = resumo.pedido?.tipo;
-                const Icone = tipo ? CalendarClock : Info;
+                const Icone = !tipo ? Info : resumo.titulo === 'Pedido faturado' ? ReceiptText : CalendarClock;
                 return (
                   <li key={n.id}>
                     <button
