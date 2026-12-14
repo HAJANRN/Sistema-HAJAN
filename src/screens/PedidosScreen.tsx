@@ -334,7 +334,7 @@ export function PedidosScreen() {
                     <span className="emitidos-dia-data">
                       {ordem.campo === 'numero'
                         ? 'Por número'
-                        : `${ordem.campo === 'emissao' ? 'Emitidos em ' : ordem.campo === 'embarque' ? 'Embarque ' : ''}${rotuloDia(dia.data, 'Sem data')}`}
+                        : `${ordem.campo === 'emissao' ? 'Emissão · ' : ordem.campo === 'embarque' ? 'Embarque · ' : ''}${rotuloDia(dia.data, 'Sem data')}`}
                     </span>
                     <span className="emitidos-dia-total">{plural(dia.pedidos.length, 'pedido', 'pedidos')}</span>
                   </th>
