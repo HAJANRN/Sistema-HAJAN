@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { TransporteCartao, ouDaInstrucao } from './TransporteCartao';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { CalendarDays, ChevronRight, FileDown, MapPin, Search, SlidersHorizontal, Truck, Weight, X } from 'lucide-react';
+import { CalendarDays, ChevronDown, ChevronRight, FileDown, MapPin, Search, SlidersHorizontal, Truck, Weight, X } from 'lucide-react';
 import { db } from '../db';
 import { useTransporteNotas } from '../cargas/transporte';
 import {
@@ -958,9 +958,21 @@ function OrderCard({
   const revendas = billing?.invoices.filter((invoice) => invoice.kind === 'revenda').length ?? 0;
   const soRetorno = notas > 0 && devolucoes + revendas === notas;
   const pdfs = usePdfsDrive();
+  // fechado, o cartão mostra só o resumo; com filtro de produto, abre para mostrar onde ele está
+  const [aberto, setAberto] = useState<boolean | null>(null);
+  const expandido = aberto ?? Boolean(productName);
+  const alternar = () => setAberto(!expandido);
 
   return (
-    <article className={`order-card ${TYPE_CLASS[order.type]}`}>
+    <article
+      className={`order-card recolhivel ${TYPE_CLASS[order.type]}`}
+      onClick={(event) => {
+        // links, botões e a seleção de um texto (placa, instrução) não abrem nem fecham
+        if ((event.target as HTMLElement).closest('a, button, .mini-deliveries')) return;
+        if (window.getSelection()?.toString()) return;
+        alternar();
+      }}
+    >
       <header className="order-head">
         <div className="order-title">
           <span className={`type-pill ${TYPE_CLASS[order.type]}`}>
@@ -1081,96 +1093,107 @@ function OrderCard({
         </div>
       )}
 
-      <ul className="mini-deliveries">
-        {order.deliveries.map((delivery) => {
-          const temProduto = Boolean(product && deliveryHasProduct(delivery, product));
-          const notas = invoicesForDelivery(order, delivery);
-          return (
-            <li
-              key={delivery.seq}
-              className={isEscDelivery(order, delivery.name) ? 'sem-controle' : ''}
-              title={[delivery.name, delivery.city, STATUS_LABEL[delivery.status]].filter(Boolean).join(' · ')}
-            >
-              <span className={`dot ${delivery.status}`} aria-hidden="true" />
-              <span className="mini-client">
-                <span className="mini-name">{delivery.name}</span>
-                {notas.flatMap((invoice, index) => {
-                  const kind = invoiceKindOf(invoice);
-                  const notasAssociadas = [
-                    { number: invoice.number, series: invoice.series, kind, rotuloTipo: 'Venda' },
-                    ...(invoice.remessas ?? []).map((remessa) => ({
-                      number: remessa.number,
-                      series: remessa.series,
-                      kind: 'venda' as const,
-                      rotuloTipo: 'Remessa',
-                    })),
-                  ];
-                  return notasAssociadas.map((notaAssociada, remessaIndex) => {
-                    const danfe = linkDanfe(pdfs, notaAssociada.number, notaAssociada.series);
-                    const titulo = [
-                      notaAssociada.rotuloTipo === 'Venda'
-                        ? 'Nota fiscal de venda'
-                        : 'Nota fiscal de remessa',
-                      notaAssociada.series ? `série ${notaAssociada.series}` : null,
-                      invoice.date ? fmtDate(invoice.date) : null,
-                      fmtMoney(invoice.value),
-                    ].filter(Boolean).join(' · ');
-                    const rotulo = `${notaAssociada.rotuloTipo} · NF ${notaAssociada.number}`;
-                    return danfe ? (
-                      <a
-                        className={`mini-nf ${notaAssociada.kind} com-danfe`}
-                        key={`${invoice.number}-${notaAssociada.number}-${index}-${remessaIndex}`}
-                        href={danfe}
-                        target="_blank"
-                        rel="noreferrer"
-                        title={`Abrir o DANFE · ${titulo}`}
-                      >
-                        <FileDown size={11} aria-hidden="true" />
-                        {rotulo}
-                      </a>
-                    ) : (
-                      <span
-                        className={`mini-nf ${notaAssociada.kind}`}
-                        key={`${invoice.number}-${notaAssociada.number}-${index}-${remessaIndex}`}
-                        title={titulo}
-                      >
-                        {rotulo}
-                      </span>
-                    );
-                  });
-                })}
-              </span>
-              <span className="mini-city">
-                {delivery.city}
-                {delivery.eta ? ` · ${fmtEta(delivery.eta, order.deliveryDate)}` : ''}
-              </span>
-              {(delivery.scheduledAt ||
-                delivery.reason ||
-                delivery.resale === true ||
-                delivery.lombador === true ||
-                temProduto) && (
-                <span className="mini-flags">
-                  {temProduto && productName && (
-                    <em className="flag produto" title={`Contém ${productName}`}>
-                      {productName}
-                    </em>
-                  )}
-                  {delivery.scheduledAt && <em className="flag agenda">agendada</em>}
-                  {delivery.reason && (
-                    <em className="flag recusa">{REASON_LABEL[delivery.reason]}</em>
-                  )}
-                  {delivery.resale === true && <em className="flag revenda">revenda</em>}
-                  {delivery.lombador === true && <em className="flag lombador">lombador</em>}
+      {expandido && (
+        <ul className="mini-deliveries">
+          {order.deliveries.map((delivery) => {
+            const temProduto = Boolean(product && deliveryHasProduct(delivery, product));
+            const notas = invoicesForDelivery(order, delivery);
+            return (
+              <li
+                key={delivery.seq}
+                className={isEscDelivery(order, delivery.name) ? 'sem-controle' : ''}
+                title={[delivery.name, delivery.city, STATUS_LABEL[delivery.status]].filter(Boolean).join(' · ')}
+              >
+                <span className={`dot ${delivery.status}`} aria-hidden="true" />
+                <span className="mini-client">
+                  <span className="mini-name">{delivery.name}</span>
                 </span>
-              )}
-            </li>
-          );
-        })}
-      </ul>
+                <span className="mini-city">
+                  {delivery.city}
+                  {delivery.eta ? ` · ${fmtEta(delivery.eta, order.deliveryDate)}` : ''}
+                </span>
+                {/* Linha própria: com venda e remessa, os dois botões não cabem ao lado do nome. */}
+                {notas.length > 0 && (
+                  <span className="mini-notas">
+                    {notas.flatMap((invoice, index) => {
+                      const kind = invoiceKindOf(invoice);
+                      const notasAssociadas = [
+                        { number: invoice.number, series: invoice.series, kind, rotuloTipo: 'Venda' },
+                        ...(invoice.remessas ?? []).map((remessa) => ({
+                          number: remessa.number,
+                          series: remessa.series,
+                          kind: 'venda' as const,
+                          rotuloTipo: 'Remessa',
+                        })),
+                      ];
+                      return notasAssociadas.map((notaAssociada, remessaIndex) => {
+                        const danfe = linkDanfe(pdfs, notaAssociada.number, notaAssociada.series);
+                        const titulo = [
+                          notaAssociada.rotuloTipo === 'Venda'
+                            ? 'Nota fiscal de venda'
+                            : 'Nota fiscal de remessa',
+                          notaAssociada.series ? `série ${notaAssociada.series}` : null,
+                          invoice.date ? fmtDate(invoice.date) : null,
+                          fmtMoney(invoice.value),
+                        ].filter(Boolean).join(' · ');
+                        const rotulo = `${notaAssociada.rotuloTipo} · NF ${notaAssociada.number}`;
+                        return danfe ? (
+                          <a
+                            className={`mini-nf ${notaAssociada.kind} com-danfe`}
+                            key={`${invoice.number}-${notaAssociada.number}-${index}-${remessaIndex}`}
+                            href={danfe}
+                            target="_blank"
+                            rel="noreferrer"
+                            title={`Abrir o DANFE · ${titulo}`}
+                          >
+                            <FileDown size={11} aria-hidden="true" />
+                            {rotulo}
+                          </a>
+                        ) : (
+                          <span
+                            className={`mini-nf ${notaAssociada.kind}`}
+                            key={`${invoice.number}-${notaAssociada.number}-${index}-${remessaIndex}`}
+                            title={titulo}
+                          >
+                            {rotulo}
+                          </span>
+                        );
+                      });
+                    })}
+                  </span>
+                )}
+                {(delivery.scheduledAt ||
+                  delivery.reason ||
+                  delivery.resale === true ||
+                  delivery.lombador === true ||
+                  temProduto) && (
+                  <span className="mini-flags">
+                    {temProduto && productName && (
+                      <em className="flag produto" title={`Contém ${productName}`}>
+                        {productName}
+                      </em>
+                    )}
+                    {delivery.scheduledAt && <em className="flag agenda">agendada</em>}
+                    {delivery.reason && (
+                      <em className="flag recusa">{REASON_LABEL[delivery.reason]}</em>
+                    )}
+                    {delivery.resale === true && <em className="flag revenda">revenda</em>}
+                    {delivery.lombador === true && <em className="flag lombador">lombador</em>}
+                  </span>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      )}
 
       <footer>
+        <button type="button" className="order-toggle" aria-expanded={expandido} onClick={alternar}>
+          {expandido ? 'Ocultar entregas' : 'Mostrar entregas'}
+          <ChevronDown size={16} aria-hidden="true" />
+        </button>
         <button type="button" className="order-open" onClick={onOpen}>
-          Ver entregas
+          Abrir pedido
           <ChevronRight size={16} aria-hidden="true" />
         </button>
       </footer>

@@ -295,7 +295,7 @@ select { color-scheme: light; }
 .status-pill.no_cliente { color: #8a5309; background: var(--warn-soft); border-color: #ecd4a6; }
 .status-pill.recusado { color: #7d1f16; background: var(--bad-soft); border-color: #eec4c0; }
 
-.order-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 14px; }
+.order-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 14px; align-items: start; }
 .order-card { position: relative; display: flex; flex-direction: column; gap: 11px; overflow: hidden; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 17px 18px 15px 64px; box-shadow: var(--shadow); transition: border-color 0.14s ease, box-shadow 0.14s ease, transform 0.14s ease; }
 .order-card:hover { border-color: var(--line-strong); box-shadow: var(--shadow-lift); transform: translateY(-1px); }
 .order-rail { position: absolute; inset: 0 auto 0 0; width: 46px; display: grid; place-items: center; color: #ffffff; font-family: var(--font-data); font-size: 11.5px; font-weight: 600; letter-spacing: 0.26em; text-transform: uppercase; writing-mode: vertical-rl; transform: rotate(180deg); user-select: none; }
@@ -330,6 +330,7 @@ select { color-scheme: light; }
 .progress-caption > span:last-child { display: inline-flex; align-items: center; gap: 6px; }
 .mini-deliveries { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 5px; }
 .mini-deliveries li { display: grid; grid-template-columns: 10px minmax(0, 1fr) auto; align-items: center; gap: 8px; font-size: 12.5px; }
+.mini-notas { grid-column: 2 / -1; display: flex; flex-wrap: wrap; gap: 4px; min-width: 0; }
 .mini-deliveries li.more { display: block; color: var(--muted); font-family: var(--font-data); font-size: 10.5px; padding-left: 18px; }
 .mini-client { display: flex; align-items: center; gap: 5px; min-width: 0; }
 .mini-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
