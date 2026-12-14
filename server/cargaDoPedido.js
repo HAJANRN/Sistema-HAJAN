@@ -5,7 +5,7 @@
  */
 import { avisarAgendamento } from './avisoAgendamento.js';
 import { clienteFinalEsc, ehEsc, nomeComClienteFinal } from './emissorRegras.js';
-import { ajusteDoArquivo, esquecerExclusao, moverCarga } from './gestaoCargas.js';
+import { ajusteDoArquivo, esquecerExclusao, mexidaEmCargas, moverCarga } from './gestaoCargas.js';
 import { criarNotificacao } from './notificacoes.js';
 import { bancoNotificacoes } from './notificacoesRoutes.js';
 import { orderIdOf } from './parsers/orderXlsx.js';
@@ -105,6 +105,7 @@ const cargasDoNumero = (db, numero) =>
   db.prepare('SELECT id, type, revision, route, delivery_date, source_file FROM orders WHERE number = ?').all(Number(numero));
 
 const JANELA_MESMO_PEDIDO = 30 * 86_400_000;
+const mesAntes = (dia) => new Date(Date.parse(dia) - JANELA_MESMO_PEDIDO).toISOString().slice(0, 10);
 const numeroDaRevisao = (carga) => Number(String(carga.revision).replace(/\D/g, '')) || 0;
 
 /** Cartão de planilha que o pedido substituído atualiza: mesma unidade e época, revisão mais nova. */
@@ -217,6 +218,8 @@ export function sincronizarCargas(db, clone, { somenteNovas = false, pedidoNovo 
     if (pedidoNovo) esquecerExclusao(carga.id);
     const alvo = ajusteDoArquivo(carga);
     if (!alvo) continue;
+    // o cartão da planilha excluído ou renumerado em Cargas não volta como cartão novo
+    if (alvo === carga && !anterior && !pedidoNovo && mexidaEmCargas(carga, mesAntes(carga.deliveryDate))) continue;
     // renumerada em Cargas: o ajuste aponta para a carga com o número novo
     if (alvo.number !== carga.number && somenteNovas) continue;
     if (anterior && anterior.id !== alvo.id) moverCarga(db, anterior.id, alvo.id, alvo.number);

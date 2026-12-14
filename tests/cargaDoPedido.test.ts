@@ -195,6 +195,37 @@ test('excluir ou renumerar no Histórico não mexe no cartão atualizado', async
   assert.equal(entregas('pcs-55021-r1-mrb')[0].status, 'entregue');
 });
 
+test('cartão de planilha excluído ou renumerado não volta quando o servidor sobe nem ao substituir', async () => {
+  await comPlanilha('55030');
+  cargas.excluirCarga('pcs-55030-r1-mrb');
+  doPedido.trazerPedidosGerados(banco.gravar());
+  await substituir('55030');
+  assert.deepEqual(cargasDe(55030), []);
+
+  await comPlanilha('55031');
+  cargas.renumerarCarga('pcs-55031-r1-mrb', '55032');
+  doPedido.trazerPedidosGerados(banco.gravar());
+  await substituir('55031');
+  assert.deepEqual(cargasDe(55031), []);
+  assert.deepEqual(cargasDe(55032), ['pcs-55032-r1-mrb']);
+});
+
+test('exclusão antiga de um número repetido não impede o pedido de hoje', async () => {
+  await comPlanilha('55033');
+  cargas.excluirCarga('pcs-55033-r1-mrb');
+  sql("UPDATE pedidos_ajustes SET alterado_em = '2024-01-10T12:00:00.000Z' WHERE id_planilha = 'pcs-55033-r1-mrb'");
+  doPedido.trazerPedidosGerados(banco.gravar());
+  assert.deepEqual(cargasDe(55033), ['pcs-55033-r0-mrb']);
+});
+
+test('substituir o pedido continua atualizando o cartão do site renumerado em Cargas', async () => {
+  await gerar('55034');
+  cargas.renumerarCarga('pcs-55034-r0-mrb', '55035');
+  await substituir('55034', comQtd(150));
+  assert.deepEqual(cargasDe(55034), []);
+  assert.equal(entregas('pcs-55035-r0-mrb')[0].weight_kg, 150);
+});
+
 test('entrega sem peso não apaga o total do cartão', async () => {
   await comPlanilha('55023');
   sql('UPDATE orders SET total_kg = 999 WHERE number = 55023');
