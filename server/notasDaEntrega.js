@@ -19,6 +19,35 @@ const nomeSimples = (texto) =>
     .trim();
 
 const CODIGO_NO_FIM = /\((\d+)\)\s*$/;
+const PARTES_SEM_IDENTIDADE = new Set([
+  'AS', 'DA', 'DAS', 'DE', 'DO', 'DOS', 'E', 'LTDA', 'ME', 'EPP', 'EIRELI', 'SA',
+  'FILIAL', 'MATRIZ',
+]);
+
+const tokensDoNome = (value) => {
+  const tokens = nomeSimples(String(value ?? '').replace(/\([^)]*\)/g, ' '))
+    .split(' ')
+    .filter((token) => token && !PARTES_SEM_IDENTIDADE.has(token))
+    .map((token) => ({
+      COMERCIAL: 'COM',
+      COMERCIO: 'COM',
+      DISTRIBUIDORA: 'DIST',
+      DISTRIBUIDOR: 'DIST',
+      SUPERMERCADOS: 'SUPERMERCADO',
+      COMPANHIA: 'CIA',
+    })[token] ?? token);
+  for (let index = 0; index < tokens.length;) {
+    if (tokens[index].length !== 1) {
+      index += 1;
+      continue;
+    }
+    let end = index;
+    while (end < tokens.length && tokens[end].length === 1) end += 1;
+    if (end - index > 1) tokens.push(tokens.slice(index, end).join(''));
+    index = end;
+  }
+  return [...new Set(tokens)];
+};
 
 /**
  * O código do cliente é exato: vem no lugar da cidade (caixaria) ou entre parênteses no fim do
@@ -50,20 +79,33 @@ function cnpjPorEntrega(cadastro) {
 }
 
 function nomeDestinatarioCorresponde(destinatario, entrega, cidadeNota, cidadeEntrega) {
-  const nome = nomeSimples(destinatario);
-  const destino = nomeSimples(entrega);
-  if (!nome || !destino) return false;
+  const nome = tokensDoNome(destinatario);
+  const destino = tokensDoNome(entrega);
+  if (!nome.length || !destino.length) return 0;
 
   const cidadeDaNota = nomeSimples(cidadeNota);
   const cidadeDaEntrega = nomeSimples(cidadeEntrega);
-  if (cidadeDaNota && cidadeDaEntrega && cidadeDaNota !== cidadeDaEntrega) return false;
+  if (cidadeDaNota && cidadeDaEntrega && cidadeDaNota !== cidadeDaEntrega) return 0;
 
-  const marca = (valor) => valor.replace(/\s+(LTDA|ME|EIRELI|S A|SA)$/g, '').trim();
-  const nomeMarcado = marca(nome);
-  const destinoMarcado = marca(destino);
-  const primeiroNome = nomeMarcado.split(' ')[0];
-  const primeiroDestino = destinoMarcado.split(' ')[0];
-  return primeiroNome.length >= 4 && primeiroNome === primeiroDestino;
+  const destinoSet = new Set(destino);
+  const compartilhados = nome.filter((token) => destinoSet.has(token));
+  if (compartilhados.length >= 2) {
+    const cobertura = compartilhados.length / Math.min(nome.length, destino.length);
+    if (cobertura >= 0.5) return cobertura;
+  }
+
+  // Mantém a correspondência por razão social curta, mas abaixo de um match com vários tokens.
+  const primeiroNome = nome[0];
+  const primeiroDestino = destino[0];
+  if (
+    primeiroNome &&
+    primeiroDestino &&
+    primeiroNome.length >= 4 &&
+    primeiroNome === primeiroDestino
+  ) {
+    return 0.25;
+  }
+  return 0;
 }
 
 /**
@@ -160,19 +202,28 @@ export function notasDasEntregas(pedidos, notas, cadastro, faturadas = new Set()
     let achados = [];
     for (const documento of documentos) {
       achados = daCarga
-        .map((pedido) => ({
-          pedido,
-          entregas: pedido.entregas.filter((e) => {
-            if (!documento) return false;
-            if (cnpjDe(e) === documento) return true;
-            return nomeDestinatarioCorresponde(
-              nota.destinatario,
-              e.name,
-              nota.cidade,
-              e.city,
-            );
-          }),
-        }))
+        .map((pedido) => {
+          const pontuadas = pedido.entregas.map((entrega) => ({
+            entrega,
+            pontuacao:
+              (documento && cnpjDe(entrega) === documento ? 2 : 0) ||
+              nomeDestinatarioCorresponde(
+                nota.destinatario,
+                entrega.name,
+                nota.cidade,
+                entrega.city,
+              ),
+          }));
+          const melhor = Math.max(0, ...pontuadas.map(({ pontuacao }) => pontuacao));
+          return {
+            pedido,
+            entregas: melhor
+              ? pontuadas
+                  .filter(({ pontuacao }) => pontuacao === melhor)
+                  .map(({ entrega }) => entrega)
+              : [],
+          };
+        })
         .filter((item) => item.entregas.length);
       if (achados.length) break;
     }
