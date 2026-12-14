@@ -50,7 +50,7 @@ function bancoLocal(pedidos: Pedido[], modo = 'DELETE') {
       p.payload ?? JSON.stringify({ numero: p.numero, unidade: `${sigla} - TESTE`, entregas: [] }),
     );
   }
-  db.prepare("INSERT INTO instrucoes_jbs VALUES ('111', '222', 'AAA', '', '', '', '[]', '', 'x', 'x')").run();
+  db.prepare("INSERT INTO instrucoes_jbs VALUES ('111', '222', 'AAA', '', '', '', '[]', '', '2026-11-01T10:00:00', '2026-11-01T10:00:00')").run();
   db.close();
   return arquivo;
 }
@@ -128,4 +128,24 @@ test('cópia de banco em modo WAL não vira erro 500', () => {
   } catch (erro) {
     assert.equal((erro as { status?: number }).status, 400);
   }
+});
+
+test('registro fora do formato fica de fora, inclusive instrução', () => {
+  const arquivo = bancoLocal([
+    { numero: '9001' },
+    { numero: '9006', payload: '{"numero":"9006","entregas":"x"}' },
+    { numero: '9007', sigla: '<script>' },
+  ]);
+  const db = new DatabaseSync(arquivo);
+  const instrucao = db.prepare("INSERT INTO instrucoes_jbs VALUES (?, ?, 'AAA', '', '', '', ?, '', ?, ?)");
+  const agora = '2026-11-01T10:00:00';
+  instrucao.run('333', '444', 'não é json', agora, agora);
+  instrucao.run('555', '666', '{"a":1}', agora, agora);
+  instrucao.run('<b>', '777', '[]', agora, agora);
+  db.close();
+
+  const plano = planejarImportacao(bancoSite(), lerHistorico(arquivo));
+  assert.deepEqual(plano.novos, ['9001']);
+  assert.deepEqual(plano.instrucoes.map((i: { instrucao: string }) => i.instrucao), ['111']);
+  assert.deepEqual(plano.invalidos, ['9006', '9007', 'instrução 333', 'instrução 555', 'instrução <b>']);
 });

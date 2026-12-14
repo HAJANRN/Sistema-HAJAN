@@ -9,6 +9,9 @@ import { TABELA_INSTRUCOES } from './emissorJbs.js';
 const CABECALHO = 'SQLite format 3\0';
 const DATA_ISO = /^\d{4}-\d{2}-\d{2}$/;
 const NUMERO = /^\d{1,10}$/;
+const SIGLA = /^[\p{L}\d]{1,6}$/u;
+const MOMENTO = /^\d{4}-\d{2}-\d{2}T/;
+const CODIGO_JBS = /^\d{1,12}$/;
 
 const COLUNAS = {
   semana: ['numero', 'categoria', 'sigla', 'data_embarque', 'data_entrega', 'criado_em', 'linhas'],
@@ -53,14 +56,37 @@ export function lerHistorico(caminho) {
   }
 }
 
-function ehJson(texto) {
+function lerJson(texto) {
   try {
-    JSON.parse(texto);
-    return true;
+    return JSON.parse(texto);
   } catch {
-    return false;
+    return undefined;
   }
 }
+
+/** Texto que casa o formato; número ou blob no lugar de texto não passam. */
+const casa = (formato, valor) => typeof valor === 'string' && formato.test(valor);
+const textoOuVazio = (valor) => valor === null || typeof valor === 'string';
+
+const linhaValida = (r) =>
+  (r.categoria === 'CXS' || r.categoria === 'PÇS') &&
+  casa(SIGLA, r.sigla) &&
+  casa(DATA_ISO, r.data_embarque) &&
+  casa(DATA_ISO, r.data_entrega) &&
+  casa(MOMENTO, r.criado_em) &&
+  Array.isArray(lerJson(r.linhas));
+
+const cloneValido = (c) => casa(MOMENTO, c.criado_em) && Array.isArray(lerJson(c.payload)?.entregas);
+
+/** A lista de instruções lê estes campos sem conferir: o que não bate fica de fora. */
+const instrucaoValida = (i) =>
+  casa(CODIGO_JBS, i.instrucao) &&
+  (i.inst_filial === '' || casa(CODIGO_JBS, i.inst_filial)) &&
+  typeof i.unidade === 'string' &&
+  [i.dt_instrucao, i.embarque, i.entrega, i.pedidos_texto].every(textoOuVazio) &&
+  Array.isArray(lerJson(i.pedidos_jbs)) &&
+  casa(MOMENTO, i.criado_em) &&
+  casa(MOMENTO, i.atualizado_em);
 
 const temTabela = (db, nome) =>
   Boolean(db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?").get(nome));
@@ -75,13 +101,10 @@ function mesmoPedido(local, noSite, cloneNoSite) {
     const doSite = new Set(noSite.map(chaveDe));
     return local.semana.every((r) => doSite.has(chaveDe(r)));
   }
-  if (!ehJson(cloneNoSite)) return false;
+  if (lerJson(cloneNoSite) === undefined) return false;
   const sigla = unidadeDoPayload(cloneNoSite);
   return local.semana.every((r) => r.sigla === sigla);
 }
-
-const linhaValida = (r) =>
-  DATA_ISO.test(r.data_embarque) && DATA_ISO.test(r.data_entrega) && ehJson(r.linhas);
 
 /** Separa, por nº de pedido, o que entra do que já existe, conflita ou veio quebrado. */
 export function planejarImportacao(db, historico) {
@@ -99,7 +122,7 @@ export function planejarImportacao(db, historico) {
   const plano = { novos: [], jaExistem: [], conflitos: [], invalidos: [], semana: [], clones: [], instrucoes: [] };
 
   for (const [numero, local] of porNumero) {
-    if (!NUMERO.test(numero) || !local.semana.every(linhaValida) || !local.clones.every((c) => ehJson(c.payload))) {
+    if (!NUMERO.test(numero) || !local.semana.every(linhaValida) || !local.clones.every(cloneValido)) {
       plano.invalidos.push(numero);
       continue;
     }
@@ -117,7 +140,10 @@ export function planejarImportacao(db, historico) {
   const guardada = temTabela(db, 'emissor_instrucoes_jbs')
     ? db.prepare('SELECT 1 FROM emissor_instrucoes_jbs WHERE instrucao = ? AND inst_filial = ?')
     : null;
-  plano.instrucoes = historico.instrucoes.filter((i) => !guardada?.get(i.instrucao, i.inst_filial));
+  for (const i of historico.instrucoes) {
+    if (!instrucaoValida(i)) plano.invalidos.push(`instrução ${i.instrucao}`);
+    else if (!guardada?.get(i.instrucao, i.inst_filial)) plano.instrucoes.push(i);
+  }
   return plano;
 }
 
