@@ -46,6 +46,23 @@ function cnpjPorEntrega(cadastro) {
   };
 }
 
+function nomeDestinatarioCorresponde(destinatario, entrega, cidadeNota, cidadeEntrega) {
+  const nome = nomeSimples(destinatario);
+  const destino = nomeSimples(entrega);
+  if (!nome || !destino) return false;
+
+  const cidadeDaNota = nomeSimples(cidadeNota);
+  const cidadeDaEntrega = nomeSimples(cidadeEntrega);
+  if (cidadeDaNota && cidadeDaEntrega && cidadeDaNota !== cidadeDaEntrega) return false;
+
+  const marca = (valor) => valor.replace(/\s+(LTDA|ME|EIRELI|S A|SA)$/g, '').trim();
+  const nomeMarcado = marca(nome);
+  const destinoMarcado = marca(destino);
+  const primeiroNome = nomeMarcado.split(' ')[0];
+  const primeiroDestino = destinoMarcado.split(' ')[0];
+  return primeiroNome.length >= 4 && primeiroNome === primeiroDestino;
+}
+
 /**
  * Venda a ordem sai em par: a venda (para quem comprou) e a remessa de número seguinte e mesmo
  * peso (para onde a carga vai). Vira uma nota só, com o número da venda, como no faturamento.
@@ -139,7 +156,19 @@ export function notasDasEntregas(pedidos, notas, cadastro, faturadas = new Set()
     let achados = [];
     for (const documento of documentos) {
       achados = daCarga
-        .map((pedido) => ({ pedido, entregas: pedido.entregas.filter((e) => documento && cnpjDe(e) === documento) }))
+        .map((pedido) => ({
+          pedido,
+          entregas: pedido.entregas.filter((e) => {
+            if (!documento) return false;
+            if (cnpjDe(e) === documento) return true;
+            return nomeDestinatarioCorresponde(
+              nota.destinatario,
+              e.name,
+              nota.cidade,
+              e.city,
+            );
+          }),
+        }))
         .filter((item) => item.entregas.length);
       if (achados.length) break;
     }

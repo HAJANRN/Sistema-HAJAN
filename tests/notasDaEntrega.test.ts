@@ -114,6 +114,23 @@ test('pelo nome, loja de outra cidade não serve', () => {
   assert.equal(notasDasEntregas([p], [nota(82, porNome[0].cnpj)], porNome).size, 0);
 });
 
+test('CNPJ divergente liga pela razão social curta e pela cidade', () => {
+  const cadastroLins = [
+    { codigo: '310744', nome: 'LINS COM. DIST. ALIMENTOS', cnpj: '40.796.153/0001-01', cidade: 'MOSSORÓ' },
+  ];
+  const p = pedido('2659', [entrega(1, 'LINS DIST FRIOS FORNECE FOODS', 'MOSSORÓ')], {
+    shipDate: '2026-12-10',
+    instrucao: '363.889',
+  });
+  const nf = nota(235069, '40796153000101', {
+    inst_filial: '363889',
+    emissao: '2026-12-10T14:22:13-03:00',
+    destinatario: 'LINS COMERCIAL DISTRIBUIDORA DE ALIMENTOS LTDA',
+    cidade: 'MOSSORO',
+  });
+  assert.deepEqual(numeros(notasDasEntregas([p], [nf], cadastroLins), '2659', 1), ['235069']);
+});
+
 test('número seguinte de outra carga não vira par de venda a ordem', () => {
   const p = pedido('1', [entrega(1, 'LOJA BETA', '222')]);
   const venda = nota(90, '99999999000199', { natureza: 'Venda de Prod.Estab Venda a Ordem' });
