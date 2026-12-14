@@ -1,12 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api } from '../../api';
 import type {
+  BaseEmissor,
   InstrucaoJbs,
   InstrucaoMontadaJbs,
   PedidoJbs,
   RecebidoJbs,
   SituacaoDriveInstrucoes,
 } from '../../emissor/tipos';
+import { LoteDeInstrucoes } from './LoteDeInstrucoes';
 import { Avisos, BotoesCarregar, CampoPdf, ContagemStatus, FaixaStatus, SeloStatus, TabelaPrevia } from './jbsComum';
 
 /** "PDF chegou 14:32" hoje; "PDF chegou 03/12 14:32" em outro dia. */
@@ -120,9 +122,14 @@ const idQuadro = (instrucao: string, instFilial: string) => `jbs-instrucao-${ins
 export function Instrucoes({
   onCarregar,
   versaoLista,
+  base,
+  onGerados,
 }: {
   onCarregar: (p: PedidoJbs, c: boolean) => void;
   versaoLista: number;
+  base: BaseEmissor;
+  /** Pedidos gerados em lote, sem passar pelo formulário. */
+  onGerados: (numeros: string[]) => void;
 }) {
   const [salvas, setSalvas] = useState<InstrucaoJbs[] | null>(null);
   const [foraDaLista, setForaDaLista] = useState<RecebidoJbs[]>([]);
@@ -215,6 +222,26 @@ export function Instrucoes({
     }
   };
 
+  /** Todos os PDFs que chegaram e ainda não viraram pedido, para o resumo em lote. */
+  const carregarTodos = async (lista: InstrucaoJbs[]) => {
+    setCarregando('todos');
+    setErroRecebido(null);
+    const lidas: Enviada[] = [];
+    const falhas: string[] = [];
+    for (const { recebido, instrucao, instFilial } of lista) {
+      if (!recebido) continue;
+      try {
+        const montado = await api.emissorJbsInstrucaoRecebida(recebido.driveId, instrucao, instFilial);
+        lidas.push({ arquivo: recebido.nome, montado });
+      } catch (cause) {
+        falhas.push(`${recebido.nome}: ${cause instanceof Error ? cause.message : 'não consegui carregar o PDF'}`);
+      }
+    }
+    juntar(lidas);
+    if (falhas.length) setErroRecebido(falhas.join(' · '));
+    setCarregando(null);
+  };
+
   const procurarAgora = async () => {
     setProcurando(true);
     setErroRecebido(null);
@@ -230,7 +257,8 @@ export function Instrucoes({
   };
 
   const pendentes = (salvas ?? []).filter((i) => i.status.tipo !== 'gerado').length;
-  const chegaram = (salvas ?? []).filter((i) => i.recebido && i.status.tipo !== 'gerado').length;
+  const comPdf = (salvas ?? []).filter((i) => i.recebido && i.status.tipo !== 'gerado');
+  const chegaram = comPdf.length;
 
   return (
     <div className="jbs-etapa">
@@ -250,6 +278,14 @@ export function Instrucoes({
           salvas && <p className="hint">Importe o relatório de pedidos JBS para montar a lista.</p>
         )}
       </details>
+
+      {chegaram > 1 && (
+        <div className="emissor-acoes">
+          <button type="button" className="btn ghost" disabled={carregando !== null} onClick={() => void carregarTodos(comPdf)}>
+            {carregando === 'todos' ? 'Carregando…' : `Carregar os ${chegaram} PDFs que chegaram`}
+          </button>
+        </div>
+      )}
 
       {drive?.configurado && (
         <div className="jbs-procurar">
@@ -305,6 +341,15 @@ export function Instrucoes({
           {texto}
         </p>
       ))}
+
+      <LoteDeInstrucoes
+        base={base}
+        montadas={enviadas.flatMap((e) => (e.montado ? [{ chave: chaveEnviada(e), montado: e.montado }] : []))}
+        onGerados={(numeros) => {
+          onGerados(numeros);
+          void carregarLista();
+        }}
+      />
 
       {enviadas.map((enviada) => {
         const { arquivo, montado, erro } = enviada;

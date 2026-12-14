@@ -1,8 +1,8 @@
 import { useState } from 'react';
 import { api, type EmissaoResultado } from '../../api';
-import { ehEsc } from '../../emissor/calculo';
 import { paraPayloadApi, pedidoDe } from '../../emissor/estado';
 import type { Estado } from '../../emissor/estado';
+import { problemasDoPedido } from '../../emissor/validacao';
 import { EmailCarro } from './EmailCarro';
 
 interface Props {
@@ -11,24 +11,6 @@ interface Props {
   onNovo: (numeroEmitido: string) => Promise<string | null>;
   /** Pedido gravado (novo ou substituído). */
   onGerado?: () => void;
-}
-
-function problemasDoPedido(estado: Estado): string[] {
-  const problemas: string[] = [];
-  if (!/^\d{1,10}$/.test(estado.dados.numero.trim())) problemas.push('número do pedido inválido');
-  if (!estado.dados.dataEmbarque || !estado.dados.dataEntrega) problemas.push('informe embarque e entrega');
-  estado.entregas.forEach((entrega, indice) => {
-    if (!entrega.cliente.trim()) problemas.push(`entrega ${indice + 1}: escolha o cliente`);
-    const esc = ehEsc(entrega.cliente) || ehEsc(entrega.destino);
-    if (esc && !(Number(entrega.pesoManual) > 0)) {
-      problemas.push(`entrega ${indice + 1}: informe o peso manual`);
-    }
-    if (!esc) {
-      if (entrega.produtos.every((p) => !p.codigo)) problemas.push(`entrega ${indice + 1}: escolha um produto`);
-      if (entrega.produtos.some((p) => !(p.qtd >= 1))) problemas.push(`entrega ${indice + 1}: quantidade mínima 1`);
-    }
-  });
-  return problemas;
 }
 
 export function GerarPedido({ estado, onNovo, onGerado }: Props) {

@@ -5,8 +5,13 @@ import { TYPE_CLASS, TYPE_SOURCE } from '../types';
 import { fmtDate } from '../utils';
 import { PERIODOS, limites, type Periodo } from '../periodo';
 import {
+  CAMPOS_ORDEM,
   TIPOS_EMITIDOS,
   agruparPorDia,
+  diaDaEmissao,
+  ordenarPedidos,
+  type CampoOrdem,
+  type Ordem,
   contarPorTipo,
   filtrarPedidos,
   resumoClientes,
@@ -15,7 +20,7 @@ import {
   type FiltroTipo,
 } from '../pedidos/emitidos';
 
-const COLUNAS = 5;
+const COLUNAS = 6;
 import { AcoesDoPedido } from './AcoesDoPedido';
 
 const plural = (total: number, singular: string, varios: string) => `${total} ${total === 1 ? singular : varios}`;
@@ -107,6 +112,7 @@ export function PedidosScreen() {
   const [ate, setAte] = useState(inicial.ate);
   const [busca, setBusca] = useState('');
   const [tipo, setTipo] = useState<FiltroTipo>('todos');
+  const [ordem, setOrdem] = useState<Ordem>({ campo: 'entrega', desc: true });
   const [aberto, setAberto] = useState<string | null>(null);
   const [lista, setLista] = useState<EmissorPedido[] | null>(null);
   const [erro, setErro] = useState<string | null>(null);
@@ -144,7 +150,12 @@ export function PedidosScreen() {
 
   const contagem = useMemo(() => contarPorTipo(lista ?? []), [lista]);
   const pedidos = useMemo(() => (lista ? filtrarPedidos(lista, { termo: busca, tipo }) : null), [lista, busca, tipo]);
-  const dias = useMemo(() => (pedidos ? agruparPorDia(pedidos) : []), [pedidos]);
+  // por número não há dia para agrupar: a lista sai corrida
+  const dias = useMemo(() => {
+    if (!pedidos) return [];
+    const emOrdem = ordenarPedidos(pedidos, ordem);
+    return ordem.campo === 'numero' ? [{ data: null, pedidos: emOrdem }] : agruparPorDia(emOrdem, ordem.campo);
+  }, [pedidos, ordem]);
 
   const resumo = useMemo(() => {
     if (!pedidos) return null;
@@ -250,6 +261,23 @@ export function PedidosScreen() {
               }}
             />
           </label>
+          <label className="periodo-jump">
+            <span>Ordenar por</span>
+            <select value={ordem.campo} onChange={(evento) => setOrdem({ ...ordem, campo: evento.target.value as CampoOrdem })}>
+              {CAMPOS_ORDEM.map(([campo, rotulo]) => (
+                <option key={campo} value={campo}>
+                  {rotulo}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="periodo-jump">
+            <span>Sentido</span>
+            <select value={ordem.desc ? 'desc' : 'asc'} onChange={(evento) => setOrdem({ ...ordem, desc: evento.target.value === 'desc' })}>
+              <option value="desc">{ordem.campo === 'numero' ? 'Maior primeiro' : 'Mais recente primeiro'}</option>
+              <option value="asc">{ordem.campo === 'numero' ? 'Menor primeiro' : 'Mais antigo primeiro'}</option>
+            </select>
+          </label>
           {filtrando && (
             <button type="button" className="limpar-filtros" onClick={limparFiltros}>
               Limpar filtros
@@ -293,6 +321,7 @@ export function PedidosScreen() {
               <tr>
                 <th>Pedido</th>
                 <th>Unidade</th>
+                <th>Emissão</th>
                 <th>Embarque</th>
                 <th>Destinos</th>
                 <th>Clientes</th>
@@ -302,7 +331,11 @@ export function PedidosScreen() {
               <tbody key={dia.data ?? 'sem-data'}>
                 <tr className="emitidos-dia">
                   <th colSpan={COLUNAS} scope="rowgroup">
-                    <span className="emitidos-dia-data">{rotuloDia(dia.data)}</span>
+                    <span className="emitidos-dia-data">
+                      {ordem.campo === 'numero'
+                        ? 'Por número'
+                        : `${ordem.campo === 'emissao' ? 'Emitidos em ' : ordem.campo === 'embarque' ? 'Embarque ' : ''}${rotuloDia(dia.data, 'Sem data')}`}
+                    </span>
                     <span className="emitidos-dia-total">{plural(dia.pedidos.length, 'pedido', 'pedidos')}</span>
                   </th>
                 </tr>
@@ -336,6 +369,7 @@ export function PedidosScreen() {
                           <TipoPill categoria={pedido.tipo} />
                         </td>
                         <td className="pedido-unidade">{pedido.unidade || '—'}</td>
+                        <td className="pedido-data">{fmtDate(diaDaEmissao(pedido.criadoEm)) || '—'}</td>
                         <td className="pedido-data">{fmtDate(pedido.embarque) || '—'}</td>
                         <td className="pedido-destinos">{pedido.destinos}</td>
                         <td className="pedidos-clientes">

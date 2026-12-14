@@ -1051,3 +1051,8 @@ small.jbs-final { display: block; color: var(--muted); }
 /* ESC leva o nome do cliente: quebra linha em vez de cortar */
 .order-card .mini-deliveries li.sem-controle .mini-name { white-space: normal; overflow: visible; }
 .order-card .mini-deliveries li.sem-controle .mini-client { overflow: visible; }
+
+/* Caixaria: resumo para gerar vários pedidos */
+.jbs-lote-numero { width: 84px; }
+.jbs-lote-situacao small { display: block; color: var(--muted); }
+.jbs-lote-situacao .erro { color: var(--red, #b91c1c); }

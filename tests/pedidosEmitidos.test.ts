@@ -4,6 +4,8 @@ import {
   agruparPorDia,
   contarPorTipo,
   filtrarPedidos,
+  ordenarPedidos,
+  type CampoOrdem,
   resumoClientes,
   rotuloDia,
   tipoDoPedido,
@@ -80,4 +82,16 @@ test('clientes resumidos: mostra os primeiros e conta o resto', () => {
   assert.deepEqual(resumoClientes(['A']), { visiveis: ['A'], restantes: 0 });
   assert.deepEqual(resumoClientes(['A', 'B', 'C', 'D']), { visiveis: ['A'], restantes: 3 });
   assert.deepEqual(resumoClientes(['A', 'B', 'C'], 2), { visiveis: ['A', 'B'], restantes: 1 });
+});
+
+test('ordena os pedidos por emissão, entrega, embarque ou número', () => {
+  const p = (numero: string, criadoEm: string, entrega: string, embarque: string) => ({ numero, tipo: 'CXS', unidade: '', clientes: [], criadoEm, entrega, embarque });
+  const lista = [p('10', '2026-12-01T12:00:00', '2026-12-09', '2026-12-05'), p('9', '2026-12-03T12:00:00', '2026-12-07', '2026-12-06'), p('11', '2026-12-02T12:00:00', '2026-12-08', '2026-12-04')];
+  const numeros = (campo: CampoOrdem, desc: boolean) => ordenarPedidos(lista, { campo, desc }).map((x) => x.numero);
+  assert.deepEqual(numeros('emissao', true), ['9', '11', '10']);
+  assert.deepEqual(numeros('emissao', false), ['10', '11', '9']);
+  assert.deepEqual(numeros('entrega', true), ['10', '11', '9']);
+  assert.deepEqual(numeros('embarque', true), ['9', '10', '11']);
+  assert.deepEqual(numeros('numero', false), ['9', '10', '11']);
+  assert.deepEqual(agruparPorDia(ordenarPedidos(lista, { campo: 'emissao', desc: true }), 'emissao').map((g) => g.data), ['2026-12-03', '2026-12-02', '2026-12-01']);
 });

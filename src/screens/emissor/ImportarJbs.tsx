@@ -30,10 +30,12 @@ interface Props {
   /** Sobe a cada pedido gerado: o relatório é relido para a situação dos grupos ficar em dia. */
   pedidosGerados: number;
   onCarregado: (mensagem: string) => void;
+  /** Pedidos gerados em lote na aba de instruções. */
+  onGerados: (numeros: string[]) => void;
 }
 
 /** As abas da Caixaria que vêm dos PDFs da JBS. Ficam montadas: trocar de aba não perde nada. */
-export function ImportarJbs({ aba, dispatch, base, memoria, pedidosGerados, onCarregado }: Props) {
+export function ImportarJbs({ aba, dispatch, base, memoria, pedidosGerados, onCarregado, onGerados }: Props) {
   const [relatorio, setRelatorio] = useState<RelatorioJbs | null>(null);
   const [arquivo, setArquivo] = useState('');
   // muda a cada leitura: o grupo aberto volta a pedir a confirmação
@@ -155,7 +157,7 @@ export function ImportarJbs({ aba, dispatch, base, memoria, pedidosGerados, onCa
       </section>
 
       <section className="card emissor-jbs" hidden={aba !== 'instrucoes'}>
-        <Instrucoes onCarregar={carregar} versaoLista={versaoLista} />
+        <Instrucoes onCarregar={carregar} versaoLista={versaoLista} base={base} onGerados={onGerados} />
       </section>
     </>
   );

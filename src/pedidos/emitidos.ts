@@ -12,6 +12,8 @@ type PedidoListado = {
   tipo: string;
   unidade: string;
   entrega: string | null;
+  embarque?: string | null;
+  criadoEm?: string | null;
   clientes: string[];
   paradas?: ParadaEmitida[];
 };
@@ -51,11 +53,51 @@ export function filtrarPedidos<T extends PedidoListado>(
   );
 }
 
-/** Agrupa pela data de entrega na ordem em que a lista chegou; pedidos sem data ficam num grupo no fim. */
-export function agruparPorDia<T extends PedidoListado>(pedidos: T[]): { data: string | null; pedidos: T[] }[] {
+export type CampoOrdem = 'entrega' | 'emissao' | 'embarque' | 'numero';
+export type Ordem = { campo: CampoOrdem; desc: boolean };
+
+export const CAMPOS_ORDEM: [CampoOrdem, string][] = [
+  ['entrega', 'Data de entrega'],
+  ['emissao', 'Data de emissão'],
+  ['embarque', 'Data de embarque'],
+  ['numero', 'Número do pedido'],
+];
+
+/** Dia (AAAA-MM-DD, no fuso de quem olha) em que o pedido foi gerado. */
+export function diaDaEmissao(criadoEm: string | null | undefined): string | null {
+  if (!criadoEm) return null;
+  const data = new Date(criadoEm);
+  return Number.isNaN(data.getTime()) ? null : data.toLocaleDateString('sv-SE');
+}
+
+const valorDe = (pedido: PedidoListado, campo: CampoOrdem): string => {
+  if (campo === 'emissao') return pedido.criadoEm ? new Date(pedido.criadoEm).toISOString() : '';
+  if (campo === 'embarque') return pedido.embarque ?? '';
+  if (campo === 'entrega') return pedido.entrega ?? '';
+  return '';
+};
+
+/** Lista nova na ordem pedida; no empate vale o número, e sem data vai para o fim. */
+export function ordenarPedidos<T extends PedidoListado>(pedidos: T[], { campo, desc }: Ordem): T[] {
+  const sinal = desc ? -1 : 1;
+  return [...pedidos].sort((a, b) => {
+    const [x, y] = [valorDe(a, campo), valorDe(b, campo)];
+    if (x !== y) {
+      if (!x || !y) return x ? -1 : 1;
+      return x < y ? -sinal : sinal;
+    }
+    return (Number(a.numero) - Number(b.numero)) * sinal;
+  });
+}
+
+/** Agrupa pelo dia do campo, na ordem em que a lista chegou; pedidos sem data ficam num grupo no fim. */
+export function agruparPorDia<T extends PedidoListado>(
+  pedidos: T[],
+  campo: Exclude<CampoOrdem, 'numero'> = 'entrega',
+): { data: string | null; pedidos: T[] }[] {
   const grupos = new Map<string | null, T[]>();
   for (const pedido of pedidos) {
-    const data = pedido.entrega || null;
+    const data = (campo === 'emissao' ? diaDaEmissao(pedido.criadoEm) : pedido[campo]) || null;
     grupos.set(data, [...(grupos.get(data) ?? []), pedido]);
   }
   const comData = [...grupos].filter(([data]) => data !== null);
@@ -68,8 +110,8 @@ export function agruparPorDia<T extends PedidoListado>(pedidos: T[]): { data: st
 
 const DIAS = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
 
-export function rotuloDia(iso: string | null): string {
-  if (!iso) return 'Sem data de entrega';
+export function rotuloDia(iso: string | null, semData = 'Sem data de entrega'): string {
+  if (!iso) return semData;
   const [ano, mes, dia] = iso.split('-').map(Number);
   const semana = DIAS[new Date(ano, mes - 1, dia).getDay()];
   return `${semana}, ${String(dia).padStart(2, '0')}/${String(mes).padStart(2, '0')}`;

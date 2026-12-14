@@ -215,6 +215,23 @@ function Formulario({
     onMontagemAplicada?.();
   }, [montagem, base, estado.dados, onMontagemAplicada]);
 
+  // o formulário pode estar sugerindo um número que o lote acabou de usar
+  const aposLote = useCallback(
+    async (numeros: string[]) => {
+      setPedidosGerados((n) => n + 1);
+      if (!numeros.map(Number).includes(Number(estadoAtual.current.dados.numero))) return;
+      try {
+        const nova = await api.emissorBase();
+        const livre = String(Math.max(Number(nova.proximoNumero) || 0, ...numeros.map((n) => Number(n) + 1)));
+        onBase({ ...nova, proximoNumero: livre });
+        dispatch({ tipo: 'campo', campo: 'numero', valor: livre });
+      } catch {
+        dispatch({ tipo: 'aviso', texto: 'Confira o número do pedido digitado: ele já foi usado no lote.' });
+      }
+    },
+    [onBase],
+  );
+
   return (
     <section className="emissor-screen">
       <header className="emissor-cabecalho">
@@ -259,6 +276,7 @@ function Formulario({
             base={base}
             memoria={memoria}
             pedidosGerados={pedidosGerados}
+            onGerados={(numeros) => void aposLote(numeros)}
             onCarregado={(mensagem) => {
               setCarregado(mensagem);
               setAba('digitar');
