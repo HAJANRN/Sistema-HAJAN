@@ -76,7 +76,7 @@ export function EntregasDoCartao({ order, product, productName }: Props) {
         return (
         <li
           key={delivery.seq}
-          className={isEscDelivery(order, delivery.name) ? 'sem-controle' : ''}
+          className={!noGrupo && isEscDelivery(order, delivery.name) ? 'sem-controle' : ''}
           title={[delivery.name, delivery.city, STATUS_LABEL[delivery.status]].filter(Boolean).join(' · ')}
         >
           <span className={`dot ${delivery.status}`} aria-hidden="true" />
@@ -116,6 +116,9 @@ export function EntregasDoCartao({ order, product, productName }: Props) {
     const temProduto = Boolean(product && entregas.some((e) => deliveryHasProduct(e, product)));
     const aberto = abertos[chave] ?? temProduto;
     const anomalias = entregas.filter((e) => e.reason).length;
+    const agendadas = entregas.filter((e) => e.scheduledAt).length;
+    const revendas = entregas.filter((e) => e.resale === true).length;
+    const lombadores = entregas.filter((e) => e.lombador === true).length;
     // sem faturamento, a nota do Drive vale para todas as entregas do cliente: mostra uma vez só
     const chaveDasNotas = (e: Delivery) => invoicesForDelivery(order, e).map((n) => `${n.number}-${n.series}`).join();
     const notasIguais = entregas.every((e) => chaveDasNotas(e) === chaveDasNotas(entregas[0]));
@@ -136,9 +139,12 @@ export function EntregasDoCartao({ order, product, productName }: Props) {
         </button>
         <span className="mini-itens">{resumoDosItens(entregas)}</span>
         {(!aberto || notasIguais) && botoesDeNota(entregas)}
-        {!aberto && anomalias > 0 && (
+        {!aberto && (anomalias > 0 || agendadas > 0 || revendas > 0 || lombadores > 0) && (
           <span className="mini-flags">
-            <em className="flag recusa">{anomalias} anomalia{anomalias === 1 ? '' : 's'}</em>
+            {agendadas > 0 && <em className="flag agenda">{agendadas} agendada{agendadas === 1 ? '' : 's'}</em>}
+            {anomalias > 0 && <em className="flag recusa">{anomalias} anomalia{anomalias === 1 ? '' : 's'}</em>}
+            {revendas > 0 && <em className="flag revenda">{revendas} revenda{revendas === 1 ? '' : 's'}</em>}
+            {lombadores > 0 && <em className="flag lombador">lombador</em>}
           </span>
         )}
         {aberto && <ul>{entregas.map((e) => linha(e, true, notasIguais))}</ul>}
