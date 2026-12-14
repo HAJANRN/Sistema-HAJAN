@@ -94,7 +94,11 @@ export function renumerarTransporte(db, numero, novo) {
  * passou a haver algo deste número (só então as cargas precisam ser recalculadas).
  */
 export function gravarTransporteDoPedido(db, clone) {
-  const apagou = esquecerTransporte(db, clone.numero);
+  preparar(db);
+  // sai só o que um pedido gerado gravou: o que veio do PDF de instrução fica
+  const apagou = db
+    .prepare("DELETE FROM transporte_instrucao WHERE numero = ? AND json_extract(dados, '$.doPedido')")
+    .run(String(clone.numero)).changes > 0;
   if (clone.importado) return apagou;
   const dados = juntarCampos(
     (clone.entregas ?? []).map((e) => ({
@@ -107,12 +111,12 @@ export function gravarTransporteDoPedido(db, clone) {
   if (!CAMPOS.some((campo) => dados[campo].length)) return apagou;
   const numero = String(clone.numero);
   const sigla = nome(String(clone.unidade ?? '').split(' - ')[0]);
-  db.prepare('INSERT INTO transporte_instrucao (numero, sigla, dados) VALUES (?, ?, ?)').run(
+  const { changes } = db.prepare('INSERT OR IGNORE INTO transporte_instrucao (numero, sigla, dados) VALUES (?, ?, ?)').run(
     numero,
     sigla,
     JSON.stringify({ numero, sigla, doPedido: true, ...dados }),
   );
-  return true;
+  return apagou || changes > 0;
 }
 
 const temTabela = (db, nome) => Boolean(db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?").get(nome));

@@ -111,3 +111,18 @@ test('carga de planilha com o mesmo número e outra unidade não recebe os dados
   refreshAutoFields();
   assert.deepEqual([carga('9910009').plates, carga('9910009').branch_instruction], [null, null]);
 });
+
+test('gerar de novo não apaga o que veio do PDF de instrução', async () => {
+  await gerar('9910010', { jbs: null });
+  gravar()
+    .prepare('INSERT INTO transporte_instrucao (numero, sigla, dados) VALUES (?, ?, ?)')
+    .run('9910010', 'MRB', JSON.stringify({
+      numero: '9910010', sigla: 'MRB', instFiliais: ['500999'], placas: ['DDD4D44'], motoristas: [], transportadoras: [],
+    }));
+  refreshAutoFields();
+  await gerar('9910010', { jbs: null });
+  assert.equal(carga('9910010').plates, 'DDD4D44');
+  await gerar('9910010');
+  assert.equal(carga('9910010').plates, 'DDD4D44');
+  assert.equal(dados('9910010').length, 1);
+});
