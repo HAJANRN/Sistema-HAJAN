@@ -1,7 +1,9 @@
 import express from 'express';
 import { papel, usuarioDaSessao } from './acesso.js';
+import { avisarFaturados } from './avisoFaturamento.js';
 import { gravar } from './emissorBanco.js';
-import { listarNotificacoes, marcarLidas, prepararNotificacoes } from './notificacoes.js';
+import { criarNotificacao, listarNotificacoes, marcarLidas, prepararNotificacoes } from './notificacoes.js';
+import { listOrders } from './store.js';
 
 export const router = express.Router();
 
@@ -15,8 +17,27 @@ const leitorDe = (req) => {
   return id === null ? 'admin' : `u-${id}`;
 };
 
+/** O sino é consultado a cada minuto por aparelho; a conferência do faturamento, bem menos. */
+const INTERVALO_FATURADOS = 2 * 60_000;
+const DIAS_CONFERIDOS = 30;
+let ultimaConferencia = 0;
+
+function conferirFaturados() {
+  if (Date.now() - ultimaConferencia < INTERVALO_FATURADOS) return;
+  ultimaConferencia = Date.now();
+  try {
+    const from = new Date(Date.now() - DIAS_CONFERIDOS * 86_400_000).toISOString().slice(0, 10);
+    const db = bancoNotificacoes();
+    avisarFaturados(db, listOrders({ from }), (dados) => criarNotificacao(db, dados));
+  } catch (erro) {
+    // o sino continua respondendo mesmo se a conferência falhar
+    console.error('aviso de faturamento:', erro);
+  }
+}
+
 router.get('/', (req, res) => {
   try {
+    conferirFaturados();
     res.json(listarNotificacoes(bancoNotificacoes(), { papel: papel(req), leitor: leitorDe(req) }));
   } catch (erro) {
     console.error('notificações:', erro);
