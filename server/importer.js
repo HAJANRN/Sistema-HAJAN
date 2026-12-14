@@ -20,7 +20,7 @@ import {
   upsertOrder,
 } from './store.js';
 import { ajusteDoArquivo } from './gestaoCargas.js';
-import { atualizadaPeloSite, entregarParaPlanilha } from './cargaDoPedido.js';
+import { atualizadaPeloSite, devolverCartao, entregarParaPlanilha } from './cargaDoPedido.js';
 import { gravar } from './emissorBanco.js';
 
 const hojeISO = () => new Date().toLocaleDateString('sv-SE');
@@ -120,6 +120,7 @@ export async function ingestFile(file, kind, { force = false } = {}) {
       recordFile({ path: file, kind, mtime, size });
       return 'skipped';
     }
+    devolverCartao(gravar(), parsed.id, path.basename(file));
     entregarParaPlanilha(gravar(), parsed);
     const result = upsertOrder(parsed, { file: path.basename(file), mtime });
     if (result.action === 'created') {

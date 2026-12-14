@@ -140,6 +140,15 @@ function atualizarCartao(db, cartao, carga) {
   }
 }
 
+/** Planilha alterada retoma o cartão: os pesos escritos pelo site saem para os dela entrarem. */
+export function devolverCartao(db, id, arquivo) {
+  if (!temCargas(db)) return;
+  const { changes } = db
+    .prepare('UPDATE orders SET site_sobre_mtime = NULL WHERE id = ? AND source_file = ? AND site_sobre_mtime IS NOT NULL')
+    .run(id, arquivo);
+  if (changes) db.prepare('UPDATE deliveries SET weight_kg = NULL WHERE order_id = ?').run(id);
+}
+
 /** O site atualizou este cartão e a planilha (ou o PDF) do S: não mudou desde então. */
 export function atualizadaPeloSite(db, id, mtime = null) {
   if (!temCargas(db)) return false;

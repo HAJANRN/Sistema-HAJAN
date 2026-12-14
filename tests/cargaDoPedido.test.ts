@@ -144,6 +144,8 @@ test('substituir o pedido no site atualiza o cartão da planilha, sem trocar o c
   maisNovo(arquivo);
   await ingestFile(arquivo, 'xlsx');
   assert.deepEqual(nomes('pcs-55014-r1-mrb'), ['NOME DA PLANILHA']);
+  // com os pesos dela, não os que o site tinha escrito
+  assert.notEqual(entregas('pcs-55014-r1-mrb')[0].weight_kg, 150);
 });
 
 test('só o cartão da mesma unidade e época muda; os outros ficam', async () => {
