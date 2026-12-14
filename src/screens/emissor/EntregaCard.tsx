@@ -122,6 +122,14 @@ export function EntregaCard({ entrega, indice, total, base, dispatch, onCadastro
         </div>
       </header>
 
+      {esc && (entrega.jbs?.cliente_jbs || entrega.jbs?.cidade) && (
+        <p className="jbs-final">
+          Cliente final:{' '}
+          <strong>{entrega.jbs.cliente_jbs || 'não informado'}</strong>
+          {entrega.jbs.cidade && ` · ${[entrega.jbs.cidade, entrega.jbs.uf].filter(Boolean).join(' - ')}`}
+        </p>
+      )}
+
       <div className="emissor-grade">
         <label>
           <span>Cliente de faturamento</span>

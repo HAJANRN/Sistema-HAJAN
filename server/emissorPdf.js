@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import PDFDocument from 'pdfkit';
 import { ROOT } from './config.js';
-import { dataBr, dataBrCurta, ehEsc } from './emissorRegras.js';
+import { clienteFinalEsc, dataBr, dataBrCurta, ehEsc } from './emissorRegras.js';
 
 const MM = 72 / 25.4;
 const MARGEM = 10 * MM;
@@ -208,7 +208,11 @@ function desenhar(doc, pedido, contexto) {
       .fontSize(8)
       .text(`Cliente: ${nomeComCnpj(item.cliente, dados)}`, MARGEM, doc.y + 1, { width: LARGURA_UTIL });
 
-    const localizacao = [texto(dados.cidade), texto(dados.uf)].filter(Boolean).join(' - ');
+    // entrega de outro representante: quem recebe e onde vêm do PDF da JBS
+    const final = clienteFinalEsc(item);
+    if (final?.nome) doc.text(`Cliente final: ${final.nome}`, MARGEM, doc.y + 1, { width: LARGURA_UTIL });
+
+    const localizacao = localDe(final?.cidade ? final : dados);
     if (localizacao) {
       doc.text(`Cidade: ${localizacao}`, MARGEM, doc.y + 1, { width: LARGURA_UTIL });
     }

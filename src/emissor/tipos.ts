@@ -144,6 +144,9 @@ export interface LinhaJbs {
   pedidoJbs: string;
   operacao: number | null;
   representante: string;
+  /** Só nas entregas de outro representante (ESC): quem recebe e a cidade, do PDF da JBS. */
+  clienteFinal?: string;
+  cidadeFinal?: string;
   cliente: string;
   destino: string;
   itens: string;

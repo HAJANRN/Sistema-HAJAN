@@ -6,6 +6,7 @@
  * cadastro = { clientes: [{codigo, nome, prazo}], produtos: [{codigo, descricao, unidade,
  * peso, categoria}], unidades: [{sigla, nome, rotulo}] }
  */
+import { clienteFinalEsc } from './emissorRegras.js';
 import { agruparPedidos, ordemEscala, prazoTexto } from './parsers/pedidoJbs.js';
 
 export const REPRESENTANTE_HAJAN = '1677169';
@@ -291,7 +292,9 @@ function pesoDaEntrega(entrega) {
 }
 
 function linhaPrevia(posicao, pedido, carga, entrega) {
+  const final = clienteFinalEsc(entrega);
   return {
+    ...(final ? { clienteFinal: final.nome, cidadeFinal: [final.cidade, final.uf].filter(Boolean).join(' - ') } : {}),
     entrega: String(posicao).padStart(2, '0'),
     escala: carga?.escala || '',
     pedidoJbs: pedido.numero,

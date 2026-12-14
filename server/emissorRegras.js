@@ -4,6 +4,23 @@ export function ehEsc(texto) {
   return /^ESC(\s|$)/i.test(String(texto ?? '').trim());
 }
 
+/**
+ * Quem recebe a entrega de outro representante (ESC): nome e cidade que vieram do PDF da JBS,
+ * já que o cadastro do ESC não os tem. Aceita a entrega com `jbs` ou no formato do clone.
+ */
+export function clienteFinalEsc(entrega) {
+  if (!ehEsc(entrega?.cliente) && !ehEsc(entrega?.destino)) return null;
+  const origem = entrega.jbs ?? entrega;
+  const [nome, cidade, uf] = [origem.cliente_jbs, origem.cidade, origem.uf].map((v) => String(v ?? '').trim());
+  return nome || cidade ? { nome, cidade, uf } : null;
+}
+
+/** "ESC … · NOME DO CLIENTE": continua começando por ESC, que é como as telas sabem que não é nosso. */
+export function nomeComClienteFinal(esc, final) {
+  const nome = String(final?.nome ?? '').replace(/\s*\(\d+\)\s*$/, '');
+  return nome ? `${esc} · ${nome}` : esc;
+}
+
 export function categoriaDoProduto(categoria) {
   const texto = String(categoria ?? '').trim().toUpperCase();
   return CATEGORIAS.includes(texto) ? texto : '';
@@ -71,13 +88,14 @@ export function linhasHistorico(entregas, clientesPorNome, categoria) {
       const esc = ehEsc(cliente) || ehEsc(entrega.destino);
       const destinoBruto = String(entrega.destino ?? '').trim() || cliente;
       const destino = esc ? destinoBruto.replace(/\s*\(0\)\s*$/, '').trim() : destinoBruto;
-      const clienteLinha = esc ? destino : cliente;
+      const final = clienteFinalEsc(entrega);
+      const clienteLinha = esc ? nomeComClienteFinal(destino, final) : cliente;
       const dados = clientesPorNome.get(esc ? destinoBruto : cliente) ?? clientesPorNome.get(destino);
       return {
         indice: indice + 1,
         destino,
         cliente: clienteLinha,
-        localizacao: dados ? `${dados.cidade}-${dados.uf}` : '',
+        localizacao: final?.cidade ? `${final.cidade}-${final.uf}` : dados ? `${dados.cidade}-${dados.uf}` : '',
       };
     });
 }

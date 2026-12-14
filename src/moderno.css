@@ -1043,3 +1043,11 @@
   .cx-dois { grid-template-columns: minmax(0, 1fr); }
   .cx-lista { max-height: 320px; }
 }
+
+/* cliente e cidade das entregas de outro representante */
+.jbs-final { margin: 0; }
+small.jbs-final { display: block; color: var(--muted); }
+
+/* ESC leva o nome do cliente: quebra linha em vez de cortar */
+.order-card .mini-deliveries li.sem-controle .mini-name { white-space: normal; overflow: visible; }
+.order-card .mini-deliveries li.sem-controle .mini-client { overflow: visible; }

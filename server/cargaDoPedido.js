@@ -4,7 +4,7 @@
  * entregas). Só essas cargas acompanham substituir, renumerar e excluir do Histórico.
  */
 import { avisarAgendamento } from './avisoAgendamento.js';
-import { ehEsc } from './emissorRegras.js';
+import { clienteFinalEsc, ehEsc, nomeComClienteFinal } from './emissorRegras.js';
 import { ajusteDoArquivo, esquecerExclusao, moverCarga } from './gestaoCargas.js';
 import { criarNotificacao } from './notificacoes.js';
 import { bancoNotificacoes } from './notificacoesRoutes.js';
@@ -67,6 +67,7 @@ export function cargasDoPedido(clone, { categorias, clientes }) {
     const esc = ehEsc(e.cliente) || ehEsc(e.destino);
     const local = String(e.destino ?? '').trim() || String(e.cliente ?? '').trim();
     const dados = clientes.get(local) ?? clientes.get(e.cliente);
+    const final = clienteFinalEsc(e);
     const produtos = (e.produtos ?? []).map((p) => produtoDoClone(p, categorias));
     const grupos = new Map();
     for (const produto of produtos) {
@@ -78,9 +79,9 @@ export function cargasDoPedido(clone, { categorias, clientes }) {
       const kg = itens.reduce((soma, i) => soma + (i.kg ?? 0), 0);
       const linha = {
         seq: indice + 1,
-        name: semCodigo(local),
-        city: dados?.cidade ?? '',
-        uf: dados?.uf ?? '',
+        name: nomeComClienteFinal(semCodigo(local), final),
+        city: final?.cidade || (dados?.cidade === 'CIDADE' ? '' : (dados?.cidade ?? '')),
+        uf: final?.cidade ? final.uf : (dados?.uf ?? ''),
         weightKg: (esc && Number(e.peso_manual)) || kg || null,
         items: itens.map((i) => ({ code: i.codigo, name: i.nome, kg: i.kg, boxes: i.caixas })),
       };
