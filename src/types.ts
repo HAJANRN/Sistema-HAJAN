@@ -785,13 +785,23 @@ const invoiceAssignments = (order: Order) => {
 };
 
 /** Notas da entrega, na ordem em que o cliente aparece no pedido. */
+/** O casamento nota × entrega é caro e vale para o pedido inteiro: uma vez por objeto de pedido. */
+const assignmentsCache = new WeakMap<Order, number[]>();
+const assignmentsOf = (order: Order) => {
+  const cached = assignmentsCache.get(order);
+  if (cached) return cached;
+  const assigned = invoiceAssignments(order);
+  assignmentsCache.set(order, assigned);
+  return assigned;
+};
+
 export const invoicesForDelivery = (order: Order, delivery: Delivery): BillingInvoice[] => {
   const invoices = order.billing?.invoices ?? [];
   // sem faturamento ainda: as notas do Drive que o servidor ligou pelo CNPJ
   if (!invoices.length) return delivery.notasDrive ?? [];
   const index = order.deliveries.findIndex((item) => item.seq === delivery.seq);
   if (index < 0) return [];
-  const assigned = invoiceAssignments(order);
+  const assigned = assignmentsOf(order);
   return invoices.filter((_, position) => assigned[position] === index);
 };
 
