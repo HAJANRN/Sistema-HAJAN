@@ -218,6 +218,14 @@ test('exclusão antiga de um número repetido não impede o pedido de hoje', asy
   assert.deepEqual(cargasDe(55033), ['pcs-55033-r0-mrb']);
 });
 
+test('substituir o pedido continua atualizando o cartão do site renumerado em Cargas', async () => {
+  await gerar('55034');
+  cargas.renumerarCarga('pcs-55034-r0-mrb', '55035');
+  await substituir('55034', comQtd(150));
+  assert.deepEqual(cargasDe(55034), []);
+  assert.equal(entregas('pcs-55035-r0-mrb')[0].weight_kg, 150);
+});
+
 test('entrega sem peso não apaga o total do cartão', async () => {
   await comPlanilha('55023');
   sql('UPDATE orders SET total_kg = 999 WHERE number = 55023');

@@ -219,7 +219,7 @@ export function sincronizarCargas(db, clone, { somenteNovas = false, pedidoNovo 
     const alvo = ajusteDoArquivo(carga);
     if (!alvo) continue;
     // o cartão da planilha excluído ou renumerado em Cargas não volta como cartão novo
-    if (!anterior && !pedidoNovo && mexidaEmCargas(carga, mesAntes(carga.deliveryDate))) continue;
+    if (alvo === carga && !anterior && !pedidoNovo && mexidaEmCargas(carga, mesAntes(carga.deliveryDate))) continue;
     // renumerada em Cargas: o ajuste aponta para a carga com o número novo
     if (alvo.number !== carga.number && somenteNovas) continue;
     if (anterior && anterior.id !== alvo.id) moverCarga(db, anterior.id, alvo.id, alvo.number);
