@@ -131,7 +131,7 @@ export function OrderDetail({ orderId, onBack, onVerCarreta }: Props) {
 
         <OrderFields order={order} />
         {isCaixaria && <BotaoEmailAtraso order={order} />}
-        {order.type === 'CHQ' && <BotaoEmailProrrogacao order={order} />}
+        {(order.type === 'CHQ' || order.type === 'SPG') && <BotaoEmailProrrogacao order={order} />}
         <OrderHistory order={order} />
 
         <div className="detail-progress">

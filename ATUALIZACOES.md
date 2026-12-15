@@ -2,6 +2,12 @@
 
 Registro das alterações do sistema, uma entrada por atualização publicada. Entradas mais recentes no topo.
 
+## 2026-12-15 — E-mail de prorrogação também nos pedidos SPG
+
+**Tipo:** melhoria
+
+- O botão "E-mail de prorrogação" agora aparece também na tela dos pedidos SPG, não só nos de charque. O texto do e-mail mostra o tipo do pedido (SPG) e o campo "Unidade do pedido" continua editável.
+
 ## 2026-12-15 — Segurança: segunda fase
 
 **Tipo:** segurança
