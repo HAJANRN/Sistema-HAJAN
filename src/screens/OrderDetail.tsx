@@ -7,6 +7,7 @@ import { db } from '../db';
 import { linkDanfe, usePdfsDrive } from './NotasDrive';
 import { OrderHistory } from './OrderHistory';
 import { BotaoEmailAtraso } from './EmailAtraso';
+import { BotaoChamadoProrrogacao } from './ChamadoProrrogacao';
 import { BotaoEmailProrrogacao } from './EmailProrrogacao';
 import {
   deleteAnomalyFile,
@@ -132,6 +133,7 @@ export function OrderDetail({ orderId, onBack, onVerCarreta }: Props) {
         <OrderFields order={order} />
         {isCaixaria && <BotaoEmailAtraso order={order} />}
         {(order.type === 'CHQ' || order.type === 'SPG') && <BotaoEmailProrrogacao order={order} />}
+        {(order.type === 'CHQ' || order.type === 'SPG') && <BotaoChamadoProrrogacao order={order} />}
         <OrderHistory order={order} />
 
         <div className="detail-progress">

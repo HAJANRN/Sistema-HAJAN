@@ -14,6 +14,9 @@ import type {
   Order,
   OrderPatch,
   Papel,
+  DadosFormulario,
+  NovaProrrogacao,
+  Prorrogacao,
 } from './types';
 import type {
   BaseEmissor,
@@ -293,6 +296,29 @@ async function requestPlanilha<T>(path: string, arquivo: File): Promise<T> {
     signal: AbortSignal.timeout(UPLOAD_TIMEOUT_MS),
   });
   return lerResposta<T>(response);
+}
+
+/** Nome do anexo no Content-Disposition (`filename*=UTF-8''...`), com reserva para um nome fixo. */
+function nomeDoAnexo(response: Response): string {
+  const cabecalho = response.headers.get('content-disposition') ?? '';
+  const utf8 = /filename\*=UTF-8''([^;]+)/i.exec(cabecalho)?.[1];
+  try {
+    return utf8 ? decodeURIComponent(utf8) : 'formulario-prorrogacao.xlsx';
+  } catch {
+    return 'formulario-prorrogacao.xlsx';
+  }
+}
+
+/** Formulário preenchido: o servidor devolve a planilha pronta (não JSON). */
+async function requestFormulario(dados: DadosFormulario): Promise<{ blob: Blob; nome: string }> {
+  const response = await fetch('/api/prorrogacoes/formulario', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(dados),
+    signal: AbortSignal.timeout(TIMEOUT_MS),
+  });
+  if (!response.ok) return lerResposta<never>(response);
+  return { blob: await response.blob(), nome: nomeDoAnexo(response) };
 }
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
@@ -742,6 +768,22 @@ export const api = {
     request<{ acrescentados: Record<string, number>; resumo: Record<string, number> }>('/api/cadastros/importar', {
       method: 'POST',
     }),
+  prorrogacoesDoPedido: (tipo: string, numero: string | number, rota: string) =>
+    request<{ itens: Prorrogacao[] }>(`/api/prorrogacoes?${new URLSearchParams({ tipo, numero: String(numero), rota })}`),
+  registrarProrrogacao: (dados: NovaProrrogacao) =>
+    request<Prorrogacao>('/api/prorrogacoes', { method: 'POST', body: JSON.stringify(dados) }),
+  marcarProrrogacaoRespondida: (id: number) => request<Prorrogacao>(`/api/prorrogacoes/${id}/respondida`, { method: 'POST' }),
+  cancelarProrrogacao: (id: number) => request<Prorrogacao>(`/api/prorrogacoes/${id}/cancelar`, { method: 'POST' }),
+  estadoModeloFormulario: () => request<{ existe: boolean; podeEnviar: boolean }>('/api/prorrogacoes/formulario/modelo'),
+  enviarModeloFormulario: (arquivo: File) =>
+    request<{ existe: boolean }>('/api/prorrogacoes/formulario/modelo', {
+      method: 'PUT',
+      body: arquivo,
+      headers: { 'Content-Type': 'application/octet-stream' },
+    }),
+  baixarFormulario: (dados: DadosFormulario) => requestFormulario(dados),
+  estadoLeitorGmail: () =>
+    request<{ ligado: boolean; ultimaVerificacao: string | null; ultimoErro: string | null }>('/api/prorrogacoes/leitor'),
   cadastrosListar: (
     entidade: string,
     params: { q?: string; ativos?: 'sim' | 'nao' | 'todos'; pagina?: number; limite?: number; [filtro: string]: string | number | undefined },

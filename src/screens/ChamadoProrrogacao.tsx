@@ -1,0 +1,363 @@
+import { useEffect, useRef, useState } from 'react';
+import { FileText } from 'lucide-react';
+import { api } from '../api';
+import { montarChamado, somarDias, type NotaChamado } from '../cargas/chamadoProrrogacao';
+import { clientesDoPedido } from '../cargas/emailAtraso';
+import { escolherLoja, notasDoPedido, type Loja } from '../cargas/emailProrrogacao';
+import { linkGmail } from '../emissor/emailCarro';
+import type { Order } from '../types';
+import { ChamadoParcelas, linhasVazias, notaCompleta, parcelasDe, type LinhaParcela } from './ChamadoParcelas';
+
+const CHAVE_PARA = 'hajan-chamado-para';
+const CHAVE_ASSINATURA = 'hajan-chamado-assinatura';
+const CHAVE_DIVISAO = 'hajan-chamado-divisao';
+const CHAVE_UNIDADE = 'hajan-prorrogacao-unidade';
+const chaveLoja = (cliente: string) => `hajan-prorrogacao-loja-${cliente}`;
+
+type Estado = 'carregando' | 'sem-modelo' | 'pronto';
+interface Modelo {
+  estado: Estado;
+  podeEnviar: boolean;
+}
+
+const hojeIso = () => {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+};
+
+function baixarArquivo(blob: Blob, nome: string) {
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = nome;
+  document.body.append(link);
+  link.click();
+  link.remove();
+  URL.revokeObjectURL(url);
+}
+
+interface PedidoDeFormulario {
+  order: Order;
+  nomeDoCliente: string;
+  unidade: string;
+  divisao: number;
+  dias: number;
+  notas: NotaChamado[];
+}
+
+/** Um formulário por nota, baixados um depois do outro. */
+async function baixarFormularios({ order, nomeDoCliente, unidade, divisao, dias, notas }: PedidoDeFormulario) {
+  for (const { nota, parcelas } of notas) {
+    const { blob, nome } = await api.baixarFormulario({
+      data: hojeIso(),
+      unidade: unidade.trim(),
+      cliente: nomeDoCliente,
+      divisao,
+      tipo: order.type,
+      numero: String(order.number),
+      nota,
+      parcelas: parcelas.map((p) => ({ nota, valor: p.valor, vencimento: p.vencimento, dias, novaData: somarDias(p.vencimento, dias) })),
+    });
+    baixarArquivo(blob, nome);
+  }
+}
+
+/** Aviso de modelo ausente, com o envio para quem pode. */
+function AvisoModelo({ modelo, onEnviar }: { modelo: Modelo; onEnviar: (arquivo: File | undefined) => void }) {
+  if (modelo.estado !== 'sem-modelo') return null;
+  return (
+    <p className="hint" role="status">
+      O modelo do formulário ainda não foi enviado.
+      {modelo.podeEnviar && (
+        <label className="btn ghost">
+          Enviar modelo (.xlsx)
+          <input type="file" accept=".xlsx" hidden onChange={(event) => onEnviar(event.target.files?.[0])} />
+        </label>
+      )}
+    </p>
+  );
+}
+
+/** Botão da tela do pedido de charque e de SPG: segundo passo da prorrogação. */
+export function BotaoChamadoProrrogacao({ order }: { order: Order }) {
+  const [aberto, setAberto] = useState(false);
+  return (
+    <>
+      <button type="button" className="order-open botao-atraso botao-prorrogacao" onClick={() => setAberto(true)}>
+        <FileText size={16} aria-hidden="true" />
+        Abrir chamado
+      </button>
+      {aberto && <ChamadoProrrogacao order={order} onFechar={() => setAberto(false)} />}
+    </>
+  );
+}
+
+/** Lojas do cadastro com o nome do cliente: é de lá que sai o código. */
+function useLojas(apelido: string, codigoDaNota: string, nomeDoCliente: string) {
+  const [lojas, setLojas] = useState<Loja[]>([]);
+  const [lojaId, setLojaId] = useState('');
+  const [aviso, setAviso] = useState('');
+  useEffect(() => {
+    let ativo = true;
+    setLojas([]);
+    setLojaId('');
+    setAviso('');
+    if (!apelido) return;
+    api
+      .cadastrosListar('lojas', { q: codigoDaNota || apelido, limite: 50 })
+      .then(({ itens }) => {
+        if (!ativo) return;
+        const achadas = itens.map((i) => ({ id: Number(i.id), codigo: String(i.codigo ?? ''), nome: String(i.nome ?? ''), cnpj: String(i.cnpj ?? '') }));
+        const escolhida = escolherLoja(achadas, codigoDaNota, localStorage.getItem(chaveLoja(nomeDoCliente)));
+        setLojas(achadas);
+        setLojaId(escolhida ? String(escolhida.id) : '');
+        setAviso(achadas.length ? '' : 'Cliente não achado no cadastro: digite o código.');
+      })
+      .catch(() => {
+        if (ativo) setAviso('Não consegui buscar o cadastro: digite o código.');
+      });
+    return () => {
+      ativo = false;
+    };
+  }, [apelido, codigoDaNota, nomeDoCliente]);
+  return { lojas, lojaId, setLojaId, aviso };
+}
+
+/** Estado do modelo do formulário e o envio dele (só a gestão envia). */
+function useModelo() {
+  const [modelo, setModelo] = useState<Modelo>({ estado: 'carregando', podeEnviar: false });
+  const [erro, setErro] = useState('');
+  useEffect(() => {
+    api
+      .estadoModeloFormulario()
+      .then(({ existe, podeEnviar }) => setModelo({ estado: existe ? 'pronto' : 'sem-modelo', podeEnviar }))
+      .catch(() => setErro('Não consegui verificar o modelo do formulário.'));
+  }, []);
+  const enviar = async (arquivo: File | undefined) => {
+    if (!arquivo) return;
+    try {
+      await api.enviarModeloFormulario(arquivo);
+      setModelo((m) => ({ ...m, estado: 'pronto' }));
+      setErro('');
+    } catch (e) {
+      setErro(e instanceof Error ? e.message : 'Não consegui enviar o modelo.');
+    }
+  };
+  return { modelo, erro, enviar };
+}
+
+function ChamadoProrrogacao({ order, onFechar }: { order: Order; onFechar: () => void }) {
+  const dialogo = useRef<HTMLDialogElement>(null);
+  const clientes = clientesDoPedido(order);
+  const [indice, setIndice] = useState(0);
+  const [dias, setDias] = useState('');
+  const [codigoDigitado, setCodigoDigitado] = useState<string | null>(null);
+  const [notas, setNotas] = useState<string | null>(null);
+  const [linhas, setLinhas] = useState<Record<string, LinhaParcela[]>>({});
+  const [unidade, setUnidade] = useState(() => localStorage.getItem(CHAVE_UNIDADE) ?? 'LIN/LIF');
+  const [divisao, setDivisao] = useState(() => localStorage.getItem(CHAVE_DIVISAO) ?? '1');
+  const [para, setPara] = useState(() => localStorage.getItem(CHAVE_PARA) ?? '');
+  const [assinatura, setAssinatura] = useState(() => localStorage.getItem(CHAVE_ASSINATURA) ?? '');
+  const [avisoAcao, setAvisoAcao] = useState('');
+  const [copiado, setCopiado] = useState(false);
+  /** Texto mexido à mão; volta a acompanhar os campos quando um deles muda. */
+  const [editado, setEditado] = useState<{ assunto?: string; corpo?: string }>({});
+  const { modelo, erro: erroModelo, enviar } = useModelo();
+
+  const cliente = clientes[indice] ?? { apelido: '', cliente: '', codigo: '', notas: [] };
+  const { apelido, codigo: codigoDaNota, cliente: nomeDoCliente } = cliente;
+  const { lojas, lojaId, setLojaId, aviso: avisoLoja } = useLojas(apelido, codigoDaNota, nomeDoCliente);
+
+  useEffect(() => {
+    const el = dialogo.current;
+    if (el && !el.open) el.showModal();
+    return () => el?.close();
+  }, []);
+
+  const loja = lojas.find((l) => String(l.id) === lojaId);
+  const codigo = codigoDigitado ?? (codigoDaNota || (loja?.codigo ?? ''));
+  const sugeridas = clientes.length === 1 ? notasDoPedido(order) : cliente.notas;
+  const textoNotas = notas ?? sugeridas.join(' / ');
+  const listaNotas = textoNotas.split(/[\s,;/]+/).filter(Boolean);
+  const linhasDa = (nota: string) => linhas[nota] ?? linhasVazias();
+  const diasNum = Number(dias);
+  const pronto = montarChamado({
+    apelido,
+    cliente: nomeDoCliente,
+    codigo,
+    notas: listaNotas.map((nota) => ({ nota, parcelas: parcelasDe(linhasDa(nota)) })),
+    dias: diasNum,
+    tipo: order.type,
+    numero: order.number,
+    unidade,
+    assinatura,
+    hora: new Date().getHours(),
+  });
+  const assunto = editado.assunto ?? pronto.assunto;
+  const corpo = editado.corpo ?? pronto.corpo;
+  const notasCompletas = listaNotas.length > 0 && listaNotas.every((n) => notaCompleta(linhasDa(n)));
+  const falta = [!(diasNum > 0) && 'os dias', !listaNotas.length && 'a nota fiscal', listaNotas.length > 0 && !notasCompletas && 'valor e vencimento de cada nota']
+    .filter(Boolean)
+    .join(', ');
+
+  const mudou = <T,>(definir: (valor: T) => void, chave?: string) => (valor: T) => {
+    definir(valor);
+    if (chave) localStorage.setItem(chave, String(valor));
+    setEditado({});
+  };
+
+  const baixar = async () => {
+    setAvisoAcao('');
+    try {
+      await baixarFormularios({ order, nomeDoCliente, unidade, divisao: Number(divisao), dias: diasNum, notas: listaNotas.map((nota) => ({ nota, parcelas: parcelasDe(linhasDa(nota)) })) });
+    } catch (e) {
+      setAvisoAcao(e instanceof Error ? e.message : 'Não consegui baixar o formulário.');
+    }
+  };
+
+  const abrirNoGmail = () => {
+    // abre já, no clique: depois do await o navegador bloquearia a janela
+    window.open(linkGmail({ para, cc: '', assunto, corpo }), '_blank', 'noopener');
+    setAvisoAcao('');
+    api
+      .registrarProrrogacao({ etapa: 'chamado', tipo: order.type, numero: String(order.number), rota: order.route, cliente: nomeDoCliente, notas: listaNotas, assunto })
+      .catch((e: unknown) => setAvisoAcao(`O Gmail abriu, mas não consegui registrar o chamado: ${e instanceof Error ? e.message : 'erro desconhecido'}`));
+  };
+
+  const copiar = async () => {
+    try {
+      await navigator.clipboard.writeText(`${assunto}\n\n${corpo}`);
+      setCopiado(true);
+      window.setTimeout(() => setCopiado(false), 2000);
+    } catch {
+      setCopiado(false);
+    }
+  };
+
+  return (
+    <dialog
+      ref={dialogo}
+      className="vendas-dialogo email-atraso"
+      aria-labelledby="chamado-prorrogacao-titulo"
+      onCancel={(event) => {
+        event.preventDefault();
+        onFechar();
+      }}
+    >
+      <div className="email-carro">
+        <h3 id="chamado-prorrogacao-titulo">
+          Chamado de prorrogação · {order.type} {order.number} {order.route}
+        </h3>
+        <label>
+          <span>Cliente</span>
+          <select
+            value={indice}
+            onChange={(event) => {
+              setIndice(Number(event.target.value));
+              setNotas(null);
+              setCodigoDigitado(null);
+              setLinhas({});
+              setEditado({});
+            }}
+          >
+            {clientes.map((c, i) => (
+              <option key={`${c.apelido}-${i}`} value={i}>
+                {c.apelido}
+              </option>
+            ))}
+          </select>
+        </label>
+        {lojas.length > 1 && (
+          <label>
+            <span>Loja</span>
+            <select
+              value={lojaId}
+              onChange={(event) => {
+                setLojaId(event.target.value);
+                localStorage.setItem(chaveLoja(nomeDoCliente), event.target.value);
+                setCodigoDigitado(null);
+                setEditado({});
+              }}
+            >
+              <option value="">Escolha a loja</option>
+              {lojas.map((l) => (
+                <option key={l.id} value={l.id}>
+                  {l.nome} · {l.cnpj} ({l.codigo})
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+        <label>
+          <span>Código do cliente</span>
+          <input value={codigo} onChange={(event) => mudou(setCodigoDigitado)(event.target.value)} />
+        </label>
+        {avisoLoja && <p className="hint" role="status">{avisoLoja}</p>}
+        <label>
+          <span>Notas fiscais</span>
+          <input value={textoNotas} placeholder="Digite o número da nota" onChange={(event) => mudou(setNotas)(event.target.value)} />
+        </label>
+        <label>
+          <span>Dias a prorrogar</span>
+          <input type="number" min={1} value={dias} onChange={(event) => mudou(setDias)(event.target.value)} />
+        </label>
+        {listaNotas.map((nota) => (
+          <ChamadoParcelas
+            key={nota}
+            nota={nota}
+            linhas={linhasDa(nota)}
+            dias={diasNum}
+            onMudar={(novas) => {
+              setLinhas((atual) => ({ ...atual, [nota]: novas }));
+              setEditado({});
+            }}
+          />
+        ))}
+        <label>
+          <span>Unidade do pedido</span>
+          <input value={unidade} onChange={(event) => mudou(setUnidade, CHAVE_UNIDADE)(event.target.value)} />
+        </label>
+        <label>
+          <span>Divisão comercial</span>
+          <input type="number" min={1} value={divisao} onChange={(event) => mudou(setDivisao, CHAVE_DIVISAO)(event.target.value)} />
+        </label>
+        <label>
+          <span>Para</span>
+          <input value={para} onChange={(event) => { setPara(event.target.value); localStorage.setItem(CHAVE_PARA, event.target.value); }} />
+        </label>
+        <label>
+          <span>Assinatura</span>
+          <input value={assinatura} onChange={(event) => mudou(setAssinatura, CHAVE_ASSINATURA)(event.target.value)} />
+        </label>
+        <label>
+          <span>Assunto</span>
+          <input value={assunto} onChange={(event) => setEditado((e) => ({ ...e, assunto: event.target.value }))} />
+        </label>
+        <p className="hint">Mantenha o número da nota no assunto: é por ele que o sistema acha a resposta.</p>
+        <label>
+          <span>Mensagem</span>
+          <textarea rows={12} value={corpo} onChange={(event) => setEditado((e) => ({ ...e, corpo: event.target.value }))} />
+        </label>
+        <p className="hint">Anexe no Gmail: a nota, o e-mail de autorização e o(s) formulário(s) baixados.</p>
+        <AvisoModelo modelo={modelo} onEnviar={(arquivo) => void enviar(arquivo)} />
+        {erroModelo && <p className="hint" role="status">{erroModelo}</p>}
+        {falta && <p className="hint" role="status">Preencha {falta} para enviar.</p>}
+        {avisoAcao && <p className="hint" role="status">{avisoAcao}</p>}
+        <div className="emissor-acoes">
+          <button type="button" className="btn ghost" disabled={Boolean(falta) || modelo.estado !== 'pronto' || !(Number(divisao) >= 1)} onClick={() => void baixar()}>
+            Baixar formulário
+          </button>
+          <button type="button" className="btn" disabled={Boolean(falta)} onClick={abrirNoGmail}>
+            Abrir no Gmail
+          </button>
+          <button type="button" className="btn ghost" disabled={Boolean(falta)} onClick={() => void copiar()}>
+            {copiado ? 'Copiado' : 'Copiar'}
+          </button>
+          <button type="button" className="btn ghost" onClick={onFechar}>
+            Fechar
+          </button>
+        </div>
+      </div>
+    </dialog>
+  );
+}
