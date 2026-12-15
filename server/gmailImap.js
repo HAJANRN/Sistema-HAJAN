@@ -43,7 +43,11 @@ export async function abrirCaixaImap({ usuario, senha }) {
       }
     },
     async fechar() {
-      await cliente.logout();
+      try {
+        await cliente.logout();
+      } finally {
+        cliente.close();
+      }
     },
   };
 }

@@ -71,6 +71,7 @@ Botão ao lado de "E-mail de prorrogação", nos pedidos CHQ e SPG. Uma janela p
 - Módulo no servidor que, a cada 5 minutos, conecta por IMAP (biblioteca consagrada, p. ex. `imapflow`) à caixa do Gmail, abre **somente leitura**, busca as mensagens recebidas desde a prorrogação aberta mais antiga e **não altera nada**.
 - Configuração só por variáveis de ambiente (`FRIBOI_GMAIL_USUARIO`, `FRIBOI_GMAIL_SENHA_APP`). Sem elas o leitor fica desligado e o sistema funciona só no modo manual; a tela mostra "aviso automático desligado".
 - Uma mensagem **casa** com uma prorrogação aberta quando: veio de outro remetente que não a própria conta, chegou depois do registro, e o assunto (ou o cabeçalho de resposta) leva o mesmo assunto/nota registrado ("Re:" ignorado). Casando, a prorrogação vira `respondida` e cria **uma** notificação (chave única por mensagem) para as equipes logística e vendas, que abre a tela do pedido.
+- A busca começa na **mais tardia** entre a prorrogação aberta mais antiga e 30 dias atrás; prorrogações mais antigas que isso não são casadas pelo leitor (o lembrete de 2 dias já foi dado e a pessoa pode marcar à mão).
 - Guarda só remetente, assunto e data da resposta; **não guarda o corpo** nem anexos.
 - Falha de conexão/senha: registra uma linha de erro sem segredo, tenta de novo na próxima rodada, mostra o estado na tela de configuração; nunca derruba o servidor.
 - **Lembrete**: prorrogação `aguardando` há mais de 2 dias corridos gera uma notificação única de "sem resposta".

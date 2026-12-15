@@ -8,6 +8,7 @@ import { criarNotificacaoUmaVez } from './notificacoes.js';
 
 const MS_POR_DIA = 24 * 60 * 60 * 1000;
 const NOMES_DO_TIPO = { CHQ: 'charque', SPG: 'SPG' };
+const JANELA_MAXIMA_DIAS = 30;
 const EQUIPES_DO_AVISO = ['logistica', 'vendas'];
 
 const enderecoDe = (de) => (/<([^>]+)>/.exec(String(de))?.[1] ?? String(de)).trim().toLowerCase();
@@ -43,23 +44,31 @@ function avisarLembretes(db, notificar, agora) {
 }
 
 function registrarResposta(db, notificar, mensagem, casadas) {
-  for (const p of casadas) {
-    marcarRespondida(db, p.id, { origem: 'email', remetente: mensagem.de, assuntoResposta: mensagem.assunto });
-  }
+  // avisa primeiro (idempotente pela chave da mensagem): se falhar, nada fica encerrado e a próxima rodada repete
   notificar({
     titulo: tituloDe(casadas[0], 'respondida'),
-    mensagem: `${mensagem.de}\n${mensagem.assunto}`,
+    mensagem: `${mensagem.de}\n${mensagem.assunto}${casadas.length > 1 ? `\nPedidos: ${casadas.map((p) => p.numero).join(', ')}` : ''}`,
     chave: `prorrogacao-resposta-${mensagem.chave}`,
   });
+  for (const p of casadas) {
+    marcarRespondida(db, p.id, { origem: 'email', remetente: mensagem.de, assuntoResposta: mensagem.assunto, em: mensagem.recebidaEm });
+  }
 }
 
-async function lerCaixa({ db, usuario, abrirCaixa, notificar }) {
-  const pendentes = abertas(db);
-  if (pendentes.length === 0) return;
+/** Início da busca: o registro mais antigo, mas nunca antes da janela máxima; datas inválidas são ignoradas. */
+export function inicioDaBusca(pendentes, agora) {
+  const piso = agora.getTime() - JANELA_MAXIMA_DIAS * MS_POR_DIA;
+  const datas = pendentes.map((p) => new Date(p.criadaEm).getTime()).filter(Number.isFinite);
+  if (datas.length === 0) return null;
+  return new Date(Math.max(Math.min(...datas), piso));
+}
+
+async function lerCaixa({ db, usuario, abrirCaixa, notificar, agora }) {
+  const desde = inicioDaBusca(abertas(db), agora);
+  if (!desde) return;
   const caixa = await abrirCaixa();
   try {
-    const desde = new Date(Math.min(...pendentes.map((p) => new Date(p.criadaEm).getTime())));
-    const mensagens = await caixa.buscarDesde(desde);
+    const mensagens = await caixa.buscarDesde(new Date(desde.getTime() - MS_POR_DIA));
     for (const mensagem of mensagens) {
       const casadas = casarResposta(mensagem, abertas(db), usuario);
       if (casadas.length) registrarResposta(db, notificar, mensagem, casadas);
@@ -69,22 +78,39 @@ async function lerCaixa({ db, usuario, abrirCaixa, notificar }) {
   }
 }
 
-const semSenha = (texto, senha) => (senha ? texto.split(senha).join('***') : texto);
+const LIMITE_ERRO = 300;
+const RECUSA_DE_LOGIN = 'Gmail recusou o usuário ou a senha de app';
+
+/** Texto do erro para mostrar: sem a senha (nem a versão sem espaços), curto e sem o que o servidor devolveu no login. */
+function textoDoErro(erro, senha) {
+  if (erro?.authenticationFailed) return RECUSA_DE_LOGIN;
+  let texto = String(erro?.message ?? erro);
+  for (const segredo of new Set([senha, String(senha).replace(/\s+/g, '')])) {
+    if (segredo) texto = texto.split(segredo).join('***');
+  }
+  return texto.slice(0, LIMITE_ERRO);
+}
 
 export function criarLeitorGmail({ db, usuario, abrirCaixa, notificar, agora = () => new Date(), intervaloMs, senha = '' }) {
   const ligado = Boolean(usuario && abrirCaixa);
   let ultimaVerificacao = null;
   let ultimoErro = null;
   let timer = null;
+  let emAndamento = false;
 
   async function rodarUmaVez() {
+    if (emAndamento) return;
+    emAndamento = true;
     try {
       avisarLembretes(db, notificar, agora());
-      if (ligado) await lerCaixa({ db, usuario, abrirCaixa, notificar });
+      if (ligado) await lerCaixa({ db, usuario, abrirCaixa, notificar, agora: agora() });
       ultimoErro = null;
     } catch (erro) {
-      ultimoErro = semSenha(String(erro?.message ?? erro), senha);
-      console.error(`leitor do Gmail: ${ultimoErro}`);
+      const texto = textoDoErro(erro, senha);
+      if (texto !== ultimoErro) console.error(`leitor do Gmail: ${texto}`);
+      ultimoErro = texto;
+    } finally {
+      emAndamento = false;
     }
     ultimaVerificacao = agora().toISOString();
   }

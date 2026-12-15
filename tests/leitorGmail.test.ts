@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { DatabaseSync } from 'node:sqlite';
 import { casarResposta, criarLeitorGmail } from '../server/leitorGmail.js';
+import { milissegundosDoAmbiente } from '../server/config.js';
 import { abertas, cancelarProrrogacao, marcarRespondida, prepararProrrogacoes, registrarProrrogacao } from '../server/prorrogacoes.js';
 
 const CONTA = 'logistica@example.com';
@@ -139,5 +140,78 @@ test('primeira rodada só olha mensagens depois do registro mais antigo', async 
   registrarProrrogacao(db, { ...base, notas: ['5678'] }, new Date('2026-01-01T11:00:00Z'));
   registrarProrrogacao(db, base, criadaEm);
   await leitor.rodarUmaVez();
-  assert.equal(chamadas.buscas[0].toISOString(), criadaEm.toISOString());
+  assert.equal(chamadas.buscas[0].toISOString(), new Date(criadaEm.getTime() - 86_400_000).toISOString());
+});
+
+test('notificar que falha uma vez não perde o aviso: nada fecha e a rodada seguinte avisa e marca', async () => {
+  const db = prepararProrrogacoes(new DatabaseSync(':memory:'));
+  registrarProrrogacao(db, base, criadaEm);
+  const avisos: string[] = [];
+  let falhar = true;
+  const leitor = criarLeitorGmail({
+    db, usuario: CONTA, intervaloMs: 1000, agora: () => new Date('2026-01-01T13:00:00Z'),
+    abrirCaixa: async () => ({ buscarDesde: async () => [mensagem()] as never, fechar: async () => {} }),
+    notificar: ({ chave }: { chave: string }) => {
+      if (falhar) { falhar = false; throw new Error('database is locked'); }
+      if (!avisos.includes(chave)) avisos.push(chave);
+    },
+  });
+  await leitor.rodarUmaVez();
+  assert.equal(abertas(db).length, 1);
+  await leitor.rodarUmaVez();
+  assert.equal(abertas(db).length, 0);
+  assert.deepEqual(avisos, ['prorrogacao-resposta-m1']);
+});
+
+test('rodadas sobrepostas abrem uma conexão só', async () => {
+  const db = prepararProrrogacoes(new DatabaseSync(':memory:'));
+  registrarProrrogacao(db, base, criadaEm);
+  let aberturas = 0;
+  const leitor = criarLeitorGmail({
+    db, usuario: CONTA, intervaloMs: 1000, notificar: () => {}, agora: () => new Date('2026-01-01T13:00:00Z'),
+    abrirCaixa: async () => {
+      aberturas += 1;
+      await new Promise((r) => setTimeout(r, 20));
+      return { buscarDesde: async () => [], fechar: async () => {} };
+    },
+  });
+  await Promise.all([leitor.rodarUmaVez(), leitor.rodarUmaVez(), leitor.rodarUmaVez()]);
+  assert.equal(aberturas, 1);
+});
+
+test('a busca nunca começa antes de 30 dias atrás (mais 1 dia de folga) e ignora data inválida', async () => {
+  const agora = new Date('2026-06-01T12:00:00Z');
+  const { db, chamadas, leitor } = montar({ agora });
+  registrarProrrogacao(db, base, new Date('2026-03-03T12:00:00Z'));
+  db.prepare("INSERT INTO prorrogacoes (tipo, numero, etapa, notas, criada_em) VALUES ('CHQ', '1', 'pedido', '[\"77\"]', 'lixo')").run();
+  await leitor.rodarUmaVez();
+  assert.equal(leitor.estado().ultimoErro, null);
+  const esperado = new Date(agora.getTime() - 31 * 86_400_000);
+  assert.equal(chamadas.buscas[0].toISOString(), esperado.toISOString());
+});
+
+test('erro de login mostra texto fixo; senha com espaços e erro longo são contidos', async () => {
+  const login = montar({ falha: Object.assign(new Error('x'), { authenticationFailed: true, responseText: SENHA }) });
+  registrarProrrogacao(login.db, base, criadaEm);
+  await login.leitor.rodarUmaVez();
+  assert.equal(login.leitor.estado().ultimoErro, 'Gmail recusou o usuário ou a senha de app');
+  const db = prepararProrrogacoes(new DatabaseSync(':memory:'));
+  registrarProrrogacao(db, base, criadaEm);
+  const leitor = criarLeitorGmail({
+    db, usuario: CONTA, senha: 'abcd efgh', intervaloMs: 1000, notificar: () => {}, agora: () => depois,
+    abrirCaixa: async () => { throw new Error(`abcdefgh falhou ${'x'.repeat(500)}`); },
+  });
+  await leitor.rodarUmaVez();
+  const texto = leitor.estado().ultimoErro ?? '';
+  assert.ok(texto.length <= 300 && texto.startsWith('*** falhou'));
+});
+
+test('o intervalo do Gmail é preso entre 1 e 60 minutos', () => {
+  const ler = (v?: string) => milissegundosDoAmbiente('X', 300000, 60000, 3600000, v === undefined ? {} : { X: v });
+  assert.equal(ler(), 300000);
+  assert.equal(ler('0'), 300000);
+  assert.equal(ler('abc'), 300000);
+  assert.equal(ler('5'), 60000);
+  assert.equal(ler('99999999999999'), 3600000);
+  assert.equal(ler('120000'), 120000);
 });
