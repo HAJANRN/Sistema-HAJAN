@@ -1,6 +1,7 @@
 import type { Sugestoes } from './cargas/textoSugestao';
 import type { ProdutosDisponiveis, RespostaEstoque } from './vendas/estoque';
 import type { VendaForm } from './vendas/venda';
+import { avisarSessao, caminhoDaResposta, deveAvisarSessao } from './sessaoEvento.ts';
 import type { Anomalia, Etapa } from './anomalias/regras';
 import type {
   AnomalySaveResult,
@@ -228,6 +229,7 @@ async function lerResposta<T>(response: Response): Promise<T> {
   if (!ehJson(response)) throw new Error(SEM_SERVIDOR);
   if (!response.ok) {
     const body = await response.json().catch(() => null);
+    if (deveAvisarSessao(response.status, body?.codigo, caminhoDaResposta(response))) avisarSessao();
     throw new Error(body?.error ?? `falha na comunicação (${response.status})`);
   }
   return (await response.json()) as T;

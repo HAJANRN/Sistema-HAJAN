@@ -71,6 +71,7 @@ export function UsuariosScreen() {
   };
 
   const encerrarSessoes = async (item: UsuarioEquipe) => {
+    if (!window.confirm(`Encerrar todas as sessões abertas de ${item.usuario}? A pessoa precisará entrar de novo.`)) return;
     setErro(null);
     try {
       const { encerradas } = await api.encerrarSessoesDe(item.id);
@@ -180,11 +181,21 @@ export function UsuariosScreen() {
                   <span className={`usuarios-situacao ${item.ativo ? 'ativo' : ''}`}>{item.ativo ? 'Ativo' : 'Desativado'}</span>
                 </td>
                 <td className="usuarios-acoes">
-                  <button type="button" className="btn ghost small" onClick={() => redefinirSenha(item)}>
+                  <button
+                    type="button"
+                    className="btn ghost small"
+                    aria-label={`Redefinir a senha de ${item.usuario}`}
+                    onClick={() => redefinirSenha(item)}
+                  >
                     <KeyRound size={13} aria-hidden="true" />
                     Senha
                   </button>
-                  <button type="button" className="btn ghost small" onClick={() => void encerrarSessoes(item)}>
+                  <button
+                    type="button"
+                    className="btn ghost small"
+                    aria-label={`Encerrar sessões de ${item.usuario}`}
+                    onClick={() => void encerrarSessoes(item)}
+                  >
                     <LogOut size={13} aria-hidden="true" />
                     Encerrar sessões
                   </button>

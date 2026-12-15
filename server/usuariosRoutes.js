@@ -59,7 +59,7 @@ function idDaRota(valor) {
 }
 
 /** Depois de desativar a conta ou redefinir a senha, as sessões abertas não valem mais. */
-const encerraSessoes = (dados) => dados.ativo === false || Boolean(dados.senha);
+const encerraSessoes = (dados) => (dados.ativo !== undefined && !dados.ativo) || Boolean(dados.senha);
 
 router.patch('/:id', (req, res) => {
   const dados = req.body ?? {};

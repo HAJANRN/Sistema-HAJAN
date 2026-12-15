@@ -7,10 +7,12 @@ interface Props {
   /** Senha fraca: não dá para fechar, só trocar ou sair. */
   obrigatoria?: boolean;
   onSair?: () => void;
+  /** Erro de fora (ex.: o Sair falhou) para mostrar dentro da tela obrigatória. */
+  erroExterno?: string | null;
 }
 
 /** A pessoa logada troca a própria senha (confere a atual antes). */
-export function TrocarSenha({ onFechar, obrigatoria = false, onSair }: Props) {
+export function TrocarSenha({ onFechar, obrigatoria = false, onSair, erroExterno = null }: Props) {
   const [atual, setAtual] = useState('');
   const [nova, setNova] = useState('');
   const [repetida, setRepetida] = useState('');
@@ -72,9 +74,9 @@ export function TrocarSenha({ onFechar, obrigatoria = false, onSair }: Props) {
             </label>
           </>
         )}
-        {erro && (
+        {(erro ?? erroExterno) && (
           <p className="alert" role="alert">
-            {erro}
+            {erro ?? erroExterno}
           </p>
         )}
         <div className="modal-foot">

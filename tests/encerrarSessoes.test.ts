@@ -34,8 +34,8 @@ const chamar = (metodo: string, rota: string, corpo?: unknown, cookie = '') =>
 
 const cookieDe = (resposta: Response) => String(resposta.headers.get('set-cookie') ?? '').split(';')[0];
 
-const entrar = async (usuario: string, senha: string) => {
-  const resposta = await chamar('POST', '/api/entrada', { usuario, senha });
+const entrar = async (usuario: string, senha: string, cookieEnviado = '') => {
+  const resposta = await chamar('POST', '/api/entrada', { usuario, senha }, cookieEnviado);
   return { status: resposta.status, cookie: cookieDe(resposta) };
 };
 
@@ -54,6 +54,28 @@ const linhaDaSessao = (cookie: string) => {
   const banco = new DatabaseSync(db);
   try {
     return banco.prepare('SELECT revogada FROM sessoes WHERE id = ?').get(id) as { revogada: number } | undefined;
+  } finally {
+    banco.close();
+  }
+};
+
+const idDoCookie = (cookie: string) =>
+  decodeURIComponent(cookie.split('=').slice(1).join('=')).replace(/^s-/, '').split('.')[0];
+
+/** Simula uma conta antiga com senha fraca: marca a sessão para só poder trocar a senha. */
+const marcarParaTrocar = (cookie: string) => {
+  const banco = new DatabaseSync(db);
+  try {
+    banco.prepare('UPDATE sessoes SET trocar_senha = 1 WHERE id = ?').run(idDoCookie(cookie));
+  } finally {
+    banco.close();
+  }
+};
+
+const totalDeSessoes = () => {
+  const banco = new DatabaseSync(db);
+  try {
+    return (banco.prepare('SELECT COUNT(*) AS n FROM sessoes').get() as { n: number }).n;
   } finally {
     banco.close();
   }
@@ -213,4 +235,68 @@ test('id desconhecido dá 404 e id que não é número positivo dá 400', async 
 
 test('sem sessão, encerrar-outras responde 401', async () => {
   assert.equal((await chamar('POST', '/api/sessoes/encerrar-outras')).status, 401);
+});
+
+test('entrar de novo com o cookie da sessão anterior revoga a anterior', async () => {
+  await criarConta('iris.relogin');
+  const primeira = await entrar('iris.relogin', SENHA);
+  const segunda = await entrar('iris.relogin', SENHA, primeira.cookie);
+
+  assert.equal(segunda.status, 200);
+  assert.equal(await status(primeira.cookie), 401);
+  assert.equal(await status(segunda.cookie), 200);
+  assert.equal(linhaDaSessao(primeira.cookie)?.revogada, 1);
+});
+
+test('login que falha não cria sessão nenhuma', async () => {
+  await criarConta('jonas.falha');
+  const antes = totalDeSessoes();
+  const resposta = await chamar('POST', '/api/entrada', { usuario: 'jonas.falha', senha: 'errada-errada' });
+
+  assert.equal(resposta.status, 403);
+  assert.equal(resposta.headers.get('set-cookie'), null);
+  assert.equal(totalDeSessoes(), antes);
+});
+
+test('senha nova fraca em minha-senha dá 400 e a sessão continua marcada e pode tentar de novo', async () => {
+  await criarConta('kaue.fraca');
+  const { cookie } = await entrar('kaue.fraca', SENHA);
+  marcarParaTrocar(cookie);
+
+  const fraca = await chamar('POST', '/api/minha-senha', { atual: SENHA, nova: 'abc' }, cookie);
+
+  assert.equal(fraca.status, 400);
+  assert.equal(await status(cookie), 403);
+  const forte = await chamar('POST', '/api/minha-senha', { atual: SENHA, nova: SENHA_REDEFINIDA }, cookie);
+  assert.equal(forte.status, 200);
+});
+
+test('sessão marcada para trocar a senha leva 403 em encerrar-outras', async () => {
+  await criarConta('lara.marcada');
+  const { cookie } = await entrar('lara.marcada', SENHA);
+  marcarParaTrocar(cookie);
+
+  const resposta = await chamar('POST', '/api/sessoes/encerrar-outras', undefined, cookie);
+
+  assert.equal(resposta.status, 403);
+});
+
+test('ids 1abc, 1e3 e um número fora do alcance seguro dão 400 em encerrar-sessoes', async () => {
+  for (const ruim of ['1abc', '1e3', '99999999999999999999']) {
+    const resposta = await chamar('POST', `/api/usuarios/${ruim}/encerrar-sessoes`, undefined, mestre);
+    assert.equal(resposta.status, 400, ruim);
+  }
+});
+
+test('ativo falso (0) pelo PATCH também derruba as sessões, e ativo true não', async () => {
+  const idZero = await criarConta('mara.zero');
+  const idLigado = await criarConta('nico.ligado');
+  const deZero = await entrar('mara.zero', SENHA);
+  const deLigado = await entrar('nico.ligado', SENHA);
+
+  assert.equal((await chamar('PATCH', `/api/usuarios/${idLigado}`, { ativo: true }, mestre)).status, 200);
+  assert.equal(await status(deLigado.cookie), 200);
+
+  assert.equal((await chamar('PATCH', `/api/usuarios/${idZero}`, { ativo: 0 }, mestre)).status, 200);
+  assert.equal(await status(deZero.cookie), 401);
 });

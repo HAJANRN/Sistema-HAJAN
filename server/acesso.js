@@ -58,7 +58,11 @@ export const headerCookieSair = () =>
 export const headerCookieSessao = (papelConferido) =>
   cookie(COOKIE_SESSAO, papelConferido, ADMIN_HORAS * 3600);
 
-/** Cookie da sessão local: guarda só o id; quem vale (e para quem) é o armazém no servidor. */
+/**
+ * Cookie do login LOCAL (usuário e senha deste servidor): guarda só o id; quem vale (e para quem) é o
+ * armazém no servidor. Não confundir com `headerCookieSessao`, o cookie do modo Firebase, que leva o
+ * papel já conferido no token.
+ */
 export const headerCookieSessaoLocal = (id) => cookie(COOKIE_ADMIN, `s-${id}`, ADMIN_HORAS * 3600);
 
 let resolverUsuario = () => null;
@@ -95,6 +99,7 @@ const FORMATO_DA_SESSAO = /^s-([A-Za-z0-9_-]{43})$/;
 
 /** Sessão local da requisição ({ id, usuarioId, trocarSenha }) ou null; falha do armazém = sem sessão. */
 export function sessaoDaRequisicao(req) {
+  if (modoFirebase()) return null;
   const achado = FORMATO_DA_SESSAO.exec(lerCookie(req, COOKIE_ADMIN) ?? '');
   if (!achado) return null;
   try {

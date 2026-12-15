@@ -41,6 +41,7 @@ import { CargasHistoricoScreen } from './screens/CargasHistoricoScreen';
 import { CargasVisoes, type VisaoCargas } from './screens/cargas/CargasVisoes';
 import { UsuariosScreen } from './screens/UsuariosScreen';
 import { TrocarSenha } from './screens/TrocarSenha';
+import { EVENTO_SESSAO } from './sessaoEvento';
 import { Notificacoes } from './screens/Notificacoes';
 import { RegistroScreen } from './screens/RegistroScreen';
 import { NOME_EQUIPE, podeAbrir, primeiraTela, type Rota } from './acessos';
@@ -51,6 +52,8 @@ import { relativeTime, todayISO } from './utils';
 
 const ROTA_KEY = 'hajan-rota';
 const MENU_RECOLHIDO_KEY = 'hajan-menu-recolhido';
+/** Quanto tempo o aviso de sessões encerradas fica na tela. */
+const AVISO_SESSOES_MS = 8_000;
 
 const MENU: { grupo: string; itens: { rota: Rota; label: string; icone: LucideIcon; ajuda: string }[] }[] = [
   {
@@ -140,6 +143,7 @@ export default function App() {
   );
   const [erroSaida, setErroSaida] = useState<string | null>(null);
   const [avisoSessoes, setAvisoSessoes] = useState<string | null>(null);
+  const [encerrando, setEncerrando] = useState(false);
   const sync = useSyncExternalStore(subscribeSync, syncSnapshot);
 
   const verificarSessao = useCallback(async () => {
@@ -167,6 +171,31 @@ export default function App() {
   useEffect(() => {
     void verificarSessao();
   }, [verificarSessao]);
+
+  // Sessão vencida, encerrada por outro aparelho ou marcada para trocar a senha: volta a perguntar ao
+  // servidor. Uma rajada de requisições falhando dispara no máximo uma verificação por vez.
+  const verificandoPorAviso = useRef(false);
+  useEffect(() => {
+    const aoAvisar = () => {
+      if (verificandoPorAviso.current) return;
+      verificandoPorAviso.current = true;
+      void verificarSessao().finally(() => {
+        verificandoPorAviso.current = false;
+      });
+    };
+    window.addEventListener(EVENTO_SESSAO, aoAvisar);
+    return () => window.removeEventListener(EVENTO_SESSAO, aoAvisar);
+  }, [verificarSessao]);
+
+  // O aviso de "outras sessões encerradas" some sozinho e não passa para quem entrar depois.
+  useEffect(() => {
+    if (!avisoSessoes) return undefined;
+    const espera = window.setTimeout(() => setAvisoSessoes(null), AVISO_SESSOES_MS);
+    return () => window.clearTimeout(espera);
+  }, [avisoSessoes]);
+  useEffect(() => {
+    if (!sessao.autenticada) setAvisoSessoes(null);
+  }, [sessao.autenticada]);
 
   useEffect(() => {
     if (sessao.autenticada && !sessao.trocarSenha) initSync();
@@ -202,6 +231,7 @@ export default function App() {
 
   const sairDoSistema = async () => {
     setErroSaida(null);
+    setAvisoSessoes(null);
     try {
       await sair();
       setSessao((atual) => ({ ...atual, autenticada: false, papel: 'operacao', trocarSenha: false }));
@@ -211,6 +241,8 @@ export default function App() {
   };
 
   const encerrarOutros = async () => {
+    if (encerrando) return;
+    setEncerrando(true);
     setErroSaida(null);
     setAvisoSessoes(null);
     try {
@@ -220,6 +252,8 @@ export default function App() {
       );
     } catch (cause) {
       setErroSaida(cause instanceof Error ? cause.message : 'Não foi possível encerrar as outras sessões.');
+    } finally {
+      setEncerrando(false);
     }
   };
 
@@ -267,7 +301,12 @@ export default function App() {
   }
 
   if (sessao.trocarSenha) {
-    return <TrocarSenha obrigatoria onFechar={() => void verificarSessao()} onSair={() => void sairDoSistema()} />;
+    return <TrocarSenha
+        obrigatoria
+        onFechar={() => void verificarSessao()}
+        onSair={() => void sairDoSistema()}
+        erroExterno={erroSaida}
+      />;
   }
 
   return (
@@ -363,6 +402,8 @@ export default function App() {
               className="btn ghost"
               data-dica={menuRecolhido ? 'Sair dos outros aparelhos' : undefined}
               onClick={() => void encerrarOutros()}
+              disabled={encerrando}
+              aria-busy={encerrando}
             >
               <MonitorX size={15} aria-hidden="true" />
               <span className="side-label">Sair dos outros aparelhos</span>

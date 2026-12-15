@@ -17,6 +17,7 @@ import {
   USUARIO_AMBIENTE,
 } from './config.js';
 import { problemaDaSenha } from './politicaSenha.js';
+import { renovarAposTroca } from './sessoes.js';
 import { cabecalhosDeSeguranca } from './cabecalhos.js';
 import { papelDoToken } from './firebaseAuth.js';
 import {
@@ -249,10 +250,7 @@ function abrirSessaoLocal(res, usuarioId, trocarSenha = false) {
  */
 function abrirSessaoAposTroca(res, usuarioId, verbo) {
   try {
-    const armazem = armazemDeSessoes();
-    const novoId = armazem.criar({ usuarioId, trocarSenha: false });
-    if (usuarioId === null) armazem.revogarMestre(novoId);
-    else armazem.revogarDaConta(usuarioId, novoId);
+    const novoId = renovarAposTroca(armazemDeSessoes(), usuarioId);
     res.set('Set-Cookie', headerCookieSessaoLocal(novoId));
     return true;
   } catch (erro) {
@@ -354,6 +352,7 @@ app.post('/api/entrada', (req, res) => {
   if (conferirCredenciais(req.body?.usuario, req.body?.senha)) {
     limparFaltas(chave);
     const trocarSenha = senhaPedeTroca(req.body?.senha, USUARIO_AMBIENTE);
+    revogarSessaoDaRequisicao(req);
     if (!abrirSessaoLocal(res, null, trocarSenha)) return;
     return res.json({ role: 'administracao', trocarSenha });
   }
@@ -370,6 +369,7 @@ app.post('/api/entrada', (req, res) => {
   }
   limparFaltas(chave);
   const trocarSenha = senhaPedeTroca(req.body?.senha, nomeDigitado(req.body?.usuario));
+  revogarSessaoDaRequisicao(req);
   if (!abrirSessaoLocal(res, conta.id, trocarSenha)) return;
   res.json({ role: conta.papel, trocarSenha });
 });
@@ -382,8 +382,9 @@ app.post('/api/saida', (req, res) => {
 
 /** Encerra as outras sessões da própria conta (ou do login mestre), mantendo a atual. */
 app.post('/api/sessoes/encerrar-outras', (req, res) => {
+  const sessao = sessaoDaRequisicao(req);
+  if (!sessao) return res.status(401).json({ error: 'entre com usuário e senha para continuar' });
   try {
-    const sessao = sessaoDaRequisicao(req);
     const armazem = armazemDeSessoes();
     const encerradas =
       sessao.usuarioId === null ? armazem.revogarMestre(sessao.id) : armazem.revogarDaConta(sessao.usuarioId, sessao.id);
@@ -844,9 +845,13 @@ if (fs.existsSync(DIST_DIR)) {
 // o bloqueio de login sobrevive a reinício; sem banco, segue contando só em memória
 try {
   usarArmazemDeTentativas(criarArmazemNoBanco(bancoUsuarios()));
-  armazemDeSessoes().limparVencidas();
 } catch (erro) {
   console.error(`bloqueio de login só em memória (banco indisponível): ${erro?.message}`);
+}
+try {
+  armazemDeSessoes().limparVencidas();
+} catch (erro) {
+  console.error(`sessões: não consegui limpar as vencidas: ${erro?.message}`);
 }
 
 const server = app.listen(PORT, HOST, () => {

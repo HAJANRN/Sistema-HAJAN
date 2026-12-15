@@ -77,3 +77,16 @@ test('cookie adulterado ou o cookie antigo da senha não valem no modo Firebase'
 test('sair apaga o cookie __session', () => {
   assert.match(acesso.headerCookieSair(), /^__session=; .*Max-Age=0/);
 });
+
+test('no modo Firebase a sessão local nunca é lida: sessaoDaRequisicao devolve null', () => {
+  let lidas = 0;
+  acesso.definirArmazemDeSessoes(() => ({
+    ler: () => {
+      lidas += 1;
+      return { id: 'a'.repeat(43), usuarioId: 1, trocarSenha: false };
+    },
+  }));
+  const cookie = cookieDe(acesso.headerCookieSessaoLocal('a'.repeat(43)));
+  assert.equal(acesso.sessaoDaRequisicao(requisicao(cookie)), null);
+  assert.equal(lidas, 0);
+});

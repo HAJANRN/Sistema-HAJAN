@@ -15,7 +15,8 @@ export function criarArmazemDeSessoes(db, opcoes = {}) {
   const agora = opcoes.agora ?? Date.now;
   const ociosaMs = opcoes.ociosaMs ?? SESSAO_OCIOSA_HORAS * HORA_MS;
   const tetoMs = opcoes.tetoMs ?? ADMIN_HORAS * HORA_MS;
-  const gravaUsoACadaMs = opcoes.gravaUsoACadaMs ?? GRAVA_USO_PADRAO_MS;
+  // no máximo metade do limite ocioso: um limite curto (testes de fumaça) não pode matar sessão ativa
+  const gravaUsoACadaMs = opcoes.gravaUsoACadaMs ?? Math.min(GRAVA_USO_PADRAO_MS, ociosaMs / 2);
 
   db.exec(
     `CREATE TABLE IF NOT EXISTS sessoes (
@@ -73,4 +74,26 @@ export function criarArmazemDeSessoes(db, opcoes = {}) {
       return Number(apagarVencidas.run(agora() - RETENCAO_MS).changes);
     },
   };
+}
+
+/**
+ * Depois de trocar a senha: abre uma sessão nova, sem a marca de troca, e revoga as outras da mesma
+ * conta (ou do login mestre). Se algo falhar, tenta revogar TODAS, sem exceção, para uma sessão antiga
+ * não sobreviver à troca, e repassa o erro original.
+ */
+export function renovarAposTroca(armazem, usuarioId) {
+  try {
+    const novoId = armazem.criar({ usuarioId, trocarSenha: false });
+    if (usuarioId === null) armazem.revogarMestre(novoId);
+    else armazem.revogarDaConta(usuarioId, novoId);
+    return novoId;
+  } catch (erro) {
+    try {
+      if (usuarioId === null) armazem.revogarMestre();
+      else armazem.revogarDaConta(usuarioId);
+    } catch (erroRevogar) {
+      console.error('sessões: não consegui revogar as sessões antigas:', erroRevogar?.message);
+    }
+    throw erro;
+  }
 }
