@@ -38,6 +38,7 @@ import {
   senhaDefinida,
   tokenOk,
   usuarioDaSessao,
+  usarArmazemDeTentativas,
   usuarioOk,
 } from './acesso.js';
 import { router as emissorRouter } from './emissor.js';
@@ -55,6 +56,7 @@ import { criarRouterPedidosScript, router as pedidosMtzRouter } from './pedidosM
 import { router as vendasJbsRouter } from './vendasJbsRoutes.js';
 import { router as anomaliasRouter } from './anomaliasRoutes.js';
 import { bancoUsuarios, contaAtiva, router as usuariosRouter } from './usuariosRoutes.js';
+import { criarArmazemNoBanco } from './tentativasLogin.js';
 import { router as notificacoesRouter } from './notificacoesRoutes.js';
 import { depsReais as depsPrevisaoMaps, router as previsaoMapsRouter } from './previsaoMapsRoutes.js';
 import { prepararPrevisaoMaps, recalcularPendentes } from './previsaoMaps.js';
@@ -760,6 +762,13 @@ if (fs.existsSync(DIST_DIR)) {
   app.get('/', (req, res) =>
     res.type('text').send('Interface não compilada. Rode "npm run build".'),
   );
+}
+
+// o bloqueio de login sobrevive a reinício; sem banco, segue contando só em memória
+try {
+  usarArmazemDeTentativas(criarArmazemNoBanco(bancoUsuarios()));
+} catch (erro) {
+  console.error(`bloqueio de login só em memória (banco indisponível): ${erro?.message}`);
 }
 
 const server = app.listen(PORT, HOST, () => {

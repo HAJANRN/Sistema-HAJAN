@@ -14,6 +14,7 @@ import {
 } from './config.js';
 import { ehEquipe } from './equipes.js';
 import { problemaDaSenha } from './politicaSenha.js';
+import { criarArmazemEmMemoria } from './tentativasLogin.js';
 
 export const COOKIE_ACESSO = 'expedicao_acesso';
 export const COOKIE_ADMIN = 'expedicao_admin';
@@ -176,39 +177,41 @@ export function papel(req) {
 const MAX_FALTAS = 5;
 /** Teto por endereço: atrás do proxy da nuvem a equipe inteira pode chegar pelo mesmo IP. */
 export const MAX_FALTAS_IP = 30;
-const JANELA_MS = 15 * 60 * 1000;
-const tentativas = new Map();
+
+let tentativas = criarArmazemEmMemoria();
+
+/**
+ * Passa a contar as faltas num armazém persistente (sobrevive a reinício). Uma cópia em
+ * memória fica de reserva: se o armazém falhar, o bloqueio continua valendo e o login não quebra.
+ */
+export function usarArmazemDeTentativas(armazem) {
+  const reserva = criarArmazemEmMemoria();
+  const tentar = (operacao, acao) => {
+    try {
+      return acao();
+    } catch (erro) {
+      console.error(`bloqueio de login: falha ao ${operacao} no armazém persistente: ${erro?.message}`);
+      return 0;
+    }
+  };
+  tentativas = {
+    faltas: (chave) => Math.max(reserva.faltas(chave), tentar('ler', () => armazem.faltas(chave))),
+    registrar(chave) {
+      reserva.registrar(chave);
+      tentar('registrar', () => armazem.registrar(chave));
+    },
+    limpar(chave) {
+      reserva.limpar(chave);
+      tentar('limpar', () => armazem.limpar(chave));
+    },
+  };
+}
 
 /** Chave do bloqueio de uma pessoa: o erro de senha de uma não trava o login das outras. */
 export const chaveDeLogin = (ip, quem) => `${ip}|${String(quem ?? '').trim().toLowerCase().slice(0, 80)}`;
 
-export function bloqueado(ip, limite = MAX_FALTAS) {
-  const registro = tentativas.get(ip);
-  if (!registro) return false;
-  if (Date.now() - registro.janela > JANELA_MS) {
-    tentativas.delete(ip);
-    return false;
-  }
-  return registro.faltas >= limite;
-}
+export const bloqueado = (chave, limite = MAX_FALTAS) => tentativas.faltas(chave) >= limite;
 
-function podar() {
-  if (tentativas.size < 500) return;
-  const agora = Date.now();
-  for (const [ip, registro] of tentativas) {
-    if (agora - registro.janela > JANELA_MS) tentativas.delete(ip);
-  }
-}
+export const registrarFalta = (chave) => tentativas.registrar(chave);
 
-export function registrarFalta(ip) {
-  podar();
-  const registro = tentativas.get(ip) ?? { faltas: 0, janela: Date.now() };
-  if (Date.now() - registro.janela > JANELA_MS) {
-    registro.faltas = 0;
-    registro.janela = Date.now();
-  }
-  registro.faltas += 1;
-  tentativas.set(ip, registro);
-}
-
-export const limparFaltas = (ip) => tentativas.delete(ip);
+export const limparFaltas = (chave) => tentativas.limpar(chave);
