@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { KeyRound, Plus, X } from 'lucide-react';
 import { api, type Equipe, type UsuarioEquipe } from '../api';
 import { NOME_EQUIPE } from '../acessos';
+import { DICA_SENHA, SENHA_MIN } from '../senha';
 
 const EQUIPES = Object.entries(NOME_EQUIPE) as [Equipe, string][];
 const VAZIO = { usuario: '', nome: '', senha: '', papel: 'vendas' as Equipe };
@@ -65,7 +66,7 @@ export function UsuariosScreen() {
   };
 
   const redefinirSenha = (item: UsuarioEquipe) => {
-    const senha = window.prompt(`Nova senha para ${item.usuario} (mínimo 6 caracteres)`);
+    const senha = window.prompt(`Nova senha para ${item.usuario} (${DICA_SENHA})`);
     if (senha) void atualizar(item, { senha }, `Senha de ${item.usuario} redefinida.`);
   };
 
@@ -101,9 +102,11 @@ export function UsuariosScreen() {
               value={novo.senha}
               onChange={(e) => setNovo({ ...novo, senha: e.target.value })}
               required
-              minLength={6}
+              minLength={SENHA_MIN}
               autoComplete="new-password"
+              aria-describedby="usuario-senha-dica"
             />
+            <small id="usuario-senha-dica" className="hint">{DICA_SENHA}</small>
           </label>
           <label>
             <span>Equipe</span>

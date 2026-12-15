@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { api } from '../api';
+import { DICA_SENHA, SENHA_MIN } from '../senha';
 
 interface Props {
   onFechar: () => void;
@@ -50,11 +51,12 @@ export function TrocarSenha({ onFechar }: Props) {
             </label>
             <label>
               <span>Nova senha</span>
-              <input type="password" value={nova} onChange={(e) => setNova(e.target.value)} required minLength={6} autoComplete="new-password" />
+              <input type="password" value={nova} onChange={(e) => setNova(e.target.value)} required minLength={SENHA_MIN} autoComplete="new-password" aria-describedby="trocar-senha-dica" />
+              <small id="trocar-senha-dica" className="hint">{DICA_SENHA}</small>
             </label>
             <label>
               <span>Repita a nova senha</span>
-              <input type="password" value={repetida} onChange={(e) => setRepetida(e.target.value)} required minLength={6} autoComplete="new-password" />
+              <input type="password" value={repetida} onChange={(e) => setRepetida(e.target.value)} required minLength={SENHA_MIN} autoComplete="new-password" />
             </label>
           </>
         )}

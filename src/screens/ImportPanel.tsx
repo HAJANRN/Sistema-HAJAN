@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { api } from '../api';
+import { SENHA_MIN } from '../senha';
 import { entrar, sair, subscribeSync, syncNow, syncSnapshot, trocarSenha } from '../sync';
 import type { ImportStatus } from '../types';
 import { relativeTime } from '../utils';
@@ -63,7 +64,7 @@ function SenhaPanel({ onClose }: Props) {
         <form className="login-form" onSubmit={enviar}>
           <label>
             <span>
-              {sync.senhaDefinida ? 'Senha do escritório' : 'Crie a senha (mínimo 4 caracteres)'}
+              {sync.senhaDefinida ? 'Senha do escritório' : `Crie a senha (mínimo ${SENHA_MIN} caracteres)`}
             </span>
             <input
               type="password"

@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { DICA_SENHA, SENHA_MIN } from '../senha';
 import { entrar, entrarFirebase, trocarSenha } from '../sync';
 
 interface Props {
@@ -175,8 +176,10 @@ function LoginSenha({ senhaDefinida, erroSessao, onAuthenticated, onRetry }: Omi
                 value={senha}
                 onChange={(event) => setSenha(event.target.value)}
                 required
-                minLength={senhaDefinida ? undefined : 4}
+                minLength={senhaDefinida ? undefined : SENHA_MIN}
+                aria-describedby={senhaDefinida ? undefined : 'login-senha-dica'}
               />
+              {!senhaDefinida && <small id="login-senha-dica" className="hint">{DICA_SENHA}</small>}
             </label>
             {!senhaDefinida && (
               <label>
@@ -188,7 +191,7 @@ function LoginSenha({ senhaDefinida, erroSessao, onAuthenticated, onRetry }: Omi
                   value={confirmacao}
                   onChange={(event) => setConfirmacao(event.target.value)}
                   required
-                  minLength={4}
+                  minLength={SENHA_MIN}
                 />
               </label>
             )}
