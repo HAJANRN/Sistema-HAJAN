@@ -75,6 +75,15 @@ Botão ao lado de "E-mail de prorrogação", nos pedidos CHQ e SPG. Uma janela p
 - Falha de conexão/senha: registra uma linha de erro sem segredo, tenta de novo na próxima rodada, mostra o estado na tela de configuração; nunca derruba o servidor.
 - **Lembrete**: prorrogação `aguardando` há mais de 2 dias corridos gera uma notificação única de "sem resposta".
 
+## Decisões tomadas pelo redator (conferir)
+
+- **Mapa do modelo:** fixo no código, para o modelo atual da planilha (uma folha; célula C6 data, G6 unidade de carregamento, C8 cliente com código, G8 divisão comercial, tabela de parcelas a partir da linha 16 com as colunas C a G: NF, valor, vencimento, dias, nova data; as linhas 16 a 18 comportam 3 parcelas, o que cobre o caso normal de 3 boletos; acima disso a tela avisa). Representante e gerente já vêm no modelo. O "X" do motivo é uma **forma desenhada** (caixa de texto) no desenho da planilha, já posicionada em "Atraso na entrega do cliente": por isso o preenchimento edita só o XML das células e **não toca no desenho nem na imagem**. Quem enviar um modelo diferente precisa manter esse layout; o servidor confere células-chave (títulos "Cliente:", "NF", "Valor") e recusa um modelo que não bata.
+- **Testes:** o construtor cria um modelo falso (nomes inventados) com o mesmo layout; nenhum dado real no repositório.
+- **Unidade e divisão:** digitadas na janela, lembradas no navegador (o campo "Unidade do pedido" já existe no 1º e-mail e é reaproveitado, sem valor inicial fixo para SPG); divisão comercial inicia em 1.
+- **Casamento da resposta:** vale **qualquer mensagem recebida de outro remetente, depois do registro, cujo assunto traga um dos números de nota registrados**. É de propósito frouxo: um alerta a mais custa um clique, um alerta perdido custa um atraso, e existe a marcação manual. A janela avisa para não tirar o número da nota do assunto. Não depende do assunto exato nem do "Re:".
+- **Primeira conexão e histórico:** só mensagens posteriores ao registro mais antigo ainda aguardando; prorrogações marcadas à mão, respondidas ou canceladas saem da busca, então nada antigo dispara aviso.
+- **Resposta ao 1º e-mail:** vira só "respondida" (o sistema não lê o conteúdo, então não afirma "autorizada"). A notificação abre o pedido, onde a lista de prorrogações mostra o botão "Abrir chamado".
+
 ## Restrições
 
 - Segue o padrão de notificações existente (`criarNotificacaoUmaVez`) e as regras de acesso por equipe da fase 2 de segurança; novas rotas em `/api/prorrogacoes` abertas às equipes logística e vendas; o envio do modelo da planilha só para administração/TI.
