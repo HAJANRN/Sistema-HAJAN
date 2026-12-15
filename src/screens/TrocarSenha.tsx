@@ -4,7 +4,7 @@ import { DICA_SENHA, SENHA_MIN } from '../senha';
 
 interface Props {
   onFechar: () => void;
-  /** Senha fraca: não dá para fechar, só trocar ou sair. */
+  /** Troca obrigatória: não dá para fechar, só trocar ou sair. */
   obrigatoria?: boolean;
   onSair?: () => void;
   /** Erro de fora (ex.: o Sair falhou) para mostrar dentro da tela obrigatória. */
@@ -50,7 +50,7 @@ export function TrocarSenha({ onFechar, obrigatoria = false, onSair, erroExterno
         </div>
         {obrigatoria && (
           <p className="hint" role="status">
-            Sua senha é fraca. Crie uma nova para continuar.
+            Troque sua senha para continuar. Essa alteração é obrigatória no primeiro acesso e a cada 30 dias.
           </p>
         )}
         {pronto ? (

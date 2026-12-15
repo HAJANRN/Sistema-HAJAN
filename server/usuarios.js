@@ -7,6 +7,7 @@ import { problemaDaSenha } from './politicaSenha.js';
  * (FRIBOI_USUARIO + senha do escritório) continua fora daqui e entra como Administração.
  */
 const USUARIO_VALIDO = /^[a-z0-9._-]{3,40}$/;
+const VALIDADE_SENHA_MS = 30 * 24 * 60 * 60 * 1000;
 
 const erro400 = (mensagem) => Object.assign(new Error(mensagem), { status: 400 });
 
@@ -21,10 +22,38 @@ export function prepararUsuarios(db) {
       ativo INTEGER NOT NULL DEFAULT 1,
       sessao INTEGER NOT NULL DEFAULT 1,
       criado_em TEXT NOT NULL,
-      atualizado_em TEXT NOT NULL
+      atualizado_em TEXT NOT NULL,
+      senha_alterada_em TEXT
     );
+    CREATE TABLE IF NOT EXISTS controle_senha_mestre (
+      id INTEGER PRIMARY KEY CHECK (id = 1),
+      alterada_em TEXT
+    );
+    INSERT OR IGNORE INTO controle_senha_mestre (id, alterada_em) VALUES (1, NULL);
   `);
+  const colunas = db.prepare('PRAGMA table_info(usuarios)').all();
+  if (!colunas.some((coluna) => coluna.name === 'senha_alterada_em')) {
+    db.exec('ALTER TABLE usuarios ADD COLUMN senha_alterada_em TEXT');
+  }
   return db;
+}
+
+export function senhaExpirada(db, id, agora = Date.now()) {
+  const alteradaEm =
+    id === null
+      ? db.prepare('SELECT alterada_em FROM controle_senha_mestre WHERE id = 1').get()?.alterada_em
+      : porId(db, id)?.senha_alterada_em;
+  if (typeof alteradaEm !== 'string') return true;
+  const alterada = Date.parse(alteradaEm);
+  return !Number.isFinite(alterada) || alterada > agora || agora - alterada >= VALIDADE_SENHA_MS;
+}
+
+export function marcarSenhaAtualizada(db, id, alteradaEm = new Date().toISOString()) {
+  if (id === null) {
+    db.prepare('UPDATE controle_senha_mestre SET alterada_em = ? WHERE id = 1').run(alteradaEm);
+    return;
+  }
+  db.prepare('UPDATE usuarios SET senha_alterada_em = ? WHERE id = ?').run(alteradaEm, Number(id));
 }
 
 function hashSenha(senha, usuario) {
@@ -106,11 +135,12 @@ export function atualizarUsuario(db, id, dados, quem = null) {
   const papel = dados?.papel !== undefined ? conferirPapel(dados.papel) : atual.papel;
   const ativo = dados?.ativo !== undefined ? (dados.ativo ? 1 : 0) : atual.ativo;
   const senhaHash = dados?.senha ? hashSenha(dados.senha, atual.usuario) : atual.senha_hash;
+  const senhaAlteradaEm = dados?.senha ? null : atual.senha_alterada_em;
   // Senha nova derruba as sessões abertas com a antiga.
   const sessao = Number(atual.sessao) + (dados?.senha ? 1 : 0);
   db.prepare(
-    'UPDATE usuarios SET nome = ?, papel = ?, ativo = ?, senha_hash = ?, sessao = ?, atualizado_em = ? WHERE id = ?',
-  ).run(nome, papel, ativo, senhaHash, sessao, new Date().toISOString(), atual.id);
+    'UPDATE usuarios SET nome = ?, papel = ?, ativo = ?, senha_hash = ?, sessao = ?, atualizado_em = ?, senha_alterada_em = ? WHERE id = ?',
+  ).run(nome, papel, ativo, senhaHash, sessao, new Date().toISOString(), senhaAlteradaEm, atual.id);
   return publico(porId(db, atual.id));
 }
 
@@ -136,6 +166,7 @@ export function trocarPropriaSenha(db, id, atual, nova) {
   if (!linha || !linha.ativo) throw Object.assign(new Error('conta não encontrada'), { status: 404 });
   if (!senhaConfere(atual, linha.senha_hash)) throw erro400('senha atual incorreta');
   atualizarUsuario(db, id, { senha: nova });
+  marcarSenhaAtualizada(db, id);
   return { id: Number(linha.id), papel: linha.papel, sessao: Number(linha.sessao) + 1 };
 }
 

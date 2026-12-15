@@ -64,13 +64,13 @@ import { router as vendasJbsRouter } from './vendasJbsRoutes.js';
 import { router as anomaliasRouter } from './anomaliasRoutes.js';
 import { armazemDeSessoes, bancoUsuarios, contaAtiva, router as usuariosRouter } from './usuariosRoutes.js';
 import { criarArmazemNoBanco } from './tentativasLogin.js';
-import { router as notificacoesRouter } from './notificacoesRoutes.js';
+import { garantirAvisoTrocaSenha, router as notificacoesRouter } from './notificacoesRoutes.js';
 import { router as chatRouter } from './chat.js';
 import { depsReais as depsPrevisaoMaps, router as previsaoMapsRouter } from './previsaoMapsRoutes.js';
 import { prepararPrevisaoMaps, recalcularPendentes } from './previsaoMaps.js';
 import { preencherOrigemDasUnidades } from './origemUnidade.js';
 import { quemFez, registrarAtividade, router as registroRouter } from './registroRoutes.js';
-import { autenticarUsuario, trocarPropriaSenha } from './usuarios.js';
+import { autenticarUsuario, marcarSenhaAtualizada, senhaExpirada, trocarPropriaSenha } from './usuarios.js';
 import { ehEquipe, podeAcessarApi } from './equipes.js';
 import { criarRouterSincronia } from './sincronia.js';
 import { iniciarCadastros } from './cadastros.js';
@@ -168,6 +168,7 @@ function trazerPedidosGeradosAoSubir() {
 
 try {
   initStore();
+  garantirAvisoTrocaSenha();
   trazerPedidosGeradosAoSubir();
 } catch (error) {
   if (String(error?.message).includes('database is locked')) {
@@ -263,10 +264,13 @@ function abrirSessaoAposTroca(res, usuarioId, verbo) {
   }
 }
 
-/** Senha fraca de uma conta antiga entra, mas só consegue trocar a senha (marca guardada na sessão). */
-const senhaPedeTroca = (senha, usuario) => problemaDaSenha(senha, usuario) !== null;
+const senhaFracaPedeTroca = (senha, usuario) => problemaDaSenha(senha, usuario) !== null;
 
 const nomeDigitado = (valor) => String(valor ?? '').trim().toLowerCase();
+
+function sessaoPedeTrocaDeSenha(sessao) {
+  return Boolean(sessao && (sessao.trocarSenha || senhaExpirada(bancoUsuarios(), sessao.usuarioId)));
+}
 
 app.use('/api', (req, res, next) => {
   if (req.path === '/visita') return next();
@@ -282,8 +286,13 @@ app.use('/api', (req, res, next) => {
     if (!senhaDefinida() || !ehEquipe(decisao)) {
       return res.status(401).json({ error: 'entre com usuário e senha para acessar o sistema' });
     }
-    if (sessaoDaRequisicao(req)?.trocarSenha && !ROTAS_COM_TROCA_PENDENTE.has(req.path)) {
-      return res.status(403).json({ error: 'troque a senha para continuar', codigo: 'trocar-senha' });
+    try {
+      if (sessaoPedeTrocaDeSenha(sessaoDaRequisicao(req)) && !ROTAS_COM_TROCA_PENDENTE.has(req.path)) {
+        return res.status(403).json({ error: 'troque a senha para continuar', codigo: 'trocar-senha' });
+      }
+    } catch (erro) {
+      console.error('não consegui verificar a validade da senha:', erro);
+      return res.status(500).json({ error: 'não consegui verificar a validade da senha' });
     }
     if (!podeAcessarApi(decisao, req.method, req.path)) {
       return res.status(403).json({ error: 'sua equipe não tem acesso a esta parte do sistema' });
@@ -292,15 +301,20 @@ app.use('/api', (req, res, next) => {
   return next();
 });
 
-app.get('/api/sessao', (req, res) =>
-  res.json({
-    role: papel(req),
-    senhaDefinida: senhaDefinida(),
-    acesso: AUTH_MODO,
-    revision: revisionNow(),
-    trocarSenha: sessaoDaRequisicao(req)?.trocarSenha ?? false,
-  }),
-);
+app.get('/api/sessao', (req, res) => {
+  try {
+    return res.json({
+      role: papel(req),
+      senhaDefinida: senhaDefinida(),
+      acesso: AUTH_MODO,
+      revision: revisionNow(),
+      trocarSenha: sessaoPedeTrocaDeSenha(sessaoDaRequisicao(req)),
+    });
+  } catch (erro) {
+    console.error('não consegui verificar a validade da senha:', erro);
+    return res.status(500).json({ error: 'não consegui verificar a validade da senha' });
+  }
+});
 
 /**
  * Login do modo Firebase: o app entra no Firebase Authentication e manda o ID token. Conferido o
@@ -350,16 +364,24 @@ app.post('/api/entrada', (req, res) => {
   if (bloqueado(chave) || bloqueado(ip, MAX_FALTAS_IP)) {
     return res.status(429).json({ error: 'muitas tentativas — espere 15 minutos' });
   }
+  let banco;
+  try {
+    banco = bancoUsuarios();
+  } catch (erro) {
+    console.error('login: não consegui abrir o banco de usuários:', erro);
+    return res.status(500).json({ error: 'não consegui verificar a conta' });
+  }
   if (conferirCredenciais(req.body?.usuario, req.body?.senha)) {
     limparFaltas(chave);
-    const trocarSenha = senhaPedeTroca(req.body?.senha, USUARIO_AMBIENTE);
+    const trocarSenha =
+      senhaFracaPedeTroca(req.body?.senha, USUARIO_AMBIENTE) || senhaExpirada(banco, null);
     revogarSessaoDaRequisicao(req);
     if (!abrirSessaoLocal(res, null, trocarSenha)) return;
     return res.json({ role: 'administracao', trocarSenha });
   }
   let conta = null;
   try {
-    conta = autenticarUsuario(bancoUsuarios(), req.body?.usuario, req.body?.senha);
+    conta = autenticarUsuario(banco, req.body?.usuario, req.body?.senha);
   } catch (erro) {
     console.error('login das equipes falhou:', erro.message);
   }
@@ -369,7 +391,8 @@ app.post('/api/entrada', (req, res) => {
     return res.status(403).json({ error: 'usuário ou senha incorretos' });
   }
   limparFaltas(chave);
-  const trocarSenha = senhaPedeTroca(req.body?.senha, nomeDigitado(req.body?.usuario));
+  const trocarSenha =
+    senhaFracaPedeTroca(req.body?.senha, nomeDigitado(req.body?.usuario)) || senhaExpirada(banco, conta.id);
   revogarSessaoDaRequisicao(req);
   if (!abrirSessaoLocal(res, conta.id, trocarSenha)) return;
   res.json({ role: conta.papel, trocarSenha });
@@ -443,7 +466,9 @@ app.use('/api/registro', registroRouter);
 function gravarNovaSenha(id, atual, nova) {
   if (id !== null) return trocarPropriaSenha(bancoUsuarios(), id, atual, nova);
   if (!conferirSenha(atual)) throw Object.assign(new Error('senha atual incorreta'), { status: 400 });
-  return definirSenha(nova);
+  const resultado = definirSenha(nova);
+  marcarSenhaAtualizada(bancoUsuarios(), null);
+  return resultado;
 }
 
 /** Quem está logado troca a própria senha (conta da equipe ou login mestre do escritório). */
@@ -482,6 +507,12 @@ app.post('/api/senha', (req, res) => {
     definirSenha(req.body?.senha);
   } catch (error) {
     return res.status(400).json({ error: error.message });
+  }
+  try {
+    marcarSenhaAtualizada(bancoUsuarios(), null);
+  } catch (error) {
+    console.error('não consegui registrar a data de alteração da senha mestre:', error);
+    return res.status(500).json({ error: 'a senha foi definida, mas não consegui registrar a data da alteração' });
   }
   if (!abrirSessaoAposTroca(res, null, 'definida')) return;
   res.json({ role: 'administracao' });

@@ -55,15 +55,15 @@ const hash = (senha: string) => {
 };
 
 /** Conta antiga: a senha fraca entra direto no banco, sem passar pela política das senhas novas. */
-const inserirContaAntiga = (db: string, usuario: string, senha: string) => {
+const inserirContaAntiga = (db: string, usuario: string, senha: string, senhaAlteradaEm: string | null = null) => {
   const banco = new DatabaseSync(db);
   banco.exec('PRAGMA busy_timeout = 5000');
   const agora = new Date().toISOString();
   banco
     .prepare(
-      'INSERT INTO usuarios (usuario, nome, papel, senha_hash, ativo, criado_em, atualizado_em) VALUES (?, ?, ?, ?, 1, ?, ?)',
+      'INSERT INTO usuarios (usuario, nome, papel, senha_hash, ativo, criado_em, atualizado_em, senha_alterada_em) VALUES (?, ?, ?, ?, 1, ?, ?, ?)',
     )
-    .run(usuario, usuario, 'vendas', hash(senha), agora, agora);
+    .run(usuario, usuario, 'vendas', hash(senha), agora, agora, senhaAlteradaEm);
   banco.close();
 };
 
@@ -105,13 +105,17 @@ before(async () => {
     if (await fetch(`${base}/api/health`).then((r) => r.ok, () => false)) break;
     await new Promise((resolve) => setTimeout(resolve, 100));
   }
-  for (const [usuario, senha] of [
-    ['ana.fraca', SENHA_FRACA],
-    ['bia.fraca', SENHA_FRACA],
-    ['caio.fraca', SENHA_FRACA],
-    ['duda.forte', SENHA_FORTE],
-  ]) {
-    inserirContaAntiga(db, usuario, senha);
+  await chamar('POST', '/api/entrada', { usuario: 'inicializacao', senha: 'senha-incorreta' });
+  const contas: [string, string, string | null][] = [
+    ['ana.fraca', SENHA_FRACA, null],
+    ['bia.fraca', SENHA_FRACA, null],
+    ['caio.fraca', SENHA_FRACA, null],
+    ['duda.forte', SENHA_FORTE, new Date().toISOString()],
+    ['erica.expirada', SENHA_FORTE, new Date(Date.now() - 31 * 24 * 60 * 60 * 1000).toISOString()],
+    ['felipe.primeiro', SENHA_FORTE, null],
+  ];
+  for (const [usuario, senha, senhaAlteradaEm] of contas) {
+    inserirContaAntiga(db, usuario, senha, senhaAlteradaEm);
   }
 });
 
@@ -133,11 +137,22 @@ test('senha fraca entra marcada para troca, na resposta do login e na sessão', 
   assert.equal((await sessao(cookie)).trocarSenha, true);
 });
 
-test('senha forte entra sem marca', async () => {
+test('senha forte recente entra sem marca', async () => {
   const { corpo, cookie } = await entrar('duda.forte', SENHA_FORTE);
 
   assert.equal(corpo.trocarSenha, false);
   assert.equal((await sessao(cookie)).trocarSenha, false);
+});
+
+test('primeiro acesso e senha com mais de 30 dias exigem troca', async () => {
+  const primeiroAcesso = await entrar('felipe.primeiro', SENHA_FORTE);
+  assert.equal(primeiroAcesso.corpo.trocarSenha, true);
+
+  const expirada = await entrar('erica.expirada', SENHA_FORTE);
+  assert.equal(expirada.corpo.trocarSenha, true);
+  assert.equal((await chamar('GET', '/api/orders', undefined, expirada.cookie)).status, 403);
+  assert.equal((await trocar(expirada.cookie, SENHA_FORTE, SENHA_NOVA)).status, 200);
+  assert.equal((await entrar('erica.expirada', SENHA_NOVA)).corpo.trocarSenha, false);
 });
 
 test('sessão marcada só alcança sessão, minha-senha, saída e health', async () => {

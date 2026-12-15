@@ -2,7 +2,17 @@ import assert from 'node:assert/strict';
 import { randomBytes, scryptSync } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
-import { atualizarUsuario, autenticarUsuario, buscarAtivo, criarUsuario, listarUsuarios, prepararUsuarios } from '../server/usuarios.js';
+import {
+  atualizarUsuario,
+  autenticarUsuario,
+  buscarAtivo,
+  criarUsuario,
+  listarUsuarios,
+  marcarSenhaAtualizada,
+  prepararUsuarios,
+  senhaExpirada,
+  trocarPropriaSenha,
+} from '../server/usuarios.js';
 
 const banco = () => prepararUsuarios(new DatabaseSync(':memory:'));
 const novo = { usuario: 'Maria.Vendas', nome: 'Pessoa Teste', senha: 'Senha-Forte-123', papel: 'vendas' };
@@ -27,6 +37,31 @@ test('valida equipe, senha curta, usuário repetido e nome reservado', () => {
   assert.throws(() => criarUsuario(db, { ...novo, usuario: 'admin' }, { reservado: 'admin' }), /já existe/);
 });
 
+test('migra contas existentes sem data de senha como primeiro acesso', () => {
+  const db = new DatabaseSync(':memory:');
+  db.exec(`
+    CREATE TABLE usuarios (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      usuario TEXT NOT NULL UNIQUE,
+      nome TEXT NOT NULL,
+      papel TEXT NOT NULL,
+      senha_hash TEXT NOT NULL,
+      ativo INTEGER NOT NULL DEFAULT 1,
+      sessao INTEGER NOT NULL DEFAULT 1,
+      criado_em TEXT NOT NULL,
+      atualizado_em TEXT NOT NULL
+    );
+  `);
+  const agora = new Date().toISOString();
+  db.prepare(
+    'INSERT INTO usuarios (usuario, nome, papel, senha_hash, criado_em, atualizado_em) VALUES (?, ?, ?, ?, ?, ?)',
+  ).run('maria.vendas', 'Pessoa Teste', 'vendas', 'hash', agora, agora);
+
+  prepararUsuarios(db);
+
+  assert.equal(senhaExpirada(db, 1), true);
+});
+
 test('desativar corta o login e a sessão; trocar equipe vale na hora', () => {
   const db = banco();
   const { id } = criarUsuario(db, novo);
@@ -40,7 +75,10 @@ test('desativar corta o login e a sessão; trocar equipe vale na hora', () => {
 test('nova senha substitui a antiga', () => {
   const db = banco();
   const { id } = criarUsuario(db, novo);
+  marcarSenhaAtualizada(db, id);
+  assert.equal(senhaExpirada(db, id), false);
   atualizarUsuario(db, id, { senha: 'Outra-Senha-456' });
+  assert.equal(senhaExpirada(db, id), true, 'reset administrativo exige troca no próximo acesso');
   assert.equal(buscarAtivo(db, id, 1), null, 'sessão da senha antiga cai');
   assert.ok(buscarAtivo(db, id, 2));
   assert.equal(autenticarUsuario(db, 'maria.vendas', 'Senha-Forte-123'), null);
@@ -55,13 +93,25 @@ test('ninguém muda a própria equipe nem se desativa', () => {
   assert.equal(atualizarUsuario(db, id, { nome: 'Novo Nome' }, id).nome, 'Novo Nome');
 });
 
-test('a pessoa troca a própria senha conferindo a atual', async () => {
-  const { trocarPropriaSenha } = await import('../server/usuarios.js');
+test('a pessoa troca a própria senha conferindo a atual e renova o prazo de 30 dias', () => {
   const db = banco();
   const { id } = criarUsuario(db, novo);
+  assert.equal(senhaExpirada(db, id), true, 'conta nova precisa trocar no primeiro acesso');
   assert.throws(() => trocarPropriaSenha(db, id, 'errada', 'Nova-Senha-789'), /atual/);
   assert.deepEqual(trocarPropriaSenha(db, id, 'Senha-Forte-123', 'Nova-Senha-789'), { id, papel: 'vendas', sessao: 2 });
   assert.ok(autenticarUsuario(db, 'maria.vendas', 'Nova-Senha-789'));
+  const agora = Date.now();
+  assert.equal(senhaExpirada(db, id, agora), false);
+  assert.equal(senhaExpirada(db, id, agora + 30 * 24 * 60 * 60 * 1000), true);
+});
+
+test('o login mestre precisa definir a troca e expira após 30 dias', () => {
+  const db = banco();
+  const agora = Date.now();
+  assert.equal(senhaExpirada(db, null, agora), true);
+  marcarSenhaAtualizada(db, null, new Date(agora).toISOString());
+  assert.equal(senhaExpirada(db, null, agora), false);
+  assert.equal(senhaExpirada(db, null, agora + 30 * 24 * 60 * 60 * 1000), true);
 });
 
 test('conta com senha antiga e fraca continua entrando; a nova senha passa pela política', () => {

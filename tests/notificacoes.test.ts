@@ -1,7 +1,13 @@
 import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
-import { criarNotificacao, listarNotificacoes, marcarLidas, prepararNotificacoes } from '../server/notificacoes.js';
+import {
+  criarNotificacao,
+  criarNotificacaoUmaVez,
+  listarNotificacoes,
+  marcarLidas,
+  prepararNotificacoes,
+} from '../server/notificacoes.js';
 
 const banco = () => prepararNotificacoes(new DatabaseSync(':memory:'));
 
@@ -33,4 +39,14 @@ test('marcar todas e título obrigatório', () => {
   marcarLidas(db, 'admin', null, 'administracao');
   assert.equal(listarNotificacoes(db, { papel: 'administracao', leitor: 'admin' }).naoLidas, 0);
   assert.throws(() => criarNotificacao(db, { titulo: ' ', mensagem: '' }), /título/);
+});
+
+test('notificação global identificada por chave é criada apenas uma vez', () => {
+  const db = banco();
+  const dados = { titulo: 'Troca obrigatória', mensagem: 'Todos devem trocar.' };
+  const primeira = criarNotificacaoUmaVez(db, 'troca-senha-v1', dados);
+  const repetida = criarNotificacaoUmaVez(db, 'troca-senha-v1', dados);
+
+  assert.deepEqual(repetida, primeira);
+  assert.equal(listarNotificacoes(db, { papel: 'vendas', leitor: 'u-1' }).itens.length, 1);
 });

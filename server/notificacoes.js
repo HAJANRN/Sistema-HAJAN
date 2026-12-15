@@ -22,6 +22,10 @@ export function prepararNotificacoes(db) {
       lida_em TEXT NOT NULL,
       PRIMARY KEY (notificacao_id, leitor)
     );
+    CREATE TABLE IF NOT EXISTS notificacoes_unicas (
+      chave TEXT PRIMARY KEY,
+      notificacao_id INTEGER NOT NULL
+    );
   `);
   return db;
 }
@@ -35,6 +39,24 @@ export function criarNotificacao(db, { titulo, mensagem = '', equipes = [], rota
     .prepare('INSERT INTO notificacoes (titulo, mensagem, equipes, rota, criada_em) VALUES (?, ?, ?, ?, ?)')
     .run(texto.slice(0, 160), String(mensagem ?? '').slice(0, 2000), lista.join(','), rota, new Date().toISOString());
   return { id: Number(lastInsertRowid) };
+}
+
+export function criarNotificacaoUmaVez(db, chave, dados) {
+  db.exec('BEGIN IMMEDIATE');
+  try {
+    const existente = db.prepare('SELECT notificacao_id FROM notificacoes_unicas WHERE chave = ?').get(chave);
+    if (existente) {
+      db.exec('COMMIT');
+      return { id: Number(existente.notificacao_id) };
+    }
+    const notificacao = criarNotificacao(db, dados);
+    db.prepare('INSERT INTO notificacoes_unicas (chave, notificacao_id) VALUES (?, ?)').run(chave, notificacao.id);
+    db.exec('COMMIT');
+    return notificacao;
+  } catch (erro) {
+    db.exec('ROLLBACK');
+    throw erro;
+  }
 }
 
 const visivel = (papel, equipes) => gereSistema(papel) || !equipes || equipes.split(',').includes(papel);

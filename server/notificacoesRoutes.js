@@ -2,7 +2,7 @@ import express from 'express';
 import { papel, usuarioDaSessao } from './acesso.js';
 import { avisarFaturados } from './avisoFaturamento.js';
 import { gravar } from './emissorBanco.js';
-import { criarNotificacao, listarNotificacoes, marcarLidas, prepararNotificacoes } from './notificacoes.js';
+import { criarNotificacao, criarNotificacaoUmaVez, listarNotificacoes, marcarLidas, prepararNotificacoes } from './notificacoes.js';
 import { listOrders } from './store.js';
 
 export const router = express.Router();
@@ -10,6 +10,13 @@ export const router = express.Router();
 let banco = null;
 /** Banco das notificações; as regras futuras usam isto com `criarNotificacao`. */
 export const bancoNotificacoes = () => (banco ??= prepararNotificacoes(gravar()));
+
+export function garantirAvisoTrocaSenha() {
+  criarNotificacaoUmaVez(bancoNotificacoes(), 'politica-troca-senha-30-dias-v1', {
+    titulo: 'Troca de senha obrigatória',
+    mensagem: 'Por segurança, todos devem trocar a senha. A troca é obrigatória no primeiro acesso e, depois, a cada 30 dias.',
+  });
+}
 
 /** Quem lê: a conta da equipe ou o login mestre do escritório. */
 const leitorDe = (req) => {
@@ -37,6 +44,7 @@ function conferirFaturados() {
 
 router.get('/', (req, res) => {
   try {
+    garantirAvisoTrocaSenha();
     conferirFaturados();
     res.json(listarNotificacoes(bancoNotificacoes(), { papel: papel(req), leitor: leitorDe(req) }));
   } catch (erro) {
