@@ -66,6 +66,13 @@ test('qualquer equipe lê as próprias notificações', () => {
   assert.equal(podeAcessarApi('logistica', 'POST', '/notificacoes/lidas'), true);
 });
 
+test('logística e vendas usam as prorrogações', () => {
+  for (const papel of ['logistica', 'vendas']) {
+    assert.equal(podeAcessarApi(papel, 'GET', '/prorrogacoes'), true, papel);
+    assert.equal(podeAcessarApi(papel, 'POST', '/prorrogacoes/1/respondida'), true, papel);
+  }
+});
+
 test('registro de atividade só para Administração e TI', () => {
   assert.equal(podeAcessarApi('ti', 'GET', '/registro'), true);
   assert.equal(podeAcessarApi('vendas', 'GET', '/registro'), false);

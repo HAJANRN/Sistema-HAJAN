@@ -65,6 +65,7 @@ import { router as anomaliasRouter } from './anomaliasRoutes.js';
 import { armazemDeSessoes, bancoUsuarios, contaAtiva, router as usuariosRouter } from './usuariosRoutes.js';
 import { criarArmazemNoBanco } from './tentativasLogin.js';
 import { garantirAvisoTrocaSenha, router as notificacoesRouter } from './notificacoesRoutes.js';
+import { router as prorrogacoesRouter } from './prorrogacoesRoutes.js';
 import { router as chatRouter } from './chat.js';
 import { depsReais as depsPrevisaoMaps, router as previsaoMapsRouter } from './previsaoMapsRoutes.js';
 import { prepararPrevisaoMaps, recalcularPendentes } from './previsaoMaps.js';
@@ -456,6 +457,7 @@ app.use('/api/usuarios', usuariosRouter);
 
 /** Central de notificações de cada pessoa. */
 app.use('/api/notificacoes', notificacoesRouter);
+app.use('/api/prorrogacoes', prorrogacoesRouter);
 app.use('/api/chat', chatRouter);
 app.use('/api/previsao-maps', previsaoMapsRouter);
 
