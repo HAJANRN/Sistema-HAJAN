@@ -2,6 +2,12 @@
 
 Registro das alterações do sistema, uma entrada por atualização publicada. Entradas mais recentes no topo.
 
+## 2026-12-15 — Prorrogação também nos pedidos de caixaria
+
+**Tipo:** funcionalidade
+
+- Os botões "E-mail de prorrogação" e "Abrir chamado", a lista "Prorrogações" e o aviso quando respondem agora também aparecem nos pedidos de caixaria, do mesmo jeito que em charque e SPG.
+
 ## 2026-12-15 — Prorrogação: chamado, registro e aviso de resposta
 
 **Tipo:** funcionalidade

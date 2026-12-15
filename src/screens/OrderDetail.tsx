@@ -135,9 +135,9 @@ export function OrderDetail({ orderId, onBack, onVerCarreta }: Props) {
 
         <OrderFields order={order} />
         {isCaixaria && <BotaoEmailAtraso order={order} />}
-        {(order.type === 'CHQ' || order.type === 'SPG') && <BotaoEmailProrrogacao order={order} aoMudar={atualizarProrrogacoes} />}
-        {(order.type === 'CHQ' || order.type === 'SPG') && <BotaoChamadoProrrogacao order={order} aoMudar={atualizarProrrogacoes} />}
-        {(order.type === 'CHQ' || order.type === 'SPG') && <ProrrogacoesDoPedido order={order} versao={versaoProrrogacoes} aoMudar={atualizarProrrogacoes} />}
+        {(order.type === 'CHQ' || order.type === 'SPG' || order.type === 'CXS') && <BotaoEmailProrrogacao order={order} aoMudar={atualizarProrrogacoes} />}
+        {(order.type === 'CHQ' || order.type === 'SPG' || order.type === 'CXS') && <BotaoChamadoProrrogacao order={order} aoMudar={atualizarProrrogacoes} />}
+        {(order.type === 'CHQ' || order.type === 'SPG' || order.type === 'CXS') && <ProrrogacoesDoPedido order={order} versao={versaoProrrogacoes} aoMudar={atualizarProrrogacoes} />}
         <OrderHistory order={order} />
 
         <div className="detail-progress">

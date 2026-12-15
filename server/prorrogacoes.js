@@ -2,7 +2,7 @@
  * Registro das prorrogações pedidas (charque e salgados): cada pedido de prorrogação ou chamado
  * fica aguardando até alguém responder (manual ou por e-mail) ou cancelar.
  */
-const TIPOS = ['CHQ', 'SPG'];
+const TIPOS = ['CHQ', 'SPG', 'CXS'];
 const ETAPAS = ['pedido', 'chamado'];
 const LIMITE_TEXTO = 200;
 const MS_POR_DIA = 24 * 60 * 60 * 1000;

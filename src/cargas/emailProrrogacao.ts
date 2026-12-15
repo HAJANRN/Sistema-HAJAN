@@ -1,4 +1,4 @@
-/** E-mail pedindo prorrogação do boleto quando a entrega atrasa (pedidos de charque e de SPG). */
+/** E-mail pedindo prorrogação do boleto quando a entrega atrasa (pedidos de charque, SPG e caixaria). */
 import { invoiceKindOf, isEscDelivery } from '../types.ts';
 import type { Order } from '../types.ts';
 

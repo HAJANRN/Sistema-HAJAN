@@ -90,7 +90,7 @@ function AvisoModelo({ modelo, onEnviar }: { modelo: Modelo; onEnviar: (arquivo:
   );
 }
 
-/** Botão da tela do pedido de charque e de SPG: segundo passo da prorrogação. */
+/** Botão da tela do pedido de charque, SPG e caixaria: segundo passo da prorrogação. */
 export function BotaoChamadoProrrogacao({ order, aoMudar }: { order: Order; aoMudar?: () => void }) {
   const [aberto, setAberto] = useState(false);
   return (
