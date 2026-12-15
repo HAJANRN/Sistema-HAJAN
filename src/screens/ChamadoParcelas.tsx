@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { diasEntre, MAX_DIAS, MAX_PARCELAS, somarDias, type Parcela } from '../cargas/chamadoProrrogacao';
 
 /** Linha digitada: o valor fica como texto até virar número. */
@@ -42,8 +43,16 @@ interface Props {
   onMudar: (linhas: LinhaParcela[]) => void;
 }
 
-/** Grade de até 3 parcelas (valor e vencimento) de uma nota, com a nova data calculada. */
+/** Quantas linhas mostrar: as já preenchidas, ao menos uma e as que a pessoa pediu, no máximo MAX_PARCELAS. */
+const linhasVisiveis = (linhas: LinhaParcela[], pedidas: number) => {
+  const ultima = linhas.reduce((fim, linha, i) => (preenchida(linha) ? i + 1 : fim), 0);
+  return Math.min(MAX_PARCELAS, Math.max(1, ultima, pedidas));
+};
+
+/** Parcelas (valor e vencimento) de uma nota, com a nova data calculada; mostra só as que existem. */
 export function ChamadoParcelas({ nota, linhas, dias, onMudar }: Props) {
+  const [pedidas, setPedidas] = useState(1);
+  const visiveis = linhasVisiveis(linhas, pedidas);
   const mudar = (indice: number, campo: keyof LinhaParcela, valor: string) =>
     onMudar(
       linhas.map((linha, i) =>
@@ -52,15 +61,20 @@ export function ChamadoParcelas({ nota, linhas, dias, onMudar }: Props) {
           : linha,
       ),
     );
+  const tirarUltima = () => {
+    onMudar(linhas.map((linha, i) => (i === visiveis - 1 ? { valor: '', vencimento: '', novaData: '' } : linha)));
+    setPedidas(visiveis - 1);
+  };
   const novaData = (linha: LinhaParcela) =>
     linha.novaData || (linha.vencimento && dias > 0 ? somarDias(linha.vencimento, dias) : '');
   return (
     <fieldset className="chamado-parcelas">
       <legend>Nota {nota}</legend>
-      {linhas.map((linha, i) => (
+      {linhas.slice(0, visiveis).map((linha, i) => (
         <div key={i} className="chamado-parcela">
+          {visiveis > 1 && <strong className="chamado-parcela-titulo">Parcela {i + 1}</strong>}
           <label>
-            <span>Valor</span>
+            <span>Valor (R$)</span>
             <input type="number" min={0} step="0.01" aria-label={`Valor da parcela ${i + 1} da nota ${nota}`} value={linha.valor} onChange={(e) => mudar(i, 'valor', e.target.value)} />
           </label>
           <label>
@@ -78,9 +92,21 @@ export function ChamadoParcelas({ nota, linhas, dias, onMudar }: Props) {
               onChange={(e) => mudar(i, 'novaData', e.target.value)}
             />
           </label>
-          {!novaData(linha) && <span className="hint">Informe os dias para calcular a nova data.</span>}
         </div>
       ))}
+      {dias <= 0 && <p className="hint">Informe os dias a prorrogar para calcular a nova data.</p>}
+      <div className="chamado-parcelas-acoes">
+        {visiveis < MAX_PARCELAS && (
+          <button type="button" className="btn ghost" onClick={() => setPedidas(visiveis + 1)}>
+            + Parcela
+          </button>
+        )}
+        {visiveis > 1 && (
+          <button type="button" className="btn ghost" onClick={tirarUltima}>
+            Tirar parcela {visiveis}
+          </button>
+        )}
+      </div>
     </fieldset>
   );
 }

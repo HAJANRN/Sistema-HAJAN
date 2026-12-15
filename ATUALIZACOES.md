@@ -2,6 +2,13 @@
 
 Registro das alterações do sistema, uma entrada por atualização publicada. Entradas mais recentes no topo.
 
+## 2026-12-15 — Janela do chamado de prorrogação mais organizada
+
+**Tipo:** melhoria
+
+- Cada nota mostra só as parcelas que existem: se o XML trouxe um vencimento, aparece um campo só. Para mais, use "+ Parcela" (até 3) e "Tirar parcela".
+- Valor, vencimento e nova data ficam lado a lado, e o aviso "informe os dias" aparece uma vez por nota.
+
 ## 2026-12-15 — Um só e-mail para prorrogação e atraso, com o texto certo por tipo
 
 **Tipo:** funcionalidade
