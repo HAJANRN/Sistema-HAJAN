@@ -139,6 +139,36 @@ export interface ListaNotificacoes {
   naoLidas: number;
 }
 
+export interface PessoaChat {
+  id: string;
+  nome: string;
+  papel: string;
+}
+
+export interface ConversaChat {
+  id: number;
+  pessoaId: string;
+  pessoa: PessoaChat;
+  atualizadaEm: string;
+  ultimaMensagem: { texto: string; remetenteId: string; criadaEm: string } | null;
+  naoLidas: number;
+}
+
+export interface MensagemChat {
+  id: number;
+  conversaId: number;
+  remetenteId: string;
+  remetenteNome: string;
+  texto: string;
+  criadaEm: string;
+  lidaEm: string | null;
+  anexo: { nome: string; tipo: string; bytes: number; url: string } | null;
+}
+
+export interface ListaConversasChat {
+  conversas: ConversaChat[];
+}
+
 export interface RegistroAtividade {
   id: number;
   quando: string;
@@ -586,6 +616,43 @@ export const api = {
   notificacoes: () => request<ListaNotificacoes>('/api/notificacoes'),
   marcarNotificacoesLidas: (ids: number[] | null) =>
     request<ListaNotificacoes>('/api/notificacoes/lidas', { method: 'POST', body: JSON.stringify({ ids }) }),
+  chatPessoas: () => request<{ atual: PessoaChat; pessoas: PessoaChat[] }>('/api/chat/pessoas'),
+  chatConversas: () => request<ListaConversasChat>('/api/chat/conversas'),
+  chatAbrirConversa: (pessoaId: string) =>
+    request<{ id: number; pessoa: PessoaChat; mensagens: MensagemChat[] }>('/api/chat/conversas', {
+      method: 'POST',
+      body: JSON.stringify({ pessoaId }),
+    }),
+  chatMensagens: (conversaId: number, busca = '') => {
+    const query = busca ? `?busca=${encodeURIComponent(busca)}` : '';
+    return request<{ mensagens: MensagemChat[] }>(`/api/chat/conversas/${conversaId}/mensagens${query}`);
+  },
+  chatEnviarMensagem: (conversaId: number, texto: string) =>
+    request<{ mensagem: MensagemChat }>(`/api/chat/conversas/${conversaId}/mensagens`, {
+      method: 'POST',
+      body: JSON.stringify({ texto }),
+    }),
+  chatEnviarAnexo: async (conversaId: number, arquivo: File, texto = '') => {
+    const query = new URLSearchParams({ nome: arquivo.name });
+    if (texto) query.set('texto', texto);
+    const response = await fetch(`/api/chat/conversas/${conversaId}/anexos?${query}`, {
+      method: 'POST',
+      body: arquivo,
+      headers: {
+        'Content-Type': 'application/octet-stream',
+        'X-File-Type': arquivo.type || 'application/octet-stream',
+      },
+      signal: AbortSignal.timeout(UPLOAD_TIMEOUT_MS),
+    });
+    return lerResposta<{ mensagem: MensagemChat }>(response);
+  },
+  chatDigitando: (conversaId: number, digitando: boolean) =>
+    request<{ ok: boolean }>(`/api/chat/conversas/${conversaId}/digitando`, {
+      method: 'POST',
+      body: JSON.stringify({ digitando }),
+    }),
+  chatQuemDigita: (conversaId: number) =>
+    request<{ pessoas: string[] }>(`/api/chat/conversas/${conversaId}/digitando`),
   registro: (filtro: { depois?: number; antes?: number; equipe?: string; texto?: string }) => {
     const busca = new URLSearchParams();
     for (const [chave, valor] of Object.entries(filtro)) if (valor) busca.set(chave, String(valor));

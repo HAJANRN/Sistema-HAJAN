@@ -54,6 +54,7 @@ import { router as vendasJbsRouter } from './vendasJbsRoutes.js';
 import { router as anomaliasRouter } from './anomaliasRoutes.js';
 import { bancoUsuarios, contaAtiva, router as usuariosRouter } from './usuariosRoutes.js';
 import { router as notificacoesRouter } from './notificacoesRoutes.js';
+import { router as chatRouter } from './chat.js';
 import { depsReais as depsPrevisaoMaps, router as previsaoMapsRouter } from './previsaoMapsRoutes.js';
 import { prepararPrevisaoMaps, recalcularPendentes } from './previsaoMaps.js';
 import { preencherOrigemDasUnidades } from './origemUnidade.js';
@@ -267,7 +268,7 @@ app.post('/api/entrada-firebase', async (req, res) => {
     return res.status(403).json({ error: 'esta conta ainda não tem acesso ao sistema — fale com o escritório' });
   }
   limparFaltas(ip);
-  res.set('Set-Cookie', headerCookieSessao(conta.papel));
+  res.set('Set-Cookie', headerCookieSessao(conta.papel, conta.uid));
   res.json({ role: conta.papel });
 });
 
@@ -344,6 +345,7 @@ app.use('/api/usuarios', usuariosRouter);
 
 /** Central de notificações de cada pessoa. */
 app.use('/api/notificacoes', notificacoesRouter);
+app.use('/api/chat', chatRouter);
 app.use('/api/previsao-maps', previsaoMapsRouter);
 
 /** Registro de atividade (só Administração e TI). */

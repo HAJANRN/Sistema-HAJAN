@@ -10,6 +10,7 @@ import {
   KeyRound,
   LayoutDashboard,
   LogOut,
+  MessagesSquare,
   PanelLeftClose,
   PanelLeftOpen,
   ShoppingCart,
@@ -42,6 +43,7 @@ import { UsuariosScreen } from './screens/UsuariosScreen';
 import { TrocarSenha } from './screens/TrocarSenha';
 import { Notificacoes } from './screens/Notificacoes';
 import { RegistroScreen } from './screens/RegistroScreen';
+import { ChatScreen } from './screens/ChatScreen';
 import { NOME_EQUIPE, podeAbrir, primeiraTela, type Rota } from './acessos';
 import type { Papel } from './types';
 import { api } from './api';
@@ -52,6 +54,10 @@ const ROTA_KEY = 'hajan-rota';
 const MENU_RECOLHIDO_KEY = 'hajan-menu-recolhido';
 
 const MENU: { grupo: string; itens: { rota: Rota; label: string; icone: LucideIcon; ajuda: string }[] }[] = [
+  {
+    grupo: 'Comunicação',
+    itens: [{ rota: 'chat', label: 'Chat', icone: MessagesSquare, ajuda: 'Converse em particular com as pessoas da equipe' }],
+  },
   {
     grupo: 'Digitação de pedidos',
     itens: [
@@ -430,6 +436,7 @@ export default function App() {
           {rota === 'cadastros' && <CadastrosScreen />}
           {rota === 'vendas-jbs' && <VendasJbsScreen />}
           {rota === 'usuarios' && <UsuariosScreen />}
+          {rota === 'chat' && <ChatScreen />}
           {rota === 'registro' && <RegistroScreen />}
           {rota === 'montagem-pcs' && openOrderId === null && (
             <MontagemPcsScreen
