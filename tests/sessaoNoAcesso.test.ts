@@ -118,3 +118,7 @@ test('o armazém só recebe texto no formato do id', () => {
   }
   assert.deepEqual(recebidos, ['a'.repeat(43)]);
 });
+
+test('sessão marcada para trocar a senha só alcança sessão, minha-senha, saída e health', () => {
+  assert.deepEqual([...acesso.ROTAS_COM_TROCA_PENDENTE].sort(), ['/health', '/minha-senha', '/saida', '/sessao']);
+});

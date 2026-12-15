@@ -105,6 +105,9 @@ export function sessaoDaRequisicao(req) {
   }
 }
 
+/** Rotas da API que uma sessão marcada para trocar a senha ainda pode usar. */
+export const ROTAS_COM_TROCA_PENDENTE = new Set(['/sessao', '/minha-senha', '/saida', '/health']);
+
 /** Id da conta da equipe logada; null para o login mestre ou sem sessão. */
 export const usuarioDaSessao = (req) => sessaoDaRequisicao(req)?.usuarioId ?? null;
 

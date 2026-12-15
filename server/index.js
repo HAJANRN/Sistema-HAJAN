@@ -14,7 +14,9 @@ import {
   AUTH_MODO,
   VISITA_TOKEN,
   PROXY_CONFIAVEL,
+  USUARIO_AMBIENTE,
 } from './config.js';
+import { problemaDaSenha } from './politicaSenha.js';
 import { cabecalhosDeSeguranca } from './cabecalhos.js';
 import { papelDoToken } from './firebaseAuth.js';
 import {
@@ -38,6 +40,7 @@ import {
   modoFirebase,
   papel,
   registrarFalta,
+  ROTAS_COM_TROCA_PENDENTE,
   senhaDefinida,
   tokenOk,
   usuarioDaSessao,
@@ -227,9 +230,9 @@ definirResolvedorUsuario(contaAtiva);
 definirArmazemDeSessoes(armazemDeSessoes);
 
 /** Abre a sessão local e manda o cookie; se o armazém falhar, responde 500 e devolve false. */
-function abrirSessaoLocal(res, usuarioId) {
+function abrirSessaoLocal(res, usuarioId, trocarSenha = false) {
   try {
-    const id = armazemDeSessoes().criar({ usuarioId, trocarSenha: false });
+    const id = armazemDeSessoes().criar({ usuarioId, trocarSenha });
     res.set('Set-Cookie', headerCookieSessaoLocal(id));
     return true;
   } catch (erro) {
@@ -238,6 +241,33 @@ function abrirSessaoLocal(res, usuarioId) {
     return false;
   }
 }
+
+/**
+ * Depois de trocar ou definir a senha: abre uma sessão nova, sem a marca de troca, e revoga as outras
+ * da mesma conta (ou do login mestre), inclusive a que fez o pedido. A senha já mudou: se o armazém
+ * falhar, a pessoa precisa saber disso e entrar de novo com a senha nova.
+ */
+function abrirSessaoAposTroca(res, usuarioId, verbo) {
+  try {
+    const armazem = armazemDeSessoes();
+    const novoId = armazem.criar({ usuarioId, trocarSenha: false });
+    if (usuarioId === null) armazem.revogarMestre(novoId);
+    else armazem.revogarDaConta(usuarioId, novoId);
+    res.set('Set-Cookie', headerCookieSessaoLocal(novoId));
+    return true;
+  } catch (erro) {
+    console.error('sessões: falha ao renovar a sessão depois da troca de senha:', erro.message);
+    res.status(500).json({
+      error: `A senha foi ${verbo}, mas não consegui abrir a nova sessão. Entre de novo com a nova senha.`,
+    });
+    return false;
+  }
+}
+
+/** Senha fraca de uma conta antiga entra, mas só consegue trocar a senha (marca guardada na sessão). */
+const senhaPedeTroca = (senha, usuario) => problemaDaSenha(senha, usuario) !== null;
+
+const nomeDigitado = (valor) => String(valor ?? '').trim().toLowerCase();
 
 app.use('/api', (req, res, next) => {
   if (req.path === '/visita') return next();
@@ -253,6 +283,9 @@ app.use('/api', (req, res, next) => {
     if (!senhaDefinida() || !ehEquipe(decisao)) {
       return res.status(401).json({ error: 'entre com usuário e senha para acessar o sistema' });
     }
+    if (sessaoDaRequisicao(req)?.trocarSenha && !ROTAS_COM_TROCA_PENDENTE.has(req.path)) {
+      return res.status(403).json({ error: 'troque a senha para continuar', codigo: 'trocar-senha' });
+    }
     if (!podeAcessarApi(decisao, req.method, req.path)) {
       return res.status(403).json({ error: 'sua equipe não tem acesso a esta parte do sistema' });
     }
@@ -266,6 +299,7 @@ app.get('/api/sessao', (req, res) =>
     senhaDefinida: senhaDefinida(),
     acesso: AUTH_MODO,
     revision: revisionNow(),
+    trocarSenha: sessaoDaRequisicao(req)?.trocarSenha ?? false,
   }),
 );
 
@@ -319,8 +353,9 @@ app.post('/api/entrada', (req, res) => {
   }
   if (conferirCredenciais(req.body?.usuario, req.body?.senha)) {
     limparFaltas(chave);
-    if (!abrirSessaoLocal(res, null)) return;
-    return res.json({ role: 'administracao' });
+    const trocarSenha = senhaPedeTroca(req.body?.senha, USUARIO_AMBIENTE);
+    if (!abrirSessaoLocal(res, null, trocarSenha)) return;
+    return res.json({ role: 'administracao', trocarSenha });
   }
   let conta = null;
   try {
@@ -334,8 +369,9 @@ app.post('/api/entrada', (req, res) => {
     return res.status(403).json({ error: 'usuário ou senha incorretos' });
   }
   limparFaltas(chave);
-  if (!abrirSessaoLocal(res, conta.id)) return;
-  res.json({ role: conta.papel });
+  const trocarSenha = senhaPedeTroca(req.body?.senha, nomeDigitado(req.body?.usuario));
+  if (!abrirSessaoLocal(res, conta.id, trocarSenha)) return;
+  res.json({ role: conta.papel, trocarSenha });
 });
 
 app.post('/api/saida', (req, res) => {
@@ -386,7 +422,13 @@ app.use('/api/previsao-maps', previsaoMapsRouter);
 /** Registro de atividade (só Administração e TI). */
 app.use('/api/registro', registroRouter);
 
-/** Primeira vez define; depois disso só quem já está dentro troca a senha. */
+/** Troca a senha da conta (ou do login mestre quando `id` é null); lança o erro de quem errou a atual. */
+function gravarNovaSenha(id, atual, nova) {
+  if (id !== null) return trocarPropriaSenha(bancoUsuarios(), id, atual, nova);
+  if (!conferirSenha(atual)) throw Object.assign(new Error('senha atual incorreta'), { status: 400 });
+  return definirSenha(nova);
+}
+
 /** Quem está logado troca a própria senha (conta da equipe ou login mestre do escritório). */
 app.post('/api/minha-senha', (req, res) => {
   if (modoFirebase()) {
@@ -397,19 +439,8 @@ app.post('/api/minha-senha', (req, res) => {
   if (bloqueado(chave)) {
     return res.status(429).json({ error: 'muitas tentativas — espere 15 minutos' });
   }
-  const { atual, nova } = req.body ?? {};
   try {
-    if (id === null) {
-      if (!conferirSenha(atual)) {
-        registrarFalta(chave);
-        return res.status(400).json({ error: 'senha atual incorreta' });
-      }
-      definirSenha(nova);
-      if (!abrirSessaoLocal(res, null)) return;
-    } else {
-      trocarPropriaSenha(bancoUsuarios(), id, atual, nova);
-      if (!abrirSessaoLocal(res, id)) return;
-    }
+    gravarNovaSenha(id, req.body?.atual, req.body?.nova);
   } catch (erro) {
     if (erro?.message === 'senha atual incorreta') registrarFalta(chave);
     if (erro?.status === 400 || erro?.status === 404 || /senha precisa/.test(erro?.message ?? '')) {
@@ -419,6 +450,7 @@ app.post('/api/minha-senha', (req, res) => {
     return res.status(500).json({ error: 'não consegui trocar a senha' });
   }
   limparFaltas(chave);
+  if (!abrirSessaoAposTroca(res, id, 'trocada')) return;
   res.json({ ok: true });
 });
 
@@ -434,7 +466,7 @@ app.post('/api/senha', (req, res) => {
   } catch (error) {
     return res.status(400).json({ error: error.message });
   }
-  if (!abrirSessaoLocal(res, null)) return;
+  if (!abrirSessaoAposTroca(res, null, 'definida')) return;
   res.json({ role: 'administracao' });
 });
 
@@ -798,6 +830,7 @@ if (fs.existsSync(DIST_DIR)) {
 // o bloqueio de login sobrevive a reinício; sem banco, segue contando só em memória
 try {
   usarArmazemDeTentativas(criarArmazemNoBanco(bancoUsuarios()));
+  armazemDeSessoes().limparVencidas();
 } catch (erro) {
   console.error(`bloqueio de login só em memória (banco indisponível): ${erro?.message}`);
 }
