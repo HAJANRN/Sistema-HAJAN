@@ -2,6 +2,15 @@
 
 Registro das alterações do sistema, uma entrada por atualização publicada. Entradas mais recentes no topo.
 
+## 2026-12-15 — Segurança: primeira fase
+
+**Tipo:** segurança
+
+- O Registro de atividade passa a mostrar o endereço (IP) real de quem acessa, e não mais o do servidor intermediário.
+- O bloqueio de tentativas de login erradas agora é gravado no banco: reiniciar o sistema não libera quem estava bloqueado, e quem erra a senha cinco vezes espera 15 minutos.
+- Senhas novas precisam ter no mínimo 10 caracteres. As senhas antigas continuam valendo; a exigência vale quando a pessoa trocar ou criar uma senha. As telas de senha avisam o mínimo.
+- O sistema passa a enviar cabeçalhos de segurança aos navegadores (proteção contra abrir o sistema dentro de outro site, conexão sempre segura quando está na internet, entre outros). Nesta fase só há observação: nada fica bloqueado e nenhuma tela muda.
+
 ## 2026-12-10 — Sugestões de carga passam para a guia Vendas
 
 **Tipo:** ajuste
