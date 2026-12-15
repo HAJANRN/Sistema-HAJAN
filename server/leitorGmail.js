@@ -9,6 +9,7 @@ import { criarNotificacaoUmaVez } from './notificacoes.js';
 const MS_POR_DIA = 24 * 60 * 60 * 1000;
 const NOMES_DO_TIPO = { CHQ: 'charque', SPG: 'SPG' };
 const JANELA_MAXIMA_DIAS = 30;
+const LIMITE_DA_RODADA_MS = 120_000;
 const EQUIPES_DO_AVISO = ['logistica', 'vendas'];
 
 const enderecoDe = (de) => (/<([^>]+)>/.exec(String(de))?.[1] ?? String(de)).trim().toLowerCase();
@@ -63,18 +64,44 @@ export function inicioDaBusca(pendentes, agora) {
   return new Date(Math.max(Math.min(...datas), piso));
 }
 
-async function lerCaixa({ db, usuario, abrirCaixa, notificar, agora }) {
+const fecharSemFalhar = (caixa) => Promise.resolve(caixa?.fechar()).catch(() => {});
+
+/** `controle.caixa` guarda a caixa aberta; `controle.encerrada` avisa que a rodada estourou o tempo. */
+async function lerCaixa({ db, usuario, abrirCaixa, notificar, agora }, controle) {
   const desde = inicioDaBusca(abertas(db), agora);
   if (!desde) return;
   const caixa = await abrirCaixa();
+  controle.caixa = caixa;
+  if (controle.encerrada) return fecharSemFalhar(caixa);
   try {
     const mensagens = await caixa.buscarDesde(new Date(desde.getTime() - MS_POR_DIA));
     for (const mensagem of mensagens) {
+      if (controle.encerrada) return;
       const casadas = casarResposta(mensagem, abertas(db), usuario);
       if (casadas.length) registrarResposta(db, notificar, mensagem, casadas);
     }
   } finally {
-    await caixa.fechar().catch(() => {});
+    await fecharSemFalhar(caixa);
+  }
+}
+
+/** Corpo da rodada contra um cronômetro: se a conexão travar, a rodada falha em vez de ficar presa para sempre. */
+async function comLimiteDeTempo(corpo, controle, limiteMs) {
+  let cronometro;
+  const estouro = new Promise((_, rejeitar) => {
+    cronometro = setTimeout(() => {
+      controle.encerrada = true;
+      void fecharSemFalhar(controle.caixa);
+      rejeitar(new Error('leitor do Gmail excedeu o tempo'));
+    }, limiteMs);
+    cronometro.unref?.();
+  });
+  const rodada = corpo();
+  rodada.catch(() => {});
+  try {
+    await Promise.race([rodada, estouro]);
+  } finally {
+    clearTimeout(cronometro);
   }
 }
 
@@ -91,7 +118,7 @@ function textoDoErro(erro, senha) {
   return texto.slice(0, LIMITE_ERRO);
 }
 
-export function criarLeitorGmail({ db, usuario, abrirCaixa, notificar, agora = () => new Date(), intervaloMs, senha = '' }) {
+export function criarLeitorGmail({ db, usuario, abrirCaixa, notificar, agora = () => new Date(), intervaloMs, senha = '', limiteDaRodadaMs = LIMITE_DA_RODADA_MS }) {
   const ligado = Boolean(usuario && abrirCaixa);
   let ultimaVerificacao = null;
   let ultimoErro = null;
@@ -102,8 +129,13 @@ export function criarLeitorGmail({ db, usuario, abrirCaixa, notificar, agora = (
     if (emAndamento) return;
     emAndamento = true;
     try {
-      avisarLembretes(db, notificar, agora());
-      if (ligado) await lerCaixa({ db, usuario, abrirCaixa, notificar, agora: agora() });
+      const controle = { caixa: null, encerrada: false };
+      const corpo = async () => {
+        avisarLembretes(db, notificar, agora());
+        if (ligado) await lerCaixa({ db, usuario, abrirCaixa, notificar, agora: agora() }, controle);
+      };
+      await comLimiteDeTempo(corpo, controle, limiteDaRodadaMs);
+      if (ultimoErro) console.log('leitor do Gmail: recuperado');
       ultimoErro = null;
     } catch (erro) {
       const texto = textoDoErro(erro, senha);

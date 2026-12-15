@@ -215,3 +215,24 @@ test('o intervalo do Gmail é preso entre 1 e 60 minutos', () => {
   assert.equal(ler('99999999999999'), 3600000);
   assert.equal(ler('120000'), 120000);
 });
+
+test('rodada travada estoura o tempo, fecha a caixa e a próxima rodada funciona', async () => {
+  const db = prepararProrrogacoes(new DatabaseSync(':memory:'));
+  registrarProrrogacao(db, base, criadaEm);
+  let fechadas = 0;
+  let aberturas = 0;
+  const leitor = criarLeitorGmail({
+    db, usuario: CONTA, intervaloMs: 1000, notificar: () => {}, agora: () => depois, limiteDaRodadaMs: 50,
+    abrirCaixa: async () => {
+      aberturas += 1;
+      if (aberturas === 1) return { buscarDesde: () => new Promise<never>(() => {}), fechar: async () => { fechadas += 1; } };
+      return { buscarDesde: async () => [], fechar: async () => {} };
+    },
+  });
+  await leitor.rodarUmaVez();
+  assert.equal(leitor.estado().ultimoErro, 'leitor do Gmail excedeu o tempo');
+  assert.equal(fechadas, 1);
+  await leitor.rodarUmaVez();
+  assert.equal(aberturas, 2);
+  assert.equal(leitor.estado().ultimoErro, null);
+});
