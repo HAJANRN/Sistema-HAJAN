@@ -3,12 +3,39 @@
  * exato: Inst. Filial do pedido e CNPJ do destinatário. Na dúvida, a entrega fica sem nota.
  */
 const DIAS_DA_CARGA = 15;
+const DIFERENCA_MINIMA_DATA_EMBARQUE = 2 * 864e5;
 
 const digitos = (texto) => String(texto ?? '').replace(/\D/g, '');
 const instrucoesDe = (texto) => String(texto ?? '').replace(/\./g, '').match(/\d{4,}/g) ?? [];
 /** Mesmo formato da coluna `casamento` das notas do Drive: "123456-1". */
 export const casamentoDaNota = (numero, serie) =>
   digitos(serie) ? `${Number(digitos(numero))}-${Number(digitos(serie))}` : `${Number(digitos(numero))}`;
+
+export function anotarDestinoDasNotasFaturadas(faturas, porEntrega) {
+  const destinos = new Map();
+  for (const [seq, notas] of porEntrega) {
+    for (const nota of notas) {
+      if (!digitos(nota.number)) continue;
+      const casamento = casamentoDaNota(nota.number, nota.series);
+      const atual = destinos.get(casamento);
+      if (!destinos.has(casamento)) {
+        destinos.set(casamento, { seq, nota });
+      } else if (atual === null) {
+        continue;
+      } else if (atual.seq !== seq) {
+        destinos.set(casamento, null);
+      } else if (nota.remessas?.length) {
+        atual.nota = { ...atual.nota, remessas: nota.remessas };
+      }
+    }
+  }
+  return faturas.map((fatura) => {
+    const destino = destinos.get(casamentoDaNota(fatura.number, fatura.series));
+    return destino
+      ? { ...fatura, deliverySeq: destino.seq, ...(destino.nota.remessas ? { remessas: destino.nota.remessas } : {}) }
+      : fatura;
+  });
+}
 
 const nomeSimples = (texto) =>
   String(texto ?? '')
@@ -106,6 +133,20 @@ function nomeDestinatarioCorresponde(destinatario, entrega, cidadeNota, cidadeEn
     return 0.25;
   }
   return 0;
+}
+
+function desempatarPorDataEmbarque(achados, emissao) {
+  if (achados.length < 2 || !Number.isFinite(emissao)) return achados;
+  const comDatas = achados.map((item) => ({
+    item,
+    diferenca: Math.abs(
+      emissao - Date.parse(String(item.pedido.shipDate ?? '').slice(0, 10)),
+    ),
+  }));
+  if (comDatas.some(({ diferenca }) => !Number.isFinite(diferenca))) return achados;
+  comDatas.sort((a, b) => a.diferenca - b.diferenca);
+  if (comDatas[1].diferenca - comDatas[0].diferenca < DIFERENCA_MINIMA_DATA_EMBARQUE) return achados;
+  return [comDatas[0].item];
 }
 
 /**
@@ -227,7 +268,8 @@ export function notasDasEntregas(pedidos, notas, cadastro, faturadas = new Set()
         .filter((item) => item.entregas.length);
       if (achados.length) break;
     }
-    // instrução dividida e o mesmo cliente nos dois pedidos: não há como saber de qual é
+    achados = desempatarPorDataEmbarque(achados, emissao);
+    // Instrução repetida e mesmo cliente: só decide pela data de embarque quando a diferença é clara.
     if (achados.length !== 1) continue;
     const [{ pedido, entregas }] = achados;
     const chave = `${pedido.id}|${entregas.map((e) => e.seq).join()}`;
