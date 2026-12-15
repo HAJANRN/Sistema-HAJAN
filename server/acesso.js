@@ -12,6 +12,7 @@ import {
   VISITA_TOKEN,
 } from './config.js';
 import { ehEquipe } from './equipes.js';
+import { problemaDaSenha } from './politicaSenha.js';
 
 export const COOKIE_ACESSO = 'expedicao_acesso';
 export const COOKIE_ADMIN = 'expedicao_admin';
@@ -129,7 +130,8 @@ export function conferirCredenciais(usuario, senha) {
 
 export function definirSenha(nova) {
   const texto = String(nova ?? '');
-  if (texto.length < 4) throw new Error('a senha precisa ter pelo menos 4 caracteres');
+  const problema = problemaDaSenha(texto, USUARIO_AMBIENTE);
+  if (problema) throw new Error(problema);
   const salt = randomBytes(16).toString('hex');
   const hash = scryptSync(texto, Buffer.from(salt, 'hex'), 64).toString('hex');
   fs.mkdirSync(path.dirname(SENHA_ARQUIVO), { recursive: true });
