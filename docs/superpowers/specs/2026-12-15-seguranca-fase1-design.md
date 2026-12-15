@@ -12,9 +12,13 @@ bloqueio por IP não protege de verdade. A Fase 1 conserta o que é rápido e de
 3. **Cabeçalhos de segurança**: `X-Content-Type-Options`, `X-Frame-Options: DENY`, `Referrer-Policy`,
    `Permissions-Policy`, `Strict-Transport-Security` (só na nuvem) e uma CSP em modo só-relatório.
 4. **Bloqueio de senha que sobrevive a reinício** (hoje fica na memória e zera no deploy).
+5. **Senha mais forte** (pedido do usuário em 2026-12-15): mínimo de 10 caracteres (hoje 6 nas contas
+   e 4 na senha do escritório), sem senhas comuns, diferente do nome de usuário; frases longas valem.
+   Vale para criar conta, redefinir, trocar a própria senha e a senha do escritório. Senhas já
+   existentes continuam funcionando (troca obrigatória fica para a Fase 2).
 
 ## Não objetivos
-Expiração/encerramento de sessões e senha forte (Fase 2); container sem root, `xlsx`, dependências
+Expiração/encerramento de sessões e troca obrigatória das senhas antigas (Fase 2); container sem root, `xlsx`, dependências
 e revisão de SQL (Fase 3); alertas e backup (Fase 4); 2FA; CSP em modo obrigatório.
 
 ## Antiobjetivos
