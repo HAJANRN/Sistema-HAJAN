@@ -1,13 +1,23 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Bell, BellOff, CalendarClock, ChevronRight, Info, ReceiptText } from 'lucide-react';
-import { api, type ListaNotificacoes } from '../api';
+import { createPortal } from 'react-dom';
+import { Bell, BellOff, CalendarClock, ChevronRight, Info, ReceiptText, X } from 'lucide-react';
+import { api, type ListaNotificacoes, type Notificacao } from '../api';
 import type { Rota } from '../acessos';
 import { db } from '../db';
-import { acharPedido, juntarAvisos, resumirNotificacao, type ResumoNotificacao } from '../notificacoes/resumo';
+import { avisosNovos, maiorId } from '../notificacoes/novas';
+import {
+  acharPedido,
+  juntarAvisos,
+  resumirNotificacao,
+  type ResumoNotificacao,
+} from '../notificacoes/resumo';
 import { TYPE_CLASS, TYPE_SOURCE } from '../types';
 import { relativeTime } from '../utils';
 
-const INTERVALO_MS = 60_000;
+const INTERVALO_MS = 30_000;
+const MAX_POPUPS = 3;
+
+type AvisoJuntado = ReturnType<typeof juntarAvisos<Notificacao>>[number];
 
 interface Props {
   onAbrir: (rota: Rota, pedidoId?: string) => void;
@@ -18,11 +28,17 @@ export function Notificacoes({ onAbrir }: Props) {
   const [dados, setDados] = useState<ListaNotificacoes>({ itens: [], naoLidas: 0 });
   const [aberto, setAberto] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
+  const [popups, setPopups] = useState<AvisoJuntado[]>([]);
   const caixa = useRef<HTMLDivElement>(null);
+  const ultimoVisto = useRef<number | null>(null);
 
   const carregar = useCallback(async () => {
     try {
-      setDados(await api.notificacoes());
+      const lista = await api.notificacoes();
+      const chegaram = avisosNovos(juntarAvisos(lista.itens), ultimoVisto.current);
+      ultimoVisto.current = maiorId(lista.itens.map((item) => item.id));
+      if (chegaram.length) setPopups((atuais) => [...chegaram, ...atuais].slice(0, MAX_POPUPS));
+      setDados(lista);
       setErro(null);
     } catch (cause) {
       setErro(cause instanceof Error ? cause.message : 'Não consegui carregar as notificações.');
@@ -56,8 +72,14 @@ export function Notificacoes({ onAbrir }: Props) {
   const novas = avisos.filter((a) => !a.lida).length;
 
   /** Marca como lido e vai direto ao pedido do aviso; sem ele neste aparelho, à tela. */
-  const abrir = async (ids: number[], lida: boolean, rota: string | null, { pedido, nomes }: ResumoNotificacao) => {
+  const abrir = async (
+    ids: number[],
+    lida: boolean,
+    rota: string | null,
+    { pedido, nomes }: ResumoNotificacao,
+  ) => {
     if (!lida) void marcar(ids);
+    setPopups((atuais) => atuais.filter((p) => !p.ids.some((id) => ids.includes(id))));
     if (!rota) return;
     setAberto(false);
     const achado = pedido
@@ -99,7 +121,11 @@ export function Notificacoes({ onAbrir }: Props) {
               {avisos.map((n) => {
                 const resumo = resumirNotificacao(n);
                 const tipo = resumo.pedido?.tipo;
-                const Icone = !tipo ? Info : resumo.titulo === 'Pedido faturado' ? ReceiptText : CalendarClock;
+                const Icone = !tipo
+                  ? Info
+                  : resumo.titulo === 'Pedido faturado'
+                    ? ReceiptText
+                    : CalendarClock;
                 return (
                   <li key={n.id}>
                     <button
@@ -132,6 +158,54 @@ export function Notificacoes({ onAbrir }: Props) {
             </ul>
           )}
         </div>
+      )}
+      {createPortal(
+        <div className="notif-popups" role="status" aria-live="polite">
+          {popups.map((aviso) => {
+            const resumo = resumirNotificacao(aviso);
+            const tipo = resumo.pedido?.tipo;
+            const Icone = !tipo
+              ? Info
+              : resumo.titulo === 'Pedido faturado'
+                ? ReceiptText
+                : CalendarClock;
+            const fechar = () => setPopups((atuais) => atuais.filter((p) => p.id !== aviso.id));
+            return (
+              <div key={aviso.id} className={`notif-popup${tipo ? ` ${TYPE_CLASS[tipo]}` : ''}`}>
+                <button
+                  type="button"
+                  className="notif-popup-corpo"
+                  onClick={() => void abrir(aviso.ids, aviso.lida, aviso.rota, resumo)}
+                >
+                  <span className="notif-icone">
+                    <Icone size={18} aria-hidden="true" />
+                  </span>
+                  <span className="notif-corpo">
+                    <span className="notif-popup-titulo">
+                      {resumo.titulo}
+                      {resumo.pedido && (
+                        <em>
+                          {TYPE_SOURCE[resumo.pedido.tipo]} {resumo.pedido.numero}
+                        </em>
+                      )}
+                    </span>
+                    {resumo.detalhe && <span className="notif-popup-texto">{resumo.detalhe}</span>}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  className="notif-popup-fechar"
+                  aria-label="Fechar aviso"
+                  onClick={fechar}
+                >
+                  <X size={15} aria-hidden="true" />
+                </button>
+                <span className="notif-popup-tempo" onAnimationEnd={fechar} aria-hidden="true" />
+              </div>
+            );
+          })}
+        </div>,
+        document.body,
       )}
     </div>
   );
