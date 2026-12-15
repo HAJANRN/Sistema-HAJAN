@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { notasDasEntregas } from '../server/notasDaEntrega.js';
+import { anotarDestinoDasNotasFaturadas, notasDasEntregas } from '../server/notasDaEntrega.js';
 
 const cadastro = [
   { codigo: '111', nome: 'REDE ALFA CENTRO (111)', cnpj: '11.111.111/0001-01' },
@@ -86,6 +86,42 @@ test('instrução dividida entre dois pedidos: a nota não aparece nos dois', ()
   assert.deepEqual(numeros(mapa, '1', 1), ['30']);
   assert.deepEqual(numeros(mapa, '2', 1), []);
   assert.deepEqual(numeros(mapa, '3', 1), []);
+});
+
+test('mesma instrução e cliente em pedidos diferentes: data de embarque desempata a nota', () => {
+  const primeiro = pedido('3843', [entrega(2, 'LINS COM. DIST. ALIMENTOS', 'MOSSORÓ')], {
+    shipDate: '2026-12-09',
+    instrucao: '669772',
+  });
+  const segundo = pedido('3865', [entrega(3, 'LINS COM. DIST. ALIMENTOS', 'MOSSORÓ')], {
+    shipDate: '2026-12-07',
+    instrucao: '669.772',
+  });
+  const nf = nota(298692, '40796153000101', {
+    inst_filial: '669772',
+    emissao: '2026-12-12T13:34:35-03:00',
+    destinatario: 'LINS COMERCIAL DISTRIBUIDORA DE ALIMENTOS LTDA',
+    cidade: 'MOSSORO',
+    peso_liquido: 8004.414,
+  });
+  const mapa = notasDasEntregas([primeiro, segundo], [nf], []);
+
+  assert.deepEqual(numeros(mapa, '3843', 2), ['298692']);
+  assert.deepEqual(numeros(mapa, '3865', 3), []);
+});
+
+test('datas de embarque próximas não desempatam pedidos com a mesma instrução e cliente', () => {
+  const primeiro = pedido('1', [entrega(1, 'LOJA BETA', '222')], {
+    shipDate: '2026-12-12',
+  });
+  const segundo = pedido('2', [entrega(1, 'LOJA BETA', '222')], {
+    shipDate: '2026-12-13',
+  });
+  const nf = nota(31, cadastro[2].cnpj, { emissao: '2026-12-12T10:00:00-03:00' });
+  const mapa = notasDasEntregas([primeiro, segundo], [nf], cadastro);
+
+  assert.deepEqual(numeros(mapa, '1', 1), []);
+  assert.deepEqual(numeros(mapa, '2', 1), []);
 });
 
 test('mesma loja em duas entregas: cada nota vai para a entrega de peso mais próximo', () => {
@@ -185,6 +221,50 @@ test('nomes abreviados do pedido 2654 ligam pela razão social completa e cidade
   casos.forEach((_, index) => {
     assert.deepEqual(numeros(mapa, '2654', index + 1), [String(200 + index)]);
   });
+});
+
+test('pedido 2654: vínculo da remessa fixa a NF central à loja correta no faturamento', () => {
+  const destino = entrega(3, 'GP COM. ALIMENTOS (Baraúna)', 'BARAUNA');
+  const p = pedido('2654', [destino], { instrucao: '211.236' });
+  const venda = nota(119373, '18871432000133', {
+    inst_filial: '211236',
+    natureza: 'Venda de Prod.Estab Venda a Ordem',
+    destinatario: 'CENTRAL DE DISTRIBUICAO QUEIROZ LTDA',
+    cidade: 'BARAUNA',
+    peso_liquido: 1515.4,
+  });
+  const remessa = nota(119374, '07021738000184', {
+    inst_filial: '211236',
+    natureza: 'Remessa de Merc.por conta e ordem tercVenda ord.',
+    destinatario: 'GP COMERCIAL DE ALIMENTOS EIRELI',
+    cidade: 'BARAUNA',
+    peso_liquido: 1515.4,
+  });
+  const cadastroGp = [
+    { codigo: '171536', nome: 'GP COM. ALIMENTOS', cnpj: '07.021.738/0001-84', cidade: 'BARAÚNA' },
+  ];
+  const porEntrega = notasDasEntregas([p], [venda, remessa], cadastroGp).get('2654')!;
+  const faturamento = anotarDestinoDasNotasFaturadas(
+    [{ number: '119373', series: '1', client: 'CENTRAL DE DISTRIBUICAO QUEIROZ LTDA' }],
+    porEntrega,
+  );
+
+  assert.equal(faturamento[0].deliverySeq, 3);
+  assert.deepEqual(faturamento[0].remessas, [{ number: '119374', series: '1' }]);
+});
+
+test('faturamento sem destino único confirmado pela remessa não recebe vínculo forçado', () => {
+  const notaDrive = { number: '119373', series: '1', client: 'CD QUEIROZ' };
+  const ambiguas = new Map([
+    [3, [notaDrive]],
+    [6, [notaDrive]],
+  ]);
+  const [fatura] = anotarDestinoDasNotasFaturadas(
+    [{ number: '119373', series: '1', client: 'CD QUEIROZ' }],
+    ambiguas,
+  );
+
+  assert.equal(fatura.deliverySeq, undefined);
 });
 
 test('razão social mais específica desambigua clientes Queiroz na mesma cidade', () => {

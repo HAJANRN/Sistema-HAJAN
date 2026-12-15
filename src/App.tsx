@@ -11,6 +11,7 @@ import {
   LayoutDashboard,
   LogOut,
   MonitorX,
+  MessagesSquare,
   PanelLeftClose,
   PanelLeftOpen,
   ShoppingCart,
@@ -44,6 +45,7 @@ import { TrocarSenha } from './screens/TrocarSenha';
 import { deveAtualizarSessao, EVENTO_SESSAO } from './sessaoEvento';
 import { Notificacoes } from './screens/Notificacoes';
 import { RegistroScreen } from './screens/RegistroScreen';
+import { ChatScreen } from './screens/ChatScreen';
 import { NOME_EQUIPE, podeAbrir, primeiraTela, type Rota } from './acessos';
 import type { Papel } from './types';
 import { api } from './api';
@@ -56,6 +58,10 @@ const MENU_RECOLHIDO_KEY = 'hajan-menu-recolhido';
 const AVISO_SESSOES_MS = 8_000;
 
 const MENU: { grupo: string; itens: { rota: Rota; label: string; icone: LucideIcon; ajuda: string }[] }[] = [
+  {
+    grupo: 'Comunicação',
+    itens: [{ rota: 'chat', label: 'Chat', icone: MessagesSquare, ajuda: 'Converse em particular com as pessoas da equipe' }],
+  },
   {
     grupo: 'Digitação de pedidos',
     itens: [
@@ -516,6 +522,7 @@ export default function App() {
           {rota === 'cadastros' && <CadastrosScreen />}
           {rota === 'vendas-jbs' && <VendasJbsScreen />}
           {rota === 'usuarios' && <UsuariosScreen />}
+          {rota === 'chat' && <ChatScreen />}
           {rota === 'registro' && <RegistroScreen />}
           {rota === 'montagem-pcs' && openOrderId === null && (
             <MontagemPcsScreen

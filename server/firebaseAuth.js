@@ -11,10 +11,14 @@ import { EQUIPES } from './equipes.js';
 let verificador = null;
 
 async function verificadorPadrao(idToken) {
+  return obterAuth().then((auth) => auth.verifyIdToken(idToken));
+}
+
+async function obterAuth() {
   const { initializeApp, getApps } = await import('firebase-admin/app');
   const { getAuth } = await import('firebase-admin/auth');
   const app = getApps()[0] ?? initializeApp({ projectId: FIREBASE_PROJETO });
-  return getAuth(app).verifyIdToken(idToken);
+  return getAuth(app);
 }
 
 export function definirVerificador(funcao) {
@@ -40,4 +44,20 @@ export async function papelDoToken(idToken) {
   } catch {
     return null;
   }
+}
+
+export async function usuarioFirebase(uid) {
+  return (await obterAuth()).getUser(uid);
+}
+
+export async function listarUsuariosFirebase() {
+  const auth = await obterAuth();
+  const contas = [];
+  let pageToken;
+  do {
+    const pagina = await auth.listUsers(1000, pageToken);
+    contas.push(...pagina.users.filter((conta) => PAPEIS.has(conta.customClaims?.papel)));
+    pageToken = pagina.pageToken;
+  } while (pageToken);
+  return contas;
 }

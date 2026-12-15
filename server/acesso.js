@@ -55,8 +55,12 @@ export const headerCookieSair = () =>
     ? `${COOKIE_SESSAO}=; Path=/; Max-Age=0; ${ATRIBUTOS_COOKIE}`
     : `${COOKIE_ADMIN}=; Path=/; Max-Age=0; ${ATRIBUTOS_COOKIE}`;
 /** Cookie da sessão do modo Firebase, com o papel conferido no token; dura o mesmo que o de admin. */
-export const headerCookieSessao = (papelConferido) =>
-  cookie(COOKIE_SESSAO, papelConferido, ADMIN_HORAS * 3600);
+export const headerCookieSessao = (papelConferido, uid) =>
+  cookie(
+    COOKIE_SESSAO,
+    uid ? `${papelConferido}|${Buffer.from(String(uid)).toString('base64url')}` : papelConferido,
+    ADMIN_HORAS * 3600,
+  );
 
 /**
  * Cookie do login LOCAL (usuário e senha deste servidor): guarda só o id; quem vale (e para quem) é o
@@ -115,6 +119,15 @@ export const ROTAS_COM_TROCA_PENDENTE = new Set(['/sessao', '/minha-senha', '/sa
 
 /** Id da conta da equipe logada; null para o login mestre ou sem sessão. */
 export const usuarioDaSessao = (req) => sessaoDaRequisicao(req)?.usuarioId ?? null;
+
+export function identidadeFirebaseDaSessao(req) {
+  if (!modoFirebase()) return null;
+  const conteudo = lerCookie(req, COOKIE_SESSAO) ?? '';
+  const [papelDaSessao, uidCodificado] = conteudo.split('|');
+  if (!ehEquipe(papelDaSessao) || !uidCodificado || !/^[A-Za-z0-9_-]+$/.test(uidCodificado)) return null;
+  const uid = Buffer.from(uidCodificado, 'base64url').toString();
+  return uid && uid.length <= 128 ? uid : null;
+}
 
 function papelDaConta(req) {
   const sessao = sessaoDaRequisicao(req);
@@ -186,7 +199,8 @@ export function decidir(req) {
   // Modo Firebase: vale só o cookie de sessão emitido depois de conferir o token; IP não conta.
   if (modoFirebase()) {
     const cabeca = lerCookie(req, COOKIE_SESSAO);
-    return ehEquipe(cabeca) ? cabeca : 'operacao';
+    const equipe = String(cabeca ?? '').split('|', 1)[0];
+    return ehEquipe(equipe) ? equipe : 'operacao';
   }
   if (TUNEL_TAILSCALE && (noTunel(req.socket?.localAddress) || noTunel(req.socket?.remoteAddress))) {
     if (!temCookieValido(req, COOKIE_ACESSO, 'acesso')) return 'negar';

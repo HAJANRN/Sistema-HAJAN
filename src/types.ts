@@ -99,6 +99,8 @@ export interface BillingInvoiceItem {
 export interface BillingInvoice {
   number: string;
   series: string | null;
+  /** Entrega escolhida pelo vínculo explícito da NF de remessa no Drive. */
+  deliverySeq?: number;
   /** NF de remessa ligada à venda a ordem, mostrada ao lado da venda. */
   remessas?: Array<{ number: string; series: string | null }>;
   date: string | null;
@@ -654,6 +656,12 @@ const invoiceAssignments = (order: Order) => {
     if (load) filled.add(slot);
   };
 
+  invoices.forEach((invoice, index) => {
+    if (!Number.isInteger(invoice.deliverySeq)) return;
+    const slot = deliveries.findIndex((delivery) => delivery.seq === invoice.deliverySeq);
+    if (slot >= 0) place(index, slot);
+  });
+
   // a revenda tem o mesmo peso da venda/devolução que a originou e revela a loja real
   const pair = new Array<number>(invoices.length).fill(-1);
   const paired = new Set<number>();
@@ -684,7 +692,7 @@ const invoiceAssignments = (order: Order) => {
 
   // devolução e revenda primeiro: a venda faturada na central pode herdar a loja delas
   invoices.forEach((invoice, index) => {
-    if (kindOf(index) === 'venda' || !targets[index].length) return;
+    if (assigned[index] >= 0 || kindOf(index) === 'venda' || !targets[index].length) return;
     place(index, closestByWeight(invoice, targets[index], deliveries), false);
   });
   invoices.forEach((_, index) => {
@@ -692,7 +700,7 @@ const invoiceAssignments = (order: Order) => {
     if (pair[index] >= 0 && assigned[pair[index]] >= 0) place(index, assigned[pair[index]], false);
   });
   invoices.forEach((_, index) => {
-    if (kindOf(index) !== 'venda') return;
+    if (kindOf(index) !== 'venda' || assigned[index] >= 0) return;
     const source = pair.findIndex((value) => value === index);
     if (source >= 0 && assigned[source] >= 0) place(index, assigned[source]);
   });
