@@ -9,14 +9,17 @@ import {
 import {
   ESC_PADRAO,
   analisarRelatorio,
+  categoriaPermitidaCaixaria,
   clienteEscDoRepresentante,
   emitidoDoPayload,
   entregaDePedidoJbs,
   instrucoesDoPdf,
+  instrucoesDoRelatorio,
   montarPedidoInstrucao,
   montarTodasInstrucoes,
   proximoNumeroSerie,
   rotuloCategorias,
+  serieDoPedido,
   statusPedidoHajan,
 } from '../server/emissorJbsMontagem.js';
 import { aplicarJbs, estadoInicial, paraPayloadApi, pedidoDe } from '../src/emissor/estado.ts';
@@ -193,14 +196,63 @@ test('próximo número por série e rótulo de categorias', () => {
 });
 
 test('relatório: grupos, instruções CXS e situação', () => {
+  const cadastroCxs = {
+    ...cadastro,
+    produtos: cadastro.produtos.map((produto) => ({ ...produto, categoria: 'CXS' })),
+  };
   const pedidos = extrairPedidos(montarPdf([paginaPedido(pedidoNosso)]));
-  const analise = analisarRelatorio(cadastro, pedidos, []);
+  const analise = analisarRelatorio(cadastroCxs, pedidos, []);
   assert.equal(analise.total, 1);
   assert.equal(analise.grupos.length, 1);
   assert.match(analise.grupos[0].rotulo, /Embarque 27\/11\/2026 → entrega 04\/12\/2026 · ITB · Inst\. Filial 500001/);
   assert.equal(analise.grupos[0].status.tipo, 'pendente');
   assert.equal(analise.grupos[0].linhas[0].peso, 1500 + 30 * 110);
   assert.deepEqual(analise.instrucoes.map((i: { instrucao: string }) => i.instrucao), ['90000001']);
+});
+
+test('automação da caixaria inclui CHQ, CXS e SPG, e ignora PÇS', () => {
+  for (const categoria of ['CHQ', 'CXS', 'SPG']) {
+    const baseCategoria = {
+      ...cadastro,
+      produtos: cadastro.produtos.map((produto) =>
+        produto.codigo === '372367' ? { ...produto, categoria } : produto,
+      ),
+    };
+    const pedidos = extrairPedidos(
+      montarPdf([
+        paginaPedido({
+          ...pedidoNosso,
+          itens: [['372367', 'CUPIM BOVINO CONGELADO', '1.500,00', 'KG', '29,00']],
+        }),
+      ]),
+    );
+    const analise = analisarRelatorio(baseCategoria, pedidos, []);
+    assert.equal(analise.grupos[0]?.categoria, categoria);
+    assert.equal(analise.instrucoes.length, 1);
+    assert.equal(categoriaPermitidaCaixaria(categoria), true);
+  }
+
+  const pedidosPcs = extrairPedidos(
+    montarPdf([
+      paginaPedido({
+        ...pedidoNosso,
+        itens: [['8000', 'TRASEIRO VACA', '30,00', 'PC', '20,50']],
+      }),
+    ]),
+  );
+  const analisePcs = analisarRelatorio(cadastro, pedidosPcs, []);
+  assert.equal(analisePcs.grupos.length, 0);
+  assert.equal(instrucoesDoRelatorio(cadastro, pedidosPcs).length, 0);
+  assert.match(analisePcs.ignorados[0].motivo, /somente CHQ, CXS e SPG/);
+
+  const pedidosMisturados = extrairPedidos(montarPdf([paginaPedido(pedidoNosso)]));
+  const analiseMista = analisarRelatorio(cadastro, pedidosMisturados, []);
+  assert.equal(analiseMista.grupos.length, 0);
+  assert.equal(instrucoesDoRelatorio(cadastro, pedidosMisturados).length, 0);
+  assert.match(analiseMista.ignorados[0].motivo, /CXS-PÇS/);
+
+  assert.equal(categoriaPermitidaCaixaria('CXS-PÇS'), false);
+  assert.equal(serieDoPedido('CHQ'), 'CXS', 'CHQ mantém a faixa numérica de caixaria');
 });
 
 // ---------------------------------------------------------------------------

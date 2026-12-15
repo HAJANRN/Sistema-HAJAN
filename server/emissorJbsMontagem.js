@@ -15,6 +15,15 @@ export const ESC_PADRAO = 'ESC JBS - Kassius (0)';
 // Unidade do PDF JBS -> unidade do cadastro de produtos.
 const UNIDADES_JBS = { KG: 'kg', PC: 'pç', PCS: 'pç', CX: 'cx', CXS: 'cx' };
 const SERIES = ['CXS', 'PÇS', 'CHQ', 'SPG'];
+const CATEGORIAS_CAIXARIA = ['CHQ', 'CXS', 'SPG'];
+
+export function categoriaPermitidaCaixaria(categoria) {
+  const categorias = String(categoria ?? '')
+    .split('-')
+    .map((item) => item.trim().toUpperCase())
+    .filter(Boolean);
+  return categorias.length > 0 && categorias.every((item) => CATEGORIAS_CAIXARIA.includes(item));
+}
 
 /** Como o normalizar_busca do Python: sem acento, espaços simples, minúsculo. */
 export function normalizarBusca(valor) {
@@ -370,11 +379,11 @@ function linhasDaSolicitacao(cadastro, lista) {
     });
 }
 
-/** Instruções (Inst. Filial + Instrução + unidade) do relatório; só a categoria pedida. */
+/** Instruções do relatório com itens categorizados exclusivamente em CHQ, CXS ou SPG. */
 export function instrucoesDoRelatorio(
   cadastro,
   pedidos,
-  { categoria = 'CXS', operacoes = [3, 9], ignorarUnidades = ['MTZ'] } = {},
+  { operacoes = [3, 9], ignorarUnidades = ['MTZ'] } = {},
 ) {
   const instrucoes = new Map();
   for (const pedido of pedidos) {
@@ -383,9 +392,7 @@ export function instrucoesDoRelatorio(
       if (!(carga.instrucao || carga.inst_filial)) continue;
       if (ignorarUnidades.includes(carga.unidade)) continue;
       const categorias = categoriasPedidoJbs(cadastro, pedido, carga);
-      // Sem nenhum item no cadastro não dá para saber a categoria: entra marcado para
-      // conferência em vez de sumir da lista.
-      if (categorias.size && !categorias.has(categoria)) continue;
+      if (!categorias.size || [...categorias].some((categoria) => !CATEGORIAS_CAIXARIA.includes(categoria))) continue;
       const chave = JSON.stringify([
         carga.unidade,
         carga.inst_filial,
@@ -425,33 +432,48 @@ const pedidosDaInstrucao = (pedidos, inst) => {
   return pedidos.filter((p) => numeros.has(String(p.numero)));
 };
 
-/** Lê o relatório inteiro: grupos montados, instruções CXS e pedidos ignorados. */
+/** Lê o relatório inteiro: grupos CHQ/CXS/SPG montados e pedidos ignorados. */
 export function analisarRelatorio(cadastro, pedidos, emitidos) {
   const { grupos, ignorados } = agruparPedidos(pedidos);
   const situacao = (fonte) => ({
     ...statusPedidoHajan(fonte, emitidos),
     mudancas: mudancasDoPedido(fonte, emitidos),
   });
+  const gruposCaixaria = [];
+  const ignoradosPorCategoria = [];
+  for (const grupo of grupos) {
+    const montado = montarGrupoJbs(cadastro, grupo);
+    const resultado = {
+      ...montado,
+      rotulo:
+        `Embarque ${grupo.data_embarque} → entrega ${grupo.data_entrega} · ${grupo.unidade || '?'} · ` +
+        `Inst. Filial ${grupo.inst_filial || 'sem inst.'} · ${grupo.pedidos.length} pedido(s)`,
+      status: situacao({
+        pedidosJbs: grupo.pedidos.map((p) => p.numero),
+        instFilial: grupo.inst_filial,
+        unidade: grupo.unidade,
+        embarque: grupo.data_embarque,
+        entrega: grupo.data_entrega,
+        placas: grupo.pedidos.map((p) => p.placa),
+        transportadoras: grupo.pedidos.map((p) => p.transportadora),
+      }),
+    };
+    if (categoriaPermitidaCaixaria(resultado.categoria)) {
+      gruposCaixaria.push(resultado);
+    } else {
+      for (const linha of resultado.linhas) {
+        ignoradosPorCategoria.push({
+          pedidoJbs: linha.pedidoJbs,
+          operacao: linha.operacao,
+          terceiro: linha.cliente,
+          motivo: `Categoria ${resultado.categoria} fora da automação de caixaria (somente CHQ, CXS e SPG).`,
+        });
+      }
+    }
+  }
   return {
     total: pedidos.length,
-    grupos: grupos.map((grupo) => {
-      const montado = montarGrupoJbs(cadastro, grupo);
-      return {
-        ...montado,
-        rotulo:
-          `Embarque ${grupo.data_embarque} → entrega ${grupo.data_entrega} · ${grupo.unidade || '?'} · ` +
-          `Inst. Filial ${grupo.inst_filial || 'sem inst.'} · ${grupo.pedidos.length} pedido(s)`,
-        status: situacao({
-          pedidosJbs: grupo.pedidos.map((p) => p.numero),
-          instFilial: grupo.inst_filial,
-          unidade: grupo.unidade,
-          embarque: grupo.data_embarque,
-          entrega: grupo.data_entrega,
-          placas: grupo.pedidos.map((p) => p.placa),
-          transportadoras: grupo.pedidos.map((p) => p.transportadora),
-        }),
-      };
-    }),
+    grupos: gruposCaixaria,
     instrucoes: instrucoesDoRelatorio(cadastro, pedidos).map((inst) => ({
       ...inst,
       status: situacao({
@@ -460,12 +482,15 @@ export function analisarRelatorio(cadastro, pedidos, emitidos) {
         transportadoras: pedidosDaInstrucao(pedidos, inst).map((p) => p.transportadora),
       }),
     })),
-    ignorados: ignorados.map(([pedido, motivo]) => ({
-      pedidoJbs: pedido.numero,
-      operacao: pedido.operacao,
-      terceiro: `${pedido.terceiro_codigo} ${pedido.terceiro_nome}`.trim(),
-      motivo,
-    })),
+    ignorados: [
+      ...ignorados.map(([pedido, motivo]) => ({
+        pedidoJbs: pedido.numero,
+        operacao: pedido.operacao,
+        terceiro: `${pedido.terceiro_codigo} ${pedido.terceiro_nome}`.trim(),
+        motivo,
+      })),
+      ...ignoradosPorCategoria,
+    ],
   };
 }
 
@@ -653,7 +678,7 @@ export function montarPedidoInstrucao(cadastro, pedidos, escolha) {
   };
 }
 
-/** Série usada na numeração (CXS, SPG ou PÇS; o resto cai em CXS). */
+/** CHQ compartilha a faixa numérica de CXS; SPG e PÇS usam suas próprias faixas. */
 export function serieDoPedido(categoria) {
   return ['CXS', 'SPG', 'PÇS'].includes(categoria) ? categoria : 'CXS';
 }

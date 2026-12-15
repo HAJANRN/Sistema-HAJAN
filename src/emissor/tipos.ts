@@ -165,7 +165,7 @@ export interface EntregaJbs extends InfoJbs {
 
 /** Pedido montado a partir do PDF, pronto para carregar no formulário. */
 export interface PedidoJbs {
-  /** Próximo nº da série (CXS/PÇS/SPG); vazio quando não deu para calcular. */
+  /** Próximo nº da série; CHQ usa a faixa numérica de CXS. Vazio se não deu para calcular. */
   numero: string;
   unidade: string;
   sigla: string;

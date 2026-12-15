@@ -135,7 +135,7 @@ export function ImportarJbs({ aba, dispatch, base, memoria, pedidosGerados, onCa
         {!relatorio?.instrucoes.length ? (
           <p className="hint">
             {relatorio
-              ? 'Nenhum pedido CXS de Operação 3 ou 9 tem instrução neste PDF.'
+              ? 'Nenhum pedido CHQ, CXS ou SPG de Operação 3 ou 9 tem instrução neste PDF.'
               : 'Leia o relatório “Pedido Comercial” na aba “Grupos do relatório”.'}
           </p>
         ) : (
@@ -148,7 +148,7 @@ export function ImportarJbs({ aba, dispatch, base, memoria, pedidosGerados, onCa
               </p>
             )}
             <details className="jbs-detalhes">
-              <summary>Instruções CXS · Operação 3 e 9 ({relatorio.instrucoes.length})</summary>
+              <summary>Instruções CHQ, CXS e SPG · Operação 3 e 9 ({relatorio.instrucoes.length})</summary>
               <ContagemStatus statuses={relatorio.instrucoes.map((i) => i.status)} />
               <TabelaInstrucoes instrucoes={relatorio.instrucoes} />
             </details>

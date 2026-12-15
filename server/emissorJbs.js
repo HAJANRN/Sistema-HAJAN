@@ -16,6 +16,7 @@ import { ANOTACOES_CXS_DIR, CLONES_DIR, NUMERACAO_DIRS } from './config.js';
 import { gravar, ler, responderSemBanco } from './emissorBanco.js';
 import {
   analisarRelatorio,
+  categoriaPermitidaCaixaria,
   emitidoDoPayload,
   montarPedidoInstrucao,
   montarTodasInstrucoes,
@@ -590,6 +591,9 @@ router.get('/jbs/instrucao-recebida/:driveId', async (req, res) => {
 
 /** Pedido montado de uma instrução + situação do pedido HAJAN, se está na lista e o próximo nº. */
 async function completarMontado(montado) {
+  if (!categoriaPermitidaCaixaria(montado.categoria)) {
+    throw erro400(`categoria ${montado.categoria} fora da automação de caixaria (somente CHQ, CXS e SPG)`);
+  }
   const fonte = {
     instFilial: montado.instFilial,
     pedidosJbs: montado.entregas.map((e) => e.pedido_jbs),

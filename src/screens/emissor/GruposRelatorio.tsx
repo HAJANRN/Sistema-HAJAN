@@ -29,7 +29,7 @@ export function GruposRelatorio(props: Props) {
     <div className="jbs-etapa">
       <p className="hint">
         Lê os pedidos de Operação 3 e 9 do relatório “Pedido Comercial” e agrupa por embarque, entrega, unidade e
-        Inst. Filial; a ordem das entregas segue a Escala.
+        Inst. Filial; a ordem das entregas segue a Escala. A automação gera somente CHQ, CXS e SPG.
       </p>
       <CampoPdf
         rotulo="Escolher o relatório “Pedido Comercial” (PDF)"
@@ -54,7 +54,7 @@ export function GruposRelatorio(props: Props) {
           ))}
           {!relatorio.total && <p className="alert">Não encontrei pedidos comerciais JBS neste PDF.</p>}
           {relatorio.total > 0 && !grupos.length && (
-            <p className="alert">Li {relatorio.total} pedido(s), mas nenhum é de Operação 3 ou 9.</p>
+            <p className="alert">Li {relatorio.total} pedido(s), mas nenhum grupo CHQ, CXS ou SPG pode ser gerado.</p>
           )}
         </>
       )}
