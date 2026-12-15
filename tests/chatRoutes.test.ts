@@ -25,19 +25,19 @@ usuarios.prepararUsuarios(db);
 const ana = usuarios.criarUsuario(db, {
   usuario: 'ana.chat',
   nome: 'Ana Costa',
-  senha: 'senha123',
+  senha: 'senha-forte-123',
   papel: 'vendas',
 });
 const bruno = usuarios.criarUsuario(db, {
   usuario: 'bruno.chat',
   nome: 'Bruno Lima',
-  senha: 'senha123',
+  senha: 'senha-forte-123',
   papel: 'logistica',
 });
 const terceiro = usuarios.criarUsuario(db, {
   usuario: 'caio.chat',
   nome: 'Caio Souza',
-  senha: 'senha123',
+  senha: 'senha-forte-123',
   papel: 'ti',
 });
 const armazemSessoes = sessoes.criarArmazemDeSessoes(db);

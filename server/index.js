@@ -15,6 +15,10 @@ import {
   VISITA_TOKEN,
   PROXY_CONFIAVEL,
   USUARIO_AMBIENTE,
+  GMAIL_USUARIO,
+  GMAIL_SENHA_APP,
+  GMAIL_INTERVALO_MS,
+  GMAIL_REMETENTES,
 } from './config.js';
 import { problemaDaSenha } from './politicaSenha.js';
 import { renovarAposTroca } from './sessoes.js';
@@ -64,7 +68,10 @@ import { router as vendasJbsRouter } from './vendasJbsRoutes.js';
 import { router as anomaliasRouter } from './anomaliasRoutes.js';
 import { armazemDeSessoes, bancoUsuarios, contaAtiva, router as usuariosRouter } from './usuariosRoutes.js';
 import { criarArmazemNoBanco } from './tentativasLogin.js';
-import { garantirAvisoTrocaSenha, router as notificacoesRouter } from './notificacoesRoutes.js';
+import { bancoNotificacoes, garantirAvisoTrocaSenha, router as notificacoesRouter } from './notificacoesRoutes.js';
+import { bancoProrrogacoes, definirLeitor, router as prorrogacoesRouter } from './prorrogacoesRoutes.js';
+import { criarLeitorGmail, notificadorDoBanco } from './leitorGmail.js';
+import { abrirCaixaImap } from './gmailImap.js';
 import { router as chatRouter } from './chat.js';
 import { depsReais as depsPrevisaoMaps, router as previsaoMapsRouter } from './previsaoMapsRoutes.js';
 import { prepararPrevisaoMaps, recalcularPendentes } from './previsaoMaps.js';
@@ -456,6 +463,7 @@ app.use('/api/usuarios', usuariosRouter);
 
 /** Central de notificações de cada pessoa. */
 app.use('/api/notificacoes', notificacoesRouter);
+app.use('/api/prorrogacoes', prorrogacoesRouter);
 app.use('/api/chat', chatRouter);
 app.use('/api/previsao-maps', previsaoMapsRouter);
 
@@ -887,6 +895,23 @@ try {
   console.error(`sessões: não consegui limpar as vencidas: ${erro?.message}`);
 }
 
+/** Avisa quando respondem a prorrogação (Gmail) e lembra das sem resposta; sem credenciais só os lembretes. */
+function iniciarLeitorGmail() {
+  const configurado = Boolean(GMAIL_USUARIO && GMAIL_SENHA_APP);
+  if (!configurado) console.log('Aviso de resposta da prorrogação por Gmail desligado (sem usuário e senha de app)');
+  const leitor = criarLeitorGmail({
+    db: bancoProrrogacoes(),
+    usuario: GMAIL_USUARIO,
+    senha: GMAIL_SENHA_APP,
+    abrirCaixa: configurado ? () => abrirCaixaImap({ usuario: GMAIL_USUARIO, senha: GMAIL_SENHA_APP }) : undefined,
+    notificar: notificadorDoBanco(bancoNotificacoes()),
+    intervaloMs: GMAIL_INTERVALO_MS,
+    remetentes: GMAIL_REMETENTES,
+  });
+  definirLeitor(leitor);
+  leitor.iniciar();
+}
+
 const server = app.listen(PORT, HOST, () => {
   console.log(`Acompanhamento de entregas HAJAN em http://localhost:${PORT}`);
   const lan = lanUrl();
@@ -897,6 +922,11 @@ const server = app.listen(PORT, HOST, () => {
   if (!tunel) console.log('  (instale o Tailscale neste computador para o link funcionar)');
   startWatch();
   startBillingWatch();
+  try {
+    iniciarLeitorGmail();
+  } catch (erro) {
+    console.error('leitor do Gmail não iniciou:', erro.message);
+  }
   // notas novas podem trazer a instrução filial e as placas de pedidos ainda sem faturamento
   try {
     prepararPrevisaoMaps(gravarEmissor());

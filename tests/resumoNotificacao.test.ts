@@ -49,3 +49,12 @@ test('o prefixo ESC do representante some do nome mostrado, mas não do usado na
   assert.equal(r.detalhe, 'LOJA FINAL');
   assert.deepEqual(r.nomes, ['ESC JBS - Fulano (0) LOJA FINAL']);
 });
+
+test('o aviso de prorrogação respondida ou sem resposta abre o pedido', () => {
+  assert.deepEqual(resumirNotificacao({ titulo: 'Pedido 42 (charque): prorrogação respondida', mensagem: 'fulano@example.com\nRe: NF 1234' }), {
+    titulo: 'Prorrogação respondida', detalhe: 'fulano@example.com +1', pedido: { tipo: 'CHQ', numero: 42 }, nomes: ['fulano@example.com', 'Re: NF 1234'],
+  });
+  const semResposta = resumirNotificacao({ titulo: 'Pedido 7 (SPG): prorrogação sem resposta', mensagem: 'Cliente Teste\n2 dias desde o envio' });
+  assert.equal(semResposta.titulo, 'Prorrogação sem resposta');
+  assert.deepEqual(semResposta.pedido, { tipo: 'SPG', numero: 7 });
+});

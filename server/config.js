@@ -73,6 +73,10 @@ export const FATURAMENTO_DIRS = splitDirs(process.env.FRIBOI_FATURAMENTO_DIRS) ?
  */
 export const DATA_DIR = process.env.FRIBOI_DATA_DIR ?? path.join(ROOT, 'data');
 
+/** Modelo da planilha do formulário de prorrogação (enviado pela administração; fica só no servidor). */
+export const MODELO_PRORROGACAO =
+  process.env.FRIBOI_MODELO_PRORROGACAO ?? path.join(DATA_DIR, 'modelo-formulario-prorrogacao.xlsx');
+
 /**
  * Banco único do sistema (Acompanhamento + Emissor). Enquanto a unificação não é
  * aplicada na máquina, cai no banco antigo do Acompanhamento.
@@ -157,6 +161,33 @@ export function horasDoAmbiente(nome, padrao, ambiente = process.env) {
   console.warn(`${nome} precisa ser um número maior que zero; usando ${padrao}`);
   return padrao;
 }
+
+/**
+ * Milissegundos vindos do ambiente: ausente ou inválido (vazio, texto, 0, negativo) volta ao padrão;
+ * número válido é preso entre o mínimo e o máximo (o setInterval do Node trata valores enormes como 1 ms).
+ */
+export function milissegundosDoAmbiente(nome, padrao, minimo, maximo, ambiente = process.env) {
+  const bruto = ambiente[nome];
+  if (bruto === undefined) return padrao;
+  const valor = bruto.trim() === '' ? Number.NaN : Number(bruto);
+  if (!Number.isFinite(valor) || valor <= 0) {
+    console.warn(`${nome} precisa ser um número de milissegundos maior que zero; usando ${padrao}`);
+    return padrao;
+  }
+  return Math.min(maximo, Math.max(minimo, valor));
+}
+
+/** Caixa do Gmail lida para avisar quando respondem uma prorrogação (senha de app, nunca a senha da conta). */
+export const GMAIL_USUARIO = (process.env.FRIBOI_GMAIL_USUARIO ?? '').trim();
+/** Opcional: só respostas destes endereços ou domínios contam (lista separada por vírgula). */
+export const listaDoAmbiente = (valor) =>
+  String(valor ?? '')
+    .split(',')
+    .map((item) => item.trim().toLowerCase())
+    .filter(Boolean);
+export const GMAIL_REMETENTES = listaDoAmbiente(process.env.FRIBOI_GMAIL_REMETENTES);
+export const GMAIL_SENHA_APP = process.env.FRIBOI_GMAIL_SENHA_APP ?? '';
+export const GMAIL_INTERVALO_MS = milissegundosDoAmbiente('FRIBOI_GMAIL_INTERVALO_MS', 300000, 60000, 3600000);
 
 export const ADMIN_HORAS = horasDoAmbiente('FRIBOI_SESSAO_ADMIN_HORAS', 12);
 export const SESSAO_OCIOSA_HORAS = horasDoAmbiente('FRIBOI_SESSAO_OCIOSA_HORAS', 2);

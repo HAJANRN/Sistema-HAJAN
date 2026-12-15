@@ -902,3 +902,52 @@ export const ATTACHMENT_STATUS_LABEL: Record<AttachmentLocation, string> = {
 };
 
 export const isPhoto = (mime: string | null) => /^image\//i.test(String(mime ?? ''));
+
+/** Pedido de prorrogação ou chamado registrado, à espera da resposta. */
+export interface Prorrogacao {
+  id: number;
+  tipo: 'CHQ' | 'SPG';
+  numero: string;
+  rota: string;
+  cliente: string;
+  etapa: 'pedido' | 'chamado';
+  notas: string[];
+  assunto: string;
+  situacao: 'aguardando' | 'respondida' | 'cancelada';
+  criadaEm: string;
+  respondidaEm: string | null;
+  origemResposta: string | null;
+  remetente: string | null;
+  assuntoResposta: string | null;
+  avisoAtrasoEm: string | null;
+}
+
+export interface NovaProrrogacao {
+  etapa: 'pedido' | 'chamado';
+  tipo: string;
+  numero: string;
+  rota: string;
+  cliente: string;
+  notas: string[];
+  assunto: string;
+}
+
+export interface ParcelaFormulario {
+  nota: string;
+  valor: number;
+  vencimento: string;
+  dias: number;
+  novaData: string;
+}
+
+/** Corpo do `POST /api/prorrogacoes/formulario` (uma nota por arquivo). */
+export interface DadosFormulario {
+  data: string;
+  unidade: string;
+  cliente: string;
+  divisao: number;
+  tipo: string;
+  numero: string;
+  nota: string;
+  parcelas: ParcelaFormulario[];
+}

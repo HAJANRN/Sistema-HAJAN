@@ -1027,7 +1027,16 @@
 .email-atraso select { padding: 8px 10px; border: 1px solid var(--line-strong); border-radius: 9px; background: var(--surface); color: var(--ink); font: inherit; font-size: 13px; }
 /* Botão na tela do pedido de caixaria, com o desenho do "Ver entregas" */
 .botao-atraso { --tipo: var(--caixaria); --tipo-soft: var(--caixaria-soft); gap: 8px; margin-top: 12px; }
+.chamado-modelo:focus-within { outline: 2px solid currentColor; outline-offset: 2px; }
 .botao-prorrogacao { --tipo: var(--charque); --tipo-soft: var(--charque-soft); }
+.prorrogacoes-pedido { margin-top: 14px; display: grid; gap: 8px; }
+.prorrogacoes-pedido h4 { margin: 0; font-size: 13px; }
+.prorrogacoes-pedido ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.prorrogacoes-pedido .hint { margin: 0; }
+.prorrogacao-linha { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 9px; font-size: 12.5px; }
+.prorrogacao-linha.cancelada { opacity: 0.6; }
+.prorrogacao-acoes { display: flex; gap: 6px; margin-left: auto; }
+.prorrogacao-destaque { margin: 0; padding: 9px 12px; border-radius: 9px; background: var(--warn-soft); border: 1px solid var(--warn); color: var(--warn); font-weight: 600; font-size: 13px; }
 
 .jbs-solicitacao {
   display: grid;
