@@ -16,37 +16,33 @@ delete process.env.FRIBOI_AUTH;
 
 const acesso = await import('../server/acesso.js' as string);
 const usuarios = await import('../server/usuarios.js' as string);
-const sessoes = await import('../server/sessoes.js' as string);
 const banco = await import('../server/emissorBanco.js' as string);
 const chat = await import('../server/chat.js' as string);
+const { criarArmazemDeSessoes } = await import('../server/sessoes.js' as string);
 
 const db = banco.gravar();
 usuarios.prepararUsuarios(db);
 const ana = usuarios.criarUsuario(db, {
   usuario: 'ana.chat',
   nome: 'Ana Costa',
-  senha: 'senha123',
+  senha: 'senha-forte-123',
   papel: 'vendas',
 });
 const bruno = usuarios.criarUsuario(db, {
   usuario: 'bruno.chat',
   nome: 'Bruno Lima',
-  senha: 'senha123',
+  senha: 'senha-forte-123',
   papel: 'logistica',
 });
 const terceiro = usuarios.criarUsuario(db, {
   usuario: 'caio.chat',
   nome: 'Caio Souza',
-  senha: 'senha123',
+  senha: 'senha-forte-123',
   papel: 'ti',
 });
-const armazemSessoes = sessoes.criarArmazemDeSessoes(db);
-acesso.definirArmazemDeSessoes(() => armazemSessoes);
-const cookies = new Map([
-  [ana.id, acesso.headerCookieSessaoLocal(armazemSessoes.criar({ usuarioId: ana.id, trocarSenha: false })).split(';')[0]],
-  [bruno.id, acesso.headerCookieSessaoLocal(armazemSessoes.criar({ usuarioId: bruno.id, trocarSenha: false })).split(';')[0]],
-  [terceiro.id, acesso.headerCookieSessaoLocal(armazemSessoes.criar({ usuarioId: terceiro.id, trocarSenha: false })).split(';')[0]],
-]);
+acesso.definirResolvedorUsuario((id: number) => usuarios.buscarAtivo(db, id));
+const armazem = criarArmazemDeSessoes(db);
+acesso.definirArmazemDeSessoes(() => armazem);
 
 const app = express();
 app.use(express.json({ limit: '64kb' }));
@@ -54,7 +50,8 @@ app.use('/api/chat', chat.router);
 const servidor = app.listen(0, '127.0.0.1');
 await new Promise<void>((resolver) => servidor.once('listening', resolver));
 const url = `http://127.0.0.1:${(servidor.address() as { port: number }).port}`;
-const cookie = (id: number) => cookies.get(id);
+const cookie = (id: number) =>
+  acesso.headerCookieSessaoLocal(armazem.criar({ usuarioId: id, trocarSenha: false })).split(';')[0];
 const requisicao = (id: number, rota: string, init: RequestInit = {}) =>
   fetch(`${url}${rota}`, {
     ...init,
