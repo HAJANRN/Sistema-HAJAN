@@ -15,6 +15,7 @@ import {
   VISITA_TOKEN,
   PROXY_CONFIAVEL,
 } from './config.js';
+import { cabecalhosDeSeguranca } from './cabecalhos.js';
 import { papelDoToken } from './firebaseAuth.js';
 import {
   bloqueado,
@@ -174,6 +175,7 @@ try {
 const app = express();
 if (PROXY_CONFIAVEL) app.set('trust proxy', 1);
 app.disable('x-powered-by');
+app.use(cabecalhosDeSeguranca({ nuvem: PROXY_CONFIAVEL }));
 aceitarSolicitacaoGrande(app);
 app.use(express.json({ limit: '64kb' }));
 app.use('/api', (req, res, next) => {
