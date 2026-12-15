@@ -73,6 +73,10 @@ export const FATURAMENTO_DIRS = splitDirs(process.env.FRIBOI_FATURAMENTO_DIRS) ?
  */
 export const DATA_DIR = process.env.FRIBOI_DATA_DIR ?? path.join(ROOT, 'data');
 
+/** Modelo da planilha do formulário de prorrogação (enviado pela administração; fica só no servidor). */
+export const MODELO_PRORROGACAO =
+  process.env.FRIBOI_MODELO_PRORROGACAO ?? path.join(DATA_DIR, 'modelo-formulario-prorrogacao.xlsx');
+
 /**
  * Banco único do sistema (Acompanhamento + Emissor). Enquanto a unificação não é
  * aplicada na máquina, cai no banco antigo do Acompanhamento.
