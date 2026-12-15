@@ -146,6 +146,7 @@ export const SENHA_ARQUIVO =
 export const SENHA_AMBIENTE = process.env.FRIBOI_SENHA ?? '';
 export const USUARIO_AMBIENTE = process.env.FRIBOI_USUARIO ?? 'admin';
 export const ADMIN_HORAS = Number(process.env.FRIBOI_SESSAO_ADMIN_HORAS ?? 12);
+export const SESSAO_OCIOSA_HORAS = Number(process.env.FRIBOI_SESSAO_OCIOSA_HORAS ?? 2);
 
 /**
  * Como as pessoas entram: 'senha' (senha única do escritório, o padrão) ou 'firebase' (uma conta
