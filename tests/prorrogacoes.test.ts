@@ -28,15 +28,16 @@ test('registra e lista pelo pedido, mais nova primeiro', () => {
   assert.equal(primeira.criadaEm, '2026-01-01T10:00:00.000Z');
 });
 
-test('só CHQ e SPG, etapa e notas válidas', () => {
+test('só CHQ, SPG e CXS, etapa e notas válidas', () => {
   const db = novoBanco();
-  assert.throws(() => registrarProrrogacao(db, { ...base, tipo: 'CXS' }), erroComStatus(400));
+  assert.throws(() => registrarProrrogacao(db, { ...base, tipo: 'PCS' }), erroComStatus(400));
   assert.throws(() => registrarProrrogacao(db, { ...base, etapa: 'outra' }), erroComStatus(400));
   assert.throws(() => registrarProrrogacao(db, { ...base, notas: [] }), erroComStatus(400));
   assert.throws(() => registrarProrrogacao(db, { ...base, notas: ['12a4'] }), erroComStatus(400));
   assert.throws(() => registrarProrrogacao(db, { ...base, numero: '  ' }), erroComStatus(400));
   const limpa = registrarProrrogacao(db, { ...base, tipo: 'SPG', notas: [' 1.234-5 '] });
   assert.deepEqual(limpa.notas, ['12345']);
+  assert.equal(registrarProrrogacao(db, { ...base, tipo: 'CXS' }).tipo, 'CXS');
 });
 
 test('marcar como respondida muda a situação uma vez e guarda origem e remetente', () => {

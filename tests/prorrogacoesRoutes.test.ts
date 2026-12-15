@@ -61,7 +61,7 @@ test('id não numérico dá 400', async () => {
 });
 
 test('corpo inválido dá 400', async () => {
-  assert.equal((await enviar('', { ...corpo, tipo: 'CXS' })).status, 400);
+  assert.equal((await enviar('', { ...corpo, tipo: 'PCS' })).status, 400);
   assert.equal((await enviar('', { ...corpo, notas: [] })).status, 400);
   assert.equal((await enviar('', {})).status, 400);
 });

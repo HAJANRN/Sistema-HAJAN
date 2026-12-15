@@ -906,7 +906,7 @@ export const isPhoto = (mime: string | null) => /^image\//i.test(String(mime ?? 
 /** Pedido de prorrogação ou chamado registrado, à espera da resposta. */
 export interface Prorrogacao {
   id: number;
-  tipo: 'CHQ' | 'SPG';
+  tipo: 'CHQ' | 'SPG' | 'CXS';
   numero: string;
   rota: string;
   cliente: string;

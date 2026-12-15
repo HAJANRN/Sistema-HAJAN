@@ -11,7 +11,7 @@ const CHAVE_PARA = 'hajan-prorrogacao-para';
 const CHAVE_UNIDADE = 'hajan-prorrogacao-unidade';
 const chaveLoja = (cliente: string) => `hajan-prorrogacao-loja-${cliente}`;
 
-/** Botão da tela do pedido de charque e de SPG. */
+/** Botão da tela do pedido de charque, SPG e caixaria. */
 export function BotaoEmailProrrogacao({ order, aoMudar }: { order: Order; aoMudar?: () => void }) {
   const [aberto, setAberto] = useState(false);
   return (
