@@ -15,6 +15,7 @@ process.env.FRIBOI_TOKEN_VISITA = 'chave-de-teste-para-assinar-cookies-equipes';
 delete process.env.FRIBOI_AUTH;
 
 const acesso = await import('../server/acesso.js' as string);
+const equipes = await import('../server/equipes.js' as string);
 
 const req = (cookie?: string) => ({
   headers: cookie ? { cookie } : {},
@@ -44,6 +45,13 @@ test('conta desativada perde a sessão na hora', () => {
   assert.equal(acesso.decidir(req(cookie)), 'ti');
   contas.delete(8);
   assert.equal(acesso.decidir(req(cookie)), 'operacao');
+});
+
+test('chat é liberado para as equipes operacionais', () => {
+  for (const papel of ['logistica', 'vendas']) {
+    assert.equal(equipes.podeAcessarApi(papel, 'GET', '/chat/conversas'), true);
+    assert.equal(equipes.podeAcessarApi(papel, 'POST', '/chat/conversas'), true);
+  }
 });
 
 test('cookie adulterado não vale', () => {

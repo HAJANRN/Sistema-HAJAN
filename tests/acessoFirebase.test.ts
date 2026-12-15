@@ -59,6 +59,10 @@ test('no modo Firebase só o cookie __session de administração libera o sistem
   assert.match(sessao, /HttpOnly/);
   assert.equal(acesso.decidir(requisicao(cookieDe(sessao))), 'administracao');
 
+  const sessaoComUid = acesso.headerCookieSessao('vendas', 'uid.firebase-123');
+  assert.equal(acesso.decidir(requisicao(cookieDe(sessaoComUid))), 'vendas');
+  assert.equal(acesso.identidadeFirebaseDaSessao(requisicao(cookieDe(sessaoComUid))), 'uid.firebase-123');
+
   const operacao = acesso.headerCookieSessao('operacao');
   assert.equal(acesso.decidir(requisicao(cookieDe(operacao))), 'operacao');
 });

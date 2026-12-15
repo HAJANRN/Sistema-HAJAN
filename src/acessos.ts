@@ -14,6 +14,7 @@ export type Rota =
   | 'contas-receber'
   | 'financeiro-dashboard'
   | 'cadastros'
+  | 'chat'
   | 'usuarios'
   | 'registro';
 
@@ -24,7 +25,7 @@ export const NOME_EQUIPE: Record<Exclude<Papel, 'operacao'>, string> = {
   vendas: 'Vendas',
 };
 
-const LOGISTICA: Rota[] = ['cargas', 'anomalias', 'logistica-dashboard', 'novo-pedido', 'caixaria', 'montagem-pcs', 'pedidos-emitidos'];
+const LOGISTICA: Rota[] = ['chat', 'cargas', 'anomalias', 'logistica-dashboard', 'novo-pedido', 'caixaria', 'montagem-pcs', 'pedidos-emitidos'];
 
 const TELAS: Record<'logistica' | 'vendas', ReadonlySet<Rota>> = {
   logistica: new Set(LOGISTICA),
