@@ -78,6 +78,35 @@ test('escapa & < e > no cliente', () => {
   assert.doesNotMatch(xml, /A & B/);
 });
 
+test('remove caracteres inválidos em XML do cliente', () => {
+  const xml = planilha(formulario.preencherFormulario(modeloFalso(), { ...dadosBase(), cliente: 'A\u0000B\u0001C\uffffD\ufffeE' }));
+  assert.match(celula(xml, 'C8'), />ABCDE</);
+});
+
+test('rejeita data inexistente, NaN, valor negativo, dias e divisão inválidos', () => {
+  const com = (extra: Partial<Parcela>) => dadosBase([{ ...parcela('1', 1), ...extra }]);
+  const casos: Dados[] = [
+    { ...dadosBase(), data: '2026-02-31' },
+    com({ vencimento: '2026-02-31' }),
+    com({ valor: Number.NaN }),
+    com({ valor: -1 }),
+    com({ dias: 0 }),
+    com({ dias: 1.5 }),
+    { ...dadosBase(), divisao: 0 },
+    { ...dadosBase(), divisao: 2.5 },
+  ];
+  for (const caso of casos) {
+    assert.throws(() => formulario.preencherFormulario(modeloFalso(), caso), (erro: { status?: number }) => erro.status === 400);
+  }
+  assert.throws(() => formulario.preencherFormulario(modeloFalso({ semCelula: 'F17' }), dadosBase()), (erro: { status?: number }) => erro.status === 400);
+});
+
+test('nomeDoArquivo limita cada parte e aceita surrogate solto', () => {
+  const nome = formulario.nomeDoArquivo({ nota: '1', tipo: 'CHQ', numero: '2', unidade: 'x'.repeat(500), cliente: '\ud800' + 'y'.repeat(500) });
+  assert.ok(nome.length < 300, String(nome.length));
+  assert.doesNotThrow(() => encodeURIComponent(nome));
+});
+
 test('limpa as linhas sem parcela', () => {
   const xml = planilha(formulario.preencherFormulario(modeloFalso(), dadosBase([parcela('3001', 10)])));
   for (const linha of [17, 18]) {

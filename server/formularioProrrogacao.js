@@ -62,7 +62,8 @@ export function lerModelo(caminho = MODELO_PRORROGACAO) {
 
 const escapar = (texto) =>
   texto
-    .replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, '')
+    .toWellFormed()
+    .replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\ufffe\uffff]/g, '')
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;');
@@ -76,8 +77,10 @@ function serialDoExcel(iso) {
   return Math.round((data.getTime() - Date.UTC(1899, 11, 30)) / 86_400_000);
 }
 
-function numero(valor, nome) {
-  if (typeof valor !== 'number' || !Number.isFinite(valor)) throw falhar(`${nome} inválido`);
+function numero(valor, nome, { inteiro = false, minimo = -Infinity } = {}) {
+  if (typeof valor !== 'number' || !Number.isFinite(valor) || valor < minimo || (inteiro && !Number.isInteger(valor))) {
+    throw falhar(`${nome} inválido`);
+  }
   return String(valor);
 }
 
@@ -108,9 +111,9 @@ const comoNumero = (valor) => ({ tipo: 'numero', valor });
 function celulasDaParcela(parcela) {
   return [
     comoTexto(parcela.nota, 'nota'),
-    comoNumero(numero(parcela.valor, 'valor')),
+    comoNumero(numero(parcela.valor, 'valor', { minimo: 0 })),
     comoNumero(serialDoExcel(parcela.vencimento)),
-    comoNumero(numero(parcela.dias, 'dias')),
+    comoNumero(numero(parcela.dias, 'dias', { inteiro: true, minimo: 1 })),
     comoNumero(serialDoExcel(parcela.novaData)),
   ];
 }
@@ -120,7 +123,7 @@ function celulasDoFormulario(dados) {
     ['C6', comoNumero(serialDoExcel(dados.data))],
     ['G6', comoTexto(dados.unidade, 'unidade')],
     ['C8', comoTexto(dados.cliente, 'cliente')],
-    ['G8', comoNumero(numero(dados.divisao, 'divisão'))],
+    ['G8', comoNumero(numero(dados.divisao, 'divisão', { inteiro: true, minimo: 1 }))],
   ];
   for (let indice = 0; indice < MAX_PARCELAS; indice += 1) {
     const linha = LINHA_DA_PRIMEIRA_PARCELA + indice;
@@ -143,7 +146,16 @@ export function preencherFormulario(modelo, dados) {
 }
 
 const PROIBIDOS = /[\\/:*?"<>|\u0000-\u001f]/g;
-const limpar = (valor) => String(valor ?? '').replace(PROIBIDOS, '-').replace(/\s+/g, ' ').trim();
+const MAX_PARTE_DO_NOME = 70;
+const limpar = (valor) =>
+  String(valor ?? '')
+    .toWellFormed()
+    .replace(PROIBIDOS, '-')
+    .replace(/[\ufffe\uffff\ufffd]/g, '-')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, MAX_PARTE_DO_NOME)
+    .trim();
 
 export function nomeDoArquivo({ nota, tipo, numero: numeroDoPedido, unidade, cliente }) {
   const [n, t, p, u, c] = [nota, tipo, numeroDoPedido, unidade, cliente].map(limpar);
