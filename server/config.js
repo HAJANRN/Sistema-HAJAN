@@ -145,7 +145,21 @@ export const SENHA_ARQUIVO =
   process.env.FRIBOI_SENHA_ARQUIVO ?? path.join(DATA_DIR, 'senha-admin.txt');
 export const SENHA_AMBIENTE = process.env.FRIBOI_SENHA ?? '';
 export const USUARIO_AMBIENTE = process.env.FRIBOI_USUARIO ?? 'admin';
-export const ADMIN_HORAS = Number(process.env.FRIBOI_SESSAO_ADMIN_HORAS ?? 12);
+/**
+ * Horas vindas do ambiente: só vale número finito maior que zero; qualquer outra coisa (vazio, "2h",
+ * 0, negativo, NaN) volta ao padrão, com um aviso, para um erro de digitação não derrubar a sessão.
+ */
+export function horasDoAmbiente(nome, padrao, ambiente = process.env) {
+  const bruto = ambiente[nome];
+  if (bruto === undefined) return padrao;
+  const horas = bruto.trim() === '' ? Number.NaN : Number(bruto);
+  if (Number.isFinite(horas) && horas > 0) return horas;
+  console.warn(`${nome} precisa ser um número maior que zero; usando ${padrao}`);
+  return padrao;
+}
+
+export const ADMIN_HORAS = horasDoAmbiente('FRIBOI_SESSAO_ADMIN_HORAS', 12);
+export const SESSAO_OCIOSA_HORAS = horasDoAmbiente('FRIBOI_SESSAO_OCIOSA_HORAS', 2);
 
 /**
  * Como as pessoas entram: 'senha' (senha única do escritório, o padrão) ou 'firebase' (uma conta

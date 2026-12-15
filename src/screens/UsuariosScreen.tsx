@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
-import { KeyRound, Plus, X } from 'lucide-react';
+import { KeyRound, LogOut, Plus, X } from 'lucide-react';
 import { api, type Equipe, type UsuarioEquipe } from '../api';
 import { NOME_EQUIPE } from '../acessos';
 import { DICA_SENHA, SENHA_MIN } from '../senha';
@@ -68,6 +68,17 @@ export function UsuariosScreen() {
   const redefinirSenha = (item: UsuarioEquipe) => {
     const senha = window.prompt(`Nova senha para ${item.usuario} (${DICA_SENHA})`);
     if (senha) void atualizar(item, { senha }, `Senha de ${item.usuario} redefinida.`);
+  };
+
+  const encerrarSessoes = async (item: UsuarioEquipe) => {
+    if (!window.confirm(`Encerrar todas as sessões abertas de ${item.usuario}? A pessoa precisará entrar de novo.`)) return;
+    setErro(null);
+    try {
+      const { encerradas } = await api.encerrarSessoesDe(item.id);
+      setAviso(`${item.usuario}: ${encerradas} sessão(ões) encerrada(s).`);
+    } catch (cause) {
+      setErro(mensagem(cause, 'Não consegui encerrar as sessões.'));
+    }
   };
 
   return (
@@ -170,9 +181,23 @@ export function UsuariosScreen() {
                   <span className={`usuarios-situacao ${item.ativo ? 'ativo' : ''}`}>{item.ativo ? 'Ativo' : 'Desativado'}</span>
                 </td>
                 <td className="usuarios-acoes">
-                  <button type="button" className="btn ghost small" onClick={() => redefinirSenha(item)}>
+                  <button
+                    type="button"
+                    className="btn ghost small"
+                    aria-label={`Redefinir a senha de ${item.usuario}`}
+                    onClick={() => redefinirSenha(item)}
+                  >
                     <KeyRound size={13} aria-hidden="true" />
                     Senha
+                  </button>
+                  <button
+                    type="button"
+                    className="btn ghost small"
+                    aria-label={`Encerrar sessões de ${item.usuario}`}
+                    onClick={() => void encerrarSessoes(item)}
+                  >
+                    <LogOut size={13} aria-hidden="true" />
+                    Encerrar sessões
                   </button>
                   <button
                     type="button"

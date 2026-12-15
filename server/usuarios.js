@@ -122,11 +122,11 @@ export function autenticarUsuario(db, usuario, senha) {
     : null;
 }
 
-/** Conferido a cada requisição: conta desativada, trocada de equipe ou com senha nova vale na hora. */
-export function buscarAtivo(db, id, sessao) {
+/** Conferido a cada requisição: conta desativada ou trocada de equipe vale na hora; a versão da senha só se `sessao` vier. */
+export function buscarAtivo(db, id, sessao = null) {
   const linha = porId(db, id);
   if (!linha || !linha.ativo || !ehEquipe(linha.papel)) return null;
-  if (Number(sessao) !== Number(linha.sessao)) return null;
+  if (sessao !== null && Number(sessao) !== Number(linha.sessao)) return null;
   return { id: Number(linha.id), papel: linha.papel };
 }
 
