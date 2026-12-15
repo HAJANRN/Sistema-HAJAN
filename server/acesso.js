@@ -50,7 +50,6 @@ export function configurarProxy(app, confiavel) {
 }
 
 export const headerCookieAcesso = () => cookie(COOKIE_ACESSO, 'acesso', VISITA_DIAS * 86_400);
-export const headerCookieAdmin = () => cookie(COOKIE_ADMIN, 'admin', ADMIN_HORAS * 3600);
 export const headerCookieSair = () =>
   modoFirebase()
     ? `${COOKIE_SESSAO}=; Path=/; Max-Age=0; ${ATRIBUTOS_COOKIE}`
@@ -59,14 +58,19 @@ export const headerCookieSair = () =>
 export const headerCookieSessao = (papelConferido) =>
   cookie(COOKIE_SESSAO, papelConferido, ADMIN_HORAS * 3600);
 
-/** Conta das equipes: o cookie guarda só o id; equipe e situação vêm do banco a cada requisição. */
-export const headerCookieUsuario = (id, sessao = 1) =>
-  cookie(COOKIE_ADMIN, `u-${Number(id)}-${Number(sessao)}`, ADMIN_HORAS * 3600);
+/** Cookie da sessão local: guarda só o id; quem vale (e para quem) é o armazém no servidor. */
+export const headerCookieSessaoLocal = (id) => cookie(COOKIE_ADMIN, `s-${id}`, ADMIN_HORAS * 3600);
 
 let resolverUsuario = () => null;
-/** O servidor liga aqui a busca da conta ativa ({ id, papel } ou null). */
+/** O servidor liga aqui a busca da conta ativa pelo id ({ id, papel } ou null). */
 export function definirResolvedorUsuario(funcao) {
   resolverUsuario = funcao;
+}
+
+let obterArmazem = () => null;
+/** O servidor liga aqui, de forma preguiçosa, o armazém de sessões (exceção ou null = sem sessões). */
+export function definirArmazemDeSessoes(obter) {
+  obterArmazem = obter;
 }
 
 /** Cabeça do cookie assinado e dentro do prazo, ou null. */
@@ -87,18 +91,28 @@ function lerCookie(req, nome) {
 
 const temCookieValido = (req, nome, prefixo) => lerCookie(req, nome) === prefixo;
 
-/** Id da conta da equipe logada; null para o login mestre ou sem sessão. */
-const contaDoCookie = (req) => /^u-(\d+)-(\d+)$/.exec(lerCookie(req, COOKIE_ADMIN) ?? '');
+const FORMATO_DA_SESSAO = /^s-([A-Za-z0-9_-]{43})$/;
 
-export function usuarioDaSessao(req) {
-  const achado = contaDoCookie(req);
-  return achado ? Number(achado[1]) : null;
+/** Sessão local da requisição ({ id, usuarioId, trocarSenha }) ou null; falha do armazém = sem sessão. */
+export function sessaoDaRequisicao(req) {
+  const achado = FORMATO_DA_SESSAO.exec(lerCookie(req, COOKIE_ADMIN) ?? '');
+  if (!achado) return null;
+  try {
+    return obterArmazem()?.ler(achado[1]) ?? null;
+  } catch (erro) {
+    console.error(`sessões: falha ao ler a sessão: ${erro?.message}`);
+    return null;
+  }
 }
 
+/** Id da conta da equipe logada; null para o login mestre ou sem sessão. */
+export const usuarioDaSessao = (req) => sessaoDaRequisicao(req)?.usuarioId ?? null;
+
 function papelDaConta(req) {
-  if (temCookieValido(req, COOKIE_ADMIN, 'admin')) return 'administracao';
-  const achado = contaDoCookie(req);
-  const conta = achado ? resolverUsuario(Number(achado[1]), Number(achado[2])) : null;
+  const sessao = sessaoDaRequisicao(req);
+  if (!sessao) return 'operacao';
+  if (sessao.usuarioId === null) return 'administracao';
+  const conta = resolverUsuario(sessao.usuarioId);
   return conta && ehEquipe(conta.papel) ? conta.papel : 'operacao';
 }
 

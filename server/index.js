@@ -29,10 +29,11 @@ import {
   definirResolvedorUsuario,
   definirSenha,
   headerCookieAcesso,
-  headerCookieAdmin,
   headerCookieSair,
   headerCookieSessao,
-  headerCookieUsuario,
+  headerCookieSessaoLocal,
+  definirArmazemDeSessoes,
+  sessaoDaRequisicao,
   limparFaltas,
   modoFirebase,
   papel,
@@ -57,7 +58,7 @@ import { criarRouterEstoqueScript, criarRouterPrecosScript, router as estoqueRou
 import { criarRouterPedidosScript, router as pedidosMtzRouter } from './pedidosMtzRoutes.js';
 import { router as vendasJbsRouter } from './vendasJbsRoutes.js';
 import { router as anomaliasRouter } from './anomaliasRoutes.js';
-import { bancoUsuarios, contaAtiva, router as usuariosRouter } from './usuariosRoutes.js';
+import { armazemDeSessoes, bancoUsuarios, contaAtiva, router as usuariosRouter } from './usuariosRoutes.js';
 import { criarArmazemNoBanco } from './tentativasLogin.js';
 import { router as notificacoesRouter } from './notificacoesRoutes.js';
 import { depsReais as depsPrevisaoMaps, router as previsaoMapsRouter } from './previsaoMapsRoutes.js';
@@ -223,6 +224,20 @@ app.get('/api/visita', (req, res) => {
 });
 
 definirResolvedorUsuario(contaAtiva);
+definirArmazemDeSessoes(armazemDeSessoes);
+
+/** Abre a sessão local e manda o cookie; se o armazém falhar, responde 500 e devolve false. */
+function abrirSessaoLocal(res, usuarioId) {
+  try {
+    const id = armazemDeSessoes().criar({ usuarioId, trocarSenha: false });
+    res.set('Set-Cookie', headerCookieSessaoLocal(id));
+    return true;
+  } catch (erro) {
+    console.error('sessões: falha ao criar a sessão:', erro.message);
+    res.status(500).json({ error: 'não consegui iniciar a sessão' });
+    return false;
+  }
+}
 
 app.use('/api', (req, res, next) => {
   if (req.path === '/visita') return next();
@@ -282,6 +297,16 @@ app.post('/api/entrada-firebase', async (req, res) => {
   res.json({ role: conta.papel });
 });
 
+/** Sair revoga a sessão guardada; se o armazém falhar o cookie some do mesmo jeito. */
+function revogarSessaoDaRequisicao(req) {
+  try {
+    const sessao = sessaoDaRequisicao(req);
+    if (sessao) armazemDeSessoes().revogar(sessao.id);
+  } catch (erro) {
+    console.error('sessões: falha ao revogar a sessão:', erro.message);
+  }
+}
+
 /** Login da área administrativa: acerta a senha e recebe um cookie válido por ADMIN_HORAS. */
 app.post('/api/entrada', (req, res) => {
   if (modoFirebase()) {
@@ -294,7 +319,7 @@ app.post('/api/entrada', (req, res) => {
   }
   if (conferirCredenciais(req.body?.usuario, req.body?.senha)) {
     limparFaltas(chave);
-    res.set('Set-Cookie', headerCookieAdmin());
+    if (!abrirSessaoLocal(res, null)) return;
     return res.json({ role: 'administracao' });
   }
   let conta = null;
@@ -309,11 +334,12 @@ app.post('/api/entrada', (req, res) => {
     return res.status(403).json({ error: 'usuário ou senha incorretos' });
   }
   limparFaltas(chave);
-  res.set('Set-Cookie', headerCookieUsuario(conta.id, conta.sessao));
+  if (!abrirSessaoLocal(res, conta.id)) return;
   res.json({ role: conta.papel });
 });
 
 app.post('/api/saida', (req, res) => {
+  revogarSessaoDaRequisicao(req);
   res.set('Set-Cookie', headerCookieSair());
   res.json({ role: 'operacao' });
 });
@@ -379,10 +405,10 @@ app.post('/api/minha-senha', (req, res) => {
         return res.status(400).json({ error: 'senha atual incorreta' });
       }
       definirSenha(nova);
-      res.set('Set-Cookie', headerCookieAdmin());
+      if (!abrirSessaoLocal(res, null)) return;
     } else {
-      const conta = trocarPropriaSenha(bancoUsuarios(), id, atual, nova);
-      res.set('Set-Cookie', headerCookieUsuario(conta.id, conta.sessao));
+      trocarPropriaSenha(bancoUsuarios(), id, atual, nova);
+      if (!abrirSessaoLocal(res, id)) return;
     }
   } catch (erro) {
     if (erro?.message === 'senha atual incorreta') registrarFalta(chave);
@@ -408,7 +434,7 @@ app.post('/api/senha', (req, res) => {
   } catch (error) {
     return res.status(400).json({ error: error.message });
   }
-  res.set('Set-Cookie', headerCookieAdmin());
+  if (!abrirSessaoLocal(res, null)) return;
   res.json({ role: 'administracao' });
 });
 

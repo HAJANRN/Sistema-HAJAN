@@ -69,7 +69,7 @@ test('cookie adulterado ou o cookie antigo da senha não valem no modo Firebase'
   assert.notEqual(adulterado, sessao);
   assert.equal(acesso.decidir(requisicao(adulterado)), 'operacao');
 
-  const antigo = cookieDe(acesso.headerCookieAdmin());
+  const antigo = cookieDe(acesso.headerCookieSessaoLocal('a'.repeat(43)));
   assert.match(antigo, /^expedicao_admin=/);
   assert.equal(acesso.decidir(requisicao(antigo)), 'operacao');
 });

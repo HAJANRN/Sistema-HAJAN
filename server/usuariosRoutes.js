@@ -2,6 +2,7 @@ import express from 'express';
 import { USUARIO_AMBIENTE } from './config.js';
 import { gravar } from './emissorBanco.js';
 import { usuarioDaSessao } from './acesso.js';
+import { criarArmazemDeSessoes } from './sessoes.js';
 import { atualizarUsuario, buscarAtivo, criarUsuario, listarUsuarios, prepararUsuarios } from './usuarios.js';
 
 /** Contas das equipes. O gate da API já deixa só Administração e TI chegarem aqui. */
@@ -10,10 +11,14 @@ export const router = express.Router();
 let banco = null;
 export const bancoUsuarios = () => (banco ??= prepararUsuarios(gravar()));
 
+let armazem = null;
+/** Sessões de login guardadas no mesmo banco das contas. */
+export const armazemDeSessoes = () => (armazem ??= criarArmazemDeSessoes(bancoUsuarios()));
+
 /** Para o gate de cada requisição: conta ativa ou null (banco fora do ar = sem acesso). */
-export function contaAtiva(id, sessao) {
+export function contaAtiva(id) {
   try {
-    return buscarAtivo(bancoUsuarios(), id, sessao);
+    return buscarAtivo(bancoUsuarios(), id);
   } catch {
     return null;
   }

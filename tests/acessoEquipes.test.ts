@@ -3,6 +3,7 @@ import { randomBytes, scryptSync } from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hajan-equipes-'));
@@ -16,22 +17,28 @@ delete process.env.FRIBOI_AUTH;
 
 const acesso = await import('../server/acesso.js' as string);
 
+const { criarArmazemDeSessoes } = await import('../server/sessoes.js' as string);
+const armazem = criarArmazemDeSessoes(new DatabaseSync(':memory:'));
+acesso.definirArmazemDeSessoes(() => armazem);
+const entrar = (usuarioId: number | null) =>
+  acesso.headerCookieSessaoLocal(armazem.criar({ usuarioId, trocarSenha: false }));
+
 const req = (cookie?: string) => ({
   headers: cookie ? { cookie } : {},
   socket: { remoteAddress: '127.0.0.1', localAddress: '127.0.0.1' },
 });
 const contas = new Map<number, { id: number; papel: string }>();
-acesso.definirResolvedorUsuario((id: number, sessao: number) => (sessao === 1 ? contas.get(id) ?? null : null));
+acesso.definirResolvedorUsuario((id: number) => contas.get(id) ?? null);
 
 test('login mestre continua entrando como administração', () => {
-  const cookie = acesso.headerCookieAdmin().split(';')[0];
+  const cookie = entrar(null).split(';')[0];
   assert.equal(acesso.decidir(req(cookie)), 'administracao');
   assert.equal(acesso.usuarioDaSessao(req(cookie)), null);
 });
 
 test('conta da equipe entra com a equipe que está no banco agora', () => {
   contas.set(7, { id: 7, papel: 'vendas' });
-  const cookie = acesso.headerCookieUsuario(7).split(';')[0];
+  const cookie = entrar(7).split(';')[0];
   assert.equal(acesso.decidir(req(cookie)), 'vendas');
   assert.equal(acesso.usuarioDaSessao(req(cookie)), 7);
   contas.set(7, { id: 7, papel: 'logistica' });
@@ -40,7 +47,7 @@ test('conta da equipe entra com a equipe que está no banco agora', () => {
 
 test('conta desativada perde a sessão na hora', () => {
   contas.set(8, { id: 8, papel: 'ti' });
-  const cookie = acesso.headerCookieUsuario(8).split(';')[0];
+  const cookie = entrar(8).split(';')[0];
   assert.equal(acesso.decidir(req(cookie)), 'ti');
   contas.delete(8);
   assert.equal(acesso.decidir(req(cookie)), 'operacao');
@@ -48,12 +55,16 @@ test('conta desativada perde a sessão na hora', () => {
 
 test('cookie adulterado não vale', () => {
   contas.set(9, { id: 9, papel: 'vendas' });
-  const cookie = acesso.headerCookieUsuario(9).split(';')[0].replace('u-9-1', 'u-1-1');
-  assert.equal(acesso.decidir(req(cookie)), 'operacao');
+  const cookie = entrar(9).split(';')[0];
+  const adulterado = cookie.replace(/.$/, (c: string) => (c === 'A' ? 'B' : 'A'));
+  assert.notEqual(adulterado, cookie);
+  assert.equal(acesso.decidir(req(adulterado)), 'operacao');
 });
 
-test('sessão de senha antiga (versão diferente) não vale', () => {
+test('sessão revogada (senha trocada ou saída) não vale', () => {
   contas.set(10, { id: 10, papel: 'vendas' });
-  const cookie = acesso.headerCookieUsuario(10, 2).split(';')[0];
+  const cookie = entrar(10).split(';')[0];
+  assert.equal(acesso.decidir(req(cookie)), 'vendas');
+  armazem.revogarDaConta(10);
   assert.equal(acesso.decidir(req(cookie)), 'operacao');
 });
