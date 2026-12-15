@@ -3,7 +3,7 @@ import { USUARIO_AMBIENTE } from './config.js';
 import { gravar } from './emissorBanco.js';
 import { usuarioDaSessao } from './acesso.js';
 import { criarArmazemDeSessoes } from './sessoes.js';
-import { atualizarUsuario, buscarAtivo, criarUsuario, listarUsuarios, prepararUsuarios } from './usuarios.js';
+import { atualizarUsuario, buscarAtivo, criarUsuario, listarUsuarios, prepararUsuarios, usuarioDeId } from './usuarios.js';
 
 /** Contas das equipes. O gate da API já deixa só Administração e TI chegarem aqui. */
 export const router = express.Router();
@@ -46,10 +46,48 @@ router.post('/', (req, res) => {
   }
 });
 
+const MENSAGEM_SESSOES_NAO_ENCERRADAS =
+  'As alterações foram salvas, mas não consegui encerrar as sessões abertas da conta. Tente encerrá-las de novo.';
+
+/** Id da rota: inteiro positivo, senão 400. */
+function idDaRota(valor) {
+  const id = Number(valor);
+  if (!/^\d+$/.test(String(valor)) || !Number.isSafeInteger(id) || id < 1) {
+    throw Object.assign(new Error('usuário inválido'), { status: 400 });
+  }
+  return id;
+}
+
+/** Depois de desativar a conta ou redefinir a senha, as sessões abertas não valem mais. */
+const encerraSessoes = (dados) => dados.ativo === false || Boolean(dados.senha);
+
 router.patch('/:id', (req, res) => {
+  const dados = req.body ?? {};
+  let atualizado;
   try {
-    res.json(atualizarUsuario(bancoUsuarios(), req.params.id, req.body ?? {}, usuarioDaSessao(req)));
+    atualizado = atualizarUsuario(bancoUsuarios(), req.params.id, dados, usuarioDaSessao(req));
   } catch (erro) {
-    responder(res, erro, 'não consegui salvar o usuário');
+    return responder(res, erro, 'não consegui salvar o usuário');
+  }
+  if (encerraSessoes(dados)) {
+    try {
+      armazemDeSessoes().revogarDaConta(atualizado.id);
+    } catch (erro) {
+      console.error('sessões: falha ao encerrar as sessões da conta:', erro.message);
+      return res.status(500).json({ error: MENSAGEM_SESSOES_NAO_ENCERRADAS });
+    }
+  }
+  return res.json(atualizado);
+});
+
+router.post('/:id/encerrar-sessoes', (req, res) => {
+  try {
+    const id = idDaRota(req.params.id);
+    if (usuarioDeId(bancoUsuarios(), id) === null) {
+      throw Object.assign(new Error('usuário não encontrado'), { status: 404 });
+    }
+    res.json({ encerradas: armazemDeSessoes().revogarDaConta(id) });
+  } catch (erro) {
+    responder(res, erro, 'não consegui encerrar as sessões');
   }
 });

@@ -380,6 +380,20 @@ app.post('/api/saida', (req, res) => {
   res.json({ role: 'operacao' });
 });
 
+/** Encerra as outras sessões da própria conta (ou do login mestre), mantendo a atual. */
+app.post('/api/sessoes/encerrar-outras', (req, res) => {
+  try {
+    const sessao = sessaoDaRequisicao(req);
+    const armazem = armazemDeSessoes();
+    const encerradas =
+      sessao.usuarioId === null ? armazem.revogarMestre(sessao.id) : armazem.revogarDaConta(sessao.usuarioId, sessao.id);
+    res.json({ encerradas });
+  } catch (erro) {
+    console.error('sessões: falha ao encerrar as outras sessões:', erro.message);
+    res.status(500).json({ error: 'não consegui encerrar as outras sessões' });
+  }
+});
+
 /** Emissor de pedidos: consulta das tabelas emissor_* do banco unificado. */
 app.use('/api/emissor', emissorRouter);
 
