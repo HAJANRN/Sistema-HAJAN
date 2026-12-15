@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { afterEach, test } from 'node:test';
 import { api } from '../src/api.ts';
-import { caminhoDaResposta, deveAvisarSessao, EVENTO_SESSAO } from '../src/sessaoEvento.ts';
+import { caminhoDaResposta, deveAtualizarSessao, deveAvisarSessao, EVENTO_SESSAO } from '../src/sessaoEvento.ts';
 
 test('401 e o código trocar-senha avisam; outros erros não', () => {
   assert.equal(deveAvisarSessao(401, undefined, '/api/orders'), true);
@@ -49,4 +49,11 @@ test('uma resposta 401 da API dispara o evento hajan:sessao e ainda lança o err
 
   await assert.rejects(api.session(), { message: 'entre com usuário e senha para continuar' });
   assert.deepEqual(eventos, [EVENTO_SESSAO]);
+});
+
+test('só uma sessão normal em uso refaz a verificação; login e troca obrigatória não', () => {
+  assert.equal(deveAtualizarSessao(true, false), true);
+  assert.equal(deveAtualizarSessao(false, false), false);
+  assert.equal(deveAtualizarSessao(true, true), false);
+  assert.equal(deveAtualizarSessao(false, true), false);
 });

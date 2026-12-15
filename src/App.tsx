@@ -41,7 +41,7 @@ import { CargasHistoricoScreen } from './screens/CargasHistoricoScreen';
 import { CargasVisoes, type VisaoCargas } from './screens/cargas/CargasVisoes';
 import { UsuariosScreen } from './screens/UsuariosScreen';
 import { TrocarSenha } from './screens/TrocarSenha';
-import { EVENTO_SESSAO } from './sessaoEvento';
+import { deveAtualizarSessao, EVENTO_SESSAO } from './sessaoEvento';
 import { Notificacoes } from './screens/Notificacoes';
 import { RegistroScreen } from './screens/RegistroScreen';
 import { NOME_EQUIPE, podeAbrir, primeiraTela, type Rota } from './acessos';
@@ -146,20 +146,23 @@ export default function App() {
   const [encerrando, setEncerrando] = useState(false);
   const sync = useSyncExternalStore(subscribeSync, syncSnapshot);
 
-  const verificarSessao = useCallback(async () => {
-    setSessao((atual) => ({ ...atual, carregada: false, erro: null }));
+  /** `silencioso` (vindo do aviso de sessão): sem a tela de carregamento e sem erro de rede na tela. */
+  const verificarSessao = useCallback(async ({ silencioso = false } = {}) => {
+    if (!silencioso) setSessao((atual) => ({ ...atual, carregada: false, erro: null }));
     try {
       const resultado = await api.session();
-      setSessao({
+      const novo = {
         carregada: true,
         autenticada: resultado.senhaDefinida && resultado.role !== 'operacao',
         papel: resultado.role,
         senhaDefinida: resultado.senhaDefinida,
-        acesso: resultado.acesso === 'firebase' ? 'firebase' : 'senha',
+        acesso: resultado.acesso === 'firebase' ? ('firebase' as const) : ('senha' as const),
         trocarSenha: resultado.trocarSenha === true,
         erro: null,
-      });
+      };
+      setSessao((atual) => (JSON.stringify(atual) === JSON.stringify(novo) ? atual : novo));
     } catch (cause) {
+      if (silencioso) return;
       setSessao((atual) => ({
         ...atual,
         carregada: true,
@@ -175,11 +178,14 @@ export default function App() {
   // Sessão vencida, encerrada por outro aparelho ou marcada para trocar a senha: volta a perguntar ao
   // servidor. Uma rajada de requisições falhando dispara no máximo uma verificação por vez.
   const verificandoPorAviso = useRef(false);
+  const estadoDaSessao = useRef({ autenticada: false, trocarSenha: false });
+  estadoDaSessao.current = { autenticada: sessao.autenticada, trocarSenha: sessao.trocarSenha };
   useEffect(() => {
     const aoAvisar = () => {
-      if (verificandoPorAviso.current) return;
+      const { autenticada, trocarSenha } = estadoDaSessao.current;
+      if (!deveAtualizarSessao(autenticada, trocarSenha) || verificandoPorAviso.current) return;
       verificandoPorAviso.current = true;
-      void verificarSessao().finally(() => {
+      void verificarSessao({ silencioso: true }).finally(() => {
         verificandoPorAviso.current = false;
       });
     };
@@ -301,12 +307,14 @@ export default function App() {
   }
 
   if (sessao.trocarSenha) {
-    return <TrocarSenha
+    return (
+      <TrocarSenha
         obrigatoria
         onFechar={() => void verificarSessao()}
         onSair={() => void sairDoSistema()}
         erroExterno={erroSaida}
-      />;
+      />
+    );
   }
 
   return (

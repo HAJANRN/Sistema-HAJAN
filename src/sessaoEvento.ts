@@ -28,6 +28,13 @@ export function caminhoDaResposta(response: Response): string {
   }
 }
 
+/**
+ * O App só refaz a verificação quando há uma sessão normal em uso: na tela de login ou na de troca
+ * obrigatória o estado já é conhecido e recarregar apagaria o que a pessoa digitou.
+ */
+export const deveAtualizarSessao = (autenticada: boolean, trocarSenha: boolean): boolean =>
+  autenticada && !trocarSenha;
+
 export function avisarSessao(): void {
   if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent(EVENTO_SESSAO));
 }
