@@ -72,6 +72,30 @@ test('filial que o ERP chama pelo nome da matriz continua indo pelo peso', () =>
   assert.deepEqual(clientesDaEntrega(order, 1), ['CASA MODELO']);
 });
 
+test('destino explícito da remessa ganha do nome genérico da central e do peso ausente', () => {
+  const order = pedido(
+    [
+      { seq: 1, name: 'GP COM. ALIMENTOS', city: 'BARAUNA', weightKg: null, products: [] },
+      { seq: 2, name: 'MFM ATACADISTA', city: 'AREIA BRANCA', weightKg: null, products: [] },
+      { seq: 3, name: 'COM. QUEIROZ & CIA', city: 'MOSSORO', weightKg: null, products: [] },
+    ],
+    [{
+      number: '119373',
+      series: '1',
+      client: 'CENTRAL DE DISTRIBUICAO QUEIROZ LTDA',
+      city: 'MOSSORO',
+      kg: 1515,
+      value: 1,
+      deliverySeq: 3,
+      remessas: [{ number: '119374', series: '1' }],
+    }],
+  );
+
+  assert.deepEqual(clientesDaEntrega(order, 0), []);
+  assert.deepEqual(clientesDaEntrega(order, 1), []);
+  assert.deepEqual(clientesDaEntrega(order, 2), ['CENTRAL DE DISTRIBUICAO QUEIROZ LTDA']);
+});
+
 test('lojas da mesma rede: a quebra de peso não joga a nota na outra praça', () => {
   const order = pedido(
     [entrega(1, 'REDE BOA NORTE', 500), entrega(2, 'REDE BOA SUL', 495)],
