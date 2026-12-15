@@ -44,6 +44,11 @@ const cookie = (nome, prefixo, segundos) => {
 /** IP do visitante: o real atrás do proxy confiável; senão o do socket. (O túnel Tailscale não usa isto.) */
 export const ipDoCliente = (req) => req.ip ?? req.socket?.remoteAddress ?? 'desconhecido';
 
+/** Atrás do proxy da nuvem, confia em um salto (o IP vem do cabeçalho dele); senão não mexe na configuração. */
+export function configurarProxy(app, confiavel) {
+  if (confiavel) app.set('trust proxy', 1);
+}
+
 export const headerCookieAcesso = () => cookie(COOKIE_ACESSO, 'acesso', VISITA_DIAS * 86_400);
 export const headerCookieAdmin = () => cookie(COOKIE_ADMIN, 'admin', ADMIN_HORAS * 3600);
 export const headerCookieSair = () =>

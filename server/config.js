@@ -128,12 +128,13 @@ export const VISITA_TOKEN = chaveVisita();
  * (Render, Railway) a rede interna da plataforma usa essa mesma faixa, e todo acesso seria negado:
  * lá a regra fica desligada com FRIBOI_TUNEL_TAILSCALE=off e vale só o login.
  */
+export const TUNEL_TAILSCALE = process.env.FRIBOI_TUNEL_TAILSCALE !== 'off';
+
 /**
  * Atrás do proxy da nuvem (Railway): confia em um salto para enxergar o IP real do visitante e
  * marca os cookies como Secure. Só o texto '1' liga; na rede do escritório (HTTP puro) fica desligado.
  */
 export const PROXY_CONFIAVEL = process.env.FRIBOI_PROXY_CONFIAVEL === '1';
-export const TUNEL_TAILSCALE = process.env.FRIBOI_TUNEL_TAILSCALE !== 'off';
 export const VISITA_DIAS = Number(process.env.FRIBOI_VISITA_DIAS ?? 30);
 
 /**

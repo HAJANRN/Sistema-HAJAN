@@ -24,6 +24,7 @@ import {
   conferirCredenciais,
   conferirSenha,
   decidir,
+  configurarProxy,
   ipDoCliente,
   definirResolvedorUsuario,
   definirSenha,
@@ -173,7 +174,7 @@ try {
 }
 
 const app = express();
-if (PROXY_CONFIAVEL) app.set('trust proxy', 1);
+configurarProxy(app, PROXY_CONFIAVEL);
 app.disable('x-powered-by');
 app.use(cabecalhosDeSeguranca({ nuvem: PROXY_CONFIAVEL }));
 aceitarSolicitacaoGrande(app);
@@ -263,7 +264,9 @@ app.post('/api/entrada-firebase', async (req, res) => {
     return res.status(400).json({ error: 'o login pelo Firebase não está ligado neste servidor' });
   }
   const ip = ipDoCliente(req);
-  if (bloqueado(ip)) {
+  // No modo Firebase a equipe toda chega ao servidor do escritório pelo mesmo IP: vale o teto por IP
+  // (como em /api/entrada), não o limite de 5, para que poucos tokens recusados não tranquem todos.
+  if (bloqueado(ip, MAX_FALTAS_IP)) {
     return res.status(429).json({ error: 'muitas tentativas — espere 15 minutos' });
   }
   const conta = await papelDoToken(req.body?.idToken);

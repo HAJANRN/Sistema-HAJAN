@@ -33,4 +33,7 @@ test('a CSP e so de relatorio e bloqueia embutir em frame', () => {
   assert.equal('Content-Security-Policy' in cabecalhos, false);
   assert.match(CSP_RELATORIO, /default-src 'self'/);
   assert.match(CSP_RELATORIO, /frame-ancestors 'none'/);
+  assert.doesNotMatch(CSP_RELATORIO, /unsafe-eval/);
+  const scriptSrc = CSP_RELATORIO.split(';').map((d: string) => d.trim()).find((d: string) => d.startsWith('script-src'));
+  assert.equal(scriptSrc, "script-src 'self'");
 });
