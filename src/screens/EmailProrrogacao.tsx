@@ -11,7 +11,7 @@ const CHAVE_UNIDADE = 'hajan-prorrogacao-unidade';
 const chaveLoja = (cliente: string) => `hajan-prorrogacao-loja-${cliente}`;
 
 /** Botão da tela do pedido de charque e de SPG. */
-export function BotaoEmailProrrogacao({ order }: { order: Order }) {
+export function BotaoEmailProrrogacao({ order, aoMudar }: { order: Order; aoMudar?: () => void }) {
   const [aberto, setAberto] = useState(false);
   return (
     <>
@@ -19,13 +19,13 @@ export function BotaoEmailProrrogacao({ order }: { order: Order }) {
         <Mail size={16} aria-hidden="true" />
         E-mail de prorrogação
       </button>
-      {aberto && <EmailProrrogacao order={order} onFechar={() => setAberto(false)} />}
+      {aberto && <EmailProrrogacao order={order} aoMudar={aoMudar} onFechar={() => setAberto(false)} />}
     </>
   );
 }
 
 /** Prepara o pedido de prorrogação de um cliente, para revisar e abrir no Gmail. */
-function EmailProrrogacao({ order, onFechar }: { order: Order; onFechar: () => void }) {
+function EmailProrrogacao({ order, onFechar, aoMudar }: { order: Order; onFechar: () => void; aoMudar?: () => void }) {
   const dialogo = useRef<HTMLDialogElement>(null);
   const clientes = clientesDoPedido(order);
   const [indice, setIndice] = useState(0);
@@ -102,6 +102,15 @@ function EmailProrrogacao({ order, onFechar }: { order: Order; onFechar: () => v
     } catch {
       setCopiado(false);
     }
+  };
+
+  // o link abre o Gmail no próprio clique; o registro corre depois e nunca o impede
+  const registrar = () => {
+    setAviso('');
+    api
+      .registrarProrrogacao({ etapa: 'pedido', tipo: order.type, numero: String(order.number), rota: order.route, cliente: apelido, notas: listaNotas, assunto })
+      .then(() => aoMudar?.())
+      .catch((e: unknown) => setAviso(`O Gmail abriu, mas não consegui registrar a prorrogação: ${e instanceof Error ? e.message : 'erro desconhecido'}`));
   };
 
   return (
@@ -211,7 +220,7 @@ function EmailProrrogacao({ order, onFechar }: { order: Order; onFechar: () => v
         {falta && <p className="hint" role="status">Preencha {falta} para enviar.</p>}
         <div className="emissor-acoes">
           {!falta && (
-            <a className="btn" href={linkGmail({ para, cc: '', assunto, corpo })} target="_blank" rel="noreferrer">
+            <a className="btn" href={linkGmail({ para, cc: '', assunto, corpo })} target="_blank" rel="noreferrer" onClick={registrar}>
               Abrir no Gmail
             </a>
           )}

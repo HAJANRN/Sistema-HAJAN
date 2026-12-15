@@ -2,6 +2,20 @@
 
 Registro das alterações do sistema, uma entrada por atualização publicada. Entradas mais recentes no topo.
 
+## 2026-12-15 — Prorrogação: chamado, registro e aviso de resposta
+
+**Tipo:** funcionalidade
+
+- Nos pedidos de charque e SPG, o novo botão "Abrir chamado" abre a janela do segundo passo da prorrogação. Ela mostra uma tabela com as parcelas de cada nota (valor, vencimento, dias e a nova data) e um formulário por nota, que o sistema preenche a partir do modelo da planilha. O botão "Baixar formulário" gera um arquivo por nota, e "Abrir no Gmail" já deixa o e-mail do chamado escrito.
+- Quando a nova data passa da virada do ano (por exemplo, 17 dias a partir de dezembro), o sistema cai no ano seguinte sozinho.
+- Todo "Abrir no Gmail" (do primeiro e-mail e do chamado) fica registrado. Se o registro falhar, o Gmail abre do mesmo jeito e a janela avisa que não conseguiu registrar.
+- Na tela do pedido aparece a lista "Prorrogações": cada pedido ou chamado com as notas, a situação (aguardando, respondida, cancelada) e a data. Quando o primeiro e-mail foi respondido e ainda não há chamado, a lista destaca "Respondido — abrir chamado". Sem prorrogação registrada, a lista não aparece.
+- Quando alguém responde ao e-mail, o sistema avisa no sino. Se a resposta não chegar em 2 dias, o sino mostra um lembrete.
+- Se a resposta chegou por outro caminho (telefone, por exemplo), use "Marcar como respondida" na lista. "Cancelar" tira do acompanhamento uma prorrogação que não vale mais.
+- Como ligar o aviso automático: a administração cria uma senha de app na conta do Google que recebe as respostas (a conta precisa estar com a verificação em duas etapas ligada). No Railway, define `FRIBOI_GMAIL_USUARIO` (o endereço da caixa) e `FRIBOI_GMAIL_SENHA_APP` (a senha de app). Sem essas duas variáveis o aviso fica desligado e o resto funciona normal. A lista mostra "Aviso automático: desligado" ou "ligado, última verificação ...", com o erro, se houver.
+- O modelo da planilha do formulário é enviado uma única vez, pela administração ou pela TI, no botão "Enviar modelo (.xlsx)" da janela do chamado. Enquanto não for enviado, o formulário não é gerado.
+- O sistema só lê a caixa: não envia, não apaga e não move nenhum e-mail. Ele olha as mensagens dos últimos 30 dias; respostas mais antigas que isso não são vistas, e nesse caso use "Marcar como respondida".
+
 ## 2026-12-15 — E-mail de prorrogação também nos pedidos SPG
 
 **Tipo:** melhoria

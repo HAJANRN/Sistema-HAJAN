@@ -79,7 +79,7 @@ function AvisoModelo({ modelo, onEnviar }: { modelo: Modelo; onEnviar: (arquivo:
 }
 
 /** Botão da tela do pedido de charque e de SPG: segundo passo da prorrogação. */
-export function BotaoChamadoProrrogacao({ order }: { order: Order }) {
+export function BotaoChamadoProrrogacao({ order, aoMudar }: { order: Order; aoMudar?: () => void }) {
   const [aberto, setAberto] = useState(false);
   return (
     <>
@@ -87,7 +87,7 @@ export function BotaoChamadoProrrogacao({ order }: { order: Order }) {
         <FileText size={16} aria-hidden="true" />
         Abrir chamado
       </button>
-      {aberto && <ChamadoProrrogacao order={order} onFechar={() => setAberto(false)} />}
+      {aberto && <ChamadoProrrogacao order={order} aoMudar={aoMudar} onFechar={() => setAberto(false)} />}
     </>
   );
 }
@@ -146,7 +146,7 @@ function useModelo() {
   return { modelo, erro, enviar };
 }
 
-function ChamadoProrrogacao({ order, onFechar }: { order: Order; onFechar: () => void }) {
+function ChamadoProrrogacao({ order, onFechar, aoMudar }: { order: Order; onFechar: () => void; aoMudar?: () => void }) {
   const dialogo = useRef<HTMLDialogElement>(null);
   const clientes = clientesDoPedido(order);
   const [indice, setIndice] = useState(0);
@@ -221,6 +221,7 @@ function ChamadoProrrogacao({ order, onFechar }: { order: Order; onFechar: () =>
     setAvisoAcao('');
     api
       .registrarProrrogacao({ etapa: 'chamado', tipo: order.type, numero: String(order.number), rota: order.route, cliente: nomeDoCliente, notas: listaNotas, assunto })
+      .then(() => aoMudar?.())
       .catch((e: unknown) => setAvisoAcao(`O Gmail abriu, mas não consegui registrar o chamado: ${e instanceof Error ? e.message : 'erro desconhecido'}`));
   };
 
