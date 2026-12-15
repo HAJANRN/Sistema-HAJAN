@@ -26,7 +26,7 @@
 - Frase longa com espaços e acentos, como `minha casa fica na rua dos ipês`, é aceita; 129 caracteres é recusada (Task 1).
 - Duas pessoas no mesmo IP: erro de senha de uma não trava a outra (Task 4).
 - Banco de tentativas com erro não derruba o login: cai na memória e continua contando (Task 4).
-- Sem `FRIBOI_PROXY_CONFIAVEL`, cookie sai sem `Secure` (login por HTTP no escritório) e `X-Forwarded-For` forjado é ignorado (Tasks 2 e 5).
+- Sem `FRIBOI_PROXY_CONFIAVEL`, cookie sai sem `Secure` (login por HTTP no escritório) e `X-Forwarded-For` forjado é ignorado (Tasks 3 e 6).
 
 ---
 
