@@ -155,6 +155,7 @@ const limpar = (valor) =>
     .replace(/\s+/g, ' ')
     .trim()
     .slice(0, MAX_PARTE_DO_NOME)
+    .toWellFormed()
     .trim();
 
 export function nomeDoArquivo({ nota, tipo, numero: numeroDoPedido, unidade, cliente }) {

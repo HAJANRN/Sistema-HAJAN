@@ -226,3 +226,14 @@ test('POST devolve xlsx que o próprio validarModelo aceita', async () => {
   formulario.validarModelo(new Uint8Array(await resposta.arrayBuffer()));
   assert.equal((await pedirFormulario({ ...corpoDoPedido(), parcelas: [] })).status, 400);
 });
+
+test('emoji na fronteira do corte do nome não derruba a rota', async () => {
+  await enviarModelo(cookieGestor, modeloFalso());
+  const cliente = 'a'.repeat(69) + '\u{1F600}';
+  const resposta = await pedirFormulario({ ...corpoDoPedido(), cliente });
+  assert.equal(resposta.status, 200);
+  const disposicao = resposta.headers.get('content-disposition') ?? '';
+  assert.match(disposicao, /^attachment; filename="[\x20-\x7e]+"; filename\*=UTF-8''[A-Za-z0-9%._~!-]+$/);
+  const nome = formulario.nomeDoArquivo({ ...corpoDoPedido(), cliente });
+  assert.ok(nome.split(' - ')[1].replace('.XLSX', '').length <= 70);
+});
