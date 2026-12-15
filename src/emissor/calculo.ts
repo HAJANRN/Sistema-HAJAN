@@ -8,9 +8,9 @@ export function ehEsc(texto: string): boolean {
 }
 
 /** Categoria do produto (comparação exata, como rotulo_categorias do Emissor); desconhecida fica de fora. */
-export function categoriaDoProduto(categoria: string): string {
+export function categoriaDoProduto(categoria: string): (typeof CATEGORIAS)[number] | '' {
   const texto = String(categoria ?? '').trim().toUpperCase();
-  return (CATEGORIAS as readonly string[]).includes(texto) ? texto : '';
+  return CATEGORIAS.find((item) => item === texto) ?? '';
 }
 
 /**

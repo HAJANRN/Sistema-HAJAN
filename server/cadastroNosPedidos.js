@@ -1,3 +1,5 @@
+import { categoriaDoClone } from './emissorIdentidade.js';
+
 /**
  * O que mudou no cadastro de um cliente ou produto chega aos pedidos emitidos que ainda estão em
  * andamento: o clone do pedido, a carga em Cargas e o PDF. Pedido com todas as entregas encerradas
@@ -7,6 +9,7 @@
  * peso digitado à mão naquele pedido continua valendo.
  */
 const ENCERRADAS = new Set(['entregue', 'recusado']);
+const TIPO_POR_CATEGORIA = { CXS: 'CXS', 'PÇS': 'PCS', CHQ: 'CHQ', SPG: 'SPG' };
 
 const hojeIso = () => new Date().toLocaleDateString('sv-SE');
 const texto = (valor) => String(valor ?? '').trim();
@@ -24,12 +27,17 @@ const isoDe = (valor) => {
 
 function emAndamento(db, clone) {
   if (temTabela(db, 'orders')) {
+    const tipos = categoriaDoClone(clone)
+      .split('-')
+      .map((categoria) => TIPO_POR_CATEGORIA[categoria])
+      .filter(Boolean);
     const situacoes = db
       .prepare(
         `SELECT d.status FROM orders o JOIN deliveries d ON d.order_id = o.id
-          WHERE o.number = ? AND o.source_file IS NULL`,
+          WHERE o.number = ? AND o.source_file IS NULL
+            AND o.type IN (${tipos.map(() => '?').join(', ')})`,
       )
-      .all(Number(clone.numero));
+      .all(Number(clone.numero), ...tipos);
     if (situacoes.length) return situacoes.some((linha) => !ENCERRADAS.has(texto(linha.status)));
   }
   return isoDe(clone.data_entrega) >= hojeIso();
@@ -39,9 +47,9 @@ function emAndamento(db, clone) {
 export function clonesEmAndamento(db) {
   if (!temTabela(db, 'emissor_pedidos_clonagem')) return [];
   const clones = [];
-  for (const { numero, payload } of db.prepare('SELECT numero, payload FROM emissor_pedidos_clonagem').all()) {
+  for (const { numero, categoria, payload } of db.prepare('SELECT numero, categoria, payload FROM emissor_pedidos_clonagem').all()) {
     try {
-      const clone = JSON.parse(payload);
+      const clone = { ...JSON.parse(payload), categoria };
       if (emAndamento(db, clone)) clones.push(clone);
     } catch {
       // payload ilegível: o pedido segue como está
@@ -140,7 +148,8 @@ export async function aplicarNosPedidos(db, cadastro, agir, agora = new Date().t
     try {
       db.exec('BEGIN IMMEDIATE');
       try {
-        db.prepare('UPDATE emissor_pedidos_clonagem SET payload = ? WHERE numero = ?').run(JSON.stringify(clone), String(clone.numero));
+        db.prepare('UPDATE emissor_pedidos_clonagem SET payload = ? WHERE numero = ? AND categoria = ?')
+          .run(JSON.stringify(clone), String(clone.numero), categoriaDoClone(clone));
         db.exec('COMMIT');
       } catch (erro) {
         db.exec('ROLLBACK');

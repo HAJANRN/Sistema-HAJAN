@@ -21,13 +21,14 @@ const jbs = (numero: string, extra = {}) => ({
   cargas: [{ instrucao: '90000001', inst_filial: '500001' }],
   ...extra,
 });
-const emitido = (numero: string, pedidosJbs: string[], sigla = 'ITB') => ({
+const emitido = (numero: string, pedidosJbs: string[], sigla = 'ITB', categoria = 'CXS') => ({
   numero,
   sigla,
   embarque: '',
   entrega: '',
   pedidosJbs: new Set(pedidosJbs),
   instFiliais: new Set<string>(),
+  categorias: new Set([categoria]),
 });
 const linhasDe = (pedidos: object[], emitidos: object[]) => m.juntarTransporte(m.instrucoesComTransporte(pedidos), emitidos);
 const pedido = (kg: number | null = 12000, route = 'ITB') => ({ number: '3120', route, total_kg: kg });
@@ -69,6 +70,18 @@ test('mesmo número em duas unidades só liga na unidade certa', () => {
   const linhas = linhasDe([jbs('1')], [emitido('3120', ['1'], 'SEN')]);
   assert.equal(m.transporteDoPedido(pedido(12000, 'ITB'), linhas, ['ITB', 'SEN']), null);
   assert.equal(m.transporteDoPedido(pedido(12000, 'SEN'), linhas, ['ITB', 'SEN']).motorista, 'JOAO TESTE');
+});
+
+test('mesmo número em CHQ e SPG recebe transporte da instrução correspondente', () => {
+  const emitidos = [
+    emitido('3120', ['1'], 'ITB', 'CHQ'),
+    emitido('3120', ['2'], 'ITB', 'SPG'),
+  ];
+  const linhas = linhasDe([jbs('1'), jbs('2', { cargas: [{ instrucao: '90000002', inst_filial: '500002' }] })], emitidos);
+  const chq = m.transporteDoPedido({ ...pedido(), type: 'CHQ' }, linhas, ['ITB']);
+  const spg = m.transporteDoPedido({ ...pedido(), type: 'SPG' }, linhas, ['ITB']);
+  assert.equal(chq.instrucao, '500.001');
+  assert.equal(spg.instrucao, '500.002');
 });
 
 test('banco: o PDF mais novo vale, e o pedido recebe sem apagar o que foi digitado', () => {

@@ -16,6 +16,10 @@ const hojeISO = () => new Date().toLocaleDateString('sv-SE');
 const ehKg = (unidade) => String(unidade ?? '').trim().toLowerCase() === 'kg';
 
 const TIPOS = { PÇS: 'PCS', PCS: 'PCS', CXS: 'CXS', CHQ: 'CHQ', SPG: 'SPG' };
+const tiposDoPedido = (categorias = []) =>
+  [...new Set(categorias.flatMap((categoria) => String(categoria ?? '').split('-'))
+    .map((categoria) => TIPOS[categoria.toUpperCase()])
+    .filter(Boolean))];
 /** No início do servidor, só pedidos com entrega daqui a este tanto de dias para trás. */
 export const DIAS_PARA_TRAZER = 14;
 
@@ -197,10 +201,11 @@ function avisar(carga) {
 export function sincronizarCargas(db, clone, { somenteNovas = false, pedidoNovo = false, assumirPlanilha = false } = {}) {
   // Importado do Emissor Local: a carga dele vem da planilha, e o clone não guarda a categoria.
   if (!temCargas(db) || clone.importado) return [];
-  const existentes = cargasDoNumero(db, clone.numero);
+  const desejadas = cargasDoPedido(clone, cadastro(db));
+  const tiposDoClone = new Set(desejadas.map((carga) => carga.type));
+  const existentes = cargasDoNumero(db, clone.numero).filter((carga) => tiposDoClone.has(carga.type));
   const daPlanilha = new Set(existentes.filter((c) => c.source_file).map((c) => c.type));
   const doSistema = existentes.filter((c) => !c.source_file);
-  const desejadas = cargasDoPedido(clone, cadastro(db));
   let mudou = false;
 
   for (const carga of desejadas) {
@@ -241,18 +246,24 @@ export function sincronizarCargas(db, clone, { somenteNovas = false, pedidoNovo 
 }
 
 /** Pedido excluído no Histórico: as cargas que nasceram dele saem junto. */
-export function removerCargasDoPedido(db, numero) {
-  esquecerTransporte(db, numero);
+export function removerCargasDoPedido(db, numero, categorias = []) {
+  esquecerTransporte(db, numero, categorias);
   if (!temCargas(db)) return;
-  const { changes } = db.prepare('DELETE FROM orders WHERE number = ? AND source_file IS NULL').run(Number(numero));
+  const tipos = tiposDoPedido(categorias);
+  const filtroTipo = tipos.length ? ` AND type IN (${tipos.map(() => '?').join(', ')})` : '';
+  const { changes } = db.prepare(`DELETE FROM orders WHERE number = ? AND source_file IS NULL${filtroTipo}`)
+    .run(Number(numero), ...tipos);
   if (changes) marcarAlterado();
 }
 
 /** Pedido renumerado no Histórico: leva junto as cargas que nasceram dele, com o status. */
-export function renumerarCargasDoPedido(db, numero, novo) {
-  renumerarTransporte(db, numero, novo);
+export function renumerarCargasDoPedido(db, numero, novo, categorias = []) {
+  renumerarTransporte(db, numero, novo, categorias);
   if (!temCargas(db)) return;
-  for (const carga of db.prepare('SELECT id, type, revision, route FROM orders WHERE number = ? AND source_file IS NULL').all(Number(numero))) {
+  const tipos = tiposDoPedido(categorias);
+  const filtroTipo = tipos.length ? ` AND type IN (${tipos.map(() => '?').join(', ')})` : '';
+  for (const carga of db.prepare(`SELECT id, type, revision, route FROM orders WHERE number = ? AND source_file IS NULL${filtroTipo}`)
+    .all(Number(numero), ...tipos)) {
     const novoId = orderIdOf({ ...carga, number: Number(novo) });
     if (db.prepare('SELECT 1 FROM orders WHERE id = ?').get(novoId)) db.prepare('DELETE FROM orders WHERE id = ?').run(carga.id);
     else moverCarga(db, carga.id, novoId, Number(novo));

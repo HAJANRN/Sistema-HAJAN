@@ -31,8 +31,8 @@ const payload = (numero: string, cliente: string) => ({
 
 test('clone do banco tem prioridade', async () => {
   const db = new DatabaseSync(api.db);
-  db.prepare('INSERT OR REPLACE INTO emissor_pedidos_clonagem (numero, criado_em, payload) VALUES (?, ?, ?)')
-    .run('9001', '2026-11-27T10:00:00', JSON.stringify(payload('9001', 'Cliente Banco')));
+  db.prepare('INSERT OR REPLACE INTO emissor_pedidos_clonagem (numero, categoria, criado_em, payload) VALUES (?, ?, ?, ?)')
+    .run('9001', 'CXS', '2026-11-27T10:00:00', JSON.stringify(payload('9001', 'Cliente Banco')));
   db.close();
 
   const resposta = await api.get('/api/emissor/clones/9001?tipo=CXS');
@@ -70,8 +70,8 @@ test('número inexistente devolve encontrado:false', async () => {
 
 test('banco vence a rede quando o número existe nos dois', async () => {
   const db = new DatabaseSync(api.db);
-  db.prepare('INSERT OR REPLACE INTO emissor_pedidos_clonagem (numero, criado_em, payload) VALUES (?, ?, ?)')
-    .run('9004', '2026-11-27T10:00:00', JSON.stringify(payload('9004', 'Cliente Banco')));
+  db.prepare('INSERT OR REPLACE INTO emissor_pedidos_clonagem (numero, categoria, criado_em, payload) VALUES (?, ?, ?, ?)')
+    .run('9004', 'CXS', '2026-11-27T10:00:00', JSON.stringify(payload('9004', 'Cliente Banco')));
   db.close();
   fs.writeFileSync(path.join(api.clones, '9004.json'), JSON.stringify(payload('9004', 'Cliente Rede')));
 
@@ -82,8 +82,8 @@ test('banco vence a rede quando o número existe nos dois', async () => {
 
 test('payload corrompido no banco cai para a rede', async () => {
   const db = new DatabaseSync(api.db);
-  db.prepare('INSERT OR REPLACE INTO emissor_pedidos_clonagem (numero, criado_em, payload) VALUES (?, ?, ?)')
-    .run('9005', '2026-11-27T10:00:00', '{"numero": "9005", "entregas": [');
+  db.prepare('INSERT OR REPLACE INTO emissor_pedidos_clonagem (numero, categoria, criado_em, payload) VALUES (?, ?, ?, ?)')
+    .run('9005', 'CXS', '2026-11-27T10:00:00', '{"numero": "9005", "entregas": [');
   db.close();
   fs.writeFileSync(path.join(api.clones, '9005.json'), JSON.stringify(payload('9005', 'Cliente Rede')));
 

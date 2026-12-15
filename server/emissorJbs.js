@@ -32,6 +32,7 @@ import {
   mudancasDoPedido,
 } from './emissorJbsMontagem.js';
 import { dataBr } from './emissorRegras.js';
+import { categoriaDoClone } from './emissorIdentidade.js';
 import {
   pdfRecebido,
   recebidasPorInstrucao,
@@ -330,35 +331,56 @@ const cacheClones = new Map();
  * clones do banco e o índice de clones da rede (que pode ter sido atualizado depois do banco).
  */
 export async function pedidosEmitidos(dias = 90) {
-  const limite = Date.now() - dias * DIA;
+  const limite = Number.isFinite(dias) ? Date.now() - dias * DIA : 0;
   const corte = new Date(limite).toISOString().slice(0, 19);
   const db = ler();
   const emitidos = [];
-  const vistos = new Set();
+  const vistos = new Map();
+  const categoriasPorNumero = new Map();
   const adicionar = (item) => {
-    const chave = `${item.numero}|${item.sigla}|${item.embarque}|${item.entrega}`;
-    if (vistos.has(chave)) return;
-    vistos.add(chave);
-    emitidos.push({ ...item, pedidosJbs: new Set(), instFiliais: new Set() });
+    const categoria = [...(item.categorias ?? [])].sort().join('-');
+    const chave = `${item.numero}|${categoria}|${item.sigla}|${item.embarque}|${item.entrega}`;
+    const existente = vistos.get(chave);
+    if (existente) {
+      for (const categoria of item.categorias ?? []) existente.categorias.add(categoria);
+      return;
+    }
+    const emitido = {
+      ...item,
+      categorias: new Set(item.categorias ?? []),
+      pedidosJbs: new Set(),
+      instFiliais: new Set(),
+    };
+    vistos.set(chave, emitido);
+    emitidos.push(emitido);
   };
   for (const linha of db
-    .prepare('SELECT numero, sigla, data_embarque, data_entrega FROM emissor_pedidos_semana WHERE criado_em >= ?')
+    .prepare('SELECT numero, categoria, sigla, data_embarque, data_entrega FROM emissor_pedidos_semana WHERE criado_em >= ?')
     .all(corte)) {
+    const numero = String(linha.numero);
+    const categorias = categoriasPorNumero.get(numero) ?? [];
+    categorias.push(String(linha.categoria ?? ''));
+    categoriasPorNumero.set(numero, categorias);
     adicionar({
-      numero: String(linha.numero),
+      numero,
+      categorias: [String(linha.categoria ?? '')],
       sigla: String(linha.sigla ?? '').toUpperCase(),
       embarque: dataBr(linha.data_embarque),
       entrega: dataBr(linha.data_entrega),
     });
   }
   // Planilhas de anotações CXS: pedidos digitados sem índice de clonagem.
-  for (const anotacao of await anotacoesCxs(limite)) adicionar(anotacao);
+  for (const anotacao of await anotacoesCxs(limite)) adicionar({ ...anotacao, categorias: ['CXS'] });
 
   const payloads = new Map();
   for (const linha of db
-    .prepare('SELECT numero, payload FROM emissor_pedidos_clonagem WHERE criado_em >= ?')
+    .prepare('SELECT numero, categoria, payload FROM emissor_pedidos_clonagem WHERE criado_em >= ?')
     .all(corte)) {
-    payloads.set(String(linha.numero), linha.payload);
+    payloads.set(`${linha.categoria}|${linha.numero}`, {
+      numero: String(linha.numero),
+      categoria: String(linha.categoria ?? ''),
+      texto: linha.payload,
+    });
   }
   const nomes = (await listar(CLONES_DIR)).filter((nome) => nome.toLowerCase().endsWith('.json'));
   const clones = await emParalelo(nomes, 12, async (nome) => {
@@ -371,15 +393,24 @@ export async function pedidosEmitidos(dias = 90) {
         lido = { mtimeMs, texto: await fsp.readFile(caminho, 'utf8') };
         cacheClones.set(caminho, lido);
       }
-      return [nome.slice(0, -5), lido.texto];
+      return [nome, lido.texto];
     } catch {
       return null; // arquivo sumiu ou está sendo gravado: fica de fora desta vez
     }
   });
-  for (const par of clones) if (par) payloads.set(par[0], par[1]);
-  for (const [numero, texto] of payloads) {
+  for (const par of clones) {
+    if (!par) continue;
+    const payload = lerJson(par[1]);
+    if (!payload) continue;
+    const nomeTipado = /^((?:CXS|PÇS|CHQ|SPG)(?:-(?:CXS|PÇS|CHQ|SPG))*)-(\d+)\.json$/i.exec(par[0]);
+    const numero = String(payload.numero ?? nomeTipado?.[2] ?? par[0].replace(/\.json$/i, ''));
+    const categoriasArquivo = nomeTipado?.[1]?.toUpperCase().split('-') ?? [];
+    const categoria = categoriaDoClone(payload, categoriasArquivo.length ? categoriasArquivo : categoriasPorNumero.get(numero) ?? []);
+    payloads.set(`${categoria}|${numero}`, { numero, categoria, texto: par[1] });
+  }
+  for (const { numero, categoria, texto } of payloads.values()) {
     const payload = lerJson(texto);
-    if (payload) emitidos.push(emitidoDoPayload(numero, payload));
+    if (payload) emitidos.push(emitidoDoPayload(numero, payload, [categoria]));
   }
   return emitidos;
 }
@@ -426,27 +457,55 @@ export async function pedidosJaFeitos(entregas) {
  * qualquer tipo; quem separa é a faixa de cada série.
  */
 function numerosDasCargas(dias) {
-  const corte = new Date(Date.now() - dias * DIA).toISOString().slice(0, 10);
+  const limite = Number.isFinite(dias) ? Date.now() - dias * DIA : 0;
+  const corte = new Date(limite).toISOString().slice(0, 10);
   try {
-    return ler().prepare('SELECT number FROM orders WHERE ship_date >= ?').all(corte).map((c) => Number(c.number));
+    return ler()
+      .prepare('SELECT number, type FROM orders WHERE ship_date >= ?')
+      .all(corte)
+      .map((c) => ({
+        numero: Number(c.number),
+        categoria: String(c.type ?? '').toUpperCase() === 'PCS' ? 'PÇS' : String(c.type ?? '').toUpperCase(),
+      }));
   } catch {
     return []; // banco sem a parte de Cargas
   }
 }
 
 /** Próximo nº de cada série pedida, olhando as pastas uma vez só, os pedidos registrados e as Cargas. */
-async function proximosNumeros(series) {
-  const registrados = [
-    ...(await pedidosEmitidos(120)).map((e) => Number(e.numero)).filter(Number.isInteger),
-    ...numerosDasCargas(120),
-  ];
-  const limite = Date.now() - 120 * DIA;
+export async function proximosNumeros(series) {
+  // CHQ e SPG começam em 1, então pedidos antigos também ocupam seus números.
+  const precisaHistoricoCompleto = series.some((serie) => ['CHQ', 'SPG'].includes(serie));
+  const [emitidosRecentes, emitidosHistoricos, cargasRecentes, cargasHistoricas] = await Promise.all([
+    pedidosEmitidos(120),
+    precisaHistoricoCompleto ? pedidosEmitidos(Infinity) : Promise.resolve([]),
+    numerosDasCargas(120),
+    precisaHistoricoCompleto ? numerosDasCargas(Infinity) : Promise.resolve([]),
+  ]);
+  const limiteRecente = Date.now() - 120 * DIA;
+  const limitePorSerie = new Map(
+    series.map((serie) => [serie, ['CHQ', 'SPG'].includes(serie) ? 0 : limiteRecente]),
+  );
   const padroes = series.map((serie) => [
     serie,
     new RegExp(`${serie}\\s*n[ºo°]\\s*(\\d+)`, 'i'),
     new RegExp(`Pedido ${serie}\\s+(\\d+)\\b`, 'i'),
   ]);
-  const porSerie = new Map(series.map((serie) => [serie, [...registrados]]));
+  const porSerie = new Map(
+    series.map((serie) => [
+      serie,
+      [
+        ...(['CHQ', 'SPG'].includes(serie) ? emitidosHistoricos : emitidosRecentes)
+          .filter((pedido) => pedido.categorias?.has(serie))
+          .map((pedido) => Number(pedido.numero))
+          .filter(Number.isInteger),
+        ...(['CHQ', 'SPG'].includes(serie) ? cargasHistoricas : cargasRecentes)
+          .filter((carga) => carga.categoria === serie)
+          .map((carga) => carga.numero)
+          .filter(Number.isInteger),
+      ],
+    ]),
+  );
   const candidatos = [];
   for (const pasta of NUMERACAO_DIRS) {
     for (const nome of await listar(pasta)) {
@@ -458,15 +517,15 @@ async function proximosNumeros(series) {
   }
   const recentes = await emParalelo(candidatos, 16, async ([caminho]) => {
     try {
-      // Só arquivos recentes: há PDFs antigos de uma numeração anterior.
-      return (await mtimeDe(caminho)) >= limite;
+      return await mtimeDe(caminho);
     } catch {
-      return false;
+      return -1;
     }
   });
   candidatos.forEach(([, achados], indice) => {
-    if (!recentes[indice]) return;
-    for (const [serie, achado] of achados) porSerie.get(serie).push(Number(achado[1]));
+    for (const [serie, achado] of achados) {
+      if (recentes[indice] >= limitePorSerie.get(serie)) porSerie.get(serie).push(Number(achado[1]));
+    }
   });
   return new Map(series.map((serie) => [serie, proximoNumeroSerie(serie, porSerie.get(serie))]));
 }
@@ -474,7 +533,7 @@ async function proximosNumeros(series) {
 // Esquenta os caches pouco depois de o servidor subir: a 1ª importação do dia não espera a rede.
 if (!process.env.NODE_TEST_CONTEXT) {
   setTimeout(() => {
-    proximosNumeros(['CXS', 'PÇS', 'SPG']).catch(() => {});
+    proximosNumeros(['CXS', 'PÇS', 'CHQ', 'SPG']).catch(() => {});
   }, 10_000).unref();
 }
 

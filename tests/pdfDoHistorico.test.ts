@@ -84,8 +84,8 @@ const ANTIGO = {
 
 const gravarAntigo = () => {
   const db = new DatabaseSync(api.db);
-  db.prepare('INSERT OR REPLACE INTO emissor_pedidos_clonagem (numero, payload, criado_em) VALUES (?, ?, ?)').run(
-    '7200', JSON.stringify(ANTIGO), '2026-11-01',
+  db.prepare('INSERT OR REPLACE INTO emissor_pedidos_clonagem (numero, categoria, payload, criado_em) VALUES (?, ?, ?, ?)').run(
+    '7200', 'CXS', JSON.stringify(ANTIGO), '2026-11-01',
   );
   db.prepare(
     `INSERT OR REPLACE INTO emissor_pedidos_semana (numero, categoria, sigla, data_embarque, data_entrega, criado_em, linhas)

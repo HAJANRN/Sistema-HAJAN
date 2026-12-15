@@ -139,9 +139,15 @@ router.get('/pedidos', (req, res) => {
 router.get('/pedidos/:numero/clonar', (req, res) => {
   try {
     const db = conexao();
-    const registro = db
-      .prepare('SELECT payload FROM emissor_pedidos_clonagem WHERE numero = ?')
-      .get(String(req.params.numero).trim());
+    const registros = db
+      .prepare('SELECT categoria, payload FROM emissor_pedidos_clonagem WHERE numero = ?')
+      .all(String(req.params.numero).trim());
+    const categoria = String(req.query.categoria ?? '').toUpperCase();
+    const candidatos = categoria
+      ? registros.filter((linha) => String(linha.categoria).split('-').includes(categoria))
+      : registros;
+    if (candidatos.length > 1) return res.status(409).json({ error: 'há mais de um pedido com esse número; informe a categoria' });
+    const registro = candidatos[0];
     if (!registro) return res.status(404).json({ error: 'pedido não encontrado' });
     res.json(JSON.parse(registro.payload));
   } catch (erro) {

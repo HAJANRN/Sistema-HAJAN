@@ -584,8 +584,8 @@ export const api = {
       method: 'PATCH',
       body: JSON.stringify(patch),
     }),
-  baixarPdfDoPedido: async (numero: string, sigla: string, embarque: string): Promise<void> => {
-    const linha = new URLSearchParams({ sigla, embarque });
+  baixarPdfDoPedido: async (numero: string, categoria: string, sigla: string, embarque: string): Promise<void> => {
+    const linha = new URLSearchParams({ categoria, sigla, embarque });
     const resposta = await fetch(`/api/emissor/pedidos/${encodeURIComponent(numero)}/pdf?${linha}`, {
       signal: AbortSignal.timeout(TIMEOUT_MS),
     });
@@ -677,13 +677,13 @@ export const api = {
       method: 'PATCH',
       body: JSON.stringify(dados),
     }),
-  renumerarEmitido: (numero: string, novo: string) =>
-    request<{ numero: string; avisos: string[] }>(`/api/gestao/emitidos/${encodeURIComponent(numero)}`, {
+  renumerarEmitido: (numero: string, categoria: string, novo: string) =>
+    request<{ numero: string; avisos: string[] }>(`/api/gestao/emitidos/${encodeURIComponent(numero)}/${encodeURIComponent(categoria)}`, {
       method: 'PATCH',
       body: JSON.stringify({ numero: novo }),
     }),
-  excluirEmitido: (numero: string) =>
-    request<{ numero: string; avisos: string[] }>(`/api/gestao/emitidos/${encodeURIComponent(numero)}`, { method: 'DELETE' }),
+  excluirEmitido: (numero: string, categoria: string) =>
+    request<{ numero: string; avisos: string[] }>(`/api/gestao/emitidos/${encodeURIComponent(numero)}/${encodeURIComponent(categoria)}`, { method: 'DELETE' }),
   renumerarCarga: (id: string, numero: string) =>
     request<{ id: string; numero: number }>(`/api/gestao/cargas/${encodeURIComponent(id)}`, {
       method: 'PATCH',

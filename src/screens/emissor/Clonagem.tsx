@@ -11,7 +11,7 @@ interface Props {
 
 export function Clonagem({ dispatch, base }: Props) {
   const [numero, setNumero] = useState('');
-  const [tipo, setTipo] = useState<'CXS' | 'PÇS'>('CXS');
+  const [tipo, setTipo] = useState<'CXS' | 'PÇS' | 'CHQ' | 'SPG'>('CXS');
   const [mensagem, setMensagem] = useState<string | null>(null);
   const [buscando, setBuscando] = useState(false);
 
@@ -50,9 +50,17 @@ export function Clonagem({ dispatch, base }: Props) {
         </label>
         <label>
           <span>Tipo</span>
-          <select value={tipo} onChange={(event) => setTipo(event.target.value === 'PÇS' ? 'PÇS' : 'CXS')}>
+          <select
+            value={tipo}
+            onChange={(event) => {
+              const valor = event.target.value;
+              if (valor === 'CXS' || valor === 'PÇS' || valor === 'CHQ' || valor === 'SPG') setTipo(valor);
+            }}
+          >
             <option value="CXS">CXS</option>
             <option value="PÇS">PÇS</option>
+            <option value="CHQ">CHQ</option>
+            <option value="SPG">SPG</option>
           </select>
         </label>
         <div className="emissor-clonagem-botao">

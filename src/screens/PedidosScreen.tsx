@@ -88,8 +88,8 @@ function BaixarPdf({ pedido }: { pedido: EmissorPedido }) {
     setOcupado(true);
     setErro(null);
     try {
-      // o mesmo número se repete: unidade e embarque dizem qual linha é
-      await api.baixarPdfDoPedido(pedido.numero, pedido.unidade.replace(/^R0 /, ''), pedido.embarque ?? '');
+      // O mesmo número pode existir em categorias diferentes.
+      await api.baixarPdfDoPedido(pedido.numero, pedido.tipo, pedido.unidade.replace(/^R0 /, ''), pedido.embarque ?? '');
     } catch (causa) {
       setErro(causa instanceof Error ? causa.message : 'Não consegui baixar o PDF.');
     } finally {
@@ -384,13 +384,14 @@ export function PedidosScreen() {
                             <BaixarPdf pedido={pedido} />
                             <AcoesDoPedido
                               numero={pedido.numero}
+                              categoria={pedido.tipo}
                               onRenumerar={async (novo) => {
-                                const { avisos } = await api.renumerarEmitido(pedido.numero, novo);
+                                const { avisos } = await api.renumerarEmitido(pedido.numero, pedido.tipo, novo);
                                 setRecarga((n) => n + 1);
                                 return avisos;
                               }}
                               onExcluir={async () => {
-                                const { avisos } = await api.excluirEmitido(pedido.numero);
+                                const { avisos } = await api.excluirEmitido(pedido.numero, pedido.tipo);
                                 setRecarga((n) => n + 1);
                                 return avisos;
                               }}

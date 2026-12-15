@@ -37,6 +37,8 @@ router.get('/cadastro/:tipo/:codigo', responder((req) => lerCadastroDoPedido(gra
 router.patch('/cadastro/:tipo/:codigo', responder((req) => salvarCadastroDoPedido(gravar(), req.params.tipo, req.params.codigo, req.body ?? {})));
 /** Deixa o pedido igual ao Cadastros base; com { simular: true } só mostra o que mudaria. */
 router.post('/alinhar-cadastros', responder((req) => alinharPedidoComCadastro(gravar(), { simular: req.body?.simular === true })));
+router.patch('/emitidos/:numero/:categoria', responder((req) => renumerarEmitido(req.params.numero, req.body?.numero, req.params.categoria)));
+router.delete('/emitidos/:numero/:categoria', responder((req) => excluirEmitido(req.params.numero, req.params.categoria)));
 router.patch('/emitidos/:numero', responder((req) => renumerarEmitido(req.params.numero, req.body?.numero)));
 router.delete('/emitidos/:numero', responder((req) => excluirEmitido(req.params.numero)));
 router.patch('/cargas/:id', responder(eAvisar((req) => renumerarCarga(req.params.id, req.body?.numero))));

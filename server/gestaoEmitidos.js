@@ -7,6 +7,7 @@ import path from 'node:path';
 import { normalizarClone } from './cloneAntigo.js';
 import { CLONES_DIR, PDF_DIRS, PDF_LOCAL_DIR } from './config.js';
 import { gravar } from './emissorBanco.js';
+import { categoriaDoClone, nomeArquivoClone } from './emissorIdentidade.js';
 import { backupDoBanco } from './emissorImportar.js';
 import { removerCargasDoPedido, renumerarCargasDoPedido, sincronizarCargas } from './cargaDoPedido.js';
 import { gerarPdf } from './emissorPdf.js';
@@ -38,8 +39,13 @@ export function gravarAtomico(caminho, conteudo) {
 const semanaDe = (db, numero) =>
   db.prepare('SELECT categoria, sigla, data_embarque FROM emissor_pedidos_semana WHERE numero = ?').all(numero);
 
-function cloneDe(db, numero) {
-  const linha = db.prepare('SELECT payload FROM emissor_pedidos_clonagem WHERE numero = ?').get(numero);
+function clonesDe(db, numero) {
+  return db.prepare('SELECT categoria, payload FROM emissor_pedidos_clonagem WHERE numero = ?').all(numero);
+}
+
+function cloneDe(db, numero, categoria) {
+  const candidatos = clonesDe(db, numero).filter((linha) => linha.categoria === categoria);
+  const linha = candidatos[0];
   if (!linha) return null;
   try {
     return JSON.parse(linha.payload);
@@ -55,40 +61,89 @@ const brParaIso = (texto) => {
 
 export const siglaDaUnidade = (unidade) => String(unidade ?? '').trim().split(/\s*-\s*/)[0].slice(0, 12) || 'SEM';
 
-/** O que já está gravado com esse número, ou null. `fimDoNome` identifica os PDFs dele. */
-export function emitidoDe(db, numero) {
+function identidadeDoPedido(db, numero, categoria) {
+  const clones = clonesDe(db, numero);
+  const categoriasPedidas = categoria ? String(categoria).toUpperCase().split('-') : [];
+  let candidatos = [];
+  if (categoria) {
+    candidatos = clones.filter((linha) => linha.categoria === String(categoria).toUpperCase());
+    if (!candidatos.length) {
+      candidatos = clones.filter((linha) =>
+        String(linha.categoria).split('-').some((item) => categoriasPedidas.includes(item)),
+      );
+    }
+  } else {
+    candidatos = clones;
+  }
+  if (candidatos.length > 1) throw erro(`há mais de um pedido ${numero}; informe a categoria`, 409);
+
+  const cloneLinha = candidatos[0] ?? null;
   const semana = semanaDe(db, numero);
-  const temClone = Boolean(db.prepare('SELECT 1 FROM emissor_pedidos_clonagem WHERE numero = ?').get(numero));
-  if (!semana.length && !temClone) return null;
-  const clone = cloneDe(db, numero);
-  const sigla = semana[0]?.sigla ?? (clone ? siglaDaUnidade(clone.unidade) : null);
-  const embarque = semana[0]?.data_embarque ?? brParaIso(clone?.data_embarque);
-  return { numero, clone, fimDoNome: fimDoNomeDoPdf(numero, sigla, embarque) };
+  let categoriaId = cloneLinha?.categoria ?? '';
+  if (!categoriaId) {
+    const categorias = categoria
+      ? categoriasPedidas.filter((cat) => semana.some((linha) => linha.categoria === cat))
+      : [...new Set(semana.map((linha) => String(linha.categoria ?? '')))];
+    categoriaId = categorias.join('-');
+  }
+  if (!categoriaId) return null;
+
+  const categorias = categoriaId.split('-');
+  const linhas = semana.filter((linha) => categorias.includes(String(linha.categoria ?? '')));
+  const clone = cloneLinha
+    ? (() => {
+        try {
+          return JSON.parse(cloneLinha.payload);
+        } catch {
+          return null;
+        }
+      })()
+    : null;
+  if (!linhas.length && !cloneLinha) return null;
+  const sigla = linhas[0]?.sigla ?? (clone ? siglaDaUnidade(clone.unidade) : null);
+  const embarque = linhas[0]?.data_embarque ?? brParaIso(clone?.data_embarque);
+  return { numero, categoria: categoriaId, categorias, clone, sigla, embarque };
 }
 
-/** "nº 7300 (Embarque MRB 27.11.26).pdf": o que separa os PDFs de um número repetido. */
-export function fimDoNomeDoPdf(numero, sigla, embarque) {
+/** O pedido com essa identidade já foi gravado, ou null. */
+export function emitidoDe(db, numero, categoria = '') {
+  const registro = identidadeDoPedido(db, numero, categoria);
+  if (!registro) return null;
+  return {
+    ...registro,
+    fimDoNome: fimDoNomeDoPdf(numero, registro.sigla, registro.embarque, registro.categoria),
+  };
+}
+
+/** O nome completo distingue também pedidos da mesma unidade, data e número em categorias diferentes. */
+export function fimDoNomeDoPdf(numero, sigla, embarque, categoria = 'X') {
   if (!sigla || !embarque) return null;
-  const nome = nomeArquivoPdf({ numero, categorias: 'X', sigla, dataEmbarque: embarque });
-  return nome.slice(nome.indexOf('nº '));
+  return nomeArquivoPdf({ numero, categorias: categoria, sigla, dataEmbarque: embarque });
 }
 
 /**
  * O pedido da linha clicada no histórico (mesmo número já foi usado por outra unidade ou data):
  * `clone` só vem se for desta linha; `categoria` só quando a linha é de um tipo só.
  */
-export function emitidoDaLinha(db, numero, sigla, embarque) {
-  const linhas = semanaDe(db, numero);
-  const clone = cloneDe(db, numero);
-  const alvoSigla = sigla || linhas[0]?.sigla || (clone ? siglaDaUnidade(clone.unidade) : null);
-  const alvoData = embarque || linhas[0]?.data_embarque || brParaIso(clone?.data_embarque);
+export function emitidoDaLinha(db, numero, sigla, embarque, categoria = '') {
+  const linhas = semanaDe(db, numero).filter((linha) => {
+    if (sigla && linha.sigla !== sigla) return false;
+    if (embarque && linha.data_embarque !== embarque) return false;
+    return !categoria || String(categoria).split('-').includes(linha.categoria);
+  });
+  const categorias = new Set(linhas.map((l) => String(l.categoria ?? '')));
+  const alvoCategoria = categoria || [...categorias].join('-');
+  const registro = identidadeDoPedido(db, numero, alvoCategoria);
+  const clone = registro?.clone ?? null;
+  const alvoSigla = sigla || linhas[0]?.sigla || registro?.sigla || (clone ? siglaDaUnidade(clone.unidade) : null);
+  const alvoData = embarque || linhas[0]?.data_embarque || registro?.embarque || brParaIso(clone?.data_embarque);
   const doClone = clone && siglaDaUnidade(clone.unidade) === alvoSigla && brParaIso(clone.data_embarque) === alvoData;
-  const categorias = new Set(linhas.filter((l) => l.sigla === alvoSigla && l.data_embarque === alvoData).map((l) => l.categoria));
+  const categoriaPdf = registro?.categoria ?? alvoCategoria;
   return {
     numero,
-    fimDoNome: fimDoNomeDoPdf(numero, alvoSigla, alvoData),
+    fimDoNome: fimDoNomeDoPdf(numero, alvoSigla, alvoData, categoriaPdf),
     clone: doClone ? clone : null,
-    categoria: categorias.size === 1 ? [...categorias][0] : null,
+    categoria: categoriaPdf || null,
   };
 }
 
@@ -135,10 +190,19 @@ export function retirarPdfs(registro, manter = null) {
   return avisos;
 }
 
-function retirarClone(numero) {
-  const arquivo = path.join(CLONES_DIR, `${numero}.json`);
+export function retirarClone(numero, categoria) {
+  const arquivo = path.join(CLONES_DIR, nomeArquivoClone(numero, categoria));
   try {
     if (fs.existsSync(arquivo)) moverParaExcluidos(arquivo);
+    const legado = path.join(CLONES_DIR, `${numero}.json`);
+    if (fs.existsSync(legado)) {
+      try {
+        const payload = JSON.parse(fs.readFileSync(legado, 'utf8'));
+        if (categoriaDoClone(payload) === categoria) moverParaExcluidos(legado);
+      } catch {
+        // Não é possível atribuir um clone legado corrompido a uma categoria.
+      }
+    }
     return [];
   } catch {
     return [`não foi possível retirar o clone antigo de ${CLONES_DIR}`];
@@ -162,17 +226,21 @@ function transacao(db, fn) {
   }
 }
 
-export function excluirEmitido(entrada, db = gravar()) {
+export function excluirEmitido(entrada, categoriaOuDb = '', dbRecebido) {
+  const categoria = typeof categoriaOuDb === 'string' ? categoriaOuDb : '';
+  const db = typeof categoriaOuDb === 'object' ? categoriaOuDb : dbRecebido ?? gravar();
   const numero = numeroValido(entrada);
-  const registro = emitidoDe(db, numero);
+  const registro = emitidoDe(db, numero, categoria);
   if (!registro) throw erro(`pedido ${numero} não encontrado no histórico`, 404);
   backupDoBanco(db);
   transacao(db, () => {
-    db.prepare('DELETE FROM emissor_pedidos_semana WHERE numero = ?').run(numero);
-    db.prepare('DELETE FROM emissor_pedidos_clonagem WHERE numero = ?').run(numero);
+    const placeholders = registro.categorias.map(() => '?').join(', ');
+    db.prepare(`DELETE FROM emissor_pedidos_semana WHERE numero = ? AND categoria IN (${placeholders})`)
+      .run(numero, ...registro.categorias);
+    db.prepare('DELETE FROM emissor_pedidos_clonagem WHERE numero = ? AND categoria = ?').run(numero, registro.categoria);
   });
-  removerCargasDoPedido(db, numero);
-  return { numero, avisos: [...retirarPdfs(registro), ...retirarClone(numero)] };
+  removerCargasDoPedido(db, numero, registro.categorias);
+  return { numero, avisos: [...retirarPdfs(registro), ...retirarClone(numero, registro.categoria)] };
 }
 
 /** Refaz o PDF a partir do clone, com o número que estiver nele. */
@@ -192,7 +260,11 @@ export async function pdfDoClone(db, guardado, categoria = null) {
     const produtos = (e.produtos ?? []).map((p) => ({
       ...p,
       // pedidos gerados antes de o clone guardar a categoria: vale a do cadastro
-      categoria: String(p.categoria ?? '').trim() || categoria || String(catalogo.get(String(p.codigo)) ?? '').trim() || 'PÇS',
+      categoria:
+        String(p.categoria ?? '').trim() ||
+        String(catalogo.get(String(p.codigo)) ?? '').trim() ||
+        (String(categoria ?? '').includes('-') ? '' : String(categoria ?? '').trim()) ||
+        'PÇS',
     }));
     const pesoManual = e.peso_manual ?? null;
     return {
@@ -228,22 +300,30 @@ export async function pdfDoClone(db, guardado, categoria = null) {
   return { buffer, arquivo: nomeArquivoPdf({ numero: clone.numero, categorias: resumo.categorias, sigla, dataEmbarque }) };
 }
 
-export async function renumerarEmitido(entrada, entradaNova, db = gravar()) {
+export async function renumerarEmitido(entrada, entradaNova, categoriaOuDb = '', dbRecebido) {
+  const categoria = typeof categoriaOuDb === 'string' ? categoriaOuDb : '';
+  const db = typeof categoriaOuDb === 'object' ? categoriaOuDb : dbRecebido ?? gravar();
   const numero = numeroValido(entrada);
   const novo = numeroValido(entradaNova);
   if (novo === numero) throw erro('o pedido já tem esse número');
-  const registro = emitidoDe(db, numero);
+  const registro = emitidoDe(db, numero, categoria);
   if (!registro) throw erro(`pedido ${numero} não encontrado no histórico`, 404);
-  if (emitidoDe(db, novo)) throw erro(`já existe o pedido ${novo}`, 409);
-  const clone = registro.clone ? { ...registro.clone, numero: novo } : null;
+  if (emitidoDe(db, novo, registro.categoria)) throw erro(`já existe o pedido ${novo} na categoria ${registro.categoria}`, 409);
+  const clone = registro.clone ? { ...registro.clone, numero: novo, categoria: registro.categoria } : null;
   backupDoBanco(db);
   transacao(db, () => {
-    db.prepare('UPDATE emissor_pedidos_semana SET numero = ? WHERE numero = ?').run(novo, numero);
-    db.prepare('UPDATE emissor_pedidos_clonagem SET numero = ? WHERE numero = ?').run(novo, numero);
-    if (clone) db.prepare('UPDATE emissor_pedidos_clonagem SET payload = ? WHERE numero = ?').run(JSON.stringify(clone), novo);
+    const placeholders = registro.categorias.map(() => '?').join(', ');
+    db.prepare(`UPDATE emissor_pedidos_semana SET numero = ? WHERE numero = ? AND categoria IN (${placeholders})`)
+      .run(novo, numero, ...registro.categorias);
+    db.prepare('UPDATE emissor_pedidos_clonagem SET numero = ? WHERE numero = ? AND categoria = ?')
+      .run(novo, numero, registro.categoria);
+    if (clone) {
+      db.prepare('UPDATE emissor_pedidos_clonagem SET payload = ? WHERE numero = ? AND categoria = ?')
+        .run(JSON.stringify(clone), novo, registro.categoria);
+    }
   });
 
-  renumerarCargasDoPedido(db, numero, novo);
+  renumerarCargasDoPedido(db, numero, novo, registro.categorias);
   if (clone) sincronizarCargas(db, clone);
 
   const avisos = [];
@@ -264,7 +344,7 @@ export async function renumerarEmitido(entrada, entradaNova, db = gravar()) {
     }
     try {
       fs.mkdirSync(CLONES_DIR, { recursive: true });
-      gravarAtomico(path.join(CLONES_DIR, `${novo}.json`), JSON.stringify(clone, null, 2));
+      gravarAtomico(path.join(CLONES_DIR, nomeArquivoClone(novo, registro.categoria)), JSON.stringify(clone, null, 2));
     } catch {
       avisos.push(`não foi possível gravar o clone em ${CLONES_DIR}`);
     }
@@ -272,6 +352,6 @@ export async function renumerarEmitido(entrada, entradaNova, db = gravar()) {
   if (!arquivo) avisos.push('não consegui refazer o PDF: abra o pedido no Revisor e gere de novo');
   // o PDF antigo só sai depois que o novo existe
   else avisos.push(...retirarPdfs(registro));
-  avisos.push(...retirarClone(numero));
+  avisos.push(...retirarClone(numero, registro.categoria));
   return { numero: novo, arquivo, avisos };
 }

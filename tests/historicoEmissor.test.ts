@@ -155,7 +155,7 @@ test('registro fora do formato fica de fora, inclusive instrução', () => {
 const daPasta = (numero: string, sigla = 'AAA') => ({
   nome: `${numero}.json`,
   texto: JSON.stringify({
-    numero, unidade: `${sigla} - TESTE`, data_pedido: '01/11/2026', data_embarque: '03/11/2026', entregas: [],
+    numero, categoria: 'CXS', unidade: `${sigla} - TESTE`, data_pedido: '01/11/2026', data_embarque: '03/11/2026', entregas: [],
   }),
 });
 const linhasDe = (db: DatabaseSync, tabela: string, numero: string) =>
@@ -186,8 +186,52 @@ test('pasta e banco enviados em qualquer ordem terminam iguais', () => {
   }
 });
 
-test('outro pedido com o mesmo nº não completa o que já está no site', () => {
+test('a categoria do nome do clone evita duplicar o registro quando o número existe em outra categoria', () => {
+  const historico = {
+    semana: [{ numero: '9001', categoria: 'CHQ' }, { numero: '9001', categoria: 'SPG' }],
+    clones: [{
+      numero: '9001',
+      payload: JSON.stringify({ numero: '9001', entregas: [{ produtos: [{ categoria: 'CHQ' }] }] }),
+    }],
+    instrucoes: [],
+  };
+  const clone = {
+    nome: 'CHQ-9001.json',
+    texto: JSON.stringify({ numero: '9001', unidade: 'AAA - TESTE', entregas: [] }),
+  };
+
+  assert.equal(juntarPasta(historico, [clone]).clones.length, 1);
+});
+
+test('outro pedido da mesma categoria e mesmo número continua sendo conflito', () => {
   const db = bancoSite([{ numero: '9001', sigla: 'BBB' }]);
   const plano = planejarImportacao(db, juntarPasta(undefined, [daPasta('9001')]));
   assert.deepEqual([plano.conflitos, plano.completados, plano.clones], [['9001'], [], []]);
+});
+
+test('importa o mesmo número em categorias diferentes como pedidos distintos', () => {
+  const historico = {
+    semana: ['CHQ', 'SPG'].map((categoria) => ({
+      numero: '9001',
+      categoria,
+      sigla: categoria === 'CHQ' ? 'AAA' : 'BBB',
+      data_embarque: '2026-11-03',
+      data_entrega: '2026-11-06',
+      criado_em: '2026-11-01T10:00:00',
+      linhas: '[]',
+    })),
+    clones: ['CHQ', 'SPG'].map((categoria) => ({
+      numero: '9001',
+      categoria,
+      criado_em: '2026-11-01T10:00:00',
+      payload: JSON.stringify({ numero: '9001', categoria, unidade: `${categoria === 'CHQ' ? 'AAA' : 'BBB'} - TESTE`, entregas: [] }),
+    })),
+    instrucoes: [],
+  };
+  const db = bancoSite();
+  const plano = planejarImportacao(db, historico);
+  assert.deepEqual(plano.conflitos, []);
+  importarHistorico(db, plano);
+  assert.equal(linhasDe(db, 'emissor_pedidos_semana', '9001'), 2);
+  assert.equal(linhasDe(db, 'emissor_pedidos_clonagem', '9001'), 2);
 });

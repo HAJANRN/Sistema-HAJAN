@@ -1,4 +1,5 @@
 import { converterData, converterNumero, dataIso, normalizarBusca } from './formato.ts';
+import { categoriasDoPedido, categoriaDoProduto } from './calculo.ts';
 import type {
   BaseEmissor,
   ClonePayload,
@@ -136,11 +137,16 @@ function entregasIniciais(base: BaseEmissor): EntregaForm[] {
 
 export function estadoInicial(base: BaseEmissor): Estado {
   const hoje = isoHoje();
+  const entregas = entregasIniciais(base);
+  const codigo = entregas[0]?.produtos[0]?.codigo ?? '';
+  const categoria =
+    categoriaDoProduto(base.produtos.find((produto) => produto.codigo === codigo)?.categoria ?? '') || 'PÇS';
+  const numeroSugerido = base.proximosNumeros?.[categoria];
   return {
     carregado: true,
     base,
     dados: {
-      numero: base.proximoNumero,
+      numero: numeroSugerido || base.proximoNumero,
       atencao: 'Helcio Venancio',
       local: 'Natal',
       unidade: base.unidades[0]?.rotulo ?? '',
@@ -149,9 +155,23 @@ export function estadoInicial(base: BaseEmissor): Estado {
       dataEmbarque: hoje,
       dataEntrega: hoje,
     },
-    entregas: entregasIniciais(base),
+    entregas,
     avisos: [],
   };
+}
+
+function numeroSugerido(estado: Estado): string | undefined {
+  const categoria = categoriaDoProduto(categoriasDoPedido(pedidoDe(estado), estado.base)[0] ?? '') || 'PÇS';
+  return estado.base.proximosNumeros?.[categoria] || estado.base.proximoNumero;
+}
+
+function atualizarNumeroSugerido(antes: Estado, depois: Estado): Estado {
+  const sugestaoAntes = numeroSugerido(antes);
+  if (!sugestaoAntes || antes.dados.numero !== sugestaoAntes) return depois;
+  const sugestaoDepois = numeroSugerido(depois);
+  return sugestaoDepois
+    ? { ...depois, dados: { ...depois.dados, numero: sugestaoDepois } }
+    : depois;
 }
 
 export function trocarOperacao(estado: Estado, id: string, operacao: 3 | 9): Estado {
@@ -382,7 +402,7 @@ export function reduzir(estado: Estado, acao: Acao): Estado {
     case 'campo':
       return { ...estado, dados: { ...estado.dados, [acao.campo]: acao.valor } };
     case 'novaEntrega':
-      return { ...estado, entregas: [...estado.entregas, entregaVazia(estado.base)] };
+      return atualizarNumeroSugerido(estado, { ...estado, entregas: [...estado.entregas, entregaVazia(estado.base)] });
     case 'duplicarEntrega': {
       const indice = estado.entregas.findIndex((e) => e.id === acao.id);
       if (indice < 0) return estado;
@@ -394,18 +414,18 @@ export function reduzir(estado: Estado, acao: Acao): Estado {
       };
       const entregas = [...estado.entregas];
       entregas.splice(indice + 1, 0, copia);
-      return { ...estado, entregas };
+      return atualizarNumeroSugerido(estado, { ...estado, entregas });
     }
     case 'removerEntrega': {
       if (estado.entregas.length <= 1) return estado;
-      return { ...estado, entregas: estado.entregas.filter((e) => e.id !== acao.id) };
+      return atualizarNumeroSugerido(estado, { ...estado, entregas: estado.entregas.filter((e) => e.id !== acao.id) });
     }
     case 'moverEntrega': {
       const indice = estado.entregas.findIndex((e) => e.id === acao.id);
       return { ...estado, entregas: mover(estado.entregas, indice, acao.direcao) };
     }
-    case 'campoEntrega':
-      return {
+    case 'campoEntrega': {
+      const depois = {
         ...estado,
         entregas: estado.entregas.map((e) => {
           if (e.id !== acao.id) return e;
@@ -417,8 +437,10 @@ export function reduzir(estado: Estado, acao: Acao): Estado {
           return { ...e, cliente: acao.valor, produtos: e.produtos.map((p) => ({ ...p, prazo })) };
         }),
       };
+      return atualizarNumeroSugerido(estado, depois);
+    }
     case 'operacao':
-      return trocarOperacao(estado, acao.id, acao.valor);
+      return atualizarNumeroSugerido(estado, trocarOperacao(estado, acao.id, acao.valor));
     case 'pesoManual':
       return {
         ...estado,
@@ -427,7 +449,7 @@ export function reduzir(estado: Estado, acao: Acao): Estado {
         ),
       };
     case 'novoProduto':
-      return {
+      return atualizarNumeroSugerido(estado, {
         ...estado,
         entregas: estado.entregas.map((e) =>
           e.id === acao.entregaId
@@ -440,9 +462,9 @@ export function reduzir(estado: Estado, acao: Acao): Estado {
               }
             : e,
         ),
-      };
-    case 'campoProduto':
-      return {
+      });
+    case 'campoProduto': {
+      const depois = {
         ...estado,
         entregas: estado.entregas.map((e) =>
           e.id === acao.entregaId
@@ -455,8 +477,10 @@ export function reduzir(estado: Estado, acao: Acao): Estado {
             : e,
         ),
       };
-    case 'produtoDoCatalogo':
-      return {
+      return atualizarNumeroSugerido(estado, depois);
+    }
+    case 'produtoDoCatalogo': {
+      const depois = {
         ...estado,
         entregas: estado.entregas.map((e) =>
           e.id === acao.entregaId
@@ -480,8 +504,10 @@ export function reduzir(estado: Estado, acao: Acao): Estado {
             : e,
         ),
       };
+      return atualizarNumeroSugerido(estado, depois);
+    }
     case 'limparProduto':
-      return {
+      return atualizarNumeroSugerido(estado, {
         ...estado,
         entregas: estado.entregas.map((e) =>
           e.id === acao.entregaId
@@ -491,18 +517,18 @@ export function reduzir(estado: Estado, acao: Acao): Estado {
               }
             : e,
         ),
-      };
+      });
     case 'removerProduto':
-      return {
+      return atualizarNumeroSugerido(estado, {
         ...estado,
         entregas: estado.entregas.map((e) =>
           e.id === acao.entregaId
             ? { ...e, produtos: e.produtos.filter((p) => p.id !== acao.produtoId) }
             : e,
         ),
-      };
+      });
     case 'cadastroAlterado':
-      return cadastroAlterado(estado, acao);
+      return atualizarNumeroSugerido(estado, cadastroAlterado(estado, acao));
     case 'aplicarClone':
       return aplicarClone(estado, acao.payload, acao.base);
     case 'aplicarJbs':

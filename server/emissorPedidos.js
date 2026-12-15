@@ -8,8 +8,9 @@ import { carteira } from './emissorCarteira.js';
 import { gerarPdf } from './emissorPdf.js';
 import { normalizarClone } from './cloneAntigo.js';
 import { versaoDaBase } from './versaoBase.js';
+import { categoriaDoClone, nomeArquivoClone } from './emissorIdentidade.js';
 import { sincronizarCargas } from './cargaDoPedido.js';
-import { pedidosJaFeitos } from './emissorJbs.js';
+import { pedidosJaFeitos, proximosNumeros as calcularProximosNumeros } from './emissorJbs.js';
 import { gravarTransporteDoPedido } from './transporteInstrucao.js';
 import { refreshAutoFields } from './store.js';
 import { emitidoDaLinha, emitidoDe, gravarAtomico, pastasDoPdf, pdfDoClone, pdfGuardado, retirarPdfs, siglaDaUnidade } from './gestaoEmitidos.js';
@@ -43,7 +44,7 @@ router.get('/base/versao', (req, res) => {
   res.json({ versao: versaoDaBase() });
 });
 
-router.get('/base', (req, res) => {
+router.get('/base', async (req, res) => {
   try {
     const db = ler();
     const clientes = db
@@ -84,6 +85,7 @@ router.get('/base', (req, res) => {
     const destinos = [...new Set(['SEM DESTINO', ...clientes.map((cliente) => cliente.nome)])];
 
     const revision = String(fs.statSync(DB_FILE).mtimeMs);
+    const sugestoesNumero = Object.fromEntries(await calcularProximosNumeros(['CXS', 'PÇS', 'CHQ', 'SPG']));
     res.json({
       revision,
       versao: versaoDaBase(),
@@ -91,6 +93,7 @@ router.get('/base', (req, res) => {
       produtos,
       unidades,
       proximoNumero: String((maior ?? 0) + 1),
+      proximosNumeros: sugestoesNumero,
       destinos,
     });
   } catch (erro) {
@@ -134,11 +137,18 @@ router.get('/clones/:numero', (req, res) => {
   const numero = nomeSeguro(req.params.numero);
   if (!numero) return res.status(400).json({ error: 'número de pedido inválido' });
   const tipo = String(req.query.tipo ?? '').toUpperCase();
+  if (tipo && !['CXS', 'PÇS', 'CHQ', 'SPG'].includes(tipo)) {
+    return res.status(400).json({ error: 'categoria inválida' });
+  }
   try {
     const db = ler();
-    const registro = db
-      .prepare('SELECT payload FROM emissor_pedidos_clonagem WHERE numero = ?')
-      .get(numero);
+    const registros = db
+      .prepare('SELECT categoria, payload FROM emissor_pedidos_clonagem WHERE numero = ?')
+      .all(numero);
+    const candidatos = tipo
+      ? registros.filter((linha) => String(linha.categoria).split('-').includes(tipo))
+      : registros;
+    const registro = candidatos.find((linha) => linha.categoria === tipo) ?? (candidatos.length === 1 ? candidatos[0] : null);
     if (registro) {
       try {
         // mesmo regime tolerante da rede: payload corrompido no banco cai para o arquivo
@@ -150,26 +160,69 @@ router.get('/clones/:numero', (req, res) => {
       }
     }
 
-    const arquivo = path.join(CLONES_DIR, `${numero}.json`);
+    let nomeRede = tipo ? nomeArquivoClone(numero, tipo) : `${numero}.json`;
+    if (tipo && !fs.existsSync(path.join(CLONES_DIR, nomeRede))) {
+      try {
+        const sufixo = `-${numero}.json`;
+        const candidatosRede = fs.readdirSync(CLONES_DIR).filter((nome) => {
+          if (!nome.endsWith(sufixo)) return false;
+          const categoriasArquivo = nome.slice(0, -sufixo.length).split('-');
+          return (
+            categoriasArquivo.length > 1 &&
+            categoriasArquivo.includes(tipo) &&
+            categoriasArquivo.every((categoria) => ['CXS', 'PÇS', 'CHQ', 'SPG'].includes(categoria))
+          );
+        });
+        if (candidatosRede.length === 1) nomeRede = candidatosRede[0];
+      } catch {
+        // A pasta de clones pode estar indisponível; o banco e o histórico continuam consultáveis.
+      }
+    }
+    const arquivo = path.join(CLONES_DIR, nomeRede);
     if (fs.existsSync(arquivo)) {
       try {
-        return res.json({
-          encontrado: true,
-          fonte: 'rede',
-          payload: normalizarClone(JSON.parse(fs.readFileSync(arquivo, 'utf8'))),
-        });
+        const payload = JSON.parse(fs.readFileSync(arquivo, 'utf8'));
+        if (!tipo || categoriaDoClone(payload).split('-').includes(tipo)) {
+          return res.json({
+            encontrado: true,
+            fonte: 'rede',
+            payload: normalizarClone(payload),
+          });
+        }
       } catch {
         // JSON corrompido na rede: segue para o histórico
       }
     }
 
-    const categorias = db
+    // Clones antigos em disco eram nomeados somente pelo número.
+    const legado = path.join(CLONES_DIR, `${numero}.json`);
+    if (legado !== arquivo && fs.existsSync(legado)) {
+      try {
+        const payload = JSON.parse(fs.readFileSync(legado, 'utf8'));
+        if (!tipo || categoriaDoClone(payload).split('-').includes(tipo)) {
+          return res.json({
+            encontrado: true,
+            fonte: 'rede',
+            payload: normalizarClone(payload),
+          });
+        }
+      } catch {
+        // JSON corrompido na rede: segue para o histórico
+      }
+    }
+
+    const categorias = [
+      ...registros.map((linha) => linha.categoria),
+      ...db
       .prepare('SELECT DISTINCT categoria FROM emissor_pedidos_semana WHERE numero = ?')
       .all(numero)
-      .map((linha) => linha.categoria);
-    const outro = tipo === 'CXS' ? 'PÇS' : 'CXS';
-    if (tipo && categorias.includes(outro) && !categorias.includes(tipo)) {
-      return res.json({ encontrado: false, outroTipo: outro });
+      .map((linha) => linha.categoria),
+    ];
+    const outraCategoria = categorias
+      .flatMap((categoria) => String(categoria ?? '').split('-'))
+      .find((categoria) => categoria !== tipo);
+    if (tipo && outraCategoria) {
+      return res.json({ encontrado: false, outroTipo: outraCategoria });
     }
     res.json({ encontrado: false });
   } catch (erro) {
@@ -212,11 +265,6 @@ router.post('/pedidos', async (req, res) => {
     if (entregasBrutas.length === 0) throw erro400('inclua pelo menos uma entrega');
 
     const db = gravar();
-    // Número já usado só é regravado quando quem está gerando confirmou a substituição.
-    const anterior = emitidoDe(db, numero);
-    if (anterior && bruto.substituir !== true) {
-      return res.status(409).json({ error: `já existe o pedido ${numero}`, existe: true });
-    }
     // lote: a situação mostrada na tela pode ser antiga; a instrução não ganha um segundo pedido
     if (bruto.semDuplicar === true) {
       const feitos = await pedidosJaFeitos(entregasBrutas);
@@ -306,6 +354,12 @@ router.post('/pedidos', async (req, res) => {
     });
 
     const resumo = resumoPedido({ entregas });
+    const categoriaPedido = resumo.categorias;
+    // A sequência pertence à categoria: um número igual em outra categoria é outro pedido.
+    const anterior = emitidoDe(db, numero, categoriaPedido);
+    if (anterior && bruto.substituir !== true) {
+      return res.status(409).json({ error: `já existe o pedido ${numero} na categoria ${categoriaPedido}`, existe: true });
+    }
     const sigla = siglaDaUnidade(bruto.unidade);
     const pedidoPdf = {
       numero,
@@ -343,17 +397,12 @@ router.post('/pedidos', async (req, res) => {
     }
     if (salvoEm.length === 0) throw new Error('nenhuma pasta de PDF disponível');
 
-    const categoriasHistorico = categoriasDoPedido(entregas).filter(
-      (c) => c === 'PÇS' || c === 'CXS',
-    );
+    const categoriasHistorico = categoriasDoPedido(entregas);
     const agora = new Date().toISOString();
     let registradoNoHistorico = false;
-    if (categoriasHistorico.length === 0) {
-      avisos.push('pedido sem PÇS nem CXS: PDF e clone gerados, histórico não registrado');
-    }
-
     const payloadClone = {
       numero,
+      categoria: categoriaPedido,
       atencao: pedidoPdf.atencao,
       local: pedidoPdf.local,
       unidade: pedidoPdf.unidade,
@@ -386,7 +435,12 @@ router.post('/pedidos', async (req, res) => {
     db.exec('BEGIN IMMEDIATE');
     try {
       // substituindo: o pedido novo pode ter outras categorias, e as antigas não podem sobrar
-      if (anterior) db.prepare('DELETE FROM emissor_pedidos_semana WHERE numero = ?').run(numero);
+      if (anterior) {
+        const categoriasAnteriores = anterior.categorias;
+        const parametros = categoriasAnteriores.map(() => '?').join(', ');
+        db.prepare(`DELETE FROM emissor_pedidos_semana WHERE numero = ? AND categoria IN (${parametros})`)
+          .run(numero, ...categoriasAnteriores);
+      }
       if (categoriasHistorico.length > 0) {
         const inserir = db.prepare(
           `INSERT OR REPLACE INTO emissor_pedidos_semana
@@ -400,8 +454,8 @@ router.post('/pedidos', async (req, res) => {
         registradoNoHistorico = true;
       }
       db.prepare(
-        'INSERT OR REPLACE INTO emissor_pedidos_clonagem (numero, criado_em, payload) VALUES (?, ?, ?)',
-      ).run(numero, agora, JSON.stringify(payloadClone));
+        'INSERT OR REPLACE INTO emissor_pedidos_clonagem (numero, categoria, criado_em, payload) VALUES (?, ?, ?, ?)',
+      ).run(numero, categoriaPedido, agora, JSON.stringify(payloadClone));
       db.exec('COMMIT');
     } catch (erro) {
       try {
@@ -414,7 +468,7 @@ router.post('/pedidos', async (req, res) => {
 
     try {
       fs.mkdirSync(CLONES_DIR, { recursive: true });
-      gravarAtomico(path.join(CLONES_DIR, `${numero}.json`), JSON.stringify(payloadClone, null, 2));
+      gravarAtomico(path.join(CLONES_DIR, nomeArquivoClone(numero, categoriaPedido)), JSON.stringify(payloadClone, null, 2));
     } catch {
       avisos.push(`não foi possível gravar o clone em ${CLONES_DIR}`);
     }
@@ -458,7 +512,7 @@ router.post('/pedidos', async (req, res) => {
       avisos,
     });
   } catch (erro) {
-    if (erro?.status === 400) return res.status(400).json({ error: erro.message });
+    if (erro?.status) return res.status(erro.status).json({ error: erro.message });
     responderErro(res, erro, 'não consegui gerar o pedido');
   }
 });
@@ -478,7 +532,8 @@ router.get('/pedidos/:numero/pdf', async (req, res) => {
   }
   try {
     const db = ler();
-    const registro = emitidoDaLinha(db, numero, sigla, embarque);
+    const categoria = String(req.query.categoria ?? '');
+    const registro = emitidoDaLinha(db, numero, sigla, embarque, categoria);
     const guardado = pdfGuardado(registro);
     let nome = guardado?.nome;
     let buffer = guardado ? fs.readFileSync(guardado.caminho) : null;
@@ -490,6 +545,7 @@ router.get('/pedidos/:numero/pdf', async (req, res) => {
     if (!buffer) return res.status(404).json({ error: 'PDF não encontrado para este pedido' });
     res.attachment(nome).type('application/pdf').send(buffer);
   } catch (erro) {
+    if (erro?.status) return res.status(erro.status).json({ error: erro.message });
     responderErro(res, erro, 'não consegui ler o PDF do pedido');
   }
 });

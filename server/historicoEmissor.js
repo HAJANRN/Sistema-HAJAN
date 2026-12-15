@@ -5,6 +5,7 @@
 import fs from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import { TABELA_INSTRUCOES } from './emissorJbs.js';
+import { categoriaDoClone, prepararClonesPorCategoria } from './emissorIdentidade.js';
 
 const CABECALHO = 'SQLite format 3\0';
 const DATA_ISO = /^\d{4}-\d{2}-\d{2}$/;
@@ -70,16 +71,39 @@ function momentoDe(data) {
  * arquivo com o mesmo nº; arquivo ilegível segue adiante para ser contado como incompleto.
  */
 export function juntarPasta(historico = SEM_HISTORICO, arquivos = []) {
-  const noBanco = new Set(historico.clones.map((r) => String(r.numero)));
+  const categoriasPorNumero = new Map();
+  for (const linha of historico.semana) {
+    const categorias = categoriasPorNumero.get(String(linha.numero)) ?? [];
+    categorias.push(linha.categoria);
+    categoriasPorNumero.set(String(linha.numero), categorias);
+  }
+  const identidade = (clone) => {
+    const payload = lerJson(clone.payload);
+    const categoriasFallback = clone.categoria
+      ? String(clone.categoria).split('-')
+      : categoriasPorNumero.get(String(clone.numero)) ?? [];
+    return `${clone.numero}|${categoriaDoClone(payload, categoriasFallback)}`;
+  };
+  const noBanco = new Set(historico.clones.map(identidade));
   const daPasta = arquivos.map(({ nome, texto }) => {
     const payload = lerJson(texto);
+    const arquivoTipado = /^((?:CXS|PÇS|CHQ|SPG)(?:-(?:CXS|PÇS|CHQ|SPG))*)-(\d+)\.json$/i.exec(nome);
+    const numero = String(payload?.numero ?? arquivoTipado?.[2] ?? nome.replace(/\.json$/i, ''));
+    const categoria = categoriaDoClone(
+      payload,
+      arquivoTipado?.[1] ? arquivoTipado[1].toUpperCase().split('-') : categoriasPorNumero.get(numero) ?? [],
+    );
     return {
-      numero: String(payload?.numero ?? nome.replace(/\.json$/i, '')),
+      numero,
+      categoria,
       criado_em: momentoDe(payload?.data_pedido) || momentoDe(payload?.data_embarque),
       payload: texto,
     };
   });
-  return { ...historico, clones: [...historico.clones, ...daPasta.filter((c) => !noBanco.has(c.numero))] };
+  return {
+    ...historico,
+    clones: [...historico.clones, ...daPasta.filter((clone) => !noBanco.has(identidade(clone)))],
+  };
 }
 
 function lerJson(texto) {
@@ -95,7 +119,7 @@ const casa = (formato, valor) => typeof valor === 'string' && formato.test(valor
 const textoOuVazio = (valor) => valor === null || typeof valor === 'string';
 
 const linhaValida = (r) =>
-  (r.categoria === 'CXS' || r.categoria === 'PÇS') &&
+  ['CXS', 'PÇS', 'CHQ', 'SPG'].includes(r.categoria) &&
   casa(SIGLA, r.sigla) &&
   casa(DATA_ISO, r.data_embarque) &&
   casa(DATA_ISO, r.data_entrega) &&
@@ -142,30 +166,55 @@ function mesmoPedido(local, noSite, cloneNoSite) {
   return doSite !== undefined && local.semana.every((r) => r.sigla === unidadeDe(doSite));
 }
 
-/** Separa, por nº de pedido, o que entra do que já existe, conflita ou veio quebrado. */
+/** Separa por número e categoria o que entra do que já existe, conflita ou veio quebrado. */
 export function planejarImportacao(db, historico) {
-  const porNumero = new Map();
-  const doNumero = (numero) => {
-    const chave = String(numero);
-    if (!porNumero.has(chave)) porNumero.set(chave, { semana: [], clones: [] });
-    return porNumero.get(chave);
+  prepararClonesPorCategoria(db);
+  const categoriasPorNumero = new Map();
+  for (const linha of historico.semana) {
+    const categorias = categoriasPorNumero.get(String(linha.numero)) ?? [];
+    categorias.push(String(linha.categoria ?? ''));
+    categoriasPorNumero.set(String(linha.numero), categorias);
+  }
+  const porIdentidade = new Map();
+  const obter = (numero, categoria) => {
+    const chave = `${numero}|${categoria}`;
+    if (!porIdentidade.has(chave)) porIdentidade.set(chave, { numero: String(numero), categoria, semana: [], clones: [] });
+    return porIdentidade.get(chave);
   };
-  for (const linha of historico.semana) doNumero(linha.numero).semana.push(linha);
-  for (const linha of historico.clones) doNumero(linha.numero).clones.push(linha);
+  const clonesComCategoria = historico.clones.map((linha) => {
+    const numero = String(linha.numero);
+    const payload = lerJson(linha.payload);
+    const categoriasFallback = linha.categoria
+      ? String(linha.categoria).split('-')
+      : categoriasPorNumero.get(numero) ?? [];
+    const categoria = categoriaDoClone(payload, categoriasFallback);
+    return { ...linha, numero, categoria };
+  });
+  for (const linha of clonesComCategoria) obter(linha.numero, linha.categoria).clones.push(linha);
+  for (const linha of historico.semana) {
+    const numero = String(linha.numero);
+    const correspondentes = [...porIdentidade.values()].filter(
+      (pedido) => pedido.numero === numero && pedido.categoria.split('-').includes(String(linha.categoria)),
+    );
+    const pedido = correspondentes.length === 1 ? correspondentes[0] : obter(numero, String(linha.categoria));
+    pedido.semana.push(linha);
+  }
 
-  const semanaDoSite = db.prepare('SELECT sigla, data_embarque FROM emissor_pedidos_semana WHERE numero = ?');
-  const cloneDoSite = db.prepare('SELECT payload FROM emissor_pedidos_clonagem WHERE numero = ?');
+  const semanaDoSite = db.prepare('SELECT categoria, sigla, data_embarque FROM emissor_pedidos_semana WHERE numero = ?');
+  const cloneDoSite = db.prepare('SELECT payload FROM emissor_pedidos_clonagem WHERE numero = ? AND categoria = ?');
   const plano = {
     novos: [], jaExistem: [], completados: [], conflitos: [], invalidos: [], semana: [], clones: [], instrucoes: [],
   };
 
-  for (const [numero, local] of porNumero) {
+  for (const local of porIdentidade.values()) {
+    const { numero, categoria } = local;
     if (!NUMERO.test(numero) || !local.semana.every(linhaValida) || !local.clones.every(cloneValido)) {
       plano.invalidos.push(numero);
       continue;
     }
-    const noSite = semanaDoSite.all(numero);
-    const clone = cloneDoSite.get(numero);
+    const categorias = categoria.split('-');
+    const noSite = semanaDoSite.all(numero).filter((linha) => categorias.includes(String(linha.categoria)));
+    const clone = cloneDoSite.get(numero, categoria);
     if (noSite.length || clone) {
       if (!mesmoPedido(local, noSite, clone?.payload)) {
         plano.conflitos.push(numero);
@@ -195,10 +244,19 @@ export function planejarImportacao(db, historico) {
 }
 
 /** Marca o clone como vindo do Emissor Local: as cargas dele já vieram das planilhas. */
-const marcado = (clone) => ({
-  ...clone,
-  payload: JSON.stringify({ ...JSON.parse(clone.payload), importado: 'emissor-local' }),
-});
+const marcado = (clone) => {
+  const payload = JSON.parse(clone.payload);
+  return {
+    numero: clone.numero,
+    categoria: clone.categoria ?? categoriaDoClone(payload),
+    criado_em: clone.criado_em,
+    payload: JSON.stringify({
+      ...payload,
+      categoria: clone.categoria ?? categoriaDoClone(payload),
+      importado: 'emissor-local',
+    }),
+  };
+};
 
 /** Grava o plano numa transação só. Devolve quantos pedidos e instruções entraram. */
 export function importarHistorico(db, plano) {
@@ -212,7 +270,7 @@ export function importarHistorico(db, plano) {
   db.exec('BEGIN IMMEDIATE');
   try {
     inserir('emissor_pedidos_semana', COLUNAS.semana, plano.semana);
-    inserir('emissor_pedidos_clonagem', COLUNAS.clones, plano.clones.map(marcado));
+    inserir('emissor_pedidos_clonagem', ['numero', 'categoria', 'criado_em', 'payload'], plano.clones.map(marcado));
     const instrucoes = inserir('emissor_instrucoes_jbs', COLUNAS.instrucoes, plano.instrucoes);
     db.exec('COMMIT');
     return { pedidos: plano.novos.length, instrucoes };

@@ -1,5 +1,6 @@
 import { DatabaseSync } from 'node:sqlite';
 import { DB_FILE } from './config.js';
+import { prepararClonesPorCategoria } from './emissorIdentidade.js';
 
 let leitura = null;
 let escrita = null;
@@ -15,6 +16,7 @@ export function gravar() {
   if (!escrita) {
     escrita = new DatabaseSync(DB_FILE);
     escrita.exec('PRAGMA journal_mode = WAL; PRAGMA busy_timeout = 5000;');
+    prepararClonesPorCategoria(escrita);
   }
   return escrita;
 }

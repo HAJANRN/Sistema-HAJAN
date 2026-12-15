@@ -1245,7 +1245,7 @@ const resumoDoTransporte = (t, pedido, faturado) =>
 
 /** Notas do Drive ligadas às entregas, para completar o faturamento e cobrir notas ainda não faturadas. */
 function notasDriveDasEntregas(pedidosAlvo) {
-  if (!pedidosAlvo.length) return new Map();
+  if (!pedidosAlvo.length) return { todas: new Map(), naoFaturadas: new Map() };
   const desde = pedidosAlvo.map((o) => String(o.ship_date ?? '')).sort()[0];
   const ler = (sql, ...valores) => {
     try {
@@ -1259,7 +1259,7 @@ function notasDriveDasEntregas(pedidosAlvo) {
   // 30 dias antes do embarque mais antigo cobre a janela da carga e o par de venda a ordem
   const notas = ler(`SELECT * FROM notas_drive WHERE COALESCE(situacao, '') <> 'cancelada'
       AND emissao >= date(COALESCE(NULLIF(?, ''), '2000-01-01'), '-30 days')`, desde);
-  if (!notas.length) return new Map();
+  if (!notas.length) return { todas: new Map(), naoFaturadas: new Map() };
   const entregas = new Map();
   for (const row of ler('SELECT order_id, seq, name, city, weight_kg AS weightKg FROM deliveries ORDER BY seq')) {
     entregas.set(row.order_id, [...(entregas.get(row.order_id) ?? []), row]);

@@ -7,6 +7,7 @@
  * peso, categoria}], unidades: [{sigla, nome, rotulo}] }
  */
 import { clienteFinalEsc } from './emissorRegras.js';
+import { categoriaDoClone } from './emissorIdentidade.js';
 import { agruparPedidos, ordemEscala, prazoTexto } from './parsers/pedidoJbs.js';
 
 export const REPRESENTANTE_HAJAN = '1677169';
@@ -259,10 +260,11 @@ export function statusPedidoHajan(instrucao, emitidos) {
 }
 
 /** Lê um payload de clone (deste sistema ou do Emissor Local) como pedido emitido. */
-export function emitidoDoPayload(numero, payload) {
+export function emitidoDoPayload(numero, payload, categoriasFallback = []) {
   const entregas = Array.isArray(payload?.entregas) ? payload.entregas : [];
   return {
     numero: String(payload?.numero || numero),
+    categorias: new Set(categoriaDoClone(payload, categoriasFallback).split('-')),
     sigla: String(payload?.unidade ?? '').split(' - ')[0].trim().toUpperCase(),
     embarque: String(payload?.data_embarque ?? ''),
     entrega: String(payload?.data_entrega ?? ''),
@@ -327,15 +329,20 @@ export function mudancasDoPedido(fonte, emitidos) {
   return avisos;
 }
 
-/** Próximo nº livre da série (CXS 3000–9999, PÇS 2000–2999, SPG < 1000). */
+/** Próximo nº livre da série (CXS 3000–9999, PÇS 2000–2999, CHQ e SPG a partir de 1). */
 export function proximoNumeroSerie(serie, numeros) {
   const faixa = {
     CXS: (n) => n >= 3000 && n < 10000,
     PÇS: (n) => n >= 2000 && n < 3000,
-    SPG: (n) => n < 1000,
+    CHQ: (n) => n >= 1,
+    SPG: (n) => n >= 1,
   }[serie];
   const validos = numeros.filter((n) => Number.isInteger(n) && (!faixa || faixa(n)));
-  if (!validos.length) return '';
+  if (!validos.length) {
+    if (serie === 'CHQ') return '1';
+    if (serie === 'SPG') return '001';
+    return '';
+  }
   const proximo = Math.max(...validos) + 1;
   return serie === 'SPG' ? String(proximo).padStart(3, '0') : String(proximo);
 }
@@ -727,9 +734,8 @@ export function montarPedidoInstrucao(cadastro, pedidos, escolha) {
   };
 }
 
-/** CHQ compartilha a faixa numérica de CXS; SPG e PÇS usam suas próprias faixas. */
 export function serieDoPedido(categoria) {
-  return ['CXS', 'SPG', 'PÇS'].includes(categoria) ? categoria : 'CXS';
+  return ['CXS', 'CHQ', 'SPG', 'PÇS'].includes(categoria) ? categoria : 'CXS';
 }
 
 export { ordemEscala };

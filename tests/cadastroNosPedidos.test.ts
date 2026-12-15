@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { DatabaseSync } from 'node:sqlite';
-import { aplicarAoClone, aplicarNosPedidos } from '../server/cadastroNosPedidos.js';
+import { aplicarAoClone, aplicarNosPedidos, clonesEmAndamento } from '../server/cadastroNosPedidos.js';
 import { salvarCadastroDoPedido, trocarAgentes } from '../server/cadastroPedido.js';
 
 const ANTES = { descricao: 'P. Agulha', unidade: 'pç', peso: 15, categoria: 'PÇS' };
@@ -52,17 +52,20 @@ test('prazo do cliente só troca nas linhas que usavam o prazo antigo', () => {
 function banco() {
   const db = new DatabaseSync(':memory:');
   db.exec(`
-    CREATE TABLE emissor_pedidos_clonagem (numero TEXT PRIMARY KEY, criado_em TEXT, payload TEXT);
-    CREATE TABLE orders (id TEXT PRIMARY KEY, number INTEGER, source_file TEXT);
+    CREATE TABLE emissor_pedidos_clonagem (
+      numero TEXT NOT NULL, categoria TEXT NOT NULL, criado_em TEXT, payload TEXT NOT NULL,
+      PRIMARY KEY (numero, categoria));
+    CREATE TABLE orders (id TEXT PRIMARY KEY, number INTEGER, type TEXT, source_file TEXT);
     CREATE TABLE deliveries (order_id TEXT, seq INTEGER, status TEXT);
     CREATE TABLE emissor_produtos (codigo TEXT, descricao TEXT, unidade TEXT, peso REAL, categoria TEXT);
   `);
   return db;
 }
 function emitir(db: DatabaseSync, numero: string, situacao: string) {
-  db.prepare('INSERT INTO emissor_pedidos_clonagem VALUES (?, ?, ?)').run(numero, '2026-12-11', JSON.stringify(clone([produto()], numero)));
-  db.prepare('INSERT INTO orders VALUES (?, ?, NULL)').run(`pcs-${numero}`, Number(numero));
-  db.prepare('INSERT INTO deliveries VALUES (?, 1, ?)').run(`pcs-${numero}`, situacao);
+  db.prepare('INSERT INTO emissor_pedidos_clonagem VALUES (?, ?, ?, ?)')
+    .run(numero, 'CXS', '2026-12-11', JSON.stringify({ ...clone([produto()], numero), categoria: 'CXS' }));
+  db.prepare('INSERT INTO orders VALUES (?, ?, ?, NULL)').run(`cxs-${numero}`, Number(numero), 'CXS');
+  db.prepare('INSERT INTO deliveries VALUES (?, 1, ?)').run(`cxs-${numero}`, situacao);
 }
 const agentes = () => {
   const chamadas: string[] = [];
@@ -94,6 +97,21 @@ test('pedido em andamento é refeito e o encerrado fica como saiu', async () => 
     ['3901', 'descricao', 'P. Agulha', 'P. Agulha S/ Fralda', 'atualizado'],
     ['3901', 'peso', '15', '12', 'atualizado'],
   ]);
+});
+
+test('mesmo número em duas categorias não mistura o status de Cargas', () => {
+  const db = banco();
+  for (const [categoria, status] of [['CHQ', 'entregue'], ['SPG', 'pendente']]) {
+    const numero = '3906';
+    const id = `${categoria.toLowerCase()}-${numero}`;
+    db.prepare('INSERT INTO emissor_pedidos_clonagem VALUES (?, ?, ?, ?)')
+      .run(numero, categoria, '2026-12-11', JSON.stringify({ ...clone([produto()], numero), categoria }));
+    db.prepare('INSERT INTO orders VALUES (?, ?, ?, NULL)').run(id, Number(numero), categoria);
+    db.prepare('INSERT INTO deliveries VALUES (?, 1, ?)').run(id, status);
+  }
+
+  assert.deepEqual(clonesEmAndamento(db).map((pedido) => pedido.categoria), ['SPG']);
+  db.close();
 });
 
 test('falha ao refazer o PDF fica no histórico e não derruba os outros pedidos', async () => {

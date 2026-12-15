@@ -4,13 +4,14 @@ import { usePodeGerir } from './EditarCadastro';
 
 interface Props {
   numero: string;
+  categoria?: string;
   /** Devolvem os avisos do servidor (o que não deu para fazer com arquivos). */
   onRenumerar: (novo: string) => Promise<string[]>;
   onExcluir: () => Promise<string[]>;
 }
 
 /** "Alterar número" e "Excluir" de um pedido. Só Administração e TI veem. */
-export function AcoesDoPedido({ numero, onRenumerar, onExcluir }: Props) {
+export function AcoesDoPedido({ numero, categoria = '', onRenumerar, onExcluir }: Props) {
   const pode = usePodeGerir();
   const [ocupado, setOcupado] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
@@ -30,12 +31,12 @@ export function AcoesDoPedido({ numero, onRenumerar, onExcluir }: Props) {
   };
 
   const renumerar = () => {
-    const novo = window.prompt(`Novo número para o pedido ${numero}:`, numero)?.trim();
+    const novo = window.prompt(`Novo número para o pedido ${numero} (${categoria}):`, numero)?.trim();
     if (novo && novo !== numero) void executar(() => onRenumerar(novo));
   };
 
   const excluir = () => {
-    if (window.confirm(`Excluir o pedido ${numero}? Ele sai do sistema.`)) void executar(onExcluir);
+    if (window.confirm(`Excluir o pedido ${numero} (${categoria})? Ele sai do sistema.`)) void executar(onExcluir);
   };
 
   return (

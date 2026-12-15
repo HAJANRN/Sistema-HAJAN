@@ -37,6 +37,8 @@ export interface BaseEmissor {
   unidades: UnidadeBase[];
   /** Maior número do histórico + 1 (sugestão para o formulário). */
   proximoNumero: string;
+  /** Próxima numeração separada por categoria. */
+  proximosNumeros?: Partial<Record<'CXS' | 'PÇS' | 'CHQ' | 'SPG', string>>;
   /** Todos os clientes; SEM DESTINO primeiro (operação 3). */
   destinos: string[];
 }
@@ -109,6 +111,7 @@ export interface CloneEntrega {
 
 export interface ClonePayload {
   numero: string;
+  categoria?: string;
   atencao: string;
   local: string;
   unidade: string;

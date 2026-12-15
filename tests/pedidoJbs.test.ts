@@ -23,7 +23,7 @@ import {
   serieDoPedido,
   statusPedidoHajan,
 } from '../server/emissorJbsMontagem.js';
-import { aplicarJbs, estadoInicial, paraPayloadApi, pedidoDe } from '../src/emissor/estado.ts';
+import { aplicarJbs, estadoInicial, paraPayloadApi, pedidoDe, reduzir } from '../src/emissor/estado.ts';
 import type { BaseEmissor, PedidoJbs } from '../src/emissor/tipos.ts';
 
 import { cadastro, montarPdf, paginaPedido, pedidoNosso, pedidoOutroRep, type Dados } from './jbsPdf.ts';
@@ -191,7 +191,10 @@ test('situação do pedido HAJAN: gerado pelo nº JBS ou Inst. Filial, provável
 test('próximo número por série e rótulo de categorias', () => {
   assert.equal(proximoNumeroSerie('CXS', [3835, 2650, 120, 4000.5]), '3836');
   assert.equal(proximoNumeroSerie('PÇS', [3835, 2650]), '2651');
-  assert.equal(proximoNumeroSerie('SPG', [7, 3835]), '008');
+  assert.equal(proximoNumeroSerie('CHQ', []), '1');
+  assert.equal(proximoNumeroSerie('CHQ', [1, 4]), '5');
+  assert.equal(proximoNumeroSerie('SPG', []), '001');
+  assert.equal(proximoNumeroSerie('SPG', [7]), '008');
   assert.equal(proximoNumeroSerie('CXS', []), '');
   assert.equal(rotuloCategorias(cadastro, [{ produtos: [] }]), 'PÇS');
 });
@@ -253,7 +256,7 @@ test('automação da caixaria inclui CHQ, CXS e SPG, e ignora PÇS', () => {
   assert.match(analiseMista.ignorados[0].motivo, /CXS-PÇS/);
 
   assert.equal(categoriaPermitidaCaixaria('CXS-PÇS'), false);
-  assert.equal(serieDoPedido('CHQ'), 'CXS', 'CHQ mantém a faixa numérica de caixaria');
+  assert.equal(serieDoPedido('CHQ'), 'CHQ', 'CHQ tem sequência independente');
 });
 
 test('infere cadastro automático de Jerked Beef e avisa quando categoria ou peso são ambíguos', () => {
@@ -366,6 +369,52 @@ test('carregar com o próximo nº põe nº, A/C Kassius e local Natal; só carre
 
   const semUnidade = aplicarJbs(inicial, { ...pedidoJbs, unidade: '' }, false, base);
   assert.equal(semUnidade.dados.unidade, inicial.dados.unidade);
+});
+
+test('o formulário sugere e troca o próximo número quando a categoria muda', () => {
+  const baseComSequencias = {
+    ...base,
+    proximosNumeros: { CXS: '3000', 'PÇS': '2000', CHQ: '1', SPG: '001' },
+    produtos: [
+      ...base.produtos,
+      { ...base.produtos[0], codigo: 'SPG1', categoria: 'SPG' },
+    ],
+  };
+  const inicial = estadoInicial({
+    ...baseComSequencias,
+    produtos: baseComSequencias.produtos.map((produto, indice) => ({
+      ...produto,
+      categoria: indice === 0 ? 'CHQ' : 'SPG',
+    })),
+  });
+  assert.equal(inicial.dados.numero, '1');
+
+  const proximo = reduzir(inicial, {
+    tipo: 'produtoDoCatalogo',
+    entregaId: inicial.entregas[0].id,
+    produtoId: inicial.entregas[0].produtos[0].id,
+    produto: baseComSequencias.produtos[1],
+  });
+  assert.equal(proximo.dados.numero, '001');
+
+  const manual = reduzir({ ...inicial, dados: { ...inicial.dados, numero: '77' } }, {
+    tipo: 'produtoDoCatalogo',
+    entregaId: inicial.entregas[0].id,
+    produtoId: inicial.entregas[0].produtos[0].id,
+    produto: baseComSequencias.produtos[1],
+  });
+  assert.equal(manual.dados.numero, '77');
+
+  const semSerie = estadoInicial({
+    ...baseComSequencias,
+    proximoNumero: '3834',
+    proximosNumeros: { ...baseComSequencias.proximosNumeros, CXS: '' },
+    produtos: baseComSequencias.produtos.map((produto, indice) => ({
+      ...produto,
+      categoria: indice === 0 ? 'CXS' : 'SPG',
+    })),
+  });
+  assert.equal(semSerie.dados.numero, '3834');
 });
 
 test('o envio do pedido leva os dados da JBS de cada entrega', () => {
