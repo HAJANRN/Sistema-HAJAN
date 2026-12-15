@@ -1459,7 +1459,7 @@ export function listOrders({ from, to } = {}) {
       billing.get(order.id) ?? null,
       resumoDoTransporte(daInstrucaoDe(order), order, billing.has(order.id)),
       faltando.get(order.id) ?? null,
-      doDrive.get(order.id),
+      doDrive,
       cidades,
     ),
   );
@@ -1478,7 +1478,7 @@ export function getOrder(id) {
     billingOf([id]).get(id) ?? null,
     resumoDoTransporte(transporteDasInstrucoes()(row), row, billingOf([id]).has(id)),
     semInstrucao().get(id) ?? null,
-    notasDriveDasEntregas([row]).get(id),
+    notasDriveDasEntregas([row]),
     cidadesPorCodigo(db),
   );
 }
