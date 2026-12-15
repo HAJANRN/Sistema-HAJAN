@@ -179,6 +179,13 @@ export function milissegundosDoAmbiente(nome, padrao, minimo, maximo, ambiente =
 
 /** Caixa do Gmail lida para avisar quando respondem uma prorrogação (senha de app, nunca a senha da conta). */
 export const GMAIL_USUARIO = (process.env.FRIBOI_GMAIL_USUARIO ?? '').trim();
+/** Opcional: só respostas destes endereços ou domínios contam (lista separada por vírgula). */
+export const listaDoAmbiente = (valor) =>
+  String(valor ?? '')
+    .split(',')
+    .map((item) => item.trim().toLowerCase())
+    .filter(Boolean);
+export const GMAIL_REMETENTES = listaDoAmbiente(process.env.FRIBOI_GMAIL_REMETENTES);
 export const GMAIL_SENHA_APP = process.env.FRIBOI_GMAIL_SENHA_APP ?? '';
 export const GMAIL_INTERVALO_MS = milissegundosDoAmbiente('FRIBOI_GMAIL_INTERVALO_MS', 300000, 60000, 3600000);
 

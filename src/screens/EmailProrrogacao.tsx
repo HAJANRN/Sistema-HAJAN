@@ -3,6 +3,7 @@ import { Mail } from 'lucide-react';
 import { api } from '../api';
 import { clientesDoPedido } from '../cargas/emailAtraso';
 import { escolherLoja, montarEmailProrrogacao, notasDoPedido, type Loja } from '../cargas/emailProrrogacao';
+import { listaDeNotas } from '../cargas/chamadoProrrogacao';
 import { linkGmail } from '../emissor/emailCarro';
 import type { Order } from '../types';
 
@@ -77,7 +78,7 @@ function EmailProrrogacao({ order, onFechar, aoMudar }: { order: Order; onFechar
   const loja = lojas.find((l) => String(l.id) === lojaId);
   const sugeridas = clientes.length === 1 ? notasDoPedido(order) : cliente.notas;
   const textoNotas = notas ?? sugeridas.join(' / ');
-  const listaNotas = textoNotas.split(/[\s,;/]+/).filter(Boolean);
+  const listaNotas = listaDeNotas(textoNotas);
   const pronto = montarEmailProrrogacao({
     apelido,
     cliente: nomeDoCliente,

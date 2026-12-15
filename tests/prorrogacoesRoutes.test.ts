@@ -45,7 +45,7 @@ test('POST cria e GET lista pelo pedido', async () => {
 
 test('POST /:id/respondida e /:id/cancelar', async () => {
   const a = await (await enviar('', corpo)).json();
-  const b = await (await enviar('', corpo)).json();
+  const b = await (await enviar('', { ...corpo, notas: ['2002'] })).json();
   const respondida = await (await enviar(`/${a.id}/respondida`)).json();
   assert.equal(respondida.situacao, 'respondida');
   assert.equal(respondida.origemResposta, 'manual');
@@ -64,4 +64,11 @@ test('corpo inválido dá 400', async () => {
   assert.equal((await enviar('', { ...corpo, tipo: 'CXS' })).status, 400);
   assert.equal((await enviar('', { ...corpo, notas: [] })).status, 400);
   assert.equal((await enviar('', {})).status, 400);
+});
+
+test('POST repetido do mesmo pedido aguardando devolve o mesmo registro', async () => {
+  const novo = { ...corpo, numero: '7002' };
+  const a = await (await enviar('', novo)).json();
+  const b = await (await enviar('', novo)).json();
+  assert.equal(b.id, a.id);
 });

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { FileText } from 'lucide-react';
 import { api } from '../api';
-import { montarChamado, somarDias, type NotaChamado } from '../cargas/chamadoProrrogacao';
+import { diasValidos, listaDeNotas, MAX_DIAS, montarChamado, somarDias, type NotaChamado } from '../cargas/chamadoProrrogacao';
 import { clientesDoPedido } from '../cargas/emailAtraso';
 import { escolherLoja, notasDoPedido, type Loja } from '../cargas/emailProrrogacao';
 import { linkGmail } from '../emissor/emailCarro';
@@ -25,6 +25,8 @@ const hojeIso = () => {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 };
 
+const REVOGAR_URL_MS = 1000;
+
 function baixarArquivo(blob: Blob, nome: string) {
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
@@ -33,7 +35,8 @@ function baixarArquivo(blob: Blob, nome: string) {
   document.body.append(link);
   link.click();
   link.remove();
-  URL.revokeObjectURL(url);
+  // o navegador ainda lê o endereço depois do clique: revoga só um pouco depois
+  window.setTimeout(() => URL.revokeObjectURL(url), REVOGAR_URL_MS);
 }
 
 interface PedidoDeFormulario {
@@ -69,9 +72,18 @@ function AvisoModelo({ modelo, onEnviar }: { modelo: Modelo; onEnviar: (arquivo:
     <p className="hint" role="status">
       O modelo do formulário ainda não foi enviado.
       {modelo.podeEnviar && (
-        <label className="btn ghost">
+        <label className="btn ghost chamado-modelo">
           Enviar modelo (.xlsx)
-          <input type="file" accept=".xlsx" hidden onChange={(event) => onEnviar(event.target.files?.[0])} />
+          <input
+            type="file"
+            accept=".xlsx"
+            className="chat-sr-only"
+            onChange={(event) => {
+              const arquivo = event.target.files?.[0];
+              event.target.value = '';
+              onEnviar(arquivo);
+            }}
+          />
         </label>
       )}
     </p>
@@ -178,7 +190,7 @@ function ChamadoProrrogacao({ order, onFechar, aoMudar }: { order: Order; onFech
   const codigo = codigoDigitado ?? (codigoDaNota || (loja?.codigo ?? ''));
   const sugeridas = clientes.length === 1 ? notasDoPedido(order) : cliente.notas;
   const textoNotas = notas ?? sugeridas.join(' / ');
-  const listaNotas = textoNotas.split(/[\s,;/]+/).filter(Boolean);
+  const listaNotas = listaDeNotas(textoNotas);
   const linhasDa = (nota: string) => linhas[nota] ?? linhasVazias();
   const diasNum = Number(dias);
   const pronto = montarChamado({
@@ -196,7 +208,9 @@ function ChamadoProrrogacao({ order, onFechar, aoMudar }: { order: Order; onFech
   const assunto = editado.assunto ?? pronto.assunto;
   const corpo = editado.corpo ?? pronto.corpo;
   const notasCompletas = listaNotas.length > 0 && listaNotas.every((n) => notaCompleta(linhasDa(n)));
-  const falta = [!(diasNum > 0) && 'os dias', !listaNotas.length && 'a nota fiscal', listaNotas.length > 0 && !notasCompletas && 'valor e vencimento de cada nota']
+  const diasOk = diasValidos(diasNum);
+  const divisaoOk = Number.isInteger(Number(divisao)) && Number(divisao) >= 1;
+  const falta = [lojas.length > 0 && !loja && 'a loja', !diasOk && 'os dias (1 a 365)', !listaNotas.length && 'a nota fiscal', listaNotas.length > 0 && !notasCompletas && 'valor e vencimento de cada nota']
     .filter(Boolean)
     .join(', ');
 
@@ -220,7 +234,7 @@ function ChamadoProrrogacao({ order, onFechar, aoMudar }: { order: Order; onFech
     window.open(linkGmail({ para, cc: '', assunto, corpo }), '_blank', 'noopener');
     setAvisoAcao('');
     api
-      .registrarProrrogacao({ etapa: 'chamado', tipo: order.type, numero: String(order.number), rota: order.route, cliente: nomeDoCliente, notas: listaNotas, assunto })
+      .registrarProrrogacao({ etapa: 'chamado', tipo: order.type, numero: String(order.number), rota: order.route, cliente: apelido, notas: listaNotas, assunto })
       .then(() => aoMudar?.())
       .catch((e: unknown) => setAvisoAcao(`O Gmail abriu, mas não consegui registrar o chamado: ${e instanceof Error ? e.message : 'erro desconhecido'}`));
   };
@@ -300,7 +314,7 @@ function ChamadoProrrogacao({ order, onFechar, aoMudar }: { order: Order; onFech
         </label>
         <label>
           <span>Dias a prorrogar</span>
-          <input type="number" min={1} value={dias} onChange={(event) => mudou(setDias)(event.target.value)} />
+          <input type="number" min={1} max={MAX_DIAS} step={1} value={dias} onChange={(event) => mudou(setDias)(event.target.value)} />
         </label>
         {listaNotas.map((nota) => (
           <ChamadoParcelas
@@ -320,7 +334,7 @@ function ChamadoProrrogacao({ order, onFechar, aoMudar }: { order: Order; onFech
         </label>
         <label>
           <span>Divisão comercial</span>
-          <input type="number" min={1} value={divisao} onChange={(event) => mudou(setDivisao, CHAVE_DIVISAO)(event.target.value)} />
+          <input type="number" min={1} step={1} value={divisao} onChange={(event) => mudou(setDivisao, CHAVE_DIVISAO)(event.target.value)} />
         </label>
         <label>
           <span>Para</span>
@@ -339,13 +353,13 @@ function ChamadoProrrogacao({ order, onFechar, aoMudar }: { order: Order; onFech
           <span>Mensagem</span>
           <textarea rows={12} value={corpo} onChange={(event) => setEditado((e) => ({ ...e, corpo: event.target.value }))} />
         </label>
-        <p className="hint">Anexe no Gmail: a nota, o e-mail de autorização e o(s) formulário(s) baixados.</p>
+        <p className="hint">Anexe no Gmail: a nota, o e-mail de autorização e o(s) formulário(s) baixados. Com mais de uma nota, o navegador pode pedir permissão para baixar vários arquivos.</p>
         <AvisoModelo modelo={modelo} onEnviar={(arquivo) => void enviar(arquivo)} />
         {erroModelo && <p className="hint" role="status">{erroModelo}</p>}
         {falta && <p className="hint" role="status">Preencha {falta} para enviar.</p>}
         {avisoAcao && <p className="hint" role="status">{avisoAcao}</p>}
         <div className="emissor-acoes">
-          <button type="button" className="btn ghost" disabled={Boolean(falta) || modelo.estado !== 'pronto' || !(Number(divisao) >= 1)} onClick={() => void baixar()}>
+          <button type="button" className="btn ghost" disabled={Boolean(falta) || modelo.estado !== 'pronto' || !divisaoOk} onClick={() => void baixar()}>
             Baixar formulário
           </button>
           <button type="button" className="btn" disabled={Boolean(falta)} onClick={abrirNoGmail}>

@@ -91,8 +91,21 @@ function buscarOuFalhar(db, id) {
   return registro;
 }
 
+const chaveDasNotas = (notas) => [...new Set(notas)].sort().join(',');
+
+/** Já existe o mesmo registro aguardando (mesmo pedido, etapa e notas): clicar duas vezes não duplica. */
+function abertaIgual(db, v) {
+  const candidatas = db
+    .prepare("SELECT * FROM prorrogacoes WHERE situacao = 'aguardando' AND tipo = ? AND numero = ? AND rota = ? AND etapa = ?")
+    .all(v.tipo, v.numero, v.rota, v.etapa)
+    .map(paraProrrogacao);
+  return candidatas.find((p) => chaveDasNotas(p.notas) === chaveDasNotas(v.notas)) ?? null;
+}
+
 export function registrarProrrogacao(db, dados, agora = new Date()) {
   const v = validar(dados);
+  const repetida = abertaIgual(db, v);
+  if (repetida) return repetida;
   const { lastInsertRowid } = db
     .prepare(
       `INSERT INTO prorrogacoes (tipo, numero, rota, cliente, etapa, notas, assunto, criada_em)

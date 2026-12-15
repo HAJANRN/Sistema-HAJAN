@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { DatabaseSync } from 'node:sqlite';
-import { casarResposta, criarLeitorGmail } from '../server/leitorGmail.js';
-import { milissegundosDoAmbiente } from '../server/config.js';
+import { casarResposta, criarLeitorGmail, inicioDaBusca } from '../server/leitorGmail.js';
+import { listaDoAmbiente, milissegundosDoAmbiente } from '../server/config.js';
 import { abertas, cancelarProrrogacao, marcarRespondida, prepararProrrogacoes, registrarProrrogacao } from '../server/prorrogacoes.js';
 
 const CONTA = 'logistica@example.com';
@@ -179,15 +179,23 @@ test('rodadas sobrepostas abrem uma conexão só', async () => {
   assert.equal(aberturas, 1);
 });
 
-test('a busca nunca começa antes de 30 dias atrás (mais 1 dia de folga) e ignora data inválida', async () => {
+test('a busca começa um dia antes do registro mais antigo da janela e ignora data inválida', async () => {
   const agora = new Date('2026-06-01T12:00:00Z');
   const { db, chamadas, leitor } = montar({ agora });
-  registrarProrrogacao(db, base, new Date('2026-03-03T12:00:00Z'));
+  registrarProrrogacao(db, base, new Date('2026-05-10T12:00:00Z'));
   db.prepare("INSERT INTO prorrogacoes (tipo, numero, etapa, notas, criada_em) VALUES ('CHQ', '1', 'pedido', '[\"77\"]', 'lixo')").run();
   await leitor.rodarUmaVez();
   assert.equal(leitor.estado().ultimoErro, null);
-  const esperado = new Date(agora.getTime() - 31 * 86_400_000);
-  assert.equal(chamadas.buscas[0].toISOString(), esperado.toISOString());
+  assert.equal(chamadas.buscas[0].toISOString(), '2026-05-09T12:00:00.000Z');
+});
+
+test('só registros mais velhos que a janela: a caixa nem é aberta', async () => {
+  const agora = new Date('2026-06-01T12:00:00Z');
+  const { db, chamadas, leitor } = montar({ agora });
+  registrarProrrogacao(db, base, new Date('2026-03-03T12:00:00Z'));
+  await leitor.rodarUmaVez();
+  assert.equal(leitor.estado().ultimoErro, null);
+  assert.equal(chamadas.buscas.length, 0);
 });
 
 test('erro de login mostra texto fixo; senha com espaços e erro longo são contidos', async () => {
@@ -235,4 +243,35 @@ test('rodada travada estoura o tempo, fecha a caixa e a próxima rodada funciona
   await leitor.rodarUmaVez();
   assert.equal(aberturas, 2);
   assert.equal(leitor.estado().ultimoErro, null);
+});
+
+test('com lista de remetentes só vale endereço igual ou domínio terminado em @entrada', () => {
+  const lista = [prorrogacao(1, ['1234'])] as never;
+  const remetentes = ['fornecedor.example.com', 'fulano@outro.example.org'];
+  const de = (endereco: string) => casarResposta(mensagem({ de: `Fulano <${endereco}>` }), lista, CONTA, remetentes).length;
+  assert.equal(de('alguem@fornecedor.example.com'), 1);
+  assert.equal(de('fulano@outro.example.org'), 1);
+  assert.equal(de('alguem@evil-fornecedor.example.com'), 0);
+  assert.equal(de('alguem@sub.fornecedor.example.com'), 0);
+  assert.equal(de('qualquer@example.net'), 0);
+});
+
+test('sem lista de remetentes (ou vazia) qualquer outra pessoa vale', () => {
+  const lista = [prorrogacao(1, ['1234'])] as never;
+  assert.equal(casarResposta(mensagem(), lista, CONTA).length, 1);
+  assert.equal(casarResposta(mensagem(), lista, CONTA, []).length, 1);
+});
+
+test('listaDoAmbiente apara, põe em minúsculas e descarta vazios', () => {
+  assert.deepEqual(listaDoAmbiente(' A@Example.com, ,Dominio.EXAMPLE.com,'), ['a@example.com', 'dominio.example.com']);
+  assert.deepEqual(listaDoAmbiente(undefined), []);
+});
+
+test('inicioDaBusca ignora pendentes mais velhas que a janela e devolve null se não sobrar nenhuma', () => {
+  const agora = new Date('2026-03-01T00:00:00Z');
+  const velha = { criadaEm: '2025-12-01T00:00:00Z' };
+  const recente = { criadaEm: '2026-02-20T00:00:00Z' };
+  assert.equal(inicioDaBusca([velha, recente], agora)?.toISOString(), '2026-02-20T00:00:00.000Z');
+  assert.equal(inicioDaBusca([velha], agora), null);
+  assert.equal(inicioDaBusca([], agora), null);
 });

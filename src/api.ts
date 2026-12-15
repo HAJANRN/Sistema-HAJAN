@@ -288,9 +288,9 @@ async function requestArquivos<T>(path: string, arquivos: File[]): Promise<T> {
 }
 
 /** Planilha do Excel no corpo da requisição (sem multipart), como o PDF acima. */
-async function requestPlanilha<T>(path: string, arquivo: File): Promise<T> {
+async function requestPlanilha<T>(path: string, arquivo: File, metodo: 'POST' | 'PUT' = 'POST'): Promise<T> {
   const response = await fetch(path, {
-    method: 'POST',
+    method: metodo,
     body: arquivo,
     headers: { 'Content-Type': 'application/octet-stream' },
     signal: AbortSignal.timeout(UPLOAD_TIMEOUT_MS),
@@ -318,6 +318,7 @@ async function requestFormulario(dados: DadosFormulario): Promise<{ blob: Blob; 
     signal: AbortSignal.timeout(TIMEOUT_MS),
   });
   if (!response.ok) return lerResposta<never>(response);
+  if (!(response.headers.get('content-type') ?? '').includes('spreadsheetml')) throw new Error(SEM_SERVIDOR);
   return { blob: await response.blob(), nome: nomeDoAnexo(response) };
 }
 
@@ -776,11 +777,7 @@ export const api = {
   cancelarProrrogacao: (id: number) => request<Prorrogacao>(`/api/prorrogacoes/${id}/cancelar`, { method: 'POST' }),
   estadoModeloFormulario: () => request<{ existe: boolean; podeEnviar: boolean }>('/api/prorrogacoes/formulario/modelo'),
   enviarModeloFormulario: (arquivo: File) =>
-    request<{ existe: boolean }>('/api/prorrogacoes/formulario/modelo', {
-      method: 'PUT',
-      body: arquivo,
-      headers: { 'Content-Type': 'application/octet-stream' },
-    }),
+    requestPlanilha<{ existe: boolean }>('/api/prorrogacoes/formulario/modelo', arquivo, 'PUT'),
   baixarFormulario: (dados: DadosFormulario) => requestFormulario(dados),
   estadoLeitorGmail: () =>
     request<{ ligado: boolean; ultimaVerificacao: string | null; ultimoErro: string | null }>('/api/prorrogacoes/leitor'),

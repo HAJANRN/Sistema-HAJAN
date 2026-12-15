@@ -109,12 +109,16 @@ const comoTexto = (valor, nome) => ({ tipo: 'texto', valor: texto(valor, nome) }
 const comoNumero = (valor) => ({ tipo: 'numero', valor });
 
 function celulasDaParcela(parcela) {
+  const dias = numero(parcela.dias, 'dias', { inteiro: true, minimo: 1 });
+  const vencimento = serialDoExcel(parcela.vencimento);
+  const novaData = serialDoExcel(parcela.novaData);
+  if (novaData !== vencimento + Number(dias)) throw falhar('nova data não confere com vencimento e dias');
   return [
     comoTexto(parcela.nota, 'nota'),
     comoNumero(numero(parcela.valor, 'valor', { minimo: 0 })),
-    comoNumero(serialDoExcel(parcela.vencimento)),
-    comoNumero(numero(parcela.dias, 'dias', { inteiro: true, minimo: 1 })),
-    comoNumero(serialDoExcel(parcela.novaData)),
+    comoNumero(vencimento),
+    comoNumero(dias),
+    comoNumero(novaData),
   ];
 }
 

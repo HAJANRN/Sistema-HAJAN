@@ -16,8 +16,10 @@ const enderecoDe = (de) => (/<([^>]+)>/.exec(String(de))?.[1] ?? String(de)).tri
 const contemNota = (assunto, nota) => new RegExp(`(?<!\\d)${nota}(?!\\d)`).test(assunto);
 
 /** Prorrogações abertas que esta mensagem responde: outra pessoa, depois do registro, nota inteira no assunto. */
-export function casarResposta(mensagem, abertasAgora, propriaConta) {
-  if (enderecoDe(mensagem.de) === String(propriaConta).trim().toLowerCase()) return [];
+export function casarResposta(mensagem, abertasAgora, propriaConta, remetentes = []) {
+  const endereco = enderecoDe(mensagem.de);
+  if (endereco === String(propriaConta).trim().toLowerCase()) return [];
+  if (remetentes.length > 0 && !remetentes.some((r) => endereco === r || endereco.endsWith(`@${r}`))) return [];
   const assunto = String(mensagem.assunto ?? '');
   return abertasAgora.filter(
     (p) => mensagem.recebidaEm > new Date(p.criadaEm) && p.notas.some((nota) => contemNota(assunto, nota)),
@@ -56,18 +58,18 @@ function registrarResposta(db, notificar, mensagem, casadas) {
   }
 }
 
-/** Início da busca: o registro mais antigo, mas nunca antes da janela máxima; datas inválidas são ignoradas. */
+/** Início da busca: o registro mais antigo dentro da janela máxima; datas inválidas e registros mais velhos que a janela são ignorados. */
 export function inicioDaBusca(pendentes, agora) {
   const piso = agora.getTime() - JANELA_MAXIMA_DIAS * MS_POR_DIA;
-  const datas = pendentes.map((p) => new Date(p.criadaEm).getTime()).filter(Number.isFinite);
+  const datas = pendentes.map((p) => new Date(p.criadaEm).getTime()).filter((t) => Number.isFinite(t) && t >= piso);
   if (datas.length === 0) return null;
   return new Date(Math.max(Math.min(...datas), piso));
 }
 
-const fecharSemFalhar = (caixa) => Promise.resolve(caixa?.fechar()).catch(() => {});
+const fecharSemFalhar = (caixa) => Promise.resolve().then(() => caixa?.fechar()).catch(() => {});
 
 /** `controle.caixa` guarda a caixa aberta; `controle.encerrada` avisa que a rodada estourou o tempo. */
-async function lerCaixa({ db, usuario, abrirCaixa, notificar, agora }, controle) {
+async function lerCaixa({ db, usuario, abrirCaixa, notificar, agora, remetentes }, controle) {
   const desde = inicioDaBusca(abertas(db), agora);
   if (!desde) return;
   const caixa = await abrirCaixa();
@@ -77,7 +79,7 @@ async function lerCaixa({ db, usuario, abrirCaixa, notificar, agora }, controle)
     const mensagens = await caixa.buscarDesde(new Date(desde.getTime() - MS_POR_DIA));
     for (const mensagem of mensagens) {
       if (controle.encerrada) return;
-      const casadas = casarResposta(mensagem, abertas(db), usuario);
+      const casadas = casarResposta(mensagem, abertas(db), usuario, remetentes);
       if (casadas.length) registrarResposta(db, notificar, mensagem, casadas);
     }
   } finally {
@@ -118,7 +120,7 @@ function textoDoErro(erro, senha) {
   return texto.slice(0, LIMITE_ERRO);
 }
 
-export function criarLeitorGmail({ db, usuario, abrirCaixa, notificar, agora = () => new Date(), intervaloMs, senha = '', limiteDaRodadaMs = LIMITE_DA_RODADA_MS }) {
+export function criarLeitorGmail({ db, usuario, abrirCaixa, notificar, agora = () => new Date(), intervaloMs, senha = '', limiteDaRodadaMs = LIMITE_DA_RODADA_MS, remetentes = [] }) {
   const ligado = Boolean(usuario && abrirCaixa);
   let ultimaVerificacao = null;
   let ultimoErro = null;
@@ -132,7 +134,7 @@ export function criarLeitorGmail({ db, usuario, abrirCaixa, notificar, agora = (
       const controle = { caixa: null, encerrada: false };
       const corpo = async () => {
         avisarLembretes(db, notificar, agora());
-        if (ligado) await lerCaixa({ db, usuario, abrirCaixa, notificar, agora: agora() }, controle);
+        if (ligado) await lerCaixa({ db, usuario, abrirCaixa, notificar, agora: agora(), remetentes }, controle);
       };
       await comLimiteDeTempo(corpo, controle, limiteDaRodadaMs);
       if (ultimoErro) console.log('leitor do Gmail: recuperado');

@@ -26,7 +26,7 @@ const sessoes = await import('../server/sessoes.js' as string);
 const banco = await import('../server/emissorBanco.js' as string);
 const rotas = await import('../server/prorrogacoesRoutes.js' as string);
 
-const parcela = (nota: string, valor: number): Parcela => ({ nota, valor, vencimento: '2026-12-20', dias: 10, novaData: '2027-12-30' });
+const parcela = (nota: string, valor: number): Parcela => ({ nota, valor, vencimento: '2026-12-20', dias: 10, novaData: '2026-12-30' });
 const dadosBase = (parcelas: Parcela[] = [parcela('3001', 1234.5), parcela('3002', 99)]): Dados => ({
   data: '2026-12-15',
   unidade: 'Unidade Teste',
@@ -66,7 +66,7 @@ test('preenche as células e mantém o resto byte a byte', () => {
   assert.equal(celula(xml, 'D16'), '<c r="D16" s="20"><v>1234.5</v></c>');
   assert.equal(celula(xml, 'E16'), `<c r="E16" s="18"><v>${serial('2026-12-20')}</v></c>`);
   assert.equal(celula(xml, 'F16'), '<c r="F16" s="16"><v>10</v></c>');
-  assert.equal(celula(xml, 'G16'), `<c r="G16" s="15"><v>${serial('2027-12-30')}</v></c>`);
+  assert.equal(celula(xml, 'G16'), `<c r="G16" s="15"><v>${serial('2026-12-30')}</v></c>`);
   assert.match(celula(xml, 'C17'), />3002</);
   assert.equal(celula(xml, 'H16'), '<c r="H16" s="7"/>');
 });
@@ -83,7 +83,7 @@ test('remove caracteres inválidos em XML do cliente', () => {
   assert.match(celula(xml, 'C8'), />ABCDE</);
 });
 
-test('rejeita data inexistente, NaN, valor negativo, dias e divisão inválidos', () => {
+test('rejeita data inexistente, NaN, valor negativo, dias, nova data que não confere e divisão inválidos', () => {
   const com = (extra: Partial<Parcela>) => dadosBase([{ ...parcela('1', 1), ...extra }]);
   const casos: Dados[] = [
     { ...dadosBase(), data: '2026-02-31' },
@@ -92,6 +92,7 @@ test('rejeita data inexistente, NaN, valor negativo, dias e divisão inválidos'
     com({ valor: -1 }),
     com({ dias: 0 }),
     com({ dias: 1.5 }),
+    com({ novaData: '2026-12-31' }),
     { ...dadosBase(), divisao: 0 },
     { ...dadosBase(), divisao: 2.5 },
   ];

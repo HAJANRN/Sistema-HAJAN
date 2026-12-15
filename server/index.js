@@ -18,6 +18,7 @@ import {
   GMAIL_USUARIO,
   GMAIL_SENHA_APP,
   GMAIL_INTERVALO_MS,
+  GMAIL_REMETENTES,
 } from './config.js';
 import { problemaDaSenha } from './politicaSenha.js';
 import { renovarAposTroca } from './sessoes.js';
@@ -905,6 +906,7 @@ function iniciarLeitorGmail() {
     abrirCaixa: configurado ? () => abrirCaixaImap({ usuario: GMAIL_USUARIO, senha: GMAIL_SENHA_APP }) : undefined,
     notificar: notificadorDoBanco(bancoNotificacoes()),
     intervaloMs: GMAIL_INTERVALO_MS,
+    remetentes: GMAIL_REMETENTES,
   });
   definirLeitor(leitor);
   leitor.iniciar();

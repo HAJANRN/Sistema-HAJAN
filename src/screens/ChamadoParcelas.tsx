@@ -31,6 +31,7 @@ interface Props {
 export function ChamadoParcelas({ nota, linhas, dias, onMudar }: Props) {
   const mudar = (indice: number, campo: keyof LinhaParcela, valor: string) =>
     onMudar(linhas.map((l, i) => (i === indice ? { ...l, [campo]: valor } : l)));
+  const novaData = (vencimento: string) => (vencimento && dias > 0 ? dataBr(somarDias(vencimento, dias)) : '') || '—';
   return (
     <fieldset className="chamado-parcelas">
       <legend>Nota {nota}</legend>
@@ -38,13 +39,13 @@ export function ChamadoParcelas({ nota, linhas, dias, onMudar }: Props) {
         <div key={i} className="chamado-parcela">
           <label>
             <span>Valor</span>
-            <input type="number" min={0} step="0.01" value={linha.valor} onChange={(e) => mudar(i, 'valor', e.target.value)} />
+            <input type="number" min={0} step="0.01" aria-label={`Valor da parcela ${i + 1} da nota ${nota}`} value={linha.valor} onChange={(e) => mudar(i, 'valor', e.target.value)} />
           </label>
           <label>
             <span>Vencimento</span>
-            <input type="date" value={linha.vencimento} onChange={(e) => mudar(i, 'vencimento', e.target.value)} />
+            <input type="date" aria-label={`Vencimento da parcela ${i + 1} da nota ${nota}`} value={linha.vencimento} onChange={(e) => mudar(i, 'vencimento', e.target.value)} />
           </label>
-          <span className="hint">Nova data: {linha.vencimento && dias > 0 ? dataBr(somarDias(linha.vencimento, dias)) : '—'}</span>
+          <span className="hint">Nova data: {novaData(linha.vencimento)}</span>
         </div>
       ))}
     </fieldset>

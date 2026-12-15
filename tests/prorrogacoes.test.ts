@@ -83,10 +83,27 @@ test('devendoLembrete só traz aguardando com 2 dias ou mais e sem aviso anotado
 test('abertas não traz respondidas nem canceladas, mais antiga primeiro', () => {
   const db = novoBanco();
   const a = registrarProrrogacao(db, base, new Date('2026-04-01T00:00:00Z'));
-  const b = registrarProrrogacao(db, base, new Date('2026-03-01T00:00:00Z'));
-  const c = registrarProrrogacao(db, base);
-  const d = registrarProrrogacao(db, base);
+  const b = registrarProrrogacao(db, { ...base, notas: ['2001'] }, new Date('2026-03-01T00:00:00Z'));
+  const c = registrarProrrogacao(db, { ...base, notas: ['2002'] });
+  const d = registrarProrrogacao(db, { ...base, notas: ['2003'] });
   marcarRespondida(db, c.id, { origem: 'manual' });
   cancelarProrrogacao(db, d.id);
   assert.deepEqual(abertas(db).map((item) => item.id), [b.id, a.id]);
+});
+
+test('registrar duas vezes o mesmo pedido aguardando devolve o mesmo registro', () => {
+  const db = novoBanco();
+  const primeira = registrarProrrogacao(db, base);
+  const repetida = registrarProrrogacao(db, { ...base, notas: ['1002', '1001', '1001'] });
+  assert.equal(repetida.id, primeira.id);
+  assert.equal(listarDoPedido(db, { tipo: 'CHQ', numero: '9001', rota: 'ROTA TESTE' }).length, 1);
+});
+
+test('outra etapa, outras notas ou registro já respondido geram um novo', () => {
+  const db = novoBanco();
+  const primeira = registrarProrrogacao(db, base);
+  assert.notEqual(registrarProrrogacao(db, { ...base, etapa: 'chamado' }).id, primeira.id);
+  assert.notEqual(registrarProrrogacao(db, { ...base, notas: ['1001'] }).id, primeira.id);
+  marcarRespondida(db, primeira.id, { origem: 'manual' });
+  assert.notEqual(registrarProrrogacao(db, base).id, primeira.id);
 });
