@@ -10,6 +10,7 @@ import {
   KeyRound,
   LayoutDashboard,
   LogOut,
+  MonitorX,
   PanelLeftClose,
   PanelLeftOpen,
   ShoppingCart,
@@ -129,14 +130,16 @@ export default function App() {
     papel: Papel;
     senhaDefinida: boolean;
     acesso: 'senha' | 'firebase';
+    trocarSenha: boolean;
     erro: string | null;
-  }>({ carregada: false, autenticada: false, papel: 'operacao', senhaDefinida: false, acesso: 'senha', erro: null });
+  }>({ carregada: false, autenticada: false, papel: 'operacao', senhaDefinida: false, acesso: 'senha', trocarSenha: false, erro: null });
   /** Tela guardada que a equipe não abre cai em Cargas. */
   const rota = primeiraTela(sessao.papel, rotaPedida);
   const menu = MENU.map((grupo) => ({ ...grupo, itens: grupo.itens.filter((item) => podeAbrir(sessao.papel, item.rota)) })).filter(
     (grupo) => grupo.itens.length > 0,
   );
   const [erroSaida, setErroSaida] = useState<string | null>(null);
+  const [avisoSessoes, setAvisoSessoes] = useState<string | null>(null);
   const sync = useSyncExternalStore(subscribeSync, syncSnapshot);
 
   const verificarSessao = useCallback(async () => {
@@ -149,6 +152,7 @@ export default function App() {
         papel: resultado.role,
         senhaDefinida: resultado.senhaDefinida,
         acesso: resultado.acesso === 'firebase' ? 'firebase' : 'senha',
+        trocarSenha: resultado.trocarSenha === true,
         erro: null,
       });
     } catch (cause) {
@@ -165,8 +169,8 @@ export default function App() {
   }, [verificarSessao]);
 
   useEffect(() => {
-    if (sessao.autenticada) initSync();
-  }, [sessao.autenticada]);
+    if (sessao.autenticada && !sessao.trocarSenha) initSync();
+  }, [sessao.autenticada, sessao.trocarSenha]);
 
   useEffect(() => {
     localStorage.setItem(ROTA_KEY, rota);
@@ -200,9 +204,22 @@ export default function App() {
     setErroSaida(null);
     try {
       await sair();
-      setSessao((atual) => ({ ...atual, autenticada: false, papel: 'operacao' }));
+      setSessao((atual) => ({ ...atual, autenticada: false, papel: 'operacao', trocarSenha: false }));
     } catch (cause) {
       setErroSaida(cause instanceof Error ? cause.message : 'Não foi possível encerrar a sessão.');
+    }
+  };
+
+  const encerrarOutros = async () => {
+    setErroSaida(null);
+    setAvisoSessoes(null);
+    try {
+      const { encerradas } = await api.encerrarOutrasSessoes();
+      setAvisoSessoes(
+        encerradas === 0 ? 'Nenhuma outra sessão estava aberta.' : `${encerradas} outra(s) sessão(ões) encerrada(s).`,
+      );
+    } catch (cause) {
+      setErroSaida(cause instanceof Error ? cause.message : 'Não foi possível encerrar as outras sessões.');
     }
   };
 
@@ -247,6 +264,10 @@ export default function App() {
         onRetry={() => void verificarSessao()}
       />
     );
+  }
+
+  if (sessao.trocarSenha) {
+    return <TrocarSenha obrigatoria onFechar={() => void verificarSessao()} onSair={() => void sairDoSistema()} />;
   }
 
   return (
@@ -336,6 +357,17 @@ export default function App() {
               <span className="side-label">Trocar senha</span>
             </button>
           )}
+          {sessao.acesso === 'senha' && (
+            <button
+              type="button"
+              className="btn ghost"
+              data-dica={menuRecolhido ? 'Sair dos outros aparelhos' : undefined}
+              onClick={() => void encerrarOutros()}
+            >
+              <MonitorX size={15} aria-hidden="true" />
+              <span className="side-label">Sair dos outros aparelhos</span>
+            </button>
+          )}
           <button
             type="button"
             className="btn ghost"
@@ -363,6 +395,11 @@ export default function App() {
           />
         </header>
 
+        {avisoSessoes && !erroSaida && (
+          <p className="hint" role="status">
+            {avisoSessoes}
+          </p>
+        )}
         {erroSaida && (
           <p className="session-error" role="alert">
             {erroSaida}
