@@ -697,7 +697,7 @@ export const api = {
     }),
   emissorJbsRelatorio: (arquivo: File) => requestPdf<RelatorioJbs>('/api/emissor/jbs/relatorio', arquivo),
   emissorJbsInstrucao: (arquivo: File) =>
-    requestPdf<{ encontrado: boolean; montadas: InstrucaoMontadaJbs[] }>('/api/emissor/jbs/instrucao', arquivo),
+    requestPdf<{ encontrado: boolean; montadas: InstrucaoMontadaJbs[]; avisos: string[] }>('/api/emissor/jbs/instrucao', arquivo),
   emissorJbsInstrucoes: () => request<ListaInstrucoesJbs>('/api/emissor/jbs/instrucoes'),
   emissorJbsSolicitacaoPdf: async (data: string, grupos: InstrucaoRelatorioJbs[]): Promise<void> => {
     const resposta = await fetch('/api/emissor/jbs/solicitacao', {

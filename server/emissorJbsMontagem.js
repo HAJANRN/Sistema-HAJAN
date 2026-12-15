@@ -25,6 +25,55 @@ export function categoriaPermitidaCaixaria(categoria) {
   return categorias.length > 0 && categorias.every((item) => CATEGORIAS_CAIXARIA.includes(item));
 }
 
+export function inferirProdutoJbs(item, categoriaConhecida = '') {
+  const codigo = String(item.codigo ?? '').trim();
+  if (!codigo) return { produto: null, motivo: 'código não identificável' };
+
+  const descricao = String(item.descricao ?? '').trim();
+  const descricaoBusca = normalizarBusca(descricao);
+  const categoriasConhecidas = String(categoriaConhecida)
+    .split('-')
+    .map((categoria) => categoria.trim().toUpperCase())
+    .filter(Boolean);
+  const categoria =
+    /jerked beef|charque/.test(descricaoBusca)
+      ? 'CHQ'
+      : /\bspg\b/.test(descricaoBusca)
+        ? 'SPG'
+        : categoriasConhecidas.length === 1 && categoriaPermitidaCaixaria(categoriasConhecidas[0])
+          ? categoriasConhecidas[0]
+          : '';
+  if (!categoria) return { produto: null, motivo: 'categoria não identificável' };
+
+  const unidadeJbs = String(item.un ?? '').trim().toUpperCase();
+  const unidade = Object.hasOwn(UNIDADES_JBS, unidadeJbs) ? UNIDADES_JBS[unidadeJbs] : '';
+  if (!unidade) return { produto: null, motivo: `unidade ${unidadeJbs || 'vazia'} não identificável` };
+
+  let peso = unidade === 'kg' ? 1 : null;
+  const embalagem = /(\d+)\s*[x×]\s*(\d+(?:[.,]\d+)?)\s*(kg|g)\b/i.exec(descricao);
+  if (peso === null && embalagem) {
+    const quantidade = Number(embalagem[1]);
+    const conteudo = Number(embalagem[2].replace(',', '.'));
+    peso = quantidade * conteudo * (embalagem[3].toLowerCase() === 'g' ? 0.001 : 1);
+  }
+  if (!peso || !Number.isFinite(peso) || peso > 10000) {
+    return { produto: null, motivo: 'peso por unidade não identificável ou fora do limite' };
+  }
+
+  return {
+    produto: {
+      codigo,
+      descricao,
+      categoria,
+      unidade,
+      peso_padrao: peso,
+      ...(categoria === 'CHQ' ? { estado_fisico: 'CHARQUE' } : {}),
+      ...(/friboi/.test(descricaoBusca) ? { linha_marca: 'FRIBOI' } : {}),
+    },
+    motivo: '',
+  };
+}
+
 /** Como o normalizar_busca do Python: sem acento, espaços simples, minúsculo. */
 export function normalizarBusca(valor) {
   return String(valor ?? '')

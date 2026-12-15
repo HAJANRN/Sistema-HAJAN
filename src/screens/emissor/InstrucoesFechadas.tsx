@@ -112,6 +112,7 @@ interface Enviada {
   arquivo: string;
   montado: InstrucaoMontadaJbs | null;
   erro?: string;
+  avisos?: string[];
 }
 
 const chaveEnviada = (e: Enviada) =>
@@ -169,9 +170,11 @@ export function Instrucoes({
       try {
         const resposta = await api.emissorJbsInstrucao(arquivo);
         if (resposta.montadas.length) {
-          for (const montado of resposta.montadas) lidas.push({ arquivo: arquivo.name, montado });
+          for (const montado of resposta.montadas) {
+            lidas.push({ arquivo: arquivo.name, montado, avisos: resposta.avisos });
+          }
         } else {
-          lidas.push({ arquivo: arquivo.name, montado: null });
+          lidas.push({ arquivo: arquivo.name, montado: null, avisos: resposta.avisos });
         }
       } catch (cause) {
         lidas.push({
@@ -340,7 +343,9 @@ export function Instrucoes({
       ))}
 
       <p className="hint">
-        Monta o pedido pela Escala. Pedidos de outros representantes entram como ESC, só com o peso bruto.
+        Monta o pedido pela Escala. Pedidos de outros representantes entram como ESC, só com o peso bruto. Produtos
+        ausentes são cadastrados automaticamente quando categoria e peso forem inferíveis; nos casos ambíguos, a
+        instrução não será montada e será exibido um aviso.
       </p>
       <CampoPdf
         rotulo="Escolher PDF(s) de instrução fechada"
@@ -365,7 +370,7 @@ export function Instrucoes({
       />
 
       {enviadas.map((enviada) => {
-        const { arquivo, montado, erro } = enviada;
+        const { arquivo, montado, erro, avisos } = enviada;
         return (
         <section
           key={chaveEnviada(enviada)}
@@ -373,9 +378,16 @@ export function Instrucoes({
           className="jbs-instrucao"
         >
           {!montado ? (
-            <p className="alert">{erro ? `${arquivo}: ${erro}` : `${arquivo}: não encontrei instrução JBS neste PDF.`}</p>
+            erro ? (
+              <p className="alert">{`${arquivo}: ${erro}`}</p>
+            ) : avisos?.length ? (
+              <Avisos avisos={avisos} />
+            ) : (
+              <p className="alert">{`${arquivo}: não encontrei instrução JBS neste PDF.`}</p>
+            )
           ) : (
             <>
+              <Avisos avisos={avisos ?? []} />
               <header className="jbs-instrucao-topo">
                 <strong>
                   Instrução {montado.instrucao} · Inst. Filial {montado.instFilial} · {montado.sigla}

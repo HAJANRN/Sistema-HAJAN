@@ -13,6 +13,7 @@ import {
   clienteEscDoRepresentante,
   emitidoDoPayload,
   entregaDePedidoJbs,
+  inferirProdutoJbs,
   instrucoesDoPdf,
   instrucoesDoRelatorio,
   montarPedidoInstrucao,
@@ -253,6 +254,50 @@ test('automação da caixaria inclui CHQ, CXS e SPG, e ignora PÇS', () => {
 
   assert.equal(categoriaPermitidaCaixaria('CXS-PÇS'), false);
   assert.equal(serieDoPedido('CHQ'), 'CXS', 'CHQ mantém a faixa numérica de caixaria');
+});
+
+test('infere cadastro automático de Jerked Beef e avisa quando categoria ou peso são ambíguos', () => {
+  const inferencia = inferirProdutoJbs({
+    codigo: '370492',
+    descricao: 'JERKED BEEF FRIBOI 20X500G',
+    un: 'CXS',
+  });
+  assert.deepEqual(inferencia.produto, {
+    codigo: '370492',
+    descricao: 'JERKED BEEF FRIBOI 20X500G',
+    categoria: 'CHQ',
+    unidade: 'cx',
+    peso_padrao: 10,
+    estado_fisico: 'CHARQUE',
+    linha_marca: 'FRIBOI',
+  });
+  const embalagemDeCincoQuilos = inferirProdutoJbs(
+    { codigo: '369786', descricao: 'JERKED BEEF 6 X 5 KG', un: 'CXS' },
+    'CHQ',
+  );
+  assert.equal(embalagemDeCincoQuilos.produto?.peso_padrao, 30);
+
+  const categoriaAmbigua = inferirProdutoJbs({
+    codigo: '123',
+    descricao: 'PRODUTO NOVO 20X500G',
+    un: 'CXS',
+  });
+  assert.equal(categoriaAmbigua.produto, null);
+  assert.match(categoriaAmbigua.motivo, /categoria/);
+
+  const categoriaForaDaCaixaria = inferirProdutoJbs(
+    { codigo: '125', descricao: 'PRODUTO 6X5KG', un: 'CXS' },
+    'PÇS',
+  );
+  assert.equal(categoriaForaDaCaixaria.produto, null);
+
+  const pesoAmbiguo = inferirProdutoJbs({
+    codigo: '124',
+    descricao: 'JERKED BEEF',
+    un: 'CXS',
+  });
+  assert.equal(pesoAmbiguo.produto, null);
+  assert.match(pesoAmbiguo.motivo, /peso/);
 });
 
 // ---------------------------------------------------------------------------

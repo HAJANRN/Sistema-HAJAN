@@ -14,13 +14,19 @@ import express from 'express';
 import XLSX from 'xlsx';
 import { ANOTACOES_CXS_DIR, CLONES_DIR, NUMERACAO_DIRS } from './config.js';
 import { gravar, ler, responderSemBanco } from './emissorBanco.js';
+import { bancoCadastros, criar as criarCadastroProduto } from './cadastros.js';
+import { conciliarCadastros } from './cadastroParaPedido.js';
 import {
   analisarRelatorio,
   categoriaPermitidaCaixaria,
+  categoriasPedidoJbs,
   emitidoDoPayload,
+  inferirProdutoJbs,
   montarPedidoInstrucao,
   montarTodasInstrucoes,
   proximoNumeroSerie,
+  produtoJbs,
+  REPRESENTANTE_HAJAN,
   serieDoPedido,
   statusPedidoHajan,
   mudancasDoPedido,
@@ -94,6 +100,122 @@ function cadastro() {
       .all()
       .map((u) => ({ ...u, rotulo: `${u.sigla} - ${u.nome}` })),
   };
+}
+
+function cadastrarProdutosAusentes(pedidos, escolha = null) {
+  const db = bancoCadastros();
+  let base = cadastro();
+  const cadastrados = [];
+  const pendentes = [];
+  const vistos = new Set();
+
+  for (const pedido of pedidos) {
+    if (pedido.representante_codigo !== REPRESENTANTE_HAJAN || ![3, 9].includes(pedido.operacao)) continue;
+    for (const carga of pedido.cargas ?? []) {
+      if (!(carga.instrucao || carga.inst_filial)) continue;
+      if (carga.unidade === 'MTZ') continue;
+      if (escolha && (carga.instrucao !== escolha.instrucao || carga.inst_filial !== escolha.instFilial)) continue;
+
+      for (const item of carga.itens ?? []) {
+        const codigo = String(item.codigo ?? '').trim();
+        if (!codigo) {
+          pendentes.push({
+            instrucao: carga.instrucao,
+            instFilial: carga.inst_filial,
+            codigo,
+            descricao: String(item.descricao ?? '').trim(),
+            motivo: 'código não identificável',
+          });
+          continue;
+        }
+        const chave = `${carga.instrucao}|${carga.inst_filial}|${codigo}|${item.un}`;
+        if (vistos.has(chave)) continue;
+        vistos.add(chave);
+        if (produtoJbs(base, codigo, item.un)) continue;
+
+        const existentes = db.prepare('SELECT ativo FROM cad_produtos WHERE codigo = ?').all(codigo);
+        if (existentes.length) {
+          if (existentes.length !== 1 || !existentes[0].ativo) {
+            pendentes.push({
+              instrucao: carga.instrucao,
+              instFilial: carga.inst_filial,
+              codigo,
+              descricao: String(item.descricao ?? '').trim(),
+              motivo: 'já existe cadastro inativo ou duplicado; revisar o cadastro',
+            });
+            continue;
+          }
+          conciliarCadastros(db);
+          base = cadastro();
+          if (produtoJbs(base, codigo, item.un)) continue;
+          pendentes.push({
+            instrucao: carga.instrucao,
+            instFilial: carga.inst_filial,
+            codigo,
+            descricao: String(item.descricao ?? '').trim(),
+            motivo: 'já existe cadastro, mas não está disponível para pedidos; revisar o cadastro',
+          });
+          continue;
+        }
+
+        const categorias = categoriasPedidoJbs(base, pedido, carga);
+        const inferencia = inferirProdutoJbs(item, categorias.size === 1 ? [...categorias][0] : '');
+        if (!inferencia.produto) {
+          pendentes.push({
+            instrucao: carga.instrucao,
+            instFilial: carga.inst_filial,
+            codigo,
+            descricao: String(item.descricao ?? '').trim(),
+            motivo: inferencia.motivo,
+          });
+          continue;
+        }
+
+        const produto = criarCadastroProduto('produtos', inferencia.produto, db);
+        base.produtos.push({
+          codigo: String(produto.codigo ?? '').trim(),
+          descricao: produto.descricao,
+          unidade: produto.unidade,
+          peso: Number(produto.peso_padrao) || 1,
+          categoria: produto.categoria,
+        });
+        cadastrados.push({
+          instrucao: carga.instrucao,
+          instFilial: carga.inst_filial,
+          codigo: String(produto.codigo ?? '').trim(),
+          descricao: produto.descricao,
+          categoria: produto.categoria,
+        });
+      }
+    }
+  }
+
+  return { cadastro: base, cadastrados, pendentes };
+}
+
+function avisosCadastroAutomatico(resultado, escolha = null) {
+  const selecionados = (itens) =>
+    itens.filter(
+      (item) => !escolha || (item.instrucao === escolha.instrucao && item.instFilial === escolha.instFilial),
+    );
+  const cadastrados = selecionados(resultado.cadastrados);
+  const pendentes = selecionados(resultado.pendentes);
+  const avisos = [];
+  if (cadastrados.length) {
+    avisos.push(
+      `Produtos cadastrados automaticamente: ${cadastrados
+        .map((item) => `${item.codigo} - ${item.descricao} (${item.categoria})`)
+        .join('; ')}.`,
+    );
+  }
+  if (pendentes.length) {
+    avisos.push(
+      `Não cadastrei automaticamente: ${pendentes
+        .map((item) => `${item.codigo || 'sem código'} - ${item.descricao} (${item.motivo})`)
+        .join('; ')}.`,
+    );
+  }
+  return avisos;
 }
 
 const lerJson = (texto) => {
@@ -448,11 +570,12 @@ router.post('/jbs/relatorio', corpoPdf, async (req, res) => {
       console.error('falha ao ler o PDF de pedidos JBS:', erro);
       pedidos = [];
     }
-    const base = cadastro();
+    const automatico = cadastrarProdutosAusentes(pedidos);
+    const base = automatico.cadastro;
     const emitidos = await emitidosParaSituacao();
     const analise = analisarRelatorio(base, pedidos, emitidos);
     let salvas = 0;
-    const avisos = [];
+    const avisos = avisosCadastroAutomatico(automatico);
     try {
       // 1ª etapa: a lista de instruções fica guardada para a 2ª etapa.
       salvas = salvarInstrucoes(analise.instrucoes);
@@ -580,7 +703,13 @@ router.get('/jbs/instrucao-recebida/:driveId', async (req, res) => {
       } catch (erro) {
         console.error('falha ao ler o PDF de instrução recebido:', erro);
       }
-      montado = montarPedidoInstrucao(cadastro(), pedidos, escolha);
+      const automatico = cadastrarProdutosAusentes(pedidos, escolha);
+      const avisos = avisosCadastroAutomatico(automatico, escolha);
+      if (automatico.pendentes.some((item) => item.instrucao === escolha.instrucao && item.instFilial === escolha.instFilial)) {
+        throw erro400(avisos.join(' '));
+      }
+      montado = montarPedidoInstrucao(automatico.cadastro, pedidos, escolha);
+      if (montado) montado.avisos.push(...avisos);
     }
     if (!montado) return res.status(404).json({ error: 'PDF recebido não encontrado' });
     res.json(await completarMontado(montado));
@@ -623,10 +752,25 @@ router.post('/jbs/instrucao', corpoPdf, async (req, res) => {
       console.error('falha ao ler o PDF de instrução JBS:', erro);
       pedidos = [];
     }
-    const montadas = montarTodasInstrucoes(cadastro(), pedidos);
+    const automatico = cadastrarProdutosAusentes(pedidos);
+    const montadas = montarTodasInstrucoes(automatico.cadastro, pedidos);
     const completas = [];
-    for (const montado of montadas) completas.push(await completarMontado(montado));
-    res.json({ encontrado: completas.length > 0, montadas: completas });
+    const avisos = avisosCadastroAutomatico(automatico);
+    for (const montado of montadas) {
+      const pendentes = automatico.pendentes.filter(
+        (item) => item.instrucao === montado.instrucao && item.instFilial === montado.instFilial,
+      );
+      if (pendentes.length) {
+        avisos.push(`Instrução ${montado.instrucao} (${montado.instFilial}) não montada: há produto sem cadastro inferível.`);
+        continue;
+      }
+      if (!categoriaPermitidaCaixaria(montado.categoria)) {
+        avisos.push(`Instrução ${montado.instrucao} (${montado.instFilial}) ignorada: categoria ${montado.categoria} fora da automação de caixaria.`);
+        continue;
+      }
+      completas.push(await completarMontado(montado));
+    }
+    res.json({ encontrado: completas.length > 0, montadas: completas, avisos });
   } catch (erro) {
     responderErro(res, erro, 'não consegui ler o PDF da instrução JBS');
   }
