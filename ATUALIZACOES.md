@@ -2,6 +2,29 @@
 
 Registro das alterações do sistema, uma entrada por atualização publicada. Entradas mais recentes no topo.
 
+## 2026-12-15 — Segurança: segunda fase
+
+**Tipo:** segurança
+
+- Quem deixa o sistema fechado ou minimizado por 2 horas sai sozinho e precisa entrar de novo. Uma tela deixada aberta que continua atualizando sozinha conta como em uso: a sessão dela não expira. A detecção de inatividade real (ninguém mexendo na tela) fica para uma fase futura.
+- As sessões agora ficam guardadas no servidor, não mais só no navegador. Isso permite encerrá-las quando for preciso.
+- Novo botão "Sair dos outros aparelhos": a pessoa encerra as outras sessões abertas da própria conta e mantém a atual.
+- A administração pode encerrar as sessões de uma conta pela tela de Usuários, com o botão "Encerrar sessões".
+- Desativar uma conta ou redefinir a senha dela encerra as sessões abertas na mesma hora.
+- Quem entra com uma senha fraca (de antes da regra de 10 caracteres) vê só a tela "Sua senha é fraca. Crie uma nova para continuar." e precisa trocar a senha antes de usar o sistema. Isso vale para as contas das equipes e também para o login do escritório.
+- Depois desta atualização todos entram de novo uma única vez, porque as sessões antigas deixam de valer.
+- Novo ajuste opcional `FRIBOI_SESSAO_OCIOSA_HORAS`: tempo, em horas, sem uso até a sessão expirar. Use um número simples (por exemplo `2` ou `0.5`). O padrão é 2; valor inválido é ignorado, com um aviso no registro do servidor.
+- Se alguém ficar sem conseguir entrar, no banco do sistema: `DELETE FROM sessoes;` (encerra todas as sessões) e `DELETE FROM tentativas_login;` (libera os bloqueios de login).
+
+## 2026-12-15 — Segurança: primeira fase
+
+**Tipo:** segurança
+
+- O Registro de atividade passa a mostrar o endereço (IP) real de quem acessa, e não mais o do servidor intermediário.
+- O bloqueio de tentativas de login erradas agora é gravado no banco: reiniciar o sistema não libera quem estava bloqueado, e quem erra a senha cinco vezes espera 15 minutos.
+- Senhas novas precisam ter no mínimo 10 caracteres. As senhas antigas continuam valendo; a exigência vale quando a pessoa trocar ou criar uma senha. As telas de senha avisam o mínimo.
+- O sistema passa a enviar cabeçalhos de segurança aos navegadores (proteção contra abrir o sistema dentro de outro site, conexão sempre segura quando está na internet, entre outros). Nesta fase só há observação: nada fica bloqueado e nenhuma tela muda.
+
 ## 2026-12-10 — Sugestões de carga passam para a guia Vendas
 
 **Tipo:** ajuste

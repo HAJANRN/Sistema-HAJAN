@@ -80,7 +80,7 @@ before(async () => {
     const criada = await chamar(
       'POST',
       '/api/usuarios',
-      { usuario, nome: usuario, papel: usuario === 'lucas.log' ? 'logistica' : 'vendas', senha: 'senha123' },
+      { usuario, nome: usuario, papel: usuario === 'lucas.log' ? 'logistica' : 'vendas', senha: 'Senha-Forte-123' },
       admin,
     );
     assert.equal(criada.status, 201);
@@ -107,7 +107,7 @@ const umPedido = async () => {
 };
 
 test('o histórico do pedido registra quem alterou, não o login mestre', async () => {
-  const { cookie } = await entrar('vera.vendas', 'senha123');
+  const { cookie } = await entrar('vera.vendas', 'Senha-Forte-123');
   const pedido = await umPedido();
 
   const resposta = await chamar('PATCH', `/api/orders/${pedido.id}`, { plates: 'ABC1D23' }, cookie);
@@ -119,8 +119,8 @@ test('o histórico do pedido registra quem alterou, não o login mestre', async 
 test('senha errada de uma pessoa não bloqueia o login das outras', async () => {
   for (let i = 0; i < 5; i += 1) assert.equal((await entrar('lucas.log', 'errada')).status, 403);
 
-  assert.equal((await entrar('lucas.log', 'senha123')).status, 429);
-  assert.equal((await entrar('vera.vendas', 'senha123')).status, 200);
+  assert.equal((await entrar('lucas.log', 'Senha-Forte-123')).status, 429);
+  assert.equal((await entrar('vera.vendas', 'Senha-Forte-123')).status, 200);
 });
 
 test('anexo que não dá para ler responde erro sem derrubar o servidor', async () => {

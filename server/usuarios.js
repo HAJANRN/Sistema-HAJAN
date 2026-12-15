@@ -1,12 +1,12 @@
 import { randomBytes, scryptSync, timingSafeEqual } from 'node:crypto';
 import { ehEquipe } from './equipes.js';
+import { problemaDaSenha } from './politicaSenha.js';
 
 /**
  * Contas das equipes, guardadas no banco do sistema (só o hash da senha). O login mestre
  * (FRIBOI_USUARIO + senha do escritório) continua fora daqui e entra como Administração.
  */
 const USUARIO_VALIDO = /^[a-z0-9._-]{3,40}$/;
-const SENHA_MIN = 6;
 
 const erro400 = (mensagem) => Object.assign(new Error(mensagem), { status: 400 });
 
@@ -27,9 +27,10 @@ export function prepararUsuarios(db) {
   return db;
 }
 
-function hashSenha(senha) {
+function hashSenha(senha, usuario) {
   const texto = String(senha ?? '');
-  if (texto.length < SENHA_MIN) throw erro400(`a senha precisa ter pelo menos ${SENHA_MIN} caracteres`);
+  const problema = problemaDaSenha(texto, usuario);
+  if (problema) throw erro400(problema);
   const salt = randomBytes(16);
   return `scrypt$${salt.toString('hex')}$${scryptSync(texto, salt, 64).toString('hex')}`;
 }
@@ -87,7 +88,7 @@ export function criarUsuario(db, dados, { reservado } = {}) {
     .prepare(
       'INSERT INTO usuarios (usuario, nome, papel, senha_hash, ativo, criado_em, atualizado_em) VALUES (?, ?, ?, ?, 1, ?, ?)',
     )
-    .run(usuario, nome, papel, hashSenha(dados?.senha), agora, agora);
+    .run(usuario, nome, papel, hashSenha(dados?.senha, usuario), agora, agora);
   return publico(porId(db, lastInsertRowid));
 }
 
@@ -104,7 +105,7 @@ export function atualizarUsuario(db, id, dados, quem = null) {
   const nome = dados?.nome !== undefined ? conferirNome(dados.nome) : atual.nome;
   const papel = dados?.papel !== undefined ? conferirPapel(dados.papel) : atual.papel;
   const ativo = dados?.ativo !== undefined ? (dados.ativo ? 1 : 0) : atual.ativo;
-  const senhaHash = dados?.senha ? hashSenha(dados.senha) : atual.senha_hash;
+  const senhaHash = dados?.senha ? hashSenha(dados.senha, atual.usuario) : atual.senha_hash;
   // Senha nova derruba as sessões abertas com a antiga.
   const sessao = Number(atual.sessao) + (dados?.senha ? 1 : 0);
   db.prepare(
@@ -121,11 +122,11 @@ export function autenticarUsuario(db, usuario, senha) {
     : null;
 }
 
-/** Conferido a cada requisição: conta desativada, trocada de equipe ou com senha nova vale na hora. */
-export function buscarAtivo(db, id, sessao) {
+/** Conferido a cada requisição: conta desativada ou trocada de equipe vale na hora; a versão da senha só se `sessao` vier. */
+export function buscarAtivo(db, id, sessao = null) {
   const linha = porId(db, id);
   if (!linha || !linha.ativo || !ehEquipe(linha.papel)) return null;
-  if (Number(sessao) !== Number(linha.sessao)) return null;
+  if (sessao !== null && Number(sessao) !== Number(linha.sessao)) return null;
   return { id: Number(linha.id), papel: linha.papel };
 }
 

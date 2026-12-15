@@ -1,6 +1,7 @@
 import type { Sugestoes } from './cargas/textoSugestao';
 import type { ProdutosDisponiveis, RespostaEstoque } from './vendas/estoque';
 import type { VendaForm } from './vendas/venda';
+import { avisarSessao, caminhoDaResposta, deveAvisarSessao } from './sessaoEvento.ts';
 import type { Anomalia, Etapa } from './anomalias/regras';
 import type {
   AnomalySaveResult,
@@ -258,6 +259,7 @@ async function lerResposta<T>(response: Response): Promise<T> {
   if (!ehJson(response)) throw new Error(SEM_SERVIDOR);
   if (!response.ok) {
     const body = await response.json().catch(() => null);
+    if (deveAvisarSessao(response.status, body?.codigo, caminhoDaResposta(response))) avisarSessao();
     throw new Error(body?.error ?? `falha na comunicação (${response.status})`);
   }
   return (await response.json()) as T;
@@ -504,7 +506,7 @@ export const api = {
     ),
   status: () => request<ImportStatus>('/api/status'),
   session: () =>
-    request<{ role: Papel; senhaDefinida: boolean; acesso?: 'senha' | 'firebase'; revision: number }>(
+    request<{ role: Papel; senhaDefinida: boolean; acesso?: 'senha' | 'firebase'; revision: number; trocarSenha?: boolean }>(
       '/api/sessao',
     ),
   entrarFirebase: (idToken: string) =>
@@ -513,7 +515,7 @@ export const api = {
       body: JSON.stringify({ idToken }),
     }),
   entrar: (usuario: string, senha: string) =>
-    request<{ role: Papel }>('/api/entrada', {
+    request<{ role: Papel; trocarSenha?: boolean }>('/api/entrada', {
       method: 'POST',
       body: JSON.stringify({ usuario, senha }),
     }),
@@ -660,6 +662,9 @@ export const api = {
   },
   trocarMinhaSenha: (atual: string, nova: string) =>
     request<{ ok: boolean }>('/api/minha-senha', { method: 'POST', body: JSON.stringify({ atual, nova }) }),
+  encerrarOutrasSessoes: () => request<{ encerradas: number }>('/api/sessoes/encerrar-outras', { method: 'POST' }),
+  encerrarSessoesDe: (id: number) =>
+    request<{ encerradas: number }>(`/api/usuarios/${id}/encerrar-sessoes`, { method: 'POST' }),
   usuarioAtualizar: (id: number, dados: Partial<{ nome: string; senha: string; papel: Equipe; ativo: boolean }>) =>
     request<UsuarioEquipe>(`/api/usuarios/${id}`, { method: 'PATCH', body: JSON.stringify(dados) }),
   emailCarro: () => request<DestinatariosEmail>('/api/emissor/email-carro'),

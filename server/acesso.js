@@ -4,6 +4,7 @@ import path from 'node:path';
 import {
   ADMIN_HORAS,
   AUTH_MODO,
+  PROXY_CONFIAVEL,
   SENHA_AMBIENTE,
   TUNEL_TAILSCALE,
   SENHA_ARQUIVO,
@@ -12,6 +13,8 @@ import {
   VISITA_TOKEN,
 } from './config.js';
 import { ehEquipe } from './equipes.js';
+import { problemaDaSenha } from './politicaSenha.js';
+import { criarArmazemEmMemoria } from './tentativasLogin.js';
 
 export const COOKIE_ACESSO = 'expedicao_acesso';
 export const COOKIE_ADMIN = 'expedicao_admin';
@@ -31,17 +34,26 @@ const iguais = (a, b) => {
   return x.length === y.length && timingSafeEqual(x, y);
 };
 
+const ATRIBUTOS_COOKIE = `HttpOnly; SameSite=Lax${PROXY_CONFIAVEL ? '; Secure' : ''}`;
+
 const cookie = (nome, prefixo, segundos) => {
   const conteudo = `${prefixo}.${Date.now() + segundos * 1000}`;
-  return `${nome}=${conteudo}.${assinar(conteudo)}; Path=/; Max-Age=${segundos}; HttpOnly; SameSite=Lax`;
+  return `${nome}=${conteudo}.${assinar(conteudo)}; Path=/; Max-Age=${segundos}; ${ATRIBUTOS_COOKIE}`;
 };
 
+/** IP do visitante: o real atrás do proxy confiável; senão o do socket. (O túnel Tailscale não usa isto.) */
+export const ipDoCliente = (req) => req.ip ?? req.socket?.remoteAddress ?? 'desconhecido';
+
+/** Atrás do proxy da nuvem, confia em um salto (o IP vem do cabeçalho dele); senão não mexe na configuração. */
+export function configurarProxy(app, confiavel) {
+  if (confiavel) app.set('trust proxy', 1);
+}
+
 export const headerCookieAcesso = () => cookie(COOKIE_ACESSO, 'acesso', VISITA_DIAS * 86_400);
-export const headerCookieAdmin = () => cookie(COOKIE_ADMIN, 'admin', ADMIN_HORAS * 3600);
 export const headerCookieSair = () =>
   modoFirebase()
-    ? `${COOKIE_SESSAO}=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax`
-    : `${COOKIE_ADMIN}=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax`;
+    ? `${COOKIE_SESSAO}=; Path=/; Max-Age=0; ${ATRIBUTOS_COOKIE}`
+    : `${COOKIE_ADMIN}=; Path=/; Max-Age=0; ${ATRIBUTOS_COOKIE}`;
 /** Cookie da sessão do modo Firebase, com o papel conferido no token; dura o mesmo que o de admin. */
 export const headerCookieSessao = (papelConferido, uid) =>
   cookie(
@@ -50,14 +62,23 @@ export const headerCookieSessao = (papelConferido, uid) =>
     ADMIN_HORAS * 3600,
   );
 
-/** Conta das equipes: o cookie guarda só o id; equipe e situação vêm do banco a cada requisição. */
-export const headerCookieUsuario = (id, sessao = 1) =>
-  cookie(COOKIE_ADMIN, `u-${Number(id)}-${Number(sessao)}`, ADMIN_HORAS * 3600);
+/**
+ * Cookie do login LOCAL (usuário e senha deste servidor): guarda só o id; quem vale (e para quem) é o
+ * armazém no servidor. Não confundir com `headerCookieSessao`, o cookie do modo Firebase, que leva o
+ * papel já conferido no token.
+ */
+export const headerCookieSessaoLocal = (id) => cookie(COOKIE_ADMIN, `s-${id}`, ADMIN_HORAS * 3600);
 
 let resolverUsuario = () => null;
-/** O servidor liga aqui a busca da conta ativa ({ id, papel } ou null). */
+/** O servidor liga aqui a busca da conta ativa pelo id ({ id, papel } ou null). */
 export function definirResolvedorUsuario(funcao) {
   resolverUsuario = funcao;
+}
+
+let obterArmazem = () => null;
+/** O servidor liga aqui, de forma preguiçosa, o armazém de sessões (exceção ou null = sem sessões). */
+export function definirArmazemDeSessoes(obter) {
+  obterArmazem = obter;
 }
 
 /** Cabeça do cookie assinado e dentro do prazo, ou null. */
@@ -78,13 +99,26 @@ function lerCookie(req, nome) {
 
 const temCookieValido = (req, nome, prefixo) => lerCookie(req, nome) === prefixo;
 
-/** Id da conta da equipe logada; null para o login mestre ou sem sessão. */
-const contaDoCookie = (req) => /^u-(\d+)-(\d+)$/.exec(lerCookie(req, COOKIE_ADMIN) ?? '');
+const FORMATO_DA_SESSAO = /^s-([A-Za-z0-9_-]{43})$/;
 
-export function usuarioDaSessao(req) {
-  const achado = contaDoCookie(req);
-  return achado ? Number(achado[1]) : null;
+/** Sessão local da requisição ({ id, usuarioId, trocarSenha }) ou null; falha do armazém = sem sessão. */
+export function sessaoDaRequisicao(req) {
+  if (modoFirebase()) return null;
+  const achado = FORMATO_DA_SESSAO.exec(lerCookie(req, COOKIE_ADMIN) ?? '');
+  if (!achado) return null;
+  try {
+    return obterArmazem()?.ler(achado[1]) ?? null;
+  } catch (erro) {
+    console.error(`sessões: falha ao ler a sessão: ${erro?.message}`);
+    return null;
+  }
 }
+
+/** Rotas da API que uma sessão marcada para trocar a senha ainda pode usar. */
+export const ROTAS_COM_TROCA_PENDENTE = new Set(['/sessao', '/minha-senha', '/saida', '/health']);
+
+/** Id da conta da equipe logada; null para o login mestre ou sem sessão. */
+export const usuarioDaSessao = (req) => sessaoDaRequisicao(req)?.usuarioId ?? null;
 
 export function identidadeFirebaseDaSessao(req) {
   if (!modoFirebase()) return null;
@@ -96,9 +130,10 @@ export function identidadeFirebaseDaSessao(req) {
 }
 
 function papelDaConta(req) {
-  if (temCookieValido(req, COOKIE_ADMIN, 'admin')) return 'administracao';
-  const achado = contaDoCookie(req);
-  const conta = achado ? resolverUsuario(Number(achado[1]), Number(achado[2])) : null;
+  const sessao = sessaoDaRequisicao(req);
+  if (!sessao) return 'operacao';
+  if (sessao.usuarioId === null) return 'administracao';
+  const conta = resolverUsuario(sessao.usuarioId);
   return conta && ehEquipe(conta.papel) ? conta.papel : 'operacao';
 }
 
@@ -142,7 +177,8 @@ export function conferirCredenciais(usuario, senha) {
 
 export function definirSenha(nova) {
   const texto = String(nova ?? '');
-  if (texto.length < 4) throw new Error('a senha precisa ter pelo menos 4 caracteres');
+  const problema = problemaDaSenha(texto, USUARIO_AMBIENTE);
+  if (problema) throw new Error(problema);
   const salt = randomBytes(16).toString('hex');
   const hash = scryptSync(texto, Buffer.from(salt, 'hex'), 64).toString('hex');
   fs.mkdirSync(path.dirname(SENHA_ARQUIVO), { recursive: true });
@@ -182,39 +218,41 @@ export function papel(req) {
 const MAX_FALTAS = 5;
 /** Teto por endereço: atrás do proxy da nuvem a equipe inteira pode chegar pelo mesmo IP. */
 export const MAX_FALTAS_IP = 30;
-const JANELA_MS = 15 * 60 * 1000;
-const tentativas = new Map();
+
+let tentativas = criarArmazemEmMemoria();
+
+/**
+ * Passa a contar as faltas num armazém persistente (sobrevive a reinício). Uma cópia em
+ * memória fica de reserva: se o armazém falhar, o bloqueio continua valendo e o login não quebra.
+ */
+export function usarArmazemDeTentativas(armazem) {
+  const reserva = criarArmazemEmMemoria();
+  const tentar = (operacao, acao) => {
+    try {
+      return acao();
+    } catch (erro) {
+      console.error(`bloqueio de login: falha ao ${operacao} no armazém persistente: ${erro?.message}`);
+      return 0;
+    }
+  };
+  tentativas = {
+    faltas: (chave) => Math.max(reserva.faltas(chave), tentar('ler', () => armazem.faltas(chave))),
+    registrar(chave) {
+      reserva.registrar(chave);
+      tentar('registrar', () => armazem.registrar(chave));
+    },
+    limpar(chave) {
+      reserva.limpar(chave);
+      tentar('limpar', () => armazem.limpar(chave));
+    },
+  };
+}
 
 /** Chave do bloqueio de uma pessoa: o erro de senha de uma não trava o login das outras. */
 export const chaveDeLogin = (ip, quem) => `${ip}|${String(quem ?? '').trim().toLowerCase().slice(0, 80)}`;
 
-export function bloqueado(ip, limite = MAX_FALTAS) {
-  const registro = tentativas.get(ip);
-  if (!registro) return false;
-  if (Date.now() - registro.janela > JANELA_MS) {
-    tentativas.delete(ip);
-    return false;
-  }
-  return registro.faltas >= limite;
-}
+export const bloqueado = (chave, limite = MAX_FALTAS) => tentativas.faltas(chave) >= limite;
 
-function podar() {
-  if (tentativas.size < 500) return;
-  const agora = Date.now();
-  for (const [ip, registro] of tentativas) {
-    if (agora - registro.janela > JANELA_MS) tentativas.delete(ip);
-  }
-}
+export const registrarFalta = (chave) => tentativas.registrar(chave);
 
-export function registrarFalta(ip) {
-  podar();
-  const registro = tentativas.get(ip) ?? { faltas: 0, janela: Date.now() };
-  if (Date.now() - registro.janela > JANELA_MS) {
-    registro.faltas = 0;
-    registro.janela = Date.now();
-  }
-  registro.faltas += 1;
-  tentativas.set(ip, registro);
-}
-
-export const limparFaltas = (ip) => tentativas.delete(ip);
+export const limparFaltas = (chave) => tentativas.limpar(chave);

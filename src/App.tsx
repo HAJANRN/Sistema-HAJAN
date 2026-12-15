@@ -10,6 +10,7 @@ import {
   KeyRound,
   LayoutDashboard,
   LogOut,
+  MonitorX,
   MessagesSquare,
   PanelLeftClose,
   PanelLeftOpen,
@@ -41,6 +42,7 @@ import { CargasHistoricoScreen } from './screens/CargasHistoricoScreen';
 import { CargasVisoes, type VisaoCargas } from './screens/cargas/CargasVisoes';
 import { UsuariosScreen } from './screens/UsuariosScreen';
 import { TrocarSenha } from './screens/TrocarSenha';
+import { deveAtualizarSessao, EVENTO_SESSAO } from './sessaoEvento';
 import { Notificacoes } from './screens/Notificacoes';
 import { RegistroScreen } from './screens/RegistroScreen';
 import { ChatScreen } from './screens/ChatScreen';
@@ -52,6 +54,8 @@ import { relativeTime, todayISO } from './utils';
 
 const ROTA_KEY = 'hajan-rota';
 const MENU_RECOLHIDO_KEY = 'hajan-menu-recolhido';
+/** Quanto tempo o aviso de sessões encerradas fica na tela. */
+const AVISO_SESSOES_MS = 8_000;
 
 const MENU: { grupo: string; itens: { rota: Rota; label: string; icone: LucideIcon; ajuda: string }[] }[] = [
   {
@@ -135,29 +139,36 @@ export default function App() {
     papel: Papel;
     senhaDefinida: boolean;
     acesso: 'senha' | 'firebase';
+    trocarSenha: boolean;
     erro: string | null;
-  }>({ carregada: false, autenticada: false, papel: 'operacao', senhaDefinida: false, acesso: 'senha', erro: null });
+  }>({ carregada: false, autenticada: false, papel: 'operacao', senhaDefinida: false, acesso: 'senha', trocarSenha: false, erro: null });
   /** Tela guardada que a equipe não abre cai em Cargas. */
   const rota = primeiraTela(sessao.papel, rotaPedida);
   const menu = MENU.map((grupo) => ({ ...grupo, itens: grupo.itens.filter((item) => podeAbrir(sessao.papel, item.rota)) })).filter(
     (grupo) => grupo.itens.length > 0,
   );
   const [erroSaida, setErroSaida] = useState<string | null>(null);
+  const [avisoSessoes, setAvisoSessoes] = useState<string | null>(null);
+  const [encerrando, setEncerrando] = useState(false);
   const sync = useSyncExternalStore(subscribeSync, syncSnapshot);
 
-  const verificarSessao = useCallback(async () => {
-    setSessao((atual) => ({ ...atual, carregada: false, erro: null }));
+  /** `silencioso` (vindo do aviso de sessão): sem a tela de carregamento e sem erro de rede na tela. */
+  const verificarSessao = useCallback(async ({ silencioso = false } = {}) => {
+    if (!silencioso) setSessao((atual) => ({ ...atual, carregada: false, erro: null }));
     try {
       const resultado = await api.session();
-      setSessao({
+      const novo = {
         carregada: true,
         autenticada: resultado.senhaDefinida && resultado.role !== 'operacao',
         papel: resultado.role,
         senhaDefinida: resultado.senhaDefinida,
-        acesso: resultado.acesso === 'firebase' ? 'firebase' : 'senha',
+        acesso: resultado.acesso === 'firebase' ? ('firebase' as const) : ('senha' as const),
+        trocarSenha: resultado.trocarSenha === true,
         erro: null,
-      });
+      };
+      setSessao((atual) => (JSON.stringify(atual) === JSON.stringify(novo) ? atual : novo));
     } catch (cause) {
+      if (silencioso) return;
       setSessao((atual) => ({
         ...atual,
         carregada: true,
@@ -170,9 +181,37 @@ export default function App() {
     void verificarSessao();
   }, [verificarSessao]);
 
+  // Sessão vencida, encerrada por outro aparelho ou marcada para trocar a senha: volta a perguntar ao
+  // servidor. Uma rajada de requisições falhando dispara no máximo uma verificação por vez.
+  const verificandoPorAviso = useRef(false);
+  const estadoDaSessao = useRef({ autenticada: false, trocarSenha: false });
+  estadoDaSessao.current = { autenticada: sessao.autenticada, trocarSenha: sessao.trocarSenha };
   useEffect(() => {
-    if (sessao.autenticada) initSync();
+    const aoAvisar = () => {
+      const { autenticada, trocarSenha } = estadoDaSessao.current;
+      if (!deveAtualizarSessao(autenticada, trocarSenha) || verificandoPorAviso.current) return;
+      verificandoPorAviso.current = true;
+      void verificarSessao({ silencioso: true }).finally(() => {
+        verificandoPorAviso.current = false;
+      });
+    };
+    window.addEventListener(EVENTO_SESSAO, aoAvisar);
+    return () => window.removeEventListener(EVENTO_SESSAO, aoAvisar);
+  }, [verificarSessao]);
+
+  // O aviso de "outras sessões encerradas" some sozinho e não passa para quem entrar depois.
+  useEffect(() => {
+    if (!avisoSessoes) return undefined;
+    const espera = window.setTimeout(() => setAvisoSessoes(null), AVISO_SESSOES_MS);
+    return () => window.clearTimeout(espera);
+  }, [avisoSessoes]);
+  useEffect(() => {
+    if (!sessao.autenticada) setAvisoSessoes(null);
   }, [sessao.autenticada]);
+
+  useEffect(() => {
+    if (sessao.autenticada && !sessao.trocarSenha) initSync();
+  }, [sessao.autenticada, sessao.trocarSenha]);
 
   useEffect(() => {
     localStorage.setItem(ROTA_KEY, rota);
@@ -204,11 +243,29 @@ export default function App() {
 
   const sairDoSistema = async () => {
     setErroSaida(null);
+    setAvisoSessoes(null);
     try {
       await sair();
-      setSessao((atual) => ({ ...atual, autenticada: false, papel: 'operacao' }));
+      setSessao((atual) => ({ ...atual, autenticada: false, papel: 'operacao', trocarSenha: false }));
     } catch (cause) {
       setErroSaida(cause instanceof Error ? cause.message : 'Não foi possível encerrar a sessão.');
+    }
+  };
+
+  const encerrarOutros = async () => {
+    if (encerrando) return;
+    setEncerrando(true);
+    setErroSaida(null);
+    setAvisoSessoes(null);
+    try {
+      const { encerradas } = await api.encerrarOutrasSessoes();
+      setAvisoSessoes(
+        encerradas === 0 ? 'Nenhuma outra sessão estava aberta.' : `${encerradas} outra(s) sessão(ões) encerrada(s).`,
+      );
+    } catch (cause) {
+      setErroSaida(cause instanceof Error ? cause.message : 'Não foi possível encerrar as outras sessões.');
+    } finally {
+      setEncerrando(false);
     }
   };
 
@@ -251,6 +308,17 @@ export default function App() {
           void verificarSessao();
         }}
         onRetry={() => void verificarSessao()}
+      />
+    );
+  }
+
+  if (sessao.trocarSenha) {
+    return (
+      <TrocarSenha
+        obrigatoria
+        onFechar={() => void verificarSessao()}
+        onSair={() => void sairDoSistema()}
+        erroExterno={erroSaida}
       />
     );
   }
@@ -342,6 +410,19 @@ export default function App() {
               <span className="side-label">Trocar senha</span>
             </button>
           )}
+          {sessao.acesso === 'senha' && (
+            <button
+              type="button"
+              className="btn ghost"
+              data-dica={menuRecolhido ? 'Sair dos outros aparelhos' : undefined}
+              onClick={() => void encerrarOutros()}
+              disabled={encerrando}
+              aria-busy={encerrando}
+            >
+              <MonitorX size={15} aria-hidden="true" />
+              <span className="side-label">Sair dos outros aparelhos</span>
+            </button>
+          )}
           <button
             type="button"
             className="btn ghost"
@@ -369,6 +450,11 @@ export default function App() {
           />
         </header>
 
+        {avisoSessoes && !erroSaida && (
+          <p className="hint" role="status">
+            {avisoSessoes}
+          </p>
+        )}
         {erroSaida && (
           <p className="session-error" role="alert">
             {erroSaida}

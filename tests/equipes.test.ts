@@ -71,3 +71,9 @@ test('registro de atividade só para Administração e TI', () => {
   assert.equal(podeAcessarApi('vendas', 'GET', '/registro'), false);
   assert.equal(podeAcessarApi('logistica', 'GET', '/registro'), false);
 });
+
+test('as quatro equipes encerram as outras sessões da própria conta', () => {
+  for (const papel of ['administracao', 'ti', 'logistica', 'vendas']) {
+    assert.equal(podeAcessarApi(papel, 'POST', '/sessoes/encerrar-outras'), true, papel);
+  }
+});
