@@ -1,0 +1,143 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { DatabaseSync } from 'node:sqlite';
+import { casarResposta, criarLeitorGmail } from '../server/leitorGmail.js';
+import { abertas, cancelarProrrogacao, marcarRespondida, prepararProrrogacoes, registrarProrrogacao } from '../server/prorrogacoes.js';
+
+const CONTA = 'logistica@example.com';
+const SENHA = 'senha-de-app-inventada';
+const base = { tipo: 'CHQ', numero: '9001', rota: 'ROTA TESTE', cliente: 'Cliente Teste', etapa: 'pedido', notas: ['1234'], assunto: 'Prorrogação teste' };
+const criadaEm = new Date('2026-01-01T10:00:00Z');
+const depois = new Date('2026-01-01T12:00:00Z');
+
+const prorrogacao = (id: number, notas: string[], criada = criadaEm.toISOString()) => ({ id, notas, criadaEm: criada });
+const mensagem = (extra = {}) => ({ chave: 'm1', de: 'Fulano <fulano@example.com>', assunto: 'Re: NF 1234 prorrogação', recebidaEm: depois, ...extra });
+
+test('casa pelo número da nota no assunto, com Re: e outros textos', () => {
+  const achadas = casarResposta(mensagem(), [prorrogacao(1, ['1234'])] as never, CONTA);
+  assert.deepEqual(achadas.map((p) => p.id), [1]);
+});
+
+test('1234 não casa com NF 123456', () => {
+  assert.deepEqual(casarResposta(mensagem({ assunto: 'NF 123456' }), [prorrogacao(1, ['1234'])] as never, CONTA), []);
+});
+
+test('mensagem da própria conta não casa', () => {
+  assert.deepEqual(casarResposta(mensagem({ de: `Logística <${CONTA}>` }), [prorrogacao(1, ['1234'])] as never, CONTA), []);
+});
+
+test('mensagem anterior ao registro não casa', () => {
+  assert.deepEqual(casarResposta(mensagem({ recebidaEm: new Date('2025-12-31T00:00:00Z') }), [prorrogacao(1, ['1234'])] as never, CONTA), []);
+});
+
+test('uma mensagem com duas notas casa as duas prorrogações', () => {
+  const lista = [prorrogacao(1, ['1234']), prorrogacao(2, ['5678']), prorrogacao(3, ['9999'])];
+  const achadas = casarResposta(mensagem({ assunto: 'NF 1234 e 5678' }), lista as never, CONTA);
+  assert.deepEqual(achadas.map((p) => p.id), [1, 2]);
+});
+
+test('remetente em maiúsculas é igualado', () => {
+  assert.deepEqual(casarResposta(mensagem({ de: CONTA.toUpperCase() }), [prorrogacao(1, ['1234'])] as never, CONTA), []);
+});
+
+function montar(opcoes: { mensagens?: unknown[]; falha?: Error; usuario?: string | null; agora?: Date } = {}) {
+  const db = prepararProrrogacoes(new DatabaseSync(':memory:'));
+  const avisos: { titulo: string; mensagem: string; chave: string }[] = [];
+  const chamadas = { buscas: [] as Date[], fechadas: 0 };
+  const abrirCaixa = async () => ({
+    buscarDesde: async (data: Date) => {
+      chamadas.buscas.push(data);
+      if (opcoes.falha) throw opcoes.falha;
+      return (opcoes.mensagens ?? []) as never;
+    },
+    fechar: async () => { chamadas.fechadas += 1; },
+  });
+  const notificar = (aviso: { titulo: string; mensagem: string; chave: string }) => {
+    if (!avisos.some((a) => a.chave === aviso.chave)) avisos.push(aviso);
+  };
+  const usuario = opcoes.usuario === undefined ? CONTA : opcoes.usuario;
+  const leitor = criarLeitorGmail({
+    db, usuario: usuario ?? '', abrirCaixa: usuario ? abrirCaixa : undefined, notificar,
+    agora: () => opcoes.agora ?? new Date('2026-01-01T13:00:00Z'), intervaloMs: 1000, senha: SENHA,
+  });
+  return { db, avisos, chamadas, leitor };
+}
+
+test('resposta casada marca respondida e cria um aviso', async () => {
+  const { db, avisos, leitor } = montar({ mensagens: [mensagem()] });
+  const registro = registrarProrrogacao(db, base, criadaEm);
+  await leitor.rodarUmaVez();
+  const [feita] = abertas(db);
+  assert.equal(feita, undefined);
+  const resposta = db.prepare('SELECT * FROM prorrogacoes WHERE id = ?').get(registro.id) as Record<string, string>;
+  assert.equal(resposta.situacao, 'respondida');
+  assert.equal(resposta.origem_resposta, 'email');
+  assert.equal(avisos.length, 1);
+  assert.equal(avisos[0].titulo, 'Pedido 9001 (charque): prorrogação respondida');
+  assert.equal(avisos[0].chave, 'prorrogacao-resposta-m1');
+  assert.equal(leitor.estado().ligado, true);
+  assert.notEqual(leitor.estado().ultimaVerificacao, null);
+});
+
+test('duas prorrogações na mesma mensagem geram um aviso só', async () => {
+  const { db, avisos, leitor } = montar({ mensagens: [mensagem({ assunto: 'NF 1234 e 5678' })] });
+  registrarProrrogacao(db, base, criadaEm);
+  registrarProrrogacao(db, { ...base, numero: '9002', notas: ['5678'] }, criadaEm);
+  await leitor.rodarUmaVez();
+  assert.equal(abertas(db).length, 0);
+  assert.equal(avisos.length, 1);
+});
+
+test('a mesma mensagem em duas rodadas gera um aviso só', async () => {
+  const { db, avisos, leitor } = montar({ mensagens: [mensagem()] });
+  registrarProrrogacao(db, base, criadaEm);
+  await leitor.rodarUmaVez();
+  await leitor.rodarUmaVez();
+  assert.equal(avisos.length, 1);
+});
+
+test('sem usuário configurado só roda os lembretes e estado().ligado é false', async () => {
+  const { db, avisos, chamadas, leitor } = montar({ usuario: null, agora: new Date('2026-01-04T10:00:00Z') });
+  registrarProrrogacao(db, base, criadaEm);
+  await leitor.rodarUmaVez();
+  assert.equal(leitor.estado().ligado, false);
+  assert.equal(chamadas.buscas.length, 0);
+  assert.equal(avisos.length, 1);
+  assert.equal(avisos[0].titulo, 'Pedido 9001 (charque): prorrogação sem resposta');
+});
+
+test('falha de conexão guarda ultimoErro sem a senha e não relança; a caixa é fechada', async () => {
+  const { db, chamadas, leitor } = montar({ falha: new Error(`login recusado para ${SENHA}`) });
+  registrarProrrogacao(db, base, criadaEm);
+  await leitor.rodarUmaVez();
+  const { ultimoErro } = leitor.estado();
+  assert.ok(ultimoErro?.includes('***'));
+  assert.ok(!ultimoErro?.includes(SENHA));
+  assert.equal(chamadas.fechadas, 1);
+});
+
+test('lembrete após 2 dias sai uma vez só', async () => {
+  const { db, avisos, leitor } = montar({ agora: new Date('2026-01-04T10:00:00Z') });
+  registrarProrrogacao(db, base, criadaEm);
+  await leitor.rodarUmaVez();
+  await leitor.rodarUmaVez();
+  assert.equal(avisos.filter((a) => a.chave.startsWith('prorrogacao-atraso-')).length, 1);
+});
+
+test('prorrogação respondida à mão ou cancelada não é buscada', async () => {
+  const { db, chamadas, leitor } = montar({ mensagens: [mensagem()] });
+  const a = registrarProrrogacao(db, base, criadaEm);
+  const b = registrarProrrogacao(db, { ...base, notas: ['5678'] }, criadaEm);
+  marcarRespondida(db, a.id, { origem: 'manual' });
+  cancelarProrrogacao(db, b.id);
+  await leitor.rodarUmaVez();
+  assert.equal(chamadas.buscas.length, 0);
+});
+
+test('primeira rodada só olha mensagens depois do registro mais antigo', async () => {
+  const { db, chamadas, leitor } = montar();
+  registrarProrrogacao(db, { ...base, notas: ['5678'] }, new Date('2026-01-01T11:00:00Z'));
+  registrarProrrogacao(db, base, criadaEm);
+  await leitor.rodarUmaVez();
+  assert.equal(chamadas.buscas[0].toISOString(), criadaEm.toISOString());
+});

@@ -2,8 +2,13 @@
 import type { Order, OrderType } from '../types.ts';
 
 const TIPOS: Record<string, OrderType> = { caixaria: 'CXS', charque: 'CHQ', SPG: 'SPG', PCS: 'PCS' };
-const DE_PEDIDO = /^Pedido (\d+) \((caixaria|charque|SPG|PCS)\): (agendar|faturado)\b ?(.*)$/s;
-const ACAO: Record<string, string> = { agendar: 'Agendar entrega', faturado: 'Pedido faturado' };
+const DE_PEDIDO = /^Pedido (\d+) \((caixaria|charque|SPG|PCS)\): (agendar|faturado|prorrogação respondida|prorrogação sem resposta)\b ?(.*)$/s;
+const ACAO: Record<string, string> = {
+  agendar: 'Agendar entrega',
+  faturado: 'Pedido faturado',
+  'prorrogação respondida': 'Prorrogação respondida',
+  'prorrogação sem resposta': 'Prorrogação sem resposta',
+};
 
 export interface PedidoDoAviso {
   tipo: OrderType;

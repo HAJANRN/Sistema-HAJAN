@@ -85,6 +85,16 @@ router.post('/formulario', (req, res) => {
   }
 });
 
+let leitorAtual = null;
+/** Liga o leitor da caixa de entrada a esta rota de estado (chamado ao iniciar o servidor). */
+export const definirLeitor = (leitor) => {
+  leitorAtual = leitor;
+};
+
+router.get('/leitor', (req, res) => {
+  res.json(leitorAtual?.estado() ?? { ligado: false, ultimaVerificacao: null, ultimoErro: null });
+});
+
 // Rotas de caminho fixo (ex.: /formulario, /leitor) entram ACIMA destas: `/:id/...` casa com qualquer coisa.
 router.post('/:id/respondida', (req, res) => {
   try {

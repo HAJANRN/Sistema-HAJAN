@@ -162,6 +162,11 @@ export function horasDoAmbiente(nome, padrao, ambiente = process.env) {
   return padrao;
 }
 
+/** Caixa do Gmail lida para avisar quando respondem uma prorrogação (senha de app, nunca a senha da conta). */
+export const GMAIL_USUARIO = (process.env.FRIBOI_GMAIL_USUARIO ?? '').trim();
+export const GMAIL_SENHA_APP = process.env.FRIBOI_GMAIL_SENHA_APP ?? '';
+export const GMAIL_INTERVALO_MS = horasDoAmbiente('FRIBOI_GMAIL_INTERVALO_MS', 300000);
+
 export const ADMIN_HORAS = horasDoAmbiente('FRIBOI_SESSAO_ADMIN_HORAS', 12);
 export const SESSAO_OCIOSA_HORAS = horasDoAmbiente('FRIBOI_SESSAO_OCIOSA_HORAS', 2);
 
