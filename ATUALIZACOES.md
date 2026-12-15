@@ -2,11 +2,12 @@
 
 Registro das alterações do sistema, uma entrada por atualização publicada. Entradas mais recentes no topo.
 
-## 2026-12-15 — Prorrogação também nos pedidos de caixaria
+## 2026-12-15 — Um só e-mail para prorrogação e atraso, com o texto certo por tipo
 
 **Tipo:** funcionalidade
 
-- Os botões "E-mail de prorrogação" e "Abrir chamado", a lista "Prorrogações" e o aviso quando respondem agora também aparecem nos pedidos de caixaria, do mesmo jeito que em charque e SPG.
+- Em charque o botão continua "E-mail de prorrogação". Em caixaria e SPG o botão é o "E-mail de atraso", com o texto de caixaria.
+- Os três tipos têm o "Abrir chamado", a lista "Prorrogações" e o aviso no sino quando respondem. O "Abrir no Gmail" do e-mail de atraso também fica registrado na lista, e a resposta com o número da nota no assunto gera o aviso.
 
 ## 2026-12-15 — Prorrogação: chamado, registro e aviso de resposta
 

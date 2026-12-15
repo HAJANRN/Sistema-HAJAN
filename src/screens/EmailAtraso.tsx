@@ -8,8 +8,8 @@ import type { Order } from '../types';
 
 const chaveNome = (unidade: string) => `hajan-responsavel-${unidade}`;
 
-/** Botão da tela do pedido; junta as placas do pedido e as das notas da instrução. */
-export function BotaoEmailAtraso({ order }: { order: Order }) {
+/** Botão da tela do pedido de caixaria e de SPG; junta as placas do pedido e as das notas da instrução. */
+export function BotaoEmailAtraso({ order, aoMudar }: { order: Order; aoMudar?: () => void }) {
   const [aberto, setAberto] = useState(false);
   const transporte = useTransporteNotas(order.billing?.instructionCode ?? order.branchInstruction);
   return (
@@ -19,14 +19,14 @@ export function BotaoEmailAtraso({ order }: { order: Order }) {
         E-mail de atraso
       </button>
       {aberto && (
-        <EmailAtraso order={order} placas={juntarPlacas(order.plates, transporte?.placas.join(' '))} onFechar={() => setAberto(false)} />
+        <EmailAtraso order={order} placas={juntarPlacas(order.plates, transporte?.placas.join(' '))} aoMudar={aoMudar} onFechar={() => setAberto(false)} />
       )}
     </>
   );
 }
 
 /** Prepara o e-mail de atraso de um cliente do pedido, para revisar e abrir no Gmail. */
-function EmailAtraso({ order, placas, onFechar }: { order: Order; placas: string; onFechar: () => void }) {
+function EmailAtraso({ order, placas, aoMudar, onFechar }: { order: Order; placas: string; aoMudar?: () => void; onFechar: () => void }) {
   const dialogo = useRef<HTMLDialogElement>(null);
   const clientes = clientesDoPedido(order);
   const [indice, setIndice] = useState(0);
@@ -86,6 +86,16 @@ function EmailAtraso({ order, placas, onFechar }: { order: Order; placas: string
     } catch {
       setCopiado(false);
     }
+  };
+
+  /** Guarda o e-mail na lista de prorrogações do pedido; o Gmail abre mesmo se o registro falhar. */
+  const registrar = () => {
+    const notas = [...new Set(cliente.notas.map((n) => n.replace(/[.-]/g, '')).filter((n) => /^\d+$/.test(n)))];
+    if (!notas.length) return;
+    api
+      .registrarProrrogacao({ etapa: 'pedido', tipo: order.type, numero: String(order.number), rota: order.route, cliente: base.apelido, notas, assunto })
+      .then(() => aoMudar?.())
+      .catch((e: unknown) => setAviso(`O Gmail abriu, mas não consegui registrar o e-mail: ${e instanceof Error ? e.message : 'erro desconhecido'}`));
   };
 
   return (
@@ -162,7 +172,7 @@ function EmailAtraso({ order, placas, onFechar }: { order: Order; placas: string
           <textarea rows={12} value={corpo} onChange={(event) => setEditado((e) => ({ ...e, corpo: event.target.value }))} />
         </label>
         <div className="emissor-acoes">
-          <a className="btn" href={linkGmail({ para, cc: '', assunto, corpo })} target="_blank" rel="noreferrer">
+          <a className="btn" href={linkGmail({ para, cc: '', assunto, corpo })} target="_blank" rel="noreferrer" onClick={registrar}>
             Abrir no Gmail
           </a>
           <button type="button" className="btn ghost" onClick={() => void copiar()}>
