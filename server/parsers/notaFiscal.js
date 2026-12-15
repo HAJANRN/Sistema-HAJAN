@@ -183,6 +183,7 @@ export function lerXmlNota(conteudo) {
   const dest = bloco(inf, 'dest');
   const enderDest = bloco(dest, 'enderDest');
   const total = bloco(bloco(inf, 'total'), 'ICMSTot');
+  const cobranca = bloco(inf, 'cobr');
   const prot = bloco(xml, 'infProt');
 
   const idAtributo = /<(?:\w+:)?infNFe[^>]*\bId\s*=\s*["']NFe(\d{44})["']/i.exec(xml)?.[1] ?? null;
@@ -206,6 +207,11 @@ export function lerXmlNota(conteudo) {
       valor: numero(prod, 'vProd'),
     };
   });
+  const duplicatas = blocos(cobranca, 'dup').map((dup) => ({
+    numero: valor(dup, 'nDup'),
+    vencimento: valor(dup, 'dVenc'),
+    valor: numero(dup, 'vDup'),
+  }));
 
   const status = valor(prot, 'cStat');
   const tipoOperacao = valor(ide, 'tpNF');
@@ -232,6 +238,7 @@ export function lerXmlNota(conteudo) {
     },
     valor: numero(total, 'vNF'),
     valorProdutos: numero(total, 'vProd'),
+    duplicatas,
     pesoLiquido: somaVolumes('pesoL'),
     pesoBruto: somaVolumes('pesoB'),
     itens,

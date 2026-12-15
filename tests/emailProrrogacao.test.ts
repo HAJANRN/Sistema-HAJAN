@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { escolherLoja, montarEmailProrrogacao, notasDoPedido } from '../src/cargas/emailProrrogacao.ts';
+import { casamentosDasNotas, escolherLoja, montarEmailProrrogacao, notasDoPedido } from '../src/cargas/emailProrrogacao.ts';
 import { entrega, pedido } from './fixturasCargas.ts';
 
 const dados = {
@@ -51,4 +51,22 @@ test('nota de parada ESC (outro representante) não entra', () => {
   assert.deepEqual(notasDoPedido(comFaturamento), ['1']);
   const doDrive = pedido({ type: 'CHQ', deliveries: [entrega({ name: 'ESC OUTRO', notasDrive: [nota('3', 'X')] })] });
   assert.deepEqual(notasDoPedido(doDrive), []);
+});
+
+test('prepara vínculo número-série apenas das notas selecionadas do cliente', () => {
+  const nota = (number: string, series: string, client: string, clientCode: string) => ({
+    number, series, date: null, client, clientCode, clientOfficial: client, city: null, kg: 1, value: 1,
+  });
+  const order = pedido({
+    type: 'CHQ',
+    deliveries: [entrega()],
+    billing: {
+      invoices: [
+        nota('0007', '01', 'LOJA', '111'),
+        nota('7', '02', 'OUTRA LOJA', '222'),
+        nota('8', '2', 'ESC OUTRO', '333'),
+      ],
+    } as never,
+  });
+  assert.deepEqual(casamentosDasNotas(order, ['7'], '111', 'LOJA'), ['7-1']);
 });

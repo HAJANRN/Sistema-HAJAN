@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { MAX_PARCELAS, dataBr, diasValidos, listaDeNotas, montarChamado, somarDias, valorBr } from '../src/cargas/chamadoProrrogacao.ts';
+import { MAX_PARCELAS, dataBr, diasEntre, diasValidos, listaDeNotas, montarChamado, somarDias, valorBr } from '../src/cargas/chamadoProrrogacao.ts';
 import type { DadosChamado } from '../src/cargas/chamadoProrrogacao.ts';
 
 const dados: DadosChamado = {
@@ -19,6 +19,13 @@ const dados: DadosChamado = {
 test('somarDias cruza mês e ano', () => {
   assert.equal(somarDias('2026-12-18', 20), '2027-01-07');
   assert.equal(somarDias('2026-12-05', 12), '2026-12-17');
+});
+
+test('diasEntre calcula o prazo manual e rejeita vencimentos invertidos ou inválidos', () => {
+  assert.equal(diasEntre('2026-12-05', '2027-01-15'), 41);
+  assert.equal(diasEntre('2026-12-05', '2026-12-05'), 0);
+  assert.equal(diasEntre('2026-12-05', '2026-12-04'), null);
+  assert.equal(diasEntre('2026-02-31', '2026-03-01'), null);
 });
 
 test('datas e valores em formato brasileiro', () => {
@@ -74,6 +81,14 @@ test('dias zerados ou parcela sem vencimento deixam __', () => {
   assert.match(corpo, /\n10,00 \| 05\/12\/2026 \| __ \| __\n/);
   const sem = montarChamado({ ...dados, notas: [{ nota: '1', parcelas: [{ valor: 10, vencimento: '' }] }] }).corpo;
   assert.match(sem, /\n10,00 \| __ \| 12 \| __\n/);
+});
+
+test('usa nova data editada no chamado quando informada', () => {
+  const { corpo } = montarChamado({
+    ...dados,
+    notas: [{ nota: '1', parcelas: [{ valor: 10, vencimento: '2026-12-05', novaData: '2027-01-15', dias: 41 }] }],
+  });
+  assert.match(corpo, /\n10,00 \| 05\/12\/2026 \| 41 \| 15\/01\/2027\n/);
 });
 
 test('mais de MAX_PARCELAS parcelas numa nota é erro', () => {

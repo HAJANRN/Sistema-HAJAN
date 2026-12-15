@@ -78,6 +78,17 @@ test('escapa & < e > no cliente', () => {
   assert.doesNotMatch(xml, /A & B/);
 });
 
+test('aceita nova data editada quando o prazo enviado corresponde à data', () => {
+  const parcelaEditada: Parcela = {
+    nota: '1',
+    valor: 10,
+    vencimento: '2026-12-05',
+    dias: 41,
+    novaData: '2027-01-15',
+  };
+  assert.doesNotThrow(() => formulario.preencherFormulario(modeloFalso(), dadosBase([parcelaEditada])));
+});
+
 test('remove caracteres inválidos em XML do cliente', () => {
   const xml = planilha(formulario.preencherFormulario(modeloFalso(), { ...dadosBase(), cliente: 'A\u0000B\u0001C\uffffD\ufffeE' }));
   assert.match(celula(xml, 'C8'), />ABCDE</);

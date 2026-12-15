@@ -7,6 +7,7 @@
  * - GET  /api/notas/cargas?de=&ate=&q=  histórico de cargas montado das notas
  * - GET  /api/notas/transporte?inst=362688,...  placas, transportadoras e motoristas por Inst. Filial
  * - GET  /api/notas/pdfs            { "107096-1": chave } das notas que têm DANFE
+ * - GET  /api/notas/:chave/titulos  valores e vencimentos das duplicatas do XML
  * - GET  /api/notas/:chave/pdf|xml  abre o DANFE/XML (o servidor baixa do Drive e repassa)
  */
 import express from 'express';
@@ -20,7 +21,7 @@ import {
   situacaoNotasDrive,
   sincronizarAgora,
 } from './driveNotas.js';
-import { chaveValida } from './parsers/notaFiscal.js';
+import { chaveValida, lerXmlNota } from './parsers/notaFiscal.js';
 
 export const router = express.Router();
 
@@ -81,6 +82,30 @@ router.get('/pdfs', (req, res) => {
   } catch (erro) {
     console.error('pdfs das notas:', erro);
     res.status(500).json({ error: 'não consegui ler as notas do Drive' });
+  }
+});
+
+router.get('/:chave/titulos', async (req, res) => {
+  const { chave } = req.params;
+  if (!chaveValida(chave)) return res.status(400).json({ error: 'nota inválida' });
+  const cliente = clienteDrive();
+  if (!cliente) return res.status(400).json({ error: 'notas do Drive não configuradas neste servidor' });
+  const arquivo = arquivoDaNota(chave, 'xml');
+  if (!arquivo) return res.status(404).json({ error: 'não há XML desta nota no Drive' });
+  try {
+    const nota = lerXmlNota(await cliente.baixar(arquivo.id));
+    if (!nota.ok || nota.tipo !== 'nfe') {
+      return res.status(422).json({ error: 'não consegui ler os dados dos títulos desta nota' });
+    }
+    return res.json({
+      chave: nota.chave,
+      numero: nota.numero,
+      valor: nota.valor,
+      duplicatas: nota.duplicatas,
+    });
+  } catch (erro) {
+    console.error('ler títulos da nota:', erro.message);
+    return res.status(502).json({ error: 'não consegui buscar os dados dos títulos no Drive' });
   }
 });
 

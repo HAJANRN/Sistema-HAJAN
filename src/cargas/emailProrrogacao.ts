@@ -23,6 +23,36 @@ export function notasDoPedido(pedido: Order): string[] {
   return [...new Set(notas.filter((n) => invoiceKindOf(n) === 'venda').map((n) => n.number))].sort();
 }
 
+/** Casamentos número-série para buscar no Drive apenas as notas selecionadas do cliente. */
+export function casamentosDasNotas(pedido: Order, numeros: string[], codigoCliente = '', nomeCliente = ''): string[] {
+  const selecionadas = new Set(numeros.map((numero) => String(Number(numero))));
+  const notas = pedido.billing?.invoices?.length
+    ? pedido.billing.invoices
+    : pedido.deliveries.filter((entrega) => !isEscDelivery(pedido, entrega.name)).flatMap((entrega) => entrega.notasDrive ?? []);
+  const nomeNormalizado = nomeCliente.trim().toLocaleUpperCase('pt-BR');
+  return [
+    ...new Set(
+      notas
+        .filter((nota) => !isEscDelivery(pedido, nota.client) && invoiceKindOf(nota) === 'venda')
+        .filter((nota) => selecionadas.has(String(Number(nota.number))))
+        .filter((nota) => {
+          if (codigoCliente && nota.clientCode) return nota.clientCode === codigoCliente;
+          if (!nomeNormalizado) return true;
+          return [nota.client, nota.clientOfficial].some(
+            (nome) => nome?.trim().toLocaleUpperCase('pt-BR') === nomeNormalizado,
+          );
+        })
+        .map((nota) => {
+          const numero = Number(String(nota.number ?? '').replace(/\D/g, ''));
+          if (!numero) return null;
+          const serie = nota.series == null || String(nota.series).trim() === '' ? null : Number(String(nota.series).replace(/\D/g, ''));
+          return serie == null || Number.isNaN(serie) ? `${numero}` : `${numero}-${serie}`;
+        })
+        .filter((casamento): casamento is string => casamento != null),
+    ),
+  ];
+}
+
 export interface Loja {
   id: number;
   codigo: string;

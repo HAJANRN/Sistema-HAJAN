@@ -229,6 +229,19 @@ export interface NotaDrive {
   temPdf: boolean;
 }
 
+export interface NotaDuplicata {
+  numero: string | null;
+  vencimento: string | null;
+  valor: number | null;
+}
+
+export interface TitulosDaNota {
+  chave: string;
+  numero: string;
+  valor: number | null;
+  duplicatas: NotaDuplicata[];
+}
+
 /**
  * Corpo de `POST /api/emissor/pedidos`: o `PedidoForm` sem os ids locais da tela,
  * que é exatamente o que `paraPayloadApi` devolve (o envelope não muda). Aceita
@@ -761,6 +774,8 @@ export const api = {
       `/api/notas?nf=${encodeURIComponent(casamentos.join(","))}&inst=${encodeURIComponent(instFiliais.join(","))}`,
       { signal },
     ),
+  titulosDaNota: (chave: string, signal?: AbortSignal) =>
+    request<TitulosDaNota>(`/api/notas/${encodeURIComponent(chave)}/titulos`, { signal }),
   cadastrosCampos: () => request<Record<string, CadastroDefinicao>>('/api/cadastros/campos'),
   cadastrosResumo: () => request<Record<string, number>>('/api/cadastros/resumo'),
   emissorImportarHistorico: (arquivos: File[], confirmar: boolean) =>

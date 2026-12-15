@@ -8,6 +8,8 @@ const VAZIO = '__';
 export interface Parcela {
   valor: number;
   vencimento: string;
+  novaData?: string;
+  dias?: number;
 }
 
 export interface NotaChamado {
@@ -42,6 +44,18 @@ export function somarDias(iso: string, dias: number): string {
   return ISO_DATA.test(resultado.slice(0, 10)) && resultado[0] !== '+' && resultado[0] !== '-' ? resultado.slice(0, 10) : '';
 }
 
+/** Diferença inteira entre duas datas ISO; null para data inválida ou ordem invertida. */
+export function diasEntre(inicio: string, fim: string): number | null {
+  if (!ISO_DATA.test(inicio) || !ISO_DATA.test(fim)) return null;
+  const [anoInicio, mesInicio, diaInicio] = inicio.split('-').map(Number);
+  const [anoFim, mesFim, diaFim] = fim.split('-').map(Number);
+  const primeiro = Date.UTC(anoInicio, mesInicio - 1, diaInicio);
+  const segundo = Date.UTC(anoFim, mesFim - 1, diaFim);
+  if (new Date(primeiro).toISOString().slice(0, 10) !== inicio || new Date(segundo).toISOString().slice(0, 10) !== fim) return null;
+  const diferenca = (segundo - primeiro) / MS_POR_DIA;
+  return Number.isInteger(diferenca) && diferenca >= 0 ? diferenca : null;
+}
+
 export const dataBr = (iso: string): string => iso.split('-').reverse().join('/');
 
 export const valorBr = (valor: number): string => {
@@ -68,13 +82,14 @@ const saudacao = (hora: number) => (hora < 12 ? 'Bom dia' : hora < 18 ? 'Boa tar
 const dois = (n: number) => String(n).padStart(2, '0');
 
 function linhaParcela(parcela: Parcela, dias: number): string {
-  const prorroga = dias > 0;
+  const diasParcela = parcela.dias ?? dias;
+  const prorroga = diasParcela > 0;
   const { vencimento } = parcela;
-  const nova = prorroga && vencimento ? somarDias(vencimento, dias) : '';
+  const nova = prorroga && vencimento ? parcela.novaData || somarDias(vencimento, diasParcela) : '';
   return [
     valorBr(parcela.valor),
     vencimento ? dataBr(vencimento) : VAZIO,
-    prorroga ? dois(dias) : VAZIO,
+    prorroga ? dois(diasParcela) : VAZIO,
     nova ? dataBr(nova) : VAZIO,
   ].join(' | ');
 }

@@ -1,9 +1,9 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { FileText } from 'lucide-react';
 import { api } from '../api';
-import { diasValidos, listaDeNotas, MAX_DIAS, montarChamado, somarDias, type NotaChamado } from '../cargas/chamadoProrrogacao';
+import { diasValidos, listaDeNotas, MAX_DIAS, MAX_PARCELAS, montarChamado, somarDias, type NotaChamado } from '../cargas/chamadoProrrogacao';
 import { clientesDoPedido } from '../cargas/emailAtraso';
-import { escolherLoja, notasDoPedido, type Loja } from '../cargas/emailProrrogacao';
+import { casamentosDasNotas, escolherLoja, notasDoPedido, type Loja } from '../cargas/emailProrrogacao';
 import { linkGmail } from '../emissor/emailCarro';
 import type { Order } from '../types';
 import { ChamadoParcelas, linhasVazias, notaCompleta, parcelasDe, type LinhaParcela } from './ChamadoParcelas';
@@ -59,7 +59,13 @@ async function baixarFormularios({ order, nomeDoCliente, unidade, divisao, dias,
       tipo: order.type,
       numero: String(order.number),
       nota,
-      parcelas: parcelas.map((p) => ({ nota, valor: p.valor, vencimento: p.vencimento, dias, novaData: somarDias(p.vencimento, dias) })),
+      parcelas: parcelas.map((p) => ({
+        nota,
+        valor: p.valor,
+        vencimento: p.vencimento,
+        dias: p.dias ?? dias,
+        novaData: p.novaData || somarDias(p.vencimento, p.dias ?? dias),
+      })),
     });
     baixarArquivo(blob, nome);
   }
@@ -166,6 +172,9 @@ function ChamadoProrrogacao({ order, onFechar, aoMudar }: { order: Order; onFech
   const [codigoDigitado, setCodigoDigitado] = useState<string | null>(null);
   const [notas, setNotas] = useState<string | null>(null);
   const [linhas, setLinhas] = useState<Record<string, LinhaParcela[]>>({});
+  const [avisosTitulos, setAvisosTitulos] = useState<Record<string, string>>({});
+  const [notasAcimaLimite, setNotasAcimaLimite] = useState<string[]>([]);
+  const [carregandoTitulos, setCarregandoTitulos] = useState(false);
   const [unidade, setUnidade] = useState(() => localStorage.getItem(CHAVE_UNIDADE) ?? 'LIN/LIF');
   const [divisao, setDivisao] = useState(() => localStorage.getItem(CHAVE_DIVISAO) ?? '1');
   const [para, setPara] = useState(() => localStorage.getItem(CHAVE_PARA) ?? '');
@@ -191,8 +200,126 @@ function ChamadoProrrogacao({ order, onFechar, aoMudar }: { order: Order; onFech
   const sugeridas = clientes.length === 1 ? notasDoPedido(order) : cliente.notas;
   const textoNotas = notas ?? sugeridas.join(' / ');
   const listaNotas = listaDeNotas(textoNotas);
+  const chaveListaNotas = listaNotas.join('|');
+  const usaFaturamento = Boolean(order.billing?.invoices?.length);
+  const casamentos = useMemo(
+    () =>
+      casamentosDasNotas(
+        order,
+        chaveListaNotas.split('|').filter(Boolean),
+        usaFaturamento ? codigoDaNota : '',
+        usaFaturamento ? nomeDoCliente : '',
+      ),
+    [order, chaveListaNotas, usaFaturamento, codigoDaNota, nomeDoCliente],
+  );
   const linhasDa = (nota: string) => linhas[nota] ?? linhasVazias();
   const diasNum = Number(dias);
+
+  useEffect(() => {
+    const controlador = new AbortController();
+    let ativo = true;
+    const numeros = chaveListaNotas.split('|').filter(Boolean);
+    setAvisosTitulos({});
+    setNotasAcimaLimite([]);
+    setLinhas({});
+    if (!numeros.length) {
+      setCarregandoTitulos(false);
+      return () => controlador.abort();
+    }
+    if (!casamentos.length) {
+      setAvisosTitulos({ _geral: 'Não encontrei o vínculo destas notas com o pedido; os dados precisam ser preenchidos manualmente.' });
+      setCarregandoTitulos(false);
+      return () => controlador.abort();
+    }
+
+    setCarregandoTitulos(true);
+    api
+      .notasDoPedido(casamentos, [], controlador.signal)
+      .then(async ({ configurado, notas: encontradas }) => {
+        if (!ativo) return;
+        if (!configurado) {
+          setAvisosTitulos({ _geral: 'A integração com o Drive não está configurada; os dados precisam ser preenchidos manualmente.' });
+          return;
+        }
+
+        const carregadas = await Promise.all(
+          numeros.map(async (numero) => {
+            const correspondentes = encontradas.filter(
+              (nota) =>
+                nota.casamento &&
+                casamentos.includes(nota.casamento) &&
+                String(Number(nota.numero)) === String(Number(numero)),
+            );
+            if (!correspondentes.length) {
+              return { numero, linhas: linhasVazias(), aviso: 'Nota não encontrada no Drive; preencha os dados manualmente.', excedente: false };
+            }
+            if (correspondentes.length > 1) {
+              return { numero, linhas: linhasVazias(), aviso: 'Há mais de uma nota com este número e série; confira os dados manualmente.', excedente: false };
+            }
+
+            const nota = correspondentes[0];
+            if (!nota.temXml) {
+              return { numero, linhas: linhasVazias(), aviso: 'XML não disponível no Drive; preencha os dados manualmente.', excedente: false };
+            }
+            try {
+              const titulos = await api.titulosDaNota(nota.chave, controlador.signal);
+              const duplicatas = titulos.duplicatas;
+              if (!duplicatas.length) {
+                const valor = titulos.valor ?? nota.valor;
+                const linhasNota = [
+                  { valor: valor == null ? '' : String(valor), vencimento: '', novaData: '' },
+                  ...linhasVazias().slice(1),
+                ];
+                return {
+                  numero,
+                  linhas: linhasNota,
+                  aviso: 'O XML não informa duplicatas; o valor total foi preenchido, mas falta o vencimento.',
+                  excedente: false,
+                };
+              }
+              const linhasNota = duplicatas.slice(0, MAX_PARCELAS).map((duplicata) => ({
+                valor: duplicata.valor == null ? '' : String(duplicata.valor),
+                vencimento: duplicata.vencimento ?? '',
+                novaData: '',
+              }));
+              return {
+                numero,
+                linhas: [...linhasNota, ...linhasVazias().slice(linhasNota.length)],
+                aviso: duplicatas.length > MAX_PARCELAS
+                  ? `O XML tem ${duplicatas.length} duplicatas, mas o formulário aceita no máximo ${MAX_PARCELAS}.`
+                  : '',
+                excedente: duplicatas.length > MAX_PARCELAS,
+              };
+            } catch (erro) {
+              return {
+                numero,
+                linhas: linhasVazias(),
+                aviso: erro instanceof Error ? erro.message : 'Não foi possível ler os títulos do XML.',
+                excedente: false,
+              };
+            }
+          }),
+        );
+        if (!ativo) return;
+        setLinhas(Object.fromEntries(carregadas.map(({ numero, linhas }) => [numero, linhas])));
+        setAvisosTitulos(Object.fromEntries(carregadas.filter(({ aviso }) => aviso).map(({ numero, aviso }) => [numero, aviso])));
+        setNotasAcimaLimite(carregadas.filter(({ excedente }) => excedente).map(({ numero }) => numero));
+      })
+      .catch((erro: unknown) => {
+        if (ativo && !controlador.signal.aborted) {
+          setAvisosTitulos({ _geral: erro instanceof Error ? erro.message : 'Não foi possível buscar os dados das notas.' });
+        }
+      })
+      .finally(() => {
+        if (ativo) setCarregandoTitulos(false);
+      });
+
+    return () => {
+      ativo = false;
+      controlador.abort();
+    };
+  }, [casamentos, chaveListaNotas]);
+
   const pronto = montarChamado({
     apelido,
     cliente: nomeDoCliente,
@@ -210,7 +337,7 @@ function ChamadoProrrogacao({ order, onFechar, aoMudar }: { order: Order; onFech
   const notasCompletas = listaNotas.length > 0 && listaNotas.every((n) => notaCompleta(linhasDa(n)));
   const diasOk = diasValidos(diasNum);
   const divisaoOk = Number.isInteger(Number(divisao)) && Number(divisao) >= 1;
-  const falta = [lojas.length > 0 && !loja && 'a loja', !diasOk && 'os dias (1 a 365)', !listaNotas.length && 'a nota fiscal', listaNotas.length > 0 && !notasCompletas && 'valor e vencimento de cada nota']
+  const falta = [lojas.length > 0 && !loja && 'a loja', !diasOk && 'os dias (1 a 365)', !listaNotas.length && 'a nota fiscal', listaNotas.length > 0 && !notasCompletas && 'valor e vencimento de cada nota', notasAcimaLimite.length > 0 && 'nota com mais parcelas que o formulário comporta']
     .filter(Boolean)
     .join(', ');
 
@@ -310,23 +437,53 @@ function ChamadoProrrogacao({ order, onFechar, aoMudar }: { order: Order; onFech
         {avisoLoja && <p className="hint" role="status">{avisoLoja}</p>}
         <label>
           <span>Notas fiscais</span>
-          <input value={textoNotas} placeholder="Digite o número da nota" onChange={(event) => mudou(setNotas)(event.target.value)} />
-        </label>
-        <label>
-          <span>Dias a prorrogar</span>
-          <input type="number" min={1} max={MAX_DIAS} step={1} value={dias} onChange={(event) => mudou(setDias)(event.target.value)} />
-        </label>
-        {listaNotas.map((nota) => (
-          <ChamadoParcelas
-            key={nota}
-            nota={nota}
-            linhas={linhasDa(nota)}
-            dias={diasNum}
-            onMudar={(novas) => {
-              setLinhas((atual) => ({ ...atual, [nota]: novas }));
+          <input
+            value={textoNotas}
+            placeholder="Digite o número da nota"
+            onChange={(event) => {
+              setNotas(event.target.value);
+              setLinhas({});
               setEditado({});
             }}
           />
+        </label>
+        <label>
+          <span>Dias a prorrogar</span>
+          <input
+            type="number"
+            min={1}
+            max={MAX_DIAS}
+            step={1}
+            value={dias}
+            onChange={(event) => {
+              setDias(event.target.value);
+              setLinhas((atuais) =>
+                Object.fromEntries(
+                  Object.entries(atuais).map(([numero, parcelas]) => [
+                    numero,
+                    parcelas.map((parcela) => ({ ...parcela, novaData: '' })),
+                  ]),
+                ),
+              );
+              setEditado({});
+            }}
+          />
+        </label>
+        {carregandoTitulos && <p className="hint" role="status">Buscando valores e vencimentos no XML das notas…</p>}
+        {avisosTitulos._geral && <p className="hint" role="status">{avisosTitulos._geral}</p>}
+        {listaNotas.map((nota) => (
+          <div key={nota}>
+            {avisosTitulos[nota] && <p className="hint" role="status">{avisosTitulos[nota]}</p>}
+            <ChamadoParcelas
+              nota={nota}
+              linhas={linhasDa(nota)}
+              dias={diasNum}
+              onMudar={(novas) => {
+                setLinhas((atual) => ({ ...atual, [nota]: novas }));
+                setEditado({});
+              }}
+            />
+          </div>
         ))}
         <label>
           <span>Unidade do pedido</span>

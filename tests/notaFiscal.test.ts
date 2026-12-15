@@ -30,7 +30,17 @@ function montarChave({ uf = '24', anoMes = '2611', cnpj = '02916265009209', seri
 const CHAVE = montarChave();
 const agrupada = (chave: string) => chave.match(/.{4}/g)!.join(' ');
 
-const xmlNota = ({ chave = CHAVE, cStat = '100', encoding = 'UTF-8' } = {}) => `<?xml version="1.0" encoding="${encoding}"?>
+const xmlNota = ({
+  chave = CHAVE,
+  cStat = '100',
+  encoding = 'UTF-8',
+  duplicatas = [],
+}: {
+  chave?: string;
+  cStat?: string;
+  encoding?: string;
+  duplicatas?: { numero: string; vencimento: string; valor: string }[];
+} = {}) => `<?xml version="1.0" encoding="${encoding}"?>
 <nfeProc xmlns="http://www.portalfiscal.inf.br/nfe" versao="4.00">
   <NFe><infNFe Id="NFe${chave}" versao="4.00">
     <ide><cUF>24</cUF><natOp>VENDA DE MERCADORIA</natOp><mod>55</mod><serie>1</serie><nNF>${Number(chave.slice(25, 34))}</nNF>
@@ -43,6 +53,7 @@ const xmlNota = ({ chave = CHAVE, cStat = '100', encoding = 'UTF-8' } = {}) => `
     <det nItem="2"><prod><cProd>202020</cProd><xProd>COXAO MOLE</xProd><uCom>KG</uCom><qCom>80.000</qCom>
       <vUnCom>42.00</vUnCom><vProd>3360.00</vProd></prod></det>
     <total><ICMSTot><vProd>8167.95</vProd><vNF>8167.95</vNF></ICMSTot></total>
+    <cobr>${duplicatas.map((d) => `<dup><nDup>${d.numero}</nDup><dVenc>${d.vencimento}</dVenc><vDup>${d.valor}</vDup></dup>`).join('')}</cobr>
     <transp><vol><pesoL>120.500</pesoL><pesoB>125.000</pesoB></vol><vol><pesoL>80.000</pesoL><pesoB>83.000</pesoB></vol></transp>
   </infNFe></NFe>
   <protNFe><infProt><chNFe>${chave}</chNFe><nProt>124260000012345</nProt><cStat>${cStat}</cStat></infProt></protNFe>
@@ -118,6 +129,22 @@ test('XML: lê dados, itens, pesos e entidades', () => {
   assert.equal(nota.autorizada, true);
   assert.equal(nota.entrada, false);
   assert.equal(nota.chaveDeCasamento, '12345-1');
+});
+
+test('XML: extrai valor e vencimento de cada duplicata', () => {
+  const nota = lerXmlNota(
+    xmlNota({
+      duplicatas: [
+        { numero: '001', vencimento: '2026-12-10', valor: '4083.98' },
+        { numero: '002', vencimento: '2027-01-10', valor: '4083.97' },
+      ],
+    }),
+  );
+  assert.deepEqual(nota.duplicatas, [
+    { numero: '001', vencimento: '2026-12-10', valor: 4083.98 },
+    { numero: '002', vencimento: '2027-01-10', valor: 4083.97 },
+  ]);
+  assert.deepEqual(lerXmlNota(xmlNota()).duplicatas, []);
 });
 
 test('XML: arquivo em ISO-8859-1 mantém acentos', () => {
