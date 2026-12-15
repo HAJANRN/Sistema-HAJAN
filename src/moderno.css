@@ -1229,3 +1229,13 @@ small.jbs-final { display: block; color: var(--muted); }
   .chat-composer { margin: 0 9px 9px; }
 }
 @media (prefers-reduced-motion: reduce) { .chat-typing-dots i { animation: none; } }
+
+.chamado-parcelas { display: grid; gap: 10px; margin: 0; padding: 10px 12px 12px; border: 1px solid var(--line); border-radius: 10px; min-width: 0; }
+.chamado-parcelas legend { padding: 0 6px; font-size: 13px; font-weight: 700; }
+.chamado-parcela { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px 10px; padding-bottom: 10px; border-bottom: 1px dashed var(--line); }
+.chamado-parcela:last-of-type { padding-bottom: 0; border-bottom: 0; }
+.chamado-parcela-titulo { grid-column: 1 / -1; font-size: 12px; color: var(--muted); }
+.chamado-parcela input { min-width: 0; width: 100%; box-sizing: border-box; }
+.chamado-parcelas .hint { margin: 0; }
+.chamado-parcelas-acoes { display: flex; flex-wrap: wrap; gap: 8px; }
+@media (max-width: 520px) { .chamado-parcela { grid-template-columns: 1fr 1fr; } }
