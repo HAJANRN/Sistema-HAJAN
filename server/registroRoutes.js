@@ -1,6 +1,6 @@
 import express from 'express';
 import { USUARIO_AMBIENTE } from './config.js';
-import { papel, usuarioDaSessao } from './acesso.js';
+import { ipDoCliente, papel, usuarioDaSessao } from './acesso.js';
 import { gravar } from './emissorBanco.js';
 import { deveRegistrar, gravarRegistro, listarRegistro, prepararRegistro } from './registro.js';
 import { usuarioDeId } from './usuarios.js';
@@ -63,7 +63,7 @@ export function registrarAtividade(req, res, next) {
         metodo: req.method,
         caminho,
         status: res.statusCode,
-        ip: req.socket?.remoteAddress,
+        ip: ipDoCliente(req),
         ms: Number(process.hrtime.bigint() - inicio) / 1e6,
       });
     } catch (erro) {

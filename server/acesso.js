@@ -4,6 +4,7 @@ import path from 'node:path';
 import {
   ADMIN_HORAS,
   AUTH_MODO,
+  PROXY_CONFIAVEL,
   SENHA_AMBIENTE,
   TUNEL_TAILSCALE,
   SENHA_ARQUIVO,
@@ -32,17 +33,22 @@ const iguais = (a, b) => {
   return x.length === y.length && timingSafeEqual(x, y);
 };
 
+const ATRIBUTOS_COOKIE = `HttpOnly; SameSite=Lax${PROXY_CONFIAVEL ? '; Secure' : ''}`;
+
 const cookie = (nome, prefixo, segundos) => {
   const conteudo = `${prefixo}.${Date.now() + segundos * 1000}`;
-  return `${nome}=${conteudo}.${assinar(conteudo)}; Path=/; Max-Age=${segundos}; HttpOnly; SameSite=Lax`;
+  return `${nome}=${conteudo}.${assinar(conteudo)}; Path=/; Max-Age=${segundos}; ${ATRIBUTOS_COOKIE}`;
 };
+
+/** IP do visitante: o real atrás do proxy confiável; senão o do socket. (O túnel Tailscale não usa isto.) */
+export const ipDoCliente = (req) => req.ip ?? req.socket?.remoteAddress ?? 'desconhecido';
 
 export const headerCookieAcesso = () => cookie(COOKIE_ACESSO, 'acesso', VISITA_DIAS * 86_400);
 export const headerCookieAdmin = () => cookie(COOKIE_ADMIN, 'admin', ADMIN_HORAS * 3600);
 export const headerCookieSair = () =>
   modoFirebase()
-    ? `${COOKIE_SESSAO}=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax`
-    : `${COOKIE_ADMIN}=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax`;
+    ? `${COOKIE_SESSAO}=; Path=/; Max-Age=0; ${ATRIBUTOS_COOKIE}`
+    : `${COOKIE_ADMIN}=; Path=/; Max-Age=0; ${ATRIBUTOS_COOKIE}`;
 /** Cookie da sessão do modo Firebase, com o papel conferido no token; dura o mesmo que o de admin. */
 export const headerCookieSessao = (papelConferido) =>
   cookie(COOKIE_SESSAO, papelConferido, ADMIN_HORAS * 3600);

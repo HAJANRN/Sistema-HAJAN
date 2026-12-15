@@ -13,6 +13,7 @@ import {
   ANEXO_MAX_BYTES,
   AUTH_MODO,
   VISITA_TOKEN,
+  PROXY_CONFIAVEL,
 } from './config.js';
 import { papelDoToken } from './firebaseAuth.js';
 import {
@@ -22,6 +23,7 @@ import {
   conferirCredenciais,
   conferirSenha,
   decidir,
+  ipDoCliente,
   definirResolvedorUsuario,
   definirSenha,
   headerCookieAcesso,
@@ -168,6 +170,8 @@ try {
 }
 
 const app = express();
+if (PROXY_CONFIAVEL) app.set('trust proxy', 1);
+app.disable('x-powered-by');
 aceitarSolicitacaoGrande(app);
 app.use(express.json({ limit: '64kb' }));
 app.use('/api', (req, res, next) => {
@@ -254,7 +258,7 @@ app.post('/api/entrada-firebase', async (req, res) => {
   if (!modoFirebase()) {
     return res.status(400).json({ error: 'o login pelo Firebase não está ligado neste servidor' });
   }
-  const ip = req.socket.remoteAddress ?? 'desconhecido';
+  const ip = ipDoCliente(req);
   if (bloqueado(ip)) {
     return res.status(429).json({ error: 'muitas tentativas — espere 15 minutos' });
   }
@@ -276,7 +280,7 @@ app.post('/api/entrada', (req, res) => {
   if (modoFirebase()) {
     return res.status(400).json({ error: 'este servidor usa login pelo Firebase' });
   }
-  const ip = req.socket.remoteAddress ?? 'desconhecido';
+  const ip = ipDoCliente(req);
   const chave = chaveDeLogin(ip, req.body?.usuario);
   if (bloqueado(chave) || bloqueado(ip, MAX_FALTAS_IP)) {
     return res.status(429).json({ error: 'muitas tentativas — espere 15 minutos' });
@@ -356,7 +360,7 @@ app.post('/api/minha-senha', (req, res) => {
     return res.status(400).json({ error: 'as senhas ficam no Firebase neste servidor' });
   }
   const id = usuarioDaSessao(req);
-  const chave = chaveDeLogin(req.socket.remoteAddress ?? 'desconhecido', `troca:${id ?? 'mestre'}`);
+  const chave = chaveDeLogin(ipDoCliente(req), `troca:${id ?? 'mestre'}`);
   if (bloqueado(chave)) {
     return res.status(429).json({ error: 'muitas tentativas — espere 15 minutos' });
   }
