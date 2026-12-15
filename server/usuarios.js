@@ -7,7 +7,7 @@ import { problemaDaSenha } from './politicaSenha.js';
  * (FRIBOI_USUARIO + senha do escritório) continua fora daqui e entra como Administração.
  */
 const USUARIO_VALIDO = /^[a-z0-9._-]{3,40}$/;
-const VALIDADE_SENHA_MS = 30 * 24 * 60 * 60 * 1000;
+const VALIDADE_SENHA_MS = 90 * 24 * 60 * 60 * 1000;
 
 const erro400 = (mensagem) => Object.assign(new Error(mensagem), { status: 400 });
 

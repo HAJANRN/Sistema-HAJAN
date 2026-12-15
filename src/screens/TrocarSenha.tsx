@@ -50,7 +50,7 @@ export function TrocarSenha({ onFechar, obrigatoria = false, onSair, erroExterno
         </div>
         {obrigatoria && (
           <p className="hint" role="status">
-            Troque sua senha para continuar. Essa alteração é obrigatória no primeiro acesso e a cada 30 dias.
+            Troque sua senha para continuar. Essa alteração é obrigatória no primeiro acesso e a cada 90 dias.
           </p>
         )}
         {pronto ? (

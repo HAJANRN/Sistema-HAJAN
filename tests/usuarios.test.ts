@@ -93,7 +93,7 @@ test('ninguém muda a própria equipe nem se desativa', () => {
   assert.equal(atualizarUsuario(db, id, { nome: 'Novo Nome' }, id).nome, 'Novo Nome');
 });
 
-test('a pessoa troca a própria senha conferindo a atual e renova o prazo de 30 dias', () => {
+test('a pessoa troca a própria senha conferindo a atual e renova o prazo de 90 dias', () => {
   const db = banco();
   const { id } = criarUsuario(db, novo);
   assert.equal(senhaExpirada(db, id), true, 'conta nova precisa trocar no primeiro acesso');
@@ -102,16 +102,18 @@ test('a pessoa troca a própria senha conferindo a atual e renova o prazo de 30 
   assert.ok(autenticarUsuario(db, 'maria.vendas', 'Nova-Senha-789'));
   const agora = Date.now();
   assert.equal(senhaExpirada(db, id, agora), false);
-  assert.equal(senhaExpirada(db, id, agora + 30 * 24 * 60 * 60 * 1000), true);
+  assert.equal(senhaExpirada(db, id, agora + 89 * 24 * 60 * 60 * 1000), false);
+  assert.equal(senhaExpirada(db, id, agora + 90 * 24 * 60 * 60 * 1000), true);
 });
 
-test('o login mestre precisa definir a troca e expira após 30 dias', () => {
+test('o login mestre precisa definir a troca e expira após 90 dias', () => {
   const db = banco();
   const agora = Date.now();
   assert.equal(senhaExpirada(db, null, agora), true);
   marcarSenhaAtualizada(db, null, new Date(agora).toISOString());
   assert.equal(senhaExpirada(db, null, agora), false);
-  assert.equal(senhaExpirada(db, null, agora + 30 * 24 * 60 * 60 * 1000), true);
+  assert.equal(senhaExpirada(db, null, agora + 89 * 24 * 60 * 60 * 1000), false);
+  assert.equal(senhaExpirada(db, null, agora + 90 * 24 * 60 * 60 * 1000), true);
 });
 
 test('conta com senha antiga e fraca continua entrando; a nova senha passa pela política', () => {

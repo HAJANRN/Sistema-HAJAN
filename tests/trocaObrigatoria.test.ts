@@ -111,7 +111,7 @@ before(async () => {
     ['bia.fraca', SENHA_FRACA, null],
     ['caio.fraca', SENHA_FRACA, null],
     ['duda.forte', SENHA_FORTE, new Date().toISOString()],
-    ['erica.expirada', SENHA_FORTE, new Date(Date.now() - 31 * 24 * 60 * 60 * 1000).toISOString()],
+    ['erica.expirada', SENHA_FORTE, new Date(Date.now() - 91 * 24 * 60 * 60 * 1000).toISOString()],
     ['felipe.primeiro', SENHA_FORTE, null],
   ];
   for (const [usuario, senha, senhaAlteradaEm] of contas) {
@@ -144,7 +144,7 @@ test('senha forte recente entra sem marca', async () => {
   assert.equal((await sessao(cookie)).trocarSenha, false);
 });
 
-test('primeiro acesso e senha com mais de 30 dias exigem troca', async () => {
+test('primeiro acesso e senha com mais de 90 dias exigem troca', async () => {
   const primeiroAcesso = await entrar('felipe.primeiro', SENHA_FORTE);
   assert.equal(primeiroAcesso.corpo.trocarSenha, true);
 

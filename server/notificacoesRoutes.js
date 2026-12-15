@@ -12,9 +12,9 @@ let banco = null;
 export const bancoNotificacoes = () => (banco ??= prepararNotificacoes(gravar()));
 
 export function garantirAvisoTrocaSenha() {
-  criarNotificacaoUmaVez(bancoNotificacoes(), 'politica-troca-senha-30-dias-v1', {
-    titulo: 'Troca de senha obrigatória',
-    mensagem: 'Por segurança, todos devem trocar a senha. A troca é obrigatória no primeiro acesso e, depois, a cada 30 dias.',
+  criarNotificacaoUmaVez(bancoNotificacoes(), 'politica-troca-senha-90-dias-v1', {
+    titulo: 'Atualização: troca de senha a cada 90 dias',
+    mensagem: 'Por segurança, a troca é obrigatória no primeiro acesso e, depois, a cada 90 dias.',
   });
 }
 
