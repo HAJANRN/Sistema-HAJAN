@@ -63,6 +63,7 @@ export function initStore() {
     PRAGMA busy_timeout = 5000;
     PRAGMA foreign_keys = ON;
 
+    CREATE TABLE IF NOT EXISTS dados_faturamento_pedidos (chave TEXT PRIMARY KEY, em TEXT NOT NULL, por TEXT);
     CREATE TABLE IF NOT EXISTS orders (
       id TEXT PRIMARY KEY,
       type TEXT NOT NULL,
@@ -1115,7 +1116,7 @@ function mapBilling(row) {
   }
 }
 
-function mapOrder(row, deliveries, attachments = [], billing = null, instrucaoTransporte = null, sugestoes = null, doDrive = null, cidades = new Map()) {
+function mapOrder(row, deliveries, attachments = [], billing = null, instrucaoTransporte = null, sugestoes = null, doDrive = null, cidades = new Map(), dadosPedidos = new Map()) {
   const bySeq = new Map();
   for (const item of attachments) {
     if (!bySeq.has(item.seq)) bySeq.set(item.seq, []);
@@ -1150,6 +1151,7 @@ function mapOrder(row, deliveries, attachments = [], billing = null, instrucaoTr
     instrucaoTransporte,
     semInstrucao: sugestoes !== null,
     instrucaoSugerida: sugestoes ?? [],
+    dadosFaturamentoEm: dadosPedidos.get(chaveSemRevisao(row)) ?? null,
     updatedAt: row.updated_at,
     deliveries: list,
   };
@@ -1451,6 +1453,7 @@ export function listOrders({ from, to } = {}) {
   const faltando = semInstrucao();
   const doDrive = notasDriveDasEntregas(orders);
   const cidades = cidadesPorCodigo(db);
+  const dadosPedidos = dadosFaturamentoPedidos();
   return orders.map((order) =>
     mapOrder(
       order,
@@ -1461,6 +1464,7 @@ export function listOrders({ from, to } = {}) {
       faltando.get(order.id) ?? null,
       doDrive,
       cidades,
+      dadosPedidos,
     ),
   );
 }
@@ -1480,7 +1484,27 @@ export function getOrder(id) {
     semInstrucao().get(id) ?? null,
     notasDriveDasEntregas([row]),
     cidadesPorCodigo(db),
+    dadosFaturamentoPedidos(),
   );
+}
+
+/** Sem a revisão: a planilha revisada é o mesmo pedido. */
+const chaveSemRevisao = (row) => `${row.type}-${row.number}-${row.route}`;
+
+const dadosFaturamentoPedidos = () =>
+  new Map(db.prepare('SELECT chave, em FROM dados_faturamento_pedidos').all().map((l) => [l.chave, l.em]));
+
+/** Anota que a equipe já pediu à unidade os dados do faturamento deste pedido. */
+export function marcarDadosFaturamento(orderId, autor = '') {
+  const row = db.prepare('SELECT type, number, route FROM orders WHERE id = ?').get(orderId);
+  if (!row) return null;
+  db.prepare('INSERT OR REPLACE INTO dados_faturamento_pedidos (chave, em, por) VALUES (?, ?, ?)').run(
+    chaveSemRevisao(row),
+    new Date().toISOString(),
+    autor,
+  );
+  bump();
+  return getOrder(orderId);
 }
 
 /** Só as paradas, em ordem de rota: o cálculo de distâncias não precisa do resto do pedido. */

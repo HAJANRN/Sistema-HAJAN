@@ -34,6 +34,7 @@ import {
   weekdayShort,
 } from '../utils';
 import { contarSemInstrucao, faltaInstrucao } from '../semInstrucao';
+import { faltaPedirDados } from '../cargas/dadosFaturamento';
 import { SemInstrucao } from './SemInstrucao';
 import { mesDe, mesesComPedidos, rotuloMes } from '../filtros';
 import { FiltroMes } from './FiltroMes';
@@ -1024,6 +1025,11 @@ function OrderCard({
         {!soRetorno && emNota.comNota > 0 && (
           <span className="billing-flag" title="Entregas que já têm nota fiscal de venda">
             NF em {emNota.comNota}/{emNota.total} entregas
+          </span>
+        )}
+        {faltaPedirDados(order) && (
+          <span className="recusa-flag" title="Abra o pedido e peça os dados do faturamento à unidade">
+            falta pedir dados
           </span>
         )}
         {devolucoes > 0 && (

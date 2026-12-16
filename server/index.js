@@ -130,6 +130,7 @@ import {
   summary,
   updateDelivery,
   updateOrderFields,
+  marcarDadosFaturamento,
 } from './store.js';
 
 async function alreadyRunning() {
@@ -628,6 +629,12 @@ app.patch('/api/orders/:id', (req, res) => {
   }
 
   const updated = updateOrderFields(req.params.id, { plates, branchInstruction, history }, quemFez(req, res, papel(req)));
+  if (!updated) return res.status(404).json({ error: 'pedido não encontrado' });
+  res.json(updated);
+});
+
+app.post('/api/orders/:id/dados-faturamento', (req, res) => {
+  const updated = marcarDadosFaturamento(req.params.id, quemFez(req, res, papel(req)));
   if (!updated) return res.status(404).json({ error: 'pedido não encontrado' });
   res.json(updated);
 });

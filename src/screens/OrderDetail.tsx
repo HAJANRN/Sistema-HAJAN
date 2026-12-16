@@ -6,6 +6,7 @@ import { AcoesDoPedido } from './AcoesDoPedido';
 import { db } from '../db';
 import { linkDanfe, usePdfsDrive } from './NotasDrive';
 import { OrderHistory } from './OrderHistory';
+import { BotaoDadosFaturamento } from './EmailDadosFaturamento';
 import { BotaoEmailAtraso } from './EmailAtraso';
 import { BotaoChamadoProrrogacao } from './ChamadoProrrogacao';
 import { BotaoEmailProrrogacao } from './EmailProrrogacao';
@@ -135,6 +136,7 @@ export function OrderDetail({ orderId, onBack, onVerCarreta }: Props) {
 
         <OrderFields order={order} />
         {(isCaixaria || order.type === 'SPG') && <BotaoEmailAtraso order={order} aoMudar={atualizarProrrogacoes} />}
+        {order.type === 'PCS' && <BotaoDadosFaturamento order={order} />}
         {order.type === 'CHQ' && <BotaoEmailProrrogacao order={order} aoMudar={atualizarProrrogacoes} />}
         {(order.type === 'CHQ' || order.type === 'SPG' || order.type === 'CXS') && <BotaoChamadoProrrogacao order={order} aoMudar={atualizarProrrogacoes} />}
         {(order.type === 'CHQ' || order.type === 'SPG' || order.type === 'CXS') && <ProrrogacoesDoPedido order={order} versao={versaoProrrogacoes} aoMudar={atualizarProrrogacoes} />}
