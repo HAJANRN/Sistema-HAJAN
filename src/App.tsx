@@ -14,6 +14,7 @@ import {
   MessagesSquare,
   PanelLeftClose,
   PanelLeftOpen,
+  ReceiptText,
   ShoppingCart,
   TriangleAlert,
   Truck,
@@ -36,6 +37,7 @@ import { EmissorPedidoScreen } from './screens/EmissorPedidoScreen';
 import type { PedidoDaMontagem } from './emissor/tipos';
 import { CadastrosScreen } from './screens/CadastrosScreen';
 import { MontagemPcsScreen } from './screens/MontagemPcsScreen';
+import { PiCarteiraScreen } from './screens/PiCarteiraScreen';
 import { VendasJbsScreen } from './screens/VendasJbsScreen';
 import { AnomaliasNfScreen } from './screens/AnomaliasNfScreen';
 import { AbatimentosScreen } from './screens/abatimentos/AbatimentosScreen';
@@ -70,6 +72,7 @@ const MENU: { grupo: string; itens: { rota: Rota; label: string; icone: LucideIc
       { rota: 'caixaria', label: 'Caixaria', icone: Package, ajuda: 'Importe os pedidos JBS de caixaria (PDF) e gere o pedido' },
       { rota: 'montagem-pcs', label: 'Carne com osso', icone: Container, ajuda: 'Monte o carro de carne com osso: organize as peças e cargas do dia' },
       { rota: 'vendas-jbs', label: 'Vendas', icone: ShoppingCart, ajuda: 'Registre uma venda para a JBS e baixe a planilha e o PI' },
+      { rota: 'pi-carteira', label: 'PIs da carteira', icone: ReceiptText, ajuda: 'Envie o PDF dos pedidos da JBS e baixe as PIs prontas' },
       { rota: 'pedidos-emitidos', label: 'Histórico de pedidos', icone: FileText, ajuda: 'Veja os pedidos que já foram emitidos' },
     ],
   },
@@ -527,6 +530,7 @@ export default function App() {
           {rota === 'caixaria' && <EmissorPedidoScreen caixaria />}
           {rota === 'cadastros' && <CadastrosScreen />}
           {rota === 'vendas-jbs' && <VendasJbsScreen />}
+          {rota === 'pi-carteira' && <PiCarteiraScreen />}
           {rota === 'usuarios' && <UsuariosScreen />}
           {rota === 'chat' && <ChatScreen />}
           {rota === 'registro' && <RegistroScreen />}

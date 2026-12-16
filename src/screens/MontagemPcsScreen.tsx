@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type PointerEvent as PointerDoReact, type ReactNode } from 'react';
 import { sugerirCostume, type Costume } from '../montagem/costume';
+import { pecasNoCarro, textoDaContagem } from '../montagem/pecasNoCarro';
 import { CASADAS, PECAS_POR_CASADA, produtosDaCasada, type TipoCasada } from '../montagem/casada';
 import { clienteDaLoja } from '../montagem/clienteDaLoja';
 import { completarPeso, META_KG } from '../montagem/completarPeso';
@@ -176,6 +177,26 @@ function Etapa({ numero, titulo, children }: { numero: number; titulo: string; c
 }
 
 /** Peça ⇄ kg da linha: dois botões, o ativo marcado; produto só em kg mostra só a unidade. */
+/** Total de cada produto no carro, para conferir o carregamento. */
+function PecasNoCarro({ contagens }: { contagens: ReturnType<typeof pecasNoCarro> }) {
+  if (!contagens.length) return null;
+  return (
+    <section className="mpcs-pecas" aria-label="Peças no carro">
+      <h4>Peças no carro</h4>
+      <ul>
+        {contagens.map((c) => (
+          <li key={c.codigo}>
+            <strong>{textoDaContagem(c)}</strong>
+            <span>
+              {c.descricao} · {fmtKg(c.kg)}
+            </span>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
 function UnidadeDaLinha({ item, catalogo, onTrocar }: { item: ProdutoParadaPcs; catalogo: ProdutoBase | undefined; onTrocar: () => void }) {
   if (!podeTrocarUnidade(catalogo)) return <small>{item.unidade}</small>;
   const emKg = ehKg(item.unidade);
@@ -957,6 +978,8 @@ export function MontagemPcsScreen({ pedidoInicial, onPedidoAberto, onGerarPedido
                 <span>Cabine: última entrega, carrega primeiro →</span>
               </p>
             </div>
+
+            <PecasNoCarro contagens={pecasNoCarro(carga.paradas, (codigo) => produtoPorRotulo.get(codigo))} />
 
             {rateios.map(({ grupo, fat, chaves }) => (
               <p key={grupo.id} className="mpcs-dica">
@@ -2002,6 +2025,7 @@ function ProdutosDaCarga({ paradas, produtoPorRotulo, disponivel, clienteDa, reg
         const valor = grupo.linhas.reduce((s, l) => s + l.item.qtd * l.item.peso * l.item.preco, 0);
         const fora = lojas.filter((p) => !grupo.linhas.some((l) => l.parada.chave === p.chave));
         const catalogo = produtoPorRotulo.get(grupo.codigo);
+        const [contagem] = pecasNoCarro(grupo.linhas.map((l) => ({ produtos: [l.item] })), () => catalogo);
         const todasEmKg = grupo.linhas.every((l) => ehKg(l.item.unidade));
         const nenhumaEmKg = grupo.linhas.every((l) => !ehKg(l.item.unidade));
         const aberto = abertos.has(grupo.codigo);
@@ -2017,7 +2041,7 @@ function ProdutosDaCarga({ paradas, produtoPorRotulo, disponivel, clienteDa, reg
                     {grupo.codigo} - {grupo.descricao}
                   </strong>
                   <span>
-                    {grupo.linhas.length} loja(s) · {fmtKg(kg)} · {fmtMoney(valor)}
+                    {grupo.linhas.length} loja(s){contagem?.quantidade != null && ` · ${textoDaContagem(contagem)}`} · {fmtKg(kg)} · {fmtMoney(valor)}
                     {semPreco > 0 && <em className="mpcs-produto-alerta"> · {semPreco} sem preço</em>}
                   </span>
                 </span>

@@ -78,8 +78,8 @@ function lerPedido(numeroPedido, texto) {
   };
 }
 
-/** @param {string[]} paginas texto de cada página */
-export function lerPaginasPedidos(paginas, hoje = new Date()) {
+/** Junta o texto das páginas de cada pedido, com os limites de tamanho. */
+export function textosPorNumero(paginas) {
   if (paginas.length > MAX_PAGINAS) throw recusar('o PDF tem páginas demais');
   if (paginas.reduce((total, p) => total + p.length, 0) > MAX_CARACTERES) throw recusar('o PDF tem texto demais');
   const porNumero = new Map();
@@ -92,6 +92,12 @@ export function lerPaginasPedidos(paginas, hoje = new Date()) {
     if (achado) porNumero.set(achado[1], `${porNumero.get(achado[1]) ?? ''}${texto}\n`);
   }
   if (!porNumero.size) throw recusar('o PDF não é o de pedidos HAJAN');
+  return porNumero;
+}
+
+/** @param {string[]} paginas texto de cada página */
+export function lerPaginasPedidos(paginas, hoje = new Date()) {
+  const porNumero = textosPorNumero(paginas);
 
   const impresso = IMPRESSO_RE.exec([...porNumero.values()][0]);
   if (!impresso) throw recusar('o PDF de pedidos está sem a data de impressão');
@@ -104,18 +110,21 @@ export function lerPaginasPedidos(paginas, hoje = new Date()) {
   return { impressoEm: `${ano}-${mes}-${dia}T${hora}`, pedidos };
 }
 
-export async function lerPdfPedidos(arquivo) {
+/** Texto de cada página do PDF recebido. */
+export async function paginasDoPdf(arquivo) {
   if (!Buffer.isBuffer(arquivo) || !arquivo.subarray(0, 5).equals(Buffer.from('%PDF-'))) {
     throw recusar('o arquivo não é um PDF');
   }
   const parser = new PDFParse({ data: new Uint8Array(arquivo) });
-  let paginas;
   try {
-    paginas = (await parser.getText()).pages.map((p) => p.text);
+    return (await parser.getText()).pages.map((p) => p.text);
   } catch {
     throw recusar('não consegui abrir o PDF');
   } finally {
     await parser.destroy().catch(() => {});
   }
-  return lerPaginasPedidos(paginas);
+}
+
+export async function lerPdfPedidos(arquivo) {
+  return lerPaginasPedidos(await paginasDoPdf(arquivo));
 }

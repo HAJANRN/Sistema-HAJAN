@@ -106,15 +106,17 @@ function desenharPi(doc, pi, hoje) {
   doc.font('Helvetica-Bold').fontSize(16).text('Pedido Comercial', M, M + 2, { width: LARGURA, align: 'center' });
   let y = M + 32 * MM;
   const campo = (rotulo, valor) => {
-    doc.font('Helvetica-Bold').fontSize(10).text(`${rotulo}: `, M, y, { continued: true }).font('Helvetica').text(valor || '—');
-    y += 6 * MM;
+    doc.font('Helvetica-Bold').fontSize(10).text(`${rotulo}: `, M, y, { width: LARGURA, continued: true }).font('Helvetica').text(valor || '—');
+    // endereço comprido quebra em duas linhas: a próxima começa abaixo dele
+    y = Math.max(y + 6 * MM, doc.y + 2);
   };
   campo('Código do cliente', pi.cliente.codigo);
   campo('Nome', pi.cliente.nome);
   campo('CNPJ', pi.cliente.cnpj);
   campo('Prazo', pi.cliente.prazo);
-  campo('Data do pedido', hoje);
+  campo('Data do pedido', pi.data || hoje);
   if (pi.cliente.pedidoCliente) campo('Pedido do cliente', pi.cliente.pedidoCliente);
+  for (const [rotulo, valor] of pi.extras ?? []) campo(rotulo, valor);
   y += 3 * MM;
   y = linha(doc, y, COLS.map((c) => c.t), true);
   for (const i of pi.itens) {
@@ -122,7 +124,7 @@ function desenharPi(doc, pi, hoje) {
       doc.addPage();
       y = M;
     }
-    y = linha(doc, y, [i.codigo, i.produto, i.quantidade, `R$ ${brl(i.preco)}`, i.total == null ? '—' : `R$ ${brl(i.total)}`]);
+    y = linha(doc, y, [i.codigo, i.produto, i.quantidade, i.precoTexto ?? `R$ ${brl(i.preco)}`, i.total == null ? '—' : `R$ ${brl(i.total)}`]);
   }
   y += 5 * MM;
   doc.font('Helvetica-Bold').fontSize(11);
