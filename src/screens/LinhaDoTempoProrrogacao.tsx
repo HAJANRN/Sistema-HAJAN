@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Check, ChevronDown, CalendarClock } from 'lucide-react';
+import { Check, ChevronDown, CalendarClock, Mail } from 'lucide-react';
 import { api } from '../api';
+import { buscaNoGmail } from '../cargas/conversaProrrogacao';
 import { etapasDaProrrogacao, feitasAoClicar, resumoDasLinhas, type Etapa, type IdEtapa, type Marca as MarcaManual } from '../cargas/etapasProrrogacao';
 import type { LinhaProrrogacao, Order, Prorrogacao } from '../types';
 import { BotaoChamadoProrrogacao } from './ChamadoProrrogacao';
@@ -169,9 +170,15 @@ export function LinhaDoTempoProrrogacao({ order, versao, aoMudar }: { order: Ord
               // pela posição: as linhas novas entram no fim, e a janela aberta numa linha não fecha
               <div key={n} className="tempo-linha">
                 {trilho.linha.id > 0 && (
-                  <h4>
-                    {trilhos.length > 1 && `Prorrogação ${n + 1} · `}NF {trilho.linha.notas.join(', ')}
-                  </h4>
+                  <header>
+                    <h4>
+                      {trilhos.length > 1 && `Prorrogação ${n + 1} · `}NF {trilho.linha.notas.join(', ')}
+                    </h4>
+                    <a className="btn ghost small" href={buscaNoGmail(trilho.linha.notas)} target="_blank" rel="noopener noreferrer">
+                      <Mail size={14} aria-hidden="true" />
+                      Ir para o e-mail
+                    </a>
+                  </header>
                 )}
                 <ol className="tempo-trilho">
                   {trilho.etapas.map((etapa, i) => (
