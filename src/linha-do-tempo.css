@@ -47,3 +47,10 @@
   .tempo-etapa:not(:last-child)::after { top: 30px; left: 13px; width: 2px; height: calc(100% - 16px); }
   .tempo-aguardando { align-items: flex-start; }
 }
+
+/* uma linha por prorrogação */
+.tempo-linha { width: 100%; padding: 10px 0; border-top: 1px solid var(--line); }
+.tempo-linha header { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 8px; }
+.tempo-linha h4 { margin: 0; font-size: 13px; }
+.tempo-linha header a { text-decoration: none; }
+.linha-tempo > .botao-atraso { width: auto; justify-self: start; }

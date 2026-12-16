@@ -66,6 +66,13 @@ export function resumoDasEtapas(etapas: Etapa[]): string {
   return `Prorrogação · ${feitas} de ${etapas.length} · próximo: ${atual.titulo.toLowerCase()}`;
 }
 
+/** Com mais de uma prorrogação no pedido, o botão diz quantas são e quantas já acabaram. */
+export function resumoDasLinhas(linhas: Etapa[][]): string {
+  if (linhas.length < 2) return resumoDasEtapas(linhas[0]);
+  const prontas = linhas.filter((etapas) => etapas.at(-1)?.estado === 'feita').length;
+  return `Prorrogações · ${linhas.length}, ${prontas} concluída${prontas === 1 ? '' : 's'}`;
+}
+
 /** Etapa não feita: marca até ela. Já feita: volta para ela (desmarca dela em diante). */
 export const feitasAoClicar = (etapas: Etapa[], indice: number): number =>
   etapas[indice].estado === 'feita' ? indice : indice + 1;

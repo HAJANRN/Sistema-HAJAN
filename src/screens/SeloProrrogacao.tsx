@@ -50,17 +50,19 @@ export function SeloProrrogacao({ order }: { order: PedidoDoSelo }) {
 }
 
 /** No pedido pendente: a conclusão é marcada aqui, sem planilha. */
-export function ConcluirProrrogacao({ order }: { order: PedidoDoSelo }) {
+export function ConcluirProrrogacao({ order, linha, notas, aoMudar }: { order: PedidoDoSelo; linha?: number; notas?: string[]; aoMudar?: () => void }) {
   const pendente = estadoDoSelo(useSelos().itens, order) === 'pendente';
   const [aviso, setAviso] = useState('');
   if (!pendente) return null;
 
   const concluir = async () => {
-    if (!window.confirm(`Marcar a prorrogação do pedido ${order.type} ${order.number} como concluída?`)) return;
+    const qual = notas?.length ? `da NF ${notas.join(', ')}, ` : '';
+    if (!window.confirm(`Marcar a prorrogação ${qual}do pedido ${order.type} ${order.number} como concluída?`)) return;
     setAviso('');
     try {
-      await api.concluirProrrogacao({ tipo: order.type, numero: String(order.number), rota: order.route });
+      await api.concluirProrrogacao({ tipo: order.type, numero: String(order.number), rota: order.route, linha });
       await atualizarSelos();
+      aoMudar?.();
     } catch (erro) {
       setAviso(erro instanceof Error ? erro.message : 'Não consegui concluir a prorrogação.');
     }

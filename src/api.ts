@@ -18,6 +18,7 @@ import type {
   OrderPatch,
   Papel,
   DadosFormulario,
+  LinhaProrrogacao,
   NovaProrrogacao,
   Prorrogacao,
 } from './types';
@@ -792,8 +793,8 @@ export const api = {
       method: 'POST',
     }),
   prorrogacoesDoPedido: (tipo: string, numero: string | number, rota: string) =>
-    request<{ itens: Prorrogacao[]; marca: Marca | null }>(`/api/prorrogacoes?${new URLSearchParams({ tipo, numero: String(numero), rota })}`),
-  marcarEtapaProrrogacao: (dados: { tipo: string; numero: string; rota: string; feitas: number }) =>
+    request<{ itens: Prorrogacao[]; marca: Marca | null; linhas: LinhaProrrogacao[] }>(`/api/prorrogacoes?${new URLSearchParams({ tipo, numero: String(numero), rota })}`),
+  marcarEtapaProrrogacao: (dados: { tipo: string; numero: string; rota: string; linha: number; feitas: number }) =>
     request<{ ok: boolean }>('/api/prorrogacoes/etapa', { method: 'POST', body: JSON.stringify(dados) }),
   registrarProrrogacao: (dados: NovaProrrogacao) =>
     request<Prorrogacao>('/api/prorrogacoes', { method: 'POST', body: JSON.stringify(dados) }),
@@ -801,7 +802,7 @@ export const api = {
   cancelarProrrogacao: (id: number) => request<Prorrogacao>(`/api/prorrogacoes/${id}/cancelar`, { method: 'POST' }),
   selosProrrogacao: () =>
     request<{ itens: ItemSelo[]; importadaEm: string | null; podeImportar: boolean }>('/api/prorrogacoes/selos'),
-  concluirProrrogacao: (pedido: { tipo: string; numero: string; rota: string }) =>
+  concluirProrrogacao: (pedido: { tipo: string; numero: string; rota: string; linha?: number }) =>
     request<{ ok: boolean }>('/api/prorrogacoes/concluir', { method: 'POST', body: JSON.stringify(pedido) }),
   importarDevolucoes: (arquivo: File) =>
     requestPlanilha<{ total: number; semLigacao: number }>('/api/prorrogacoes/planilha', arquivo, 'PUT'),

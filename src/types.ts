@@ -915,6 +915,8 @@ export interface Prorrogacao {
   etapa: 'pedido' | 'chamado';
   notas: string[];
   assunto: string;
+  /** Id do e-mail que abriu a prorrogação deste chamado; 0 quando não foi escolhida. */
+  linha: number;
   situacao: 'aguardando' | 'respondida' | 'cancelada';
   criadaEm: string;
   respondidaEm: string | null;
@@ -924,7 +926,17 @@ export interface Prorrogacao {
   avisoAtrasoEm: string | null;
 }
 
+/** Uma prorrogação do pedido, montada pelo servidor. */
+export interface LinhaProrrogacao {
+  id: number;
+  notas: string[];
+  /** Registros (e-mail e chamados) que são desta linha. */
+  ids: number[];
+  marca: { feitas: number; em: string; por: string } | null;
+}
+
 export interface NovaProrrogacao {
+  linha?: number;
   etapa: 'pedido' | 'chamado';
   tipo: string;
   numero: string;
