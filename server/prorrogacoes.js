@@ -27,11 +27,21 @@ export function prepararProrrogacoes(db) {
       origem_resposta TEXT,
       remetente TEXT,
       assunto_resposta TEXT,
-      aviso_atraso_em TEXT
+      aviso_atraso_em TEXT,
+      linha INTEGER NOT NULL DEFAULT 0
     );
   `);
+  garantirColunaLinha(db, 'prorrogacoes');
   return db;
 }
+
+/** `linha`: id do e-mail que abriu a prorrogação (0 = do pedido todo, como era antes). */
+export function garantirColunaLinha(db, tabela) {
+  if (db.prepare(`PRAGMA table_info(${tabela})`).all().some((c) => c.name === 'linha')) return;
+  db.exec(`ALTER TABLE ${tabela} ADD COLUMN linha INTEGER NOT NULL DEFAULT 0`);
+}
+
+export const linhaValida = (valor) => (Number.isSafeInteger(Number(valor)) && Number(valor) > 0 ? Number(valor) : 0);
 
 const texto = (valor) => String(valor ?? '').trim().slice(0, LIMITE_TEXTO);
 
@@ -59,6 +69,7 @@ function validar(dados) {
     cliente: texto(dados.cliente),
     assunto: texto(dados.assunto),
     notas: notasValidas(dados.notas),
+    linha: etapa === 'chamado' ? linhaValida(dados.linha) : 0,
   };
 }
 
@@ -73,6 +84,7 @@ function paraProrrogacao(linha) {
     etapa: linha.etapa,
     notas: JSON.parse(linha.notas),
     assunto: linha.assunto,
+    linha: Number(linha.linha ?? 0),
     situacao: linha.situacao,
     criadaEm: linha.criada_em,
     respondidaEm: linha.respondida_em,
@@ -99,7 +111,8 @@ function abertaIgual(db, v) {
     .prepare("SELECT * FROM prorrogacoes WHERE situacao = 'aguardando' AND tipo = ? AND numero = ? AND rota = ? AND etapa = ?")
     .all(v.tipo, v.numero, v.rota, v.etapa)
     .map(paraProrrogacao);
-  return candidatas.find((p) => chaveDasNotas(p.notas) === chaveDasNotas(v.notas)) ?? null;
+  // p.id === v.linha: o registro aguardando é o que abriu a própria linha
+  return candidatas.find((p) => (p.linha === v.linha || p.id === v.linha) && chaveDasNotas(p.notas) === chaveDasNotas(v.notas)) ?? null;
 }
 
 export function registrarProrrogacao(db, dados, agora = new Date()) {
@@ -108,10 +121,10 @@ export function registrarProrrogacao(db, dados, agora = new Date()) {
   if (repetida) return repetida;
   const { lastInsertRowid } = db
     .prepare(
-      `INSERT INTO prorrogacoes (tipo, numero, rota, cliente, etapa, notas, assunto, criada_em)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT INTO prorrogacoes (tipo, numero, rota, cliente, etapa, notas, assunto, linha, criada_em)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     )
-    .run(v.tipo, v.numero, v.rota, v.cliente, v.etapa, JSON.stringify(v.notas), v.assunto, agora.toISOString());
+    .run(v.tipo, v.numero, v.rota, v.cliente, v.etapa, JSON.stringify(v.notas), v.assunto, v.linha, agora.toISOString());
   return buscar(db, Number(lastInsertRowid));
 }
 

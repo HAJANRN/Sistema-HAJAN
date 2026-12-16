@@ -9,14 +9,14 @@ import type { Order } from '../types';
 const chaveNome = (unidade: string) => `hajan-responsavel-${unidade}`;
 
 /** Botão da tela do pedido de caixaria e de SPG; junta as placas do pedido e as das notas da instrução. */
-export function BotaoEmailAtraso({ order, aoMudar }: { order: Order; aoMudar?: () => void }) {
+export function BotaoEmailAtraso({ order, aoMudar, rotulo = 'E-mail de atraso' }: { order: Order; aoMudar?: () => void; rotulo?: string }) {
   const [aberto, setAberto] = useState(false);
   const transporte = useTransporteNotas(order.billing?.instructionCode ?? order.branchInstruction);
   return (
     <>
       <button type="button" className="order-open botao-atraso" onClick={() => setAberto(true)}>
         <Mail size={16} aria-hidden="true" />
-        E-mail de atraso
+        {rotulo}
       </button>
       {aberto && (
         <EmailAtraso order={order} placas={juntarPlacas(order.plates, transporte?.placas.join(' '))} aoMudar={aoMudar} onFechar={() => setAberto(false)} />

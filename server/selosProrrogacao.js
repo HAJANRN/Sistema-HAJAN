@@ -3,6 +3,7 @@
  * daí em diante valem os registros do sistema e as etapas marcadas à mão no pedido.
  */
 import XLSX from 'xlsx';
+import { garantirColunaLinha, linhaValida } from './prorrogacoes.js';
 
 const erro400 = (mensagem) => Object.assign(new Error(mensagem), { status: 400 });
 const texto = (valor) => String(valor ?? '').trim();
@@ -75,6 +76,8 @@ export function prepararSelos(db) {
       feitas INTEGER NOT NULL, por TEXT NOT NULL, em TEXT NOT NULL
     )
   `);
+  garantirColunaLinha(db, 'prorrogacoes_marcas');
+  garantirColunaLinha(db, 'prorrogacoes_concluidas');
   return db;
 }
 
@@ -111,10 +114,11 @@ export function marcarEtapa(db, dados, por, agora = new Date()) {
   const { tipo, numero, rota } = pedidoValido(dados);
   const feitas = Number(dados.feitas);
   if (!Number.isInteger(feitas) || feitas < 0 || feitas > ETAPAS) throw erro400('etapa inválida');
-  db.prepare('INSERT INTO prorrogacoes_marcas (tipo, numero, rota, feitas, por, em) VALUES (?, ?, ?, ?, ?, ?)').run(
+  db.prepare('INSERT INTO prorrogacoes_marcas (tipo, numero, rota, linha, feitas, por, em) VALUES (?, ?, ?, ?, ?, ?, ?)').run(
     tipo,
     numero,
     rota,
+    linhaValida(dados.linha),
     feitas,
     texto(por),
     agora.toISOString(),
@@ -123,37 +127,85 @@ export function marcarEtapa(db, dados, por, agora = new Date()) {
 
 export function concluirProrrogacao(db, dados, agora = new Date()) {
   const { tipo, numero, rota } = pedidoValido(dados);
-  db.prepare('INSERT INTO prorrogacoes_concluidas (tipo, numero, rota, concluida_em) VALUES (?, ?, ?, ?)').run(
+  db.prepare('INSERT INTO prorrogacoes_concluidas (tipo, numero, rota, linha, concluida_em) VALUES (?, ?, ?, ?, ?)').run(
     tipo,
     numero,
     rota,
+    linhaValida(dados.linha),
     agora.toISOString(),
   );
 }
 
-/** A marca mais nova de cada pedido; o botão de concluir conta como "todas feitas". */
+/** Todas as marcas de cada pedido; o botão de concluir conta como "todas feitas". */
 function marcasPorPedido(db) {
   const concluidas = db
-    .prepare('SELECT tipo, numero, rota, concluida_em AS em FROM prorrogacoes_concluidas')
+    .prepare('SELECT tipo, numero, rota, linha, concluida_em AS em FROM prorrogacoes_concluidas')
     .all()
     .map((c) => ({ ...c, feitas: ETAPAS, por: '' }));
-  const marcas = db.prepare('SELECT tipo, numero, rota, feitas, por, em FROM prorrogacoes_marcas ORDER BY id').all();
+  const marcas = db.prepare('SELECT tipo, numero, rota, linha, feitas, por, em FROM prorrogacoes_marcas ORDER BY id').all();
   const porPedido = new Map();
   for (const m of [...concluidas, ...marcas]) {
     const k = chave(m.tipo, m.numero, m.rota);
-    if (m.em >= (porPedido.get(k)?.em ?? '')) porPedido.set(k, m);
+    porPedido.set(k, [...(porPedido.get(k) ?? []), { ...m, linha: Number(m.linha) }]);
   }
   return porPedido;
 }
 
+const maisNova = (marcas) => marcas.reduce((melhor, m) => (m.em >= (melhor?.em ?? '') ? m : melhor), null);
+
+/**
+ * Vale a marca da própria linha. A do pedido todo vale para as linhas que já existiam quando foi feita
+ * e para a que nasceu de um chamado, sem e-mail: o que ficou antes dele só existe nessa marca.
+ */
+const marcaDaLinha = (marcas, linha) => {
+  const semEmail = linha.registros[0].etapa === 'chamado';
+  return maisNova(marcas.filter((m) => m.linha === linha.id || (m.linha === 0 && (semEmail || linha.criadaEm <= m.em))));
+};
+
+const enxuta = (m) => (m ? { feitas: Number(m.feitas), em: m.em, por: m.por } : null);
+
+/**
+ * As prorrogações de um pedido: cada e-mail abre uma; o chamado entra na linha escolhida ou, sem escolha,
+ * na última com alguma das suas notas. `registros`: os do pedido, como listarDoPedido devolve.
+ */
+export function linhasDosRegistros(registros) {
+  const linhas = [];
+  const emOrdem = [...registros].filter((r) => r.situacao !== 'cancelada').sort((a, b) => a.criadaEm.localeCompare(b.criadaEm) || a.id - b.id);
+  for (const r of emOrdem) {
+    const dona =
+      r.etapa === 'chamado' &&
+      (linhas.find((l) => l.id === r.linha) ?? linhas.findLast((l) => l.notas.some((nota) => r.notas.includes(nota))));
+    if (dona) dona.registros.push(r);
+    else linhas.push({ id: r.id, notas: r.notas, criadaEm: r.criadaEm, registros: [r] });
+  }
+  return linhas;
+}
+
+export function linhasDoPedidoComMarcas(db, { tipo, numero, rota }, registros) {
+  const marcas = marcasPorPedido(db).get(chave(texto(tipo).toUpperCase(), numero, rota)) ?? [];
+  return linhasDosRegistros(registros).map((linha) => ({
+    id: linha.id,
+    notas: linha.notas,
+    ids: linha.registros.map((r) => r.id),
+    marca: enxuta(marcaDaLinha(marcas, linha)),
+  }));
+}
+
+/** A marca do pedido todo, para quando ele ainda não tem nenhum registro. */
 export function marcaDoPedido(db, { tipo, numero, rota }) {
-  const m = marcasPorPedido(db).get(chave(texto(tipo).toUpperCase(), numero, rota));
-  return m ? { feitas: Number(m.feitas), em: m.em, por: m.por } : null;
+  return enxuta(maisNova(marcasPorPedido(db).get(chave(texto(tipo).toUpperCase(), numero, rota)) ?? []));
+}
+
+/** null = a planilha já dava essa linha por concluída. */
+function estadoDaLinha(linha, marcas, fechadoEm) {
+  const marca = marcaDaLinha(marcas, linha);
+  if (marca) return Number(marca.feitas) === ETAPAS && linha.registros.every((r) => r.criadaEm <= marca.em) ? 'prorrogado' : 'pendente';
+  return fechadoEm && linha.registros.every((r) => r.criadaEm <= fechadoEm) ? null : 'pendente';
 }
 
 /**
- * Carga da planilha mais os registros não cancelados (pendentes). A marca feita no pedido vale sobre
- * a planilha e sobre registros anteriores a ela; um registro novo volta a ficar pendente.
+ * Carga da planilha mais uma entrada por prorrogação do sistema. O pedido só aparece como prorrogado
+ * quando nenhuma delas está pendente.
  */
 export function listarSelos(db) {
   const planilha = db.prepare('SELECT * FROM prorrogacoes_planilha').all();
@@ -163,29 +215,40 @@ export function listarSelos(db) {
     planilha.map((l) => chave(l.tipo, l.numero, l.rota)).filter((c) => !abertoNaPlanilha.has(c)),
   );
   const marcas = marcasPorPedido(db);
+
+  const registros = db
+    .prepare("SELECT id, tipo, numero, rota, etapa, notas, linha, criada_em AS criadaEm FROM prorrogacoes WHERE situacao <> 'cancelada'")
+    .all()
+    .map((r) => ({ ...r, id: Number(r.id), linha: Number(r.linha), notas: JSON.parse(r.notas) }));
+  const porPedido = Map.groupBy(registros, (r) => chave(r.tipo, r.numero, r.rota));
+
+  const linhasPorPedido = new Map();
+  const doSistema = [];
+  for (const [k, doPedido] of porPedido) {
+    const linhas = linhasDosRegistros(doPedido);
+    linhasPorPedido.set(k, linhas);
+    const { tipo, numero, rota } = doPedido[0];
+    for (const linha of linhas) {
+      const estado = estadoDaLinha(linha, marcas.get(k) ?? [], fechadoNaPlanilha.has(k) ? importadaEm : null);
+      if (estado) doSistema.push({ tipo, numero, rota: texto(rota).toUpperCase(), nota: '', estado });
+    }
+  }
+
   const daPlanilha = planilha.map(({ tipo, numero, rota, nota, estado }) => {
-    const marca = marcas.get(chave(tipo, numero, rota));
-    return { tipo, numero, rota, nota, estado: marca ? (marca.feitas === ETAPAS ? 'prorrogado' : 'pendente') : estado };
+    const k = chave(tipo, numero, rota);
+    const linhas = linhasPorPedido.get(k);
+    const doPedido = marcas.get(k) ?? [];
+    const dasLinhas = linhas ? linhas.map((l) => marcaDaLinha(doPedido, l)) : [maisNova(doPedido)];
+    if (dasLinhas.some((m) => !m)) return { tipo, numero, rota, nota, estado };
+    return { tipo, numero, rota, nota, estado: dasLinhas.every((m) => Number(m.feitas) === ETAPAS) ? 'prorrogado' : 'pendente' };
   });
-  const registros = db.prepare("SELECT tipo, numero, rota, criada_em FROM prorrogacoes WHERE situacao <> 'cancelada'").all();
-  const comRegistro = new Set(registros.map((r) => chave(r.tipo, r.numero, r.rota)));
-  const doSistema = registros
-    .filter((r) => {
-      const k = chave(r.tipo, r.numero, r.rota);
-      const marca = marcas.get(k);
-      if (marca) return r.criada_em > marca.em;
-      return !(fechadoNaPlanilha.has(k) && r.criada_em <= importadaEm);
-    })
-    .map((r) => ({ tipo: r.tipo, numero: r.numero, rota: texto(r.rota).toUpperCase(), nota: '', estado: 'pendente' }));
-  // marca sem etapa feita só liga o selo se o pedido tiver prorrogação por outra fonte
-  const marcados = [...marcas]
-    .filter(([k, m]) => m.feitas > 0 || comRegistro.has(k))
-    .map(([, m]) => ({
-      tipo: m.tipo,
-      numero: m.numero,
-      rota: m.rota,
-      nota: '',
-      estado: m.feitas === ETAPAS ? 'prorrogado' : 'pendente',
-    }));
-  return { itens: [...daPlanilha, ...marcados, ...doSistema], importadaEm };
+
+  // marca em pedido sem nenhum registro: só liga o selo se alguma etapa foi feita
+  const soMarcados = [...marcas]
+    .filter(([k]) => !porPedido.has(k))
+    .map(([, lista]) => maisNova(lista))
+    .filter((m) => Number(m.feitas) > 0)
+    .map((m) => ({ tipo: m.tipo, numero: m.numero, rota: m.rota, nota: '', estado: Number(m.feitas) === ETAPAS ? 'prorrogado' : 'pendente' }));
+
+  return { itens: [...daPlanilha, ...soMarcados, ...doSistema], importadaEm };
 }

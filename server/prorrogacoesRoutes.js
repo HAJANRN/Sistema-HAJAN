@@ -11,7 +11,7 @@ import {
   prepararProrrogacoes,
   registrarProrrogacao,
 } from './prorrogacoes.js';
-import { concluirProrrogacao, guardarPlanilha, lerPlanilhaDevolucoes, listarSelos, marcaDoPedido, marcarEtapa, prepararSelos } from './selosProrrogacao.js';
+import { concluirProrrogacao, guardarPlanilha, lerPlanilhaDevolucoes, linhasDoPedidoComMarcas, listarSelos, marcaDoPedido, marcarEtapa, prepararSelos } from './selosProrrogacao.js';
 
 /** Registro das prorrogações pedidas; logística e vendas usam (área comum). */
 export const router = express.Router();
@@ -37,7 +37,8 @@ router.get('/', (req, res) => {
   try {
     const { tipo, numero, rota } = req.query;
     const db = bancoProrrogacoes();
-    res.json({ itens: listarDoPedido(db, { tipo, numero, rota }), marca: marcaDoPedido(db, { tipo, numero, rota }) });
+    const itens = listarDoPedido(db, { tipo, numero, rota });
+    res.json({ itens, marca: marcaDoPedido(db, { tipo, numero, rota }), linhas: linhasDoPedidoComMarcas(db, { tipo, numero, rota }, itens) });
   } catch (erro) {
     responder(res, erro, 'não consegui ler as prorrogações');
   }

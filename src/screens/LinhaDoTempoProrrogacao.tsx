@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Check, ChevronDown, CalendarClock } from 'lucide-react';
 import { api } from '../api';
-import { etapasDaProrrogacao, feitasAoClicar, resumoDasEtapas, type Etapa, type IdEtapa, type Marca as MarcaManual } from '../cargas/etapasProrrogacao';
-import type { Order, Prorrogacao } from '../types';
+import { etapasDaProrrogacao, feitasAoClicar, resumoDasLinhas, type Etapa, type IdEtapa, type Marca as MarcaManual } from '../cargas/etapasProrrogacao';
+import type { LinhaProrrogacao, Order, Prorrogacao } from '../types';
 import { BotaoChamadoProrrogacao } from './ChamadoProrrogacao';
 import { BotaoEmailAtraso } from './EmailAtraso';
 import { BotaoEmailProrrogacao } from './EmailProrrogacao';
@@ -24,6 +24,7 @@ function useProrrogacoes(order: Order, versao: number) {
   const [itens, setItens] = useState<Prorrogacao[]>([]);
   const [marca, setMarca] = useState<MarcaManual | null>(null);
   const [leitor, setLeitor] = useState<EstadoLeitor | null>(null);
+  const [linhas, setLinhas] = useState<LinhaProrrogacao[]>([]);
   const [erro, setErro] = useState('');
 
   useEffect(() => {
@@ -32,7 +33,7 @@ function useProrrogacoes(order: Order, versao: number) {
     void atualizarSelos();
     api
       .prorrogacoesDoPedido(order.type, order.number, order.route)
-      .then(({ itens: lista, marca: atual }) => ativo && (setItens(lista), setMarca(atual), setErro('')))
+      .then(({ itens: lista, marca: atual, linhas: montadas }) => ativo && (setItens(lista), setMarca(atual), setLinhas(montadas ?? []), setErro('')))
       .catch((e: unknown) => ativo && setErro(e instanceof Error ? e.message : 'Não consegui ler as prorrogações.'));
     api.estadoLeitorGmail().then((estado) => ativo && setLeitor(estado)).catch(() => undefined);
     return () => {
@@ -40,7 +41,7 @@ function useProrrogacoes(order: Order, versao: number) {
     };
   }, [order.type, order.number, order.route, versao]);
 
-  return { itens, marca, leitor, erro, setErro };
+  return { itens, marca, linhas, leitor, erro, setErro };
 }
 
 /** Situação dos envios ainda sem resposta de uma etapa, com marcar e cancelar. */
@@ -88,13 +89,21 @@ function Marco({ etapa, numero, ocupado, onMarcar, children }: PropsDoMarco) {
   );
 }
 
-/** Prorrogação do pedido: um botão discreto que abre as quatro etapas lado a lado. */
+/** Prorrogações do pedido: um botão discreto que abre uma linha de quatro etapas para cada uma. */
 export function LinhaDoTempoProrrogacao({ order, versao, aoMudar }: { order: Order; versao: number; aoMudar: () => void }) {
   const [aberta, setAberta] = useState(false);
   const [ocupado, setOcupado] = useState(false);
-  const { itens, marca, leitor, erro, setErro } = useProrrogacoes(order, versao);
+  const { itens, marca, linhas, leitor, erro, setErro } = useProrrogacoes(order, versao);
   const selo = useEstadoDoSelo(order);
-  const etapas = etapasDaProrrogacao(itens, selo, order.type, marca);
+
+  // sem nenhum registro, mostra uma linha vazia com a marca feita no pedido
+  const vazia: LinhaProrrogacao = { id: 0, notas: [], ids: [], marca };
+  const trilhos = (linhas.length ? linhas : [vazia]).map((linha) => {
+    const registros = linha.id ? itens.filter((i) => linha.ids.includes(i.id)) : itens;
+    const concluida = linha.marca?.feitas === 4 && registros.every((r) => r.criadaEm <= (linha.marca?.em ?? ''));
+    const seloDaLinha = linhas.length > 1 ? (concluida ? 'prorrogado' : null) : selo;
+    return { linha, registros, etapas: etapasDaProrrogacao(registros, seloDaLinha, order.type, linha.marca) };
+  });
 
   const agir = useCallback(
     async (id: number, acao: Acao) => {
@@ -112,11 +121,11 @@ export function LinhaDoTempoProrrogacao({ order, versao, aoMudar }: { order: Ord
     [aoMudar, setErro],
   );
 
-  const marcar = async (feitas: number) => {
+  const marcar = async (linha: number, feitas: number) => {
     setOcupado(true);
     setErro('');
     try {
-      await api.marcarEtapaProrrogacao({ tipo: order.type, numero: String(order.number), rota: order.route, feitas });
+      await api.marcarEtapaProrrogacao({ tipo: order.type, numero: String(order.number), rota: order.route, linha, feitas });
       aoMudar();
     } catch (e) {
       setErro(e instanceof Error ? e.message : 'Não consegui marcar a etapa.');
@@ -125,40 +134,63 @@ export function LinhaDoTempoProrrogacao({ order, versao, aoMudar }: { order: Ord
     }
   };
 
-  const aguardando = (etapa: 'pedido' | 'chamado') => (
-    <Aguardando itens={itens.filter((i) => i.etapa === etapa && i.situacao === 'aguardando')} ocupado={ocupado} onAcao={(id, acao) => void agir(id, acao)} />
-  );
-
-  /** Os botões ficam sempre montados: a janela do e-mail continua aberta quando a etapa vira "feita". */
-  const acoes: Record<IdEtapa, React.ReactNode> = {
-    email: order.type === 'CHQ' ? <BotaoEmailProrrogacao order={order} aoMudar={aoMudar} /> : <BotaoEmailAtraso order={order} aoMudar={aoMudar} />,
-    resposta: aguardando('pedido'),
-    chamado: (
-      <>
-        <BotaoChamadoProrrogacao order={order} aoMudar={aoMudar} />
-        {aguardando('chamado')}
-      </>
-    ),
-    concluida: <ConcluirProrrogacao order={order} />,
+  const acoesDa = ({ linha, registros, etapas }: (typeof trilhos)[number]): Record<IdEtapa, React.ReactNode> => {
+    const aguardando = (etapa: 'pedido' | 'chamado') => (
+      <Aguardando itens={registros.filter((i) => i.etapa === etapa && i.situacao === 'aguardando')} ocupado={ocupado} onAcao={(id, acao) => void agir(id, acao)} />
+    );
+    return {
+      email: null,
+      resposta: aguardando('pedido'),
+      chamado: (
+        <>
+          <BotaoChamadoProrrogacao order={order} linha={linha.id ? linha : undefined} aoMudar={aoMudar} />
+          {aguardando('chamado')}
+        </>
+      ),
+      concluida: etapas[3].estado === 'feita' ? null : <ConcluirProrrogacao order={order} linha={linha.id} notas={linha.notas} aoMudar={aoMudar} />,
+    };
   };
+
+  const BotaoDoEmail = order.type === 'CHQ' ? BotaoEmailProrrogacao : BotaoEmailAtraso;
 
   return (
     <section className="linha-tempo" aria-label="Prorrogação do pedido">
       <button type="button" className={`tempo-abrir ${selo ?? ''}`} aria-expanded={aberta} onClick={() => setAberta(!aberta)}>
         <CalendarClock size={15} aria-hidden="true" />
-        {resumoDasEtapas(etapas)}
+        {resumoDasLinhas(trilhos.map((t) => t.etapas))}
         <ChevronDown size={15} aria-hidden="true" className="tempo-seta" />
       </button>
       {erro && <p className="hint" role="status">{erro}</p>}
       {aberta && (
         <>
-          <ol className="tempo-trilho">
-            {etapas.map((etapa, i) => (
-              <Marco key={etapa.id} etapa={etapa} numero={i + 1} ocupado={ocupado} onMarcar={() => void marcar(feitasAoClicar(etapas, i))}>
-                {acoes[etapa.id]}
-              </Marco>
-            ))}
-          </ol>
+          {trilhos.map((trilho, n) => {
+            const acoes = acoesDa(trilho);
+            return (
+              // pela posição: as linhas novas entram no fim, e a janela aberta numa linha não fecha
+              <div key={n} className="tempo-linha">
+                {trilho.linha.id > 0 && (
+                  <h4>
+                    {trilhos.length > 1 && `Prorrogação ${n + 1} · `}NF {trilho.linha.notas.join(', ')}
+                  </h4>
+                )}
+                <ol className="tempo-trilho">
+                  {trilho.etapas.map((etapa, i) => (
+                    <Marco
+                      key={etapa.id}
+                      etapa={etapa}
+                      numero={i + 1}
+                      ocupado={ocupado}
+                      onMarcar={() => void marcar(trilho.linha.id, feitasAoClicar(trilho.etapas, i))}
+                    >
+                      {acoes[etapa.id]}
+                    </Marco>
+                  ))}
+                </ol>
+              </div>
+            );
+          })}
+          {/* um só, sempre no mesmo lugar: a janela do e-mail continua aberta quando a linha nasce */}
+          <BotaoDoEmail order={order} aoMudar={aoMudar} rotulo={linhas.length ? 'Nova prorrogação' : undefined} />
           <p className="hint">Clique no círculo de uma etapa para marcar ou voltar.</p>
           {leitor && <p className="hint">{textoDoLeitor(leitor)}</p>}
         </>

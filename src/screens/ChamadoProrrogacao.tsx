@@ -8,7 +8,7 @@ import { clientesDoPedido } from '../cargas/emailAtraso';
 import { buscaNoGmail, htmlDaMensagem, respostaRegistrada, type Autorizacao } from '../cargas/conversaProrrogacao';
 import { casamentosDasNotas, escolherLoja, notasDoPedido, type Loja } from '../cargas/emailProrrogacao';
 import { linkGmail } from '../emissor/emailCarro';
-import type { Order, Prorrogacao } from '../types';
+import type { LinhaProrrogacao, Order, Prorrogacao } from '../types';
 import { ChamadoParcelas, linhasVazias, notaCompleta, parcelasDe, type LinhaParcela } from './ChamadoParcelas';
 import { PreviaDoChamado } from './PreviaDoChamado';
 import '../chamado.css';
@@ -87,7 +87,10 @@ function AvisoModelo({ modelo, onEnviar }: { modelo: Modelo; onEnviar: (arquivo:
 }
 
 /** Botão da tela do pedido de charque, SPG e caixaria: segundo passo da prorrogação. */
-export function BotaoChamadoProrrogacao({ order, aoMudar }: { order: Order; aoMudar?: () => void }) {
+/** A prorrogação de onde o chamado foi aberto: suas notas já vêm preenchidas e só os seus e-mails valem. */
+type LinhaDoChamado = Pick<LinhaProrrogacao, 'id' | 'notas' | 'ids'>;
+
+export function BotaoChamadoProrrogacao({ order, aoMudar, linha }: { order: Order; aoMudar?: () => void; linha?: LinhaDoChamado }) {
   const [aberto, setAberto] = useState(false);
   return (
     <>
@@ -95,7 +98,7 @@ export function BotaoChamadoProrrogacao({ order, aoMudar }: { order: Order; aoMu
         <FileText size={16} aria-hidden="true" />
         Abrir chamado
       </button>
-      {aberto && <ChamadoProrrogacao order={order} aoMudar={aoMudar} onFechar={() => setAberto(false)} />}
+      {aberto && <ChamadoProrrogacao order={order} linha={linha} aoMudar={aoMudar} onFechar={() => setAberto(false)} />}
     </>
   );
 }
@@ -170,13 +173,13 @@ function useRegistros(order: Order) {
   return registros;
 }
 
-function ChamadoProrrogacao({ order, onFechar, aoMudar }: { order: Order; onFechar: () => void; aoMudar?: () => void }) {
+function ChamadoProrrogacao({ order, linha, onFechar, aoMudar }: { order: Order; linha?: LinhaDoChamado; onFechar: () => void; aoMudar?: () => void }) {
   const dialogo = useRef<HTMLDialogElement>(null);
   const clientes = clientesDoPedido(order);
-  const [indice, setIndice] = useState(0);
+  const [indice, setIndice] = useState(() => Math.max(0, clientes.findIndex((c) => c.notas.some((nota) => linha?.notas.includes(nota)))));
   const [dias, setDias] = useState('');
   const [codigoDigitado, setCodigoDigitado] = useState<string | null>(null);
-  const [notas, setNotas] = useState<string | null>(null);
+  const [notas, setNotas] = useState<string | null>(() => linha?.notas.join(' / ') ?? null);
   const [linhas, setLinhas] = useState<Record<string, LinhaParcela[]>>({});
   const [avisosTitulos, setAvisosTitulos] = useState<Record<string, string>>({});
   const [notasAcimaLimite, setNotasAcimaLimite] = useState<string[]>([]);
@@ -221,7 +224,7 @@ function ChamadoProrrogacao({ order, onFechar, aoMudar }: { order: Order; onFech
     [order, chaveListaNotas, usaFaturamento, codigoDaNota, nomeDoCliente],
   );
   const registros = useRegistros(order);
-  const resposta = respostaRegistrada(registros, listaNotas);
+  const resposta = respostaRegistrada(linha ? registros.filter((r) => linha.ids.includes(r.id)) : registros, listaNotas);
   const [autorizacao, setAutorizacao] = useState<Autorizacao | null>(null);
   const linhasDa = (nota: string) => linhas[nota] ?? linhasVazias();
   const diasNum = Number(dias);
@@ -371,7 +374,7 @@ function ChamadoProrrogacao({ order, onFechar, aoMudar }: { order: Order; onFech
 
   const registrar = (feito: string) =>
     api
-      .registrarProrrogacao({ etapa: 'chamado', tipo: order.type, numero: String(order.number), rota: order.route, cliente: apelido, notas: listaNotas, assunto })
+      .registrarProrrogacao({ etapa: 'chamado', tipo: order.type, numero: String(order.number), rota: order.route, cliente: apelido, notas: listaNotas, assunto, linha: linha?.id })
       .then(() => aoMudar?.())
       .catch((e: unknown) => setAvisoAcao(`${feito}, mas não consegui registrar o chamado: ${e instanceof Error ? e.message : 'erro desconhecido'}`));
 
