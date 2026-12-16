@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { api, type CargaHistorico } from '../api';
 import { fmtMoney } from '../utils';
-import '../anomalias.css';
+import '../cargas.css';
 
 const ESPERA_BUSCA_MS = 300;
 const DIAS_PADRAO = 30;
@@ -12,6 +12,8 @@ function diaIso(data: Date): string {
 
 const dataBr = (iso: string) => iso.split('-').reverse().join('/');
 const juntar = (valores: string[]) => (valores.length ? valores.join(', ') : '—');
+/** "Motorista CPF 000" é o nome provisório: mostra só o CPF, como no cartão. */
+const motoristas = (nomes: string[]) => juntar(nomes.map((nome) => nome.replace(/^Motorista\s+(?=CPF )/i, '')));
 const kg = (n: number) => n.toLocaleString('pt-BR', { maximumFractionDigits: 3 });
 
 /** Histórico de cargas montado das notas fiscais: placa, transportadora, motorista e Inst. Filial. */
@@ -48,34 +50,36 @@ export function CargasHistoricoScreen() {
   }, [de, ate, busca]);
 
   return (
-    <section className="card anomalia-bloco" aria-labelledby="cargas-historico-titulo">
-      <h2 id="cargas-historico-titulo">Histórico de cargas</h2>
-      <p className="hint">Montado das notas fiscais do Drive: uma carga por Inst. Filial. Notas canceladas ficam de fora.</p>
-      <div className="anomalia-grade">
-        <label>
+    <section className="cargas-visoes cargas-tela" aria-labelledby="cargas-historico-titulo">
+      <div className="cargas-filtros">
+        <div className="cargas-filtro-titulo">
+          <h2 id="cargas-historico-titulo">Histórico de cargas</h2>
+          <p>Montado das notas fiscais do Drive: uma carga por Inst. Filial. Notas canceladas ficam de fora.</p>
+        </div>
+        <label className="cargas-filtro-data">
           <span>De</span>
           <input type="date" value={de} onChange={(e) => setDe(e.target.value)} />
         </label>
-        <label>
+        <label className="cargas-filtro-data">
           <span>Até</span>
           <input type="date" value={ate} onChange={(e) => setAte(e.target.value)} />
         </label>
-        <label>
+        <label className="cargas-filtro-campo cargas-filtro-busca">
           <span>Buscar</span>
           <input type="search" value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="placa, motorista, transportadora, filial ou cliente" />
         </label>
       </div>
 
       {erro && (
-        <p className="hint anomalia-motivo" role="alert">
+        <p className="hint" role="alert">
           {erro}
         </p>
       )}
       {!erro && !carregando && cargas.length === 0 && <p className="hint">Nenhuma carga nesse período.</p>}
 
       {cargas.length > 0 && (
-        <div className="tabela-rolagem">
-          <table className="anomalia-itens" aria-busy={carregando}>
+        <div className="cargas-tabela-rolagem">
+          <table className="cargas-tabela cargas-tabela-historico" aria-busy={carregando}>
             <thead>
               <tr>
                 <th>Data</th>
@@ -98,7 +102,7 @@ export function CargasHistoricoScreen() {
                   <td>{c.instrucao ?? '—'}</td>
                   <td>{juntar(c.placas)}</td>
                   <td>{juntar(c.transportadoras)}</td>
-                  <td>{juntar(c.motoristas)}</td>
+                  <td>{motoristas(c.motoristas)}</td>
                   <td className="num">{c.notas}</td>
                   <td className="num">{c.clientes}</td>
                   <td className="num">{kg(c.kg)}</td>

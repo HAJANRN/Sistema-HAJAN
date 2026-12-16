@@ -135,3 +135,87 @@
   .cargas-alertas { display: flex; }
   .cargas-linhas { grid-template-columns: minmax(0, 1fr); }
 }
+
+/* ---- Telas de Cargas (.cargas-tela): vale só aqui; o resto do sistema não muda. ---- */
+
+/* altura do cabeçalho da página, onde a barra de filtros encosta ao rolar */
+.cargas-tela { --cargas-topo: 78px; }
+
+/* O cabeçalho da página fica opaco: o conteúdo não aparece por trás ao rolar. */
+body:has(.cargas-tela) .topbar { background: var(--paper); backdrop-filter: none; -webkit-backdrop-filter: none; }
+
+.cargas-visoes.cargas-tela { grid-template-columns: minmax(0, 1fr); }
+.cargas-tela .panel { padding: 18px 20px; }
+.cargas-tela .date-strip { margin: 8px -8px -8px; padding: 8px 8px 12px; }
+.cargas-tela .date-chip { padding: 7px 10px 6px; }
+.cargas-tela .date-chip.active { box-shadow: 0 3px 8px -4px rgba(15, 23, 19, 0.5); }
+
+.cargas-tela .stat-grid { gap: 12px; margin: 12px 0; }
+.cargas-tela .stat { padding: 11px 16px; gap: 1px; }
+.cargas-tela .stat strong { font-size: 24px; }
+.cargas-tela .stat-completion { gap: 14px; }
+.cargas-tela .stat-ring { width: 48px; height: 48px; }
+
+.cargas-tela .toolbar { gap: 8px; padding: 10px; background: var(--surface); backdrop-filter: none; -webkit-backdrop-filter: none; }
+.cargas-tela .toolbar-filtros { padding-top: 8px; }
+.cargas-tela .toolbar .segmented,
+.cargas-tela .toolbar .search-campo .search,
+.cargas-tela .toolbar .filtro-mes-botao,
+.cargas-tela .toolbar .filtro-pesquisa { height: 36px; }
+@media (min-width: 901px) {
+  .cargas-tela .toolbar { top: var(--cargas-topo); }
+  /* faixa opaca no respiro entre o cabeçalho e a barra presa */
+  .cargas-tela .toolbar::before { content: ''; position: absolute; left: -1px; right: -1px; bottom: calc(100% + 1px); height: 8px; background: var(--paper); }
+}
+
+/* Cartões: mesma altura na linha, com progresso e botões alinhados embaixo. */
+.cargas-tela .order-grid { align-items: stretch; }
+.cargas-tela .order-grid:has(.order-toggle[aria-expanded='true']) { align-items: start; }
+.cargas-tela .order-card { gap: 12px; }
+.cargas-tela .order-progress { margin-top: auto; }
+.cargas-tela .order-progress ~ footer { margin-top: 0; }
+.cargas-tela .transporte,
+.cargas-tela .billing-line { grid-template-columns: 82px minmax(0, 1fr); column-gap: 12px; }
+.cargas-tela .transporte dt,
+.cargas-tela .transporte dd { align-self: stretch; }
+.cargas-tela .transporte dt { padding-top: 9px; }
+.cargas-tela .billing-line { display: grid; align-items: baseline; }
+
+/* Filtros da lista, do quadro, do calendário e do histórico: uma barra só, tudo na mesma altura. */
+.cargas-tela .cargas-filtros { align-items: center; gap: 8px 10px; padding: 10px; background: var(--surface); border: 1px solid var(--line); border-radius: 16px; box-shadow: var(--shadow); }
+.cargas-tela .cargas-filtros .segmented { height: 36px; align-items: stretch; }
+.cargas-tela .cargas-filtros .segmented button { display: inline-flex; align-items: center; padding: 0 12px; }
+.cargas-tela .cargas-filtro-campo > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.cargas-tela .cargas-filtro-campo input,
+.cargas-tela .cargas-filtro-campo select,
+.cargas-tela .cargas-filtro-data input { height: 36px; padding: 0 12px; border: 1px solid var(--line-strong); border-radius: 10px; background: var(--surface); font: inherit; font-size: 13px; color: var(--ink); }
+.cargas-tela .cargas-filtro-campo:has(input[type='search']) { flex: 1 1 230px; }
+.cargas-tela .cargas-filtro-campo input[type='search'] { width: 100%; min-width: 0; }
+.cargas-tela .cargas-periodo { gap: 8px 10px; }
+.cargas-tela .cargas-periodo-nav strong { min-width: 96px; text-align: center; }
+.cargas-tela .cargas-filtro-titulo { flex: 1 1 240px; padding: 0 6px; }
+.cargas-tela .cargas-filtro-titulo h2 { margin: 0; font-size: 16px; }
+.cargas-tela .cargas-filtro-titulo p { margin: 2px 0 0; font-size: 12px; color: var(--muted); }
+.cargas-tela .cargas-filtro-data { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); }
+.cargas-tela .cargas-filtro-busca { max-width: 380px; }
+
+.cargas-tela .cargas-tabela-rolagem { border-radius: 16px; box-shadow: var(--shadow); }
+.cargas-tela .cargas-tabela th { padding: 11px 12px; background: var(--surface-2); font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; }
+.cargas-tela .cargas-tabela td { padding: 10px 12px; }
+.cargas-tela .cargas-tabela tbody tr:last-child td { border-bottom: 0; }
+.cargas-tela .cargas-tabela-historico tbody tr { cursor: auto; }
+.cargas-tela .cargas-tabela-historico td { font-variant-numeric: tabular-nums; }
+.cargas-tela .cargas-tabela-historico td:nth-child(6) { white-space: nowrap; }
+
+.cargas-tela .cargas-quadro { align-items: stretch; }
+.cargas-tela .cargas-coluna { align-content: start; border-radius: 14px; }
+.cargas-tela .cargas-cartao { border-color: var(--line); border-radius: 12px; box-shadow: var(--shadow); }
+
+@media (max-width: 720px) {
+  .cargas-tela .cargas-filtros .segmented, .cargas-tela .toolbar .segmented { max-width: 100%; height: auto; flex-wrap: wrap; overflow: visible; }
+  .cargas-tela .cargas-filtros .segmented button { flex: 0 0 auto; white-space: nowrap; }
+  .cargas-tela .cargas-tabela td { white-space: nowrap; }
+  .cargas-tela .cargas-filtro-busca { max-width: none; }
+  .cargas-tela .cargas-filtro-campo,
+  .cargas-tela .cargas-filtro-campo select { flex: 1 1 100%; width: 100%; }
+}
