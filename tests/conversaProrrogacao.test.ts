@@ -67,3 +67,10 @@ test('a unidade é a do pedido; no charque, a lembrada ou LIN/LIF', () => {
   assert.equal(unidadeDoPedido('CHQ', 'RN', 'SPA'), 'SPA');
   assert.equal(unidadeDoPedido('CHQ', 'RN', null), 'LIN/LIF');
 });
+
+test('a prévia vai para a tela: nome ou texto digitado não vira tag', () => {
+  const mau = '<img src=x onerror=alert(1)>';
+  const html = htmlDaMensagem(`• ${mau}\n◦ ${mau}\nValor | ${mau}\n${mau}`);
+  assert.ok(!html.includes('<img'));
+  assert.equal(html.split('&lt;img').length - 1, 4);
+});
