@@ -9,7 +9,7 @@ const PEDIDO_MAE = '1857';
 const CNPJ_RE = /Distância \(Km\):[^\n]*?(\d{2}\.\d{3}\.\d{3}\/\d{4}-\d{2}|\d{3}\.\d{3}\.\d{3}-\d{2})/;
 /** Uma linha por carga, cada uma com a sua entrega, o seu embarque e o seu total. */
 const CARGA_RE = /^\d\d (\d\d\/\d\d\/\d{4}) (\d\d\/\d\d\/\d{4})\b/gm;
-const ITEM_RE = /^\d\d[ \t]+(\d+)[ \t]*([^\n]*?)[ \t\n]{0,5}(\d{1,3}(?:\.\d{3}){0,3},\d{3}) (KG|CXS|PC)[ \t]+(\d{1,3}(?:\.\d{3}){0,2},\d{2,5})/gm;
+const ITEM_RE = /^\d\d[ \t]+(\d{1,9})(?!\d)[ \t]*(?![ \t])([^\n]*?)[ \t\n]{0,5}(\d{1,3}(?:\.\d{3}){0,3},\d{3}) (KG|CXS|PC)[ \t]+(\d{1,3}(?:\.\d{3}){0,2},\d{2,5})/gm;
 /** Depois do preço vêm o valor estimado (3 casas) e a bonificação (2 casas). */
 const VALOR_RE = /(\d{1,3}(?:\.\d{3}){0,3},\d{3})[ \t\n]+\d{1,3}(?:\.\d{3}){0,3},\d{2}\b/;
 const TOTAIS_RE = /Líquido:[ \t]*([\d.]+,\d{3})[ \t]*\n([\d.]+,\d{3})[ \t]+[\d.]+,\d{2}/g;

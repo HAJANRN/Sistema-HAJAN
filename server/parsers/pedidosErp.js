@@ -8,7 +8,7 @@ import { PDFParse } from 'pdf-parse';
 const NUMERO_RE = /Pedido Comercial - N[ºo°]\s*(\d+)/;
 const CLIENTE_RE = /Cliente \(Razão Social\):\s*(.*)/;
 const CARGA_RE = /^\d\d (\d\d\/\d\d\/\d{4}) (\d\d\/\d\d\/\d{4})\b/gm;
-const ITEM_RE = /^\d\d[ \t]+(\d+)[ \t]*([^\n]*?)[ \t\n]{0,5}(\d{1,3}(?:\.\d{3}){0,3},\d{3}) KG/gm;
+const ITEM_RE = /^\d\d[ \t]+(\d{1,9})(?!\d)[ \t]*(?![ \t])([^\n]*?)[ \t\n]{0,5}(\d{1,3}(?:\.\d{3}){0,3},\d{3}) KG/gm;
 const LIQUIDO_RE = /Líquido:\s*([\d.]+,\d{3})/g;
 const IMPRESSO_RE = /^(\d\d)\/(\d\d)\/(\d{4}) (\d\d:\d\d:\d\d)\s*$/m;
 const UFS = ['RN', 'PB', 'CE', 'PE'];

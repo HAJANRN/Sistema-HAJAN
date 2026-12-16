@@ -155,3 +155,11 @@ test('pedido com duas cargas soma os dois totais e mostra as duas datas', () => 
   assert.equal(p.entrega, '11/12/2026, 17/12/2026');
   assert.deepEqual(p.avisos, []);
 });
+
+test('um PDF malfeito não prende o servidor na leitura dos itens', () => {
+  // linhas no limite de tamanho, só com números ou só com espaços depois do começo de um item
+  const linhas = [...Array(1500).fill(`01 ${'1'.repeat(490)}`), ...Array(1500).fill(`01 1${' '.repeat(480)}x`)];
+  const inicio = Date.now();
+  lerPaginasPi([`${pagina()}\n${linhas.join('\n')}`]);
+  assert.ok(Date.now() - inicio < 1500, `levou ${Date.now() - inicio} ms`);
+});
