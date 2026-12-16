@@ -66,6 +66,8 @@ import { criarRouterEstoqueScript, criarRouterPrecosScript, router as estoqueRou
 import { criarRouterPedidosScript, router as pedidosMtzRouter } from './pedidosMtzRoutes.js';
 import { router as vendasJbsRouter } from './vendasJbsRoutes.js';
 import { router as anomaliasRouter } from './anomaliasRoutes.js';
+import { router as abatimentosRouter } from './abatimentosRoutes.js';
+import { criarRouterAbatimentosScript } from './abatimentosGmailRoutes.js';
 import { armazemDeSessoes, bancoUsuarios, contaAtiva, router as usuariosRouter } from './usuariosRoutes.js';
 import { criarArmazemNoBanco } from './tentativasLogin.js';
 import { bancoNotificacoes, garantirAvisoTrocaSenha, router as notificacoesRouter } from './notificacoesRoutes.js';
@@ -209,6 +211,7 @@ app.get('/api/health', (req, res) => res.json({ ok: true, app: 'expedicao-carnes
 app.use('/api/estoque/planilha', criarRouterEstoqueScript());
 app.use('/api/estoque/precos', criarRouterPrecosScript());
 app.use('/api/pedidos-mtz/pdf', criarRouterPedidosScript());
+app.use('/api/abatimentos-gmail', criarRouterAbatimentosScript());
 
 /**
  * Agente do escritório (envio do S: e backup diário): fica antes do login das pessoas e exige o
@@ -457,6 +460,7 @@ app.use('/api/estoque', estoqueRouter);
 app.use('/api/pedidos-mtz', pedidosMtzRouter);
 
 /** Anomalias de entrega: substitui o quadro do Trello (etapas, prazos e alerta de título). */
+app.use('/api/anomalias/abatimentos', abatimentosRouter);
 app.use('/api/anomalias', anomaliasRouter);
 
 /** Contas das equipes (só Administração e TI passam pelo gate). */

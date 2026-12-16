@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Copy, Download, FileText, Search, X } from 'lucide-react';
 import { api } from '../api';
+import { baixarArquivo, copiarRico } from '../navegador';
 import { diasValidos, listaDeNotas, MAX_DIAS, MAX_PARCELAS, montarChamado, somarDias, unidadeDoPedido, type NotaChamado } from '../cargas/chamadoProrrogacao';
 import { clientesDoPedido } from '../cargas/emailAtraso';
 import { buscaNoGmail, htmlDaMensagem, respostaRegistrada, type Autorizacao } from '../cargas/conversaProrrogacao';
@@ -28,20 +29,6 @@ const hojeIso = () => {
   const d = new Date();
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 };
-
-const REVOGAR_URL_MS = 1000;
-
-function baixarArquivo(blob: Blob, nome: string) {
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = nome;
-  document.body.append(link);
-  link.click();
-  link.remove();
-  // o navegador ainda lê o endereço depois do clique: revoga só um pouco depois
-  window.setTimeout(() => URL.revokeObjectURL(url), REVOGAR_URL_MS);
-}
 
 interface PedidoDeFormulario {
   order: Order;
@@ -181,17 +168,6 @@ function useRegistros(order: Order) {
     };
   }, [order.type, order.number, order.route]);
   return registros;
-}
-
-/** Copia com a tabela formatada; navegador sem suporte copia só o texto. */
-async function copiarMensagem(corpo: string) {
-  if (typeof ClipboardItem === 'undefined') return navigator.clipboard.writeText(corpo);
-  await navigator.clipboard.write([
-    new ClipboardItem({
-      'text/html': new Blob([htmlDaMensagem(corpo)], { type: 'text/html' }),
-      'text/plain': new Blob([corpo], { type: 'text/plain' }),
-    }),
-  ]);
 }
 
 function ChamadoProrrogacao({ order, onFechar, aoMudar }: { order: Order; onFechar: () => void; aoMudar?: () => void }) {
@@ -409,7 +385,7 @@ function ChamadoProrrogacao({ order, onFechar, aoMudar }: { order: Order; onFech
   const copiar = async () => {
     setAvisoAcao('');
     try {
-      await copiarMensagem(corpo);
+      await copiarRico(corpo, htmlDaMensagem(corpo));
     } catch {
       setCopiado(false);
       setAvisoAcao('Não consegui copiar: selecione o texto da mensagem e copie.');

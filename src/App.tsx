@@ -38,6 +38,7 @@ import { CadastrosScreen } from './screens/CadastrosScreen';
 import { MontagemPcsScreen } from './screens/MontagemPcsScreen';
 import { VendasJbsScreen } from './screens/VendasJbsScreen';
 import { AnomaliasNfScreen } from './screens/AnomaliasNfScreen';
+import { AbatimentosScreen } from './screens/abatimentos/AbatimentosScreen';
 import { CargasHistoricoScreen } from './screens/CargasHistoricoScreen';
 import { CargasVisoes, type VisaoCargas } from './screens/cargas/CargasVisoes';
 import { UsuariosScreen } from './screens/UsuariosScreen';
@@ -129,7 +130,7 @@ export default function App() {
     () => localStorage.getItem(MENU_RECOLHIDO_KEY) === '1',
   );
   const [openOrderId, setOpenOrderId] = useState<string | null>(null);
-  const [visaoAnomalia, setVisaoAnomalia] = useState<'nf' | 'entregas'>('nf');
+  const [visaoAnomalia, setVisaoAnomalia] = useState<'nf' | 'entregas' | 'abatimentos'>('nf');
   const [visaoCargas, setVisaoCargas] = useState<'dia' | VisaoCargas | 'historico'>('dia');
   const [showImport, setShowImport] = useState(false);
   const [trocandoSenha, setTrocandoSenha] = useState(false);
@@ -495,8 +496,13 @@ export default function App() {
                 <button type="button" className={`btn small${visaoAnomalia === 'entregas' ? '' : ' ghost'}`} aria-pressed={visaoAnomalia === 'entregas'} onClick={() => setVisaoAnomalia('entregas')}>
                   Entregas
                 </button>
+                <button type="button" className={`btn small${visaoAnomalia === 'abatimentos' ? '' : ' ghost'}`} aria-pressed={visaoAnomalia === 'abatimentos'} onClick={() => setVisaoAnomalia('abatimentos')}>
+                  Abatimentos
+                </button>
               </div>
-              {visaoAnomalia === 'nf' ? <AnomaliasNfScreen /> : <AnomaliasScreen onOpenOrder={abrirPedido} />}
+              {visaoAnomalia === 'nf' && <AnomaliasNfScreen />}
+              {visaoAnomalia === 'entregas' && <AnomaliasScreen onOpenOrder={abrirPedido} />}
+              {visaoAnomalia === 'abatimentos' && <AbatimentosScreen />}
             </>
           )}
           {rota === 'logistica-dashboard' && <LogisticaDashboardScreen />}

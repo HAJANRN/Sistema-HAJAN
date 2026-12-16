@@ -304,7 +304,7 @@ async function requestArquivos<T>(path: string, arquivos: File[]): Promise<T> {
 }
 
 /** Planilha do Excel no corpo da requisição (sem multipart), como o PDF acima. */
-async function requestPlanilha<T>(path: string, arquivo: File, metodo: 'POST' | 'PUT' = 'POST'): Promise<T> {
+export async function requestPlanilha<T>(path: string, arquivo: File, metodo: 'POST' | 'PUT' = 'POST'): Promise<T> {
   const response = await fetch(path, {
     method: metodo,
     body: arquivo,
@@ -326,8 +326,8 @@ function nomeDoAnexo(response: Response): string {
 }
 
 /** Formulário preenchido: o servidor devolve a planilha pronta (não JSON). */
-async function requestFormulario(dados: DadosFormulario): Promise<{ blob: Blob; nome: string }> {
-  const response = await fetch('/api/prorrogacoes/formulario', {
+export async function baixarPlanilhaPronta(caminho: string, dados: unknown): Promise<{ blob: Blob; nome: string }> {
+  const response = await fetch(caminho, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(dados),
@@ -338,7 +338,7 @@ async function requestFormulario(dados: DadosFormulario): Promise<{ blob: Blob; 
   return { blob: await response.blob(), nome: nomeDoAnexo(response) };
 }
 
-async function request<T>(path: string, init?: RequestInit): Promise<T> {
+export async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const limite = AbortSignal.timeout(TIMEOUT_MS);
   const response = await fetch(path, {
     ...init,
@@ -808,7 +808,7 @@ export const api = {
   estadoModeloFormulario: () => request<{ existe: boolean; podeEnviar: boolean }>('/api/prorrogacoes/formulario/modelo'),
   enviarModeloFormulario: (arquivo: File) =>
     requestPlanilha<{ existe: boolean }>('/api/prorrogacoes/formulario/modelo', arquivo, 'PUT'),
-  baixarFormulario: (dados: DadosFormulario) => requestFormulario(dados),
+  baixarFormulario: (dados: DadosFormulario) => baixarPlanilhaPronta('/api/prorrogacoes/formulario', dados),
   estadoLeitorGmail: () =>
     request<{ ligado: boolean; ultimaVerificacao: string | null; ultimoErro: string | null }>('/api/prorrogacoes/leitor'),
   cadastrosListar: (
