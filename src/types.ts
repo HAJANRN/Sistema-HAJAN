@@ -974,6 +974,7 @@ export interface PedidoDaCarteira {
   cliente: string;
   endereco: string;
   embarque: string;
+  produtos: string[];
   totalValor: number;
   totalKg: number;
   avisos: string[];

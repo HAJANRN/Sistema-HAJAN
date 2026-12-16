@@ -33,6 +33,7 @@ async function servir() {
   const app = express();
   app.use('/api/pi-carteira', criarRouterPiCarteira({ ler, prazos: () => new Map() }));
   const server = app.listen(0, '127.0.0.1');
+  server.unref(); // um teste que falha não pode deixar o processo preso
   await new Promise((resolve) => server.once('listening', resolve));
   const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}/api/pi-carteira`;
   const enviar = (rota: string, corpo = 'pdf') => fetch(`${url}${rota}`, { method: 'POST', body: corpo });
@@ -46,6 +47,7 @@ test('lista os pedidos sem devolver CNPJ e gera o PDF', async () => {
   assert.equal(resumo.headers.get('cache-control'), 'no-store');
   const corpo = await resumo.text();
   assert.equal(JSON.parse(corpo).pis, 2);
+  assert.deepEqual(JSON.parse(corpo).pedidos[0].produtos, ['100001 COSTELA DE TESTE']);
   assert.ok(!corpo.includes('11.222.333'));
 
   const pdf = await s.enviar('/pdf?pedido=2');

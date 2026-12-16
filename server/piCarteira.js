@@ -39,13 +39,15 @@ export function resumoDaCarteira(pedidos) {
   return {
     total: pedidos.length,
     pis: pedidos.filter((p) => !p.repetidoDe).length,
-    pedidos: pedidos.map(({ numero, operacao, codigo, cliente, endereco, embarque, totalValor, totalKg, avisos, repetidoDe }) => ({
+    pedidos: pedidos.map(({ numero, operacao, codigo, cliente, endereco, embarque, itens, totalValor, totalKg, avisos, repetidoDe }) => ({
       numero,
       operacao,
       codigo,
       cliente,
       endereco,
       embarque,
+      // código e nome de cada item, para a tela pesquisar por produto
+      produtos: itens.map((i) => `${i.codigo} ${i.produto}`),
       totalValor,
       totalKg,
       avisos,
