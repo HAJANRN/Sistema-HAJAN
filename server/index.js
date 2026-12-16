@@ -67,6 +67,7 @@ import { criarRouterPedidosScript, router as pedidosMtzRouter } from './pedidosM
 import { router as vendasJbsRouter } from './vendasJbsRoutes.js';
 import { router as anomaliasRouter } from './anomaliasRoutes.js';
 import { router as abatimentosRouter } from './abatimentosRoutes.js';
+import { criarRouterAbatimentosScript } from './abatimentosGmailRoutes.js';
 import { armazemDeSessoes, bancoUsuarios, contaAtiva, router as usuariosRouter } from './usuariosRoutes.js';
 import { criarArmazemNoBanco } from './tentativasLogin.js';
 import { bancoNotificacoes, garantirAvisoTrocaSenha, router as notificacoesRouter } from './notificacoesRoutes.js';
@@ -210,6 +211,7 @@ app.get('/api/health', (req, res) => res.json({ ok: true, app: 'expedicao-carnes
 app.use('/api/estoque/planilha', criarRouterEstoqueScript());
 app.use('/api/estoque/precos', criarRouterPrecosScript());
 app.use('/api/pedidos-mtz/pdf', criarRouterPedidosScript());
+app.use('/api/abatimentos-gmail', criarRouterAbatimentosScript());
 
 /**
  * Agente do escritório (envio do S: e backup diário): fica antes do login das pessoas e exige o
