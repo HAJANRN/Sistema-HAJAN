@@ -55,3 +55,12 @@ Repositório público: testes e exemplos só com dados fictícios. Arquivos novo
 
 ## A cargo de quem construir
 Nomes de tabelas e rotas, leitura das planilhas por nome de coluna (avisando qual falta), layout da aba.
+
+## Tela para quem não tem experiência com tecnologia (aprovado depois, 16/12/2026)
+
+- Três abas: "Para pedir agora", "Aguardando" e "Ainda não dá" (com o motivo em palavras simples).
+- Pedido em três passos, um por vez: conferir, baixar o formulário, enviar o e-mail.
+- O pedido só é registrado no botão "Já enviei" (antes, copiar ou abrir o Gmail registrava).
+- "Crédito de devolução" no lugar de AP; dados de envio preenchidos uma vez; cancelar pede confirmação.
+- Envio manual de planilhas recolhido, com aviso quando estão velhas.
+- Se os créditos não cabem num boleto só, a sugestão marca os que cabem.
