@@ -872,8 +872,8 @@ export const api = {
       `/api/estoque/disponivel?${new URLSearchParams(Object.entries(filtro).filter(([, v]) => v) as [string, string][])}`,
     ),
   piCarteira: (arquivo: File) => requestPdf<CarteiraPi>('/api/pi-carteira', arquivo),
-  piCarteiraPdf: (arquivo: File, numero?: string) =>
-    pdfPorPdf(numero ? `/api/pi-carteira/pdf?pedido=${encodeURIComponent(numero)}` : '/api/pi-carteira/pdf', arquivo),
+  piCarteiraPdf: (arquivo: File, numeros: string[] = []) =>
+    pdfPorPdf(`/api/pi-carteira/pdf?${new URLSearchParams(numeros.map((n) => ['pedido', n]))}`, arquivo),
   cargasSugeridas: () => request<Sugestoes>('/api/pedidos-mtz/sugestoes'),
   pedidosPdfEnviar: (arquivo: File) =>
     requestPdf<{ ok: boolean; impressoEm: string; mtz: number; salvo: boolean }>('/api/pedidos-mtz/manual', arquivo),
