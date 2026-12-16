@@ -6,28 +6,6 @@ import type { ParadaPcs } from '../api';
 
 export const META_KG = 16000;
 
-/** Clientes cuja quantidade não pode ser ajustada (nome sem acento nem pontuação). */
-const FIXOS = [
-  /\bMIRASSOL\b/,
-  /\bI ?L\b.*\b(RUSSAS|ARACATI|LIMOEIRO)\b/,
-  /\bSBC\b/,
-  /\bCENTRAL DIST\w* QUEIROZ\b/,
-  /\bJ ?L\b.*\b(J|JOAO) CAMARA\b/,
-];
-
-/** Nome sem acento nem pontuação, para comparar. */
-export const nomeLimpo = (nome: string) =>
-  nome
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .toUpperCase()
-    .replace(/[^A-Z0-9]+/g, ' ')
-    .trim();
-
-/** Basta o nome da loja ou o do cliente no pedido estar na lista. */
-export const quantidadeFixa = (...nomes: (string | null | undefined)[]) =>
-  nomes.some((nome) => nome && FIXOS.some((fixo) => fixo.test(nomeLimpo(nome))));
-
 const arredondar = (valor: number) => Math.round(valor * 1000) / 1000;
 
 export interface Completado {
@@ -39,7 +17,7 @@ export interface Completado {
 export function completarPeso(paradas: ParadaPcs[], fixa: (parada: ParadaPcs) => boolean, meta = META_KG): Completado {
   const falta = meta - paradas.reduce((soma, p) => soma + (p.kg ?? 0), 0);
   const linhas = paradas.flatMap((parada, p) =>
-    quantidadeFixa(parada.nome, parada.cliente) || fixa(parada)
+    fixa(parada)
       ? []
       : (parada.produtos ?? []).flatMap((item, i) => (item.qtd > 0 && item.peso > 0 ? [{ p, i, item }] : [])),
   );

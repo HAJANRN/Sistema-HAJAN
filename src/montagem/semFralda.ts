@@ -1,19 +1,9 @@
 /**
- * Clientes que só aceitam ponta de agulha sem fralda. A de boi é trocada pela
+ * Para quem só aceita ponta de agulha sem fralda (ver regrasClientes.ts): a de boi é trocada pela
  * "P. Agulha Boi S/ Fralda"; a de vaca não tem versão sem fralda e vira pendência.
  */
 import type { ParadaPcs, ProdutoParadaPcs } from '../api';
 import type { ProdutoBase } from '../emissor/tipos';
-import { nomeLimpo } from './completarPeso.ts';
-
-const SEM_FRALDA = [
-  /\bREDE ?MAIS\b/,
-  /\bI ?L\b.*\b(RUSSAS|ARACATI|LIMOEIRO)\b/,
-  /\bCENTRAL DIST\w* QUEIROZ\b/,
-  /\bDIST\w* CARNES (E )?FRIOS FILIAL\b/,
-  /\bFRIG\w* ESTRELA\b/,
-  /\bDUBAIAO\b/,
-];
 
 /**
  * A sem fralda. No cadastro que ainda separa kg e peça, o código negativo é a versão em peça;
@@ -21,9 +11,6 @@ const SEM_FRALDA = [
  */
 const EM_KG = '367630';
 const EM_PECA = '-367630';
-
-export const exigeSemFralda = (...nomes: (string | null | undefined)[]) =>
-  nomes.some((nome) => nome && SEM_FRALDA.some((regra) => regra.test(nomeLimpo(nome))));
 
 type Catalogo = Pick<ProdutoBase, 'codigo' | 'descricao' | 'unidade' | 'peso' | 'categoria'>[];
 
@@ -38,16 +25,25 @@ function agulhaComFralda(item: ProdutoParadaPcs, catalogo: Catalogo): 'boi' | 'v
 
 export const agulhaDeVaca = (item: ProdutoParadaPcs, catalogo: Catalogo) => agulhaComFralda(item, catalogo) === 'vaca';
 
+/** Nome sem acento nem pontuação, para comparar. */
+const nomeLimpo = (nome: string) =>
+  nome
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toUpperCase()
+    .replace(/[^A-Z0-9]+/g, ' ')
+    .trim();
+
 const arredondar = (valor: number) => Math.round(valor * 1000) / 1000;
 
 export function aplicarSemFralda<T extends ParadaPcs>(
   paradas: T[],
   catalogo: Catalogo,
-  nomesDe: (parada: T) => (string | null | undefined)[],
+  exige: (parada: T) => boolean,
 ): { paradas: T[]; trocas: string[] } {
   const trocas: string[] = [];
   const novas = paradas.map((parada) => {
-    if (!exigeSemFralda(...nomesDe(parada))) return parada;
+    if (!exige(parada)) return parada;
     const produtos: ProdutoParadaPcs[] = [];
     let mudou = false;
     for (const original of parada.produtos ?? []) {

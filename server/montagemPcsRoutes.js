@@ -1,7 +1,10 @@
 /**
  * Rotas da montagem de carga PÇS (ver montagemPcs.js). Todas passam pelo login do /api.
  *
- * - GET    /api/montagem-pcs                    lojas, grupos, sugestões, "faturado como", rotas e pedidos PÇS
+ * - GET    /api/montagem-pcs                    lojas, grupos, regras, sugestões, "faturado como", rotas e pedidos PÇS
+ * - POST   /api/montagem-pcs/regras             cria regra { nome, semFralda, qtdFixa }
+ * - PUT    /api/montagem-pcs/regras/:id         altera a regra
+ * - DELETE /api/montagem-pcs/regras/:id         apaga a regra
  * - POST   /api/montagem-pcs/grupos             cria grupo { nome, cor?, lojas: [{ chave, nome }] }
  * - PUT    /api/montagem-pcs/grupos/:id         altera nome/cor/lojas
  * - DELETE /api/montagem-pcs/grupos/:id         desfaz o grupo (lojas voltam a ficar soltas)
@@ -26,6 +29,9 @@ import {
   removerGrupo,
   salvarMontagem,
 } from './montagemPcs.js';
+import { papel } from './acesso.js';
+import { quemFez } from './registroRoutes.js';
+import { apagarRegra, atualizarRegra, criarRegra } from './regrasClientesPcs.js';
 
 export const router = express.Router();
 
@@ -46,6 +52,9 @@ const responder = (fn) => (req, res) => {
 };
 
 router.get('/', responder(() => panorama()));
+router.post('/regras', responder((req) => criarRegra(req.body, quemFez(req, req.res, papel(req)))));
+router.put('/regras/:id', responder((req) => atualizarRegra(id(req.params.id), req.body, quemFez(req, req.res, papel(req)))));
+router.delete('/regras/:id', responder((req) => ({ ok: apagarRegra(id(req.params.id)) })));
 router.post('/grupos', responder((req) => ({ id: criarGrupo(req.body ?? {}) })));
 router.put('/grupos/:id', responder((req) => ({ id: atualizarGrupo(id(req.params.id), req.body ?? {}) })));
 router.delete('/grupos/:id', responder((req) => ({ ok: removerGrupo(id(req.params.id)) })));

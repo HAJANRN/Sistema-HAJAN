@@ -8,6 +8,7 @@
  */
 import { gravar } from './emissorBanco.js';
 import { proximoNumeroSerie } from './emissorJbsMontagem.js';
+import { listarRegras, prepararRegras } from './regrasClientesPcs.js';
 
 /** Até este peso a carga cabe num bitruck; acima disso é carreta. */
 export const LIMITE_BITRUCK_KG = 18000;
@@ -376,6 +377,7 @@ export function panorama(db = banco()) {
     faturados,
     grupos,
     sugestoes: sugerirGrupos(db, lojas, faturados),
+    regras: listarRegras(prepararRegras(db)),
     rotas,
     pedidos,
     precos: ultimosPrecos(db),

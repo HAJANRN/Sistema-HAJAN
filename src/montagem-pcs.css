@@ -1,0 +1,63 @@
+/* Carne com osso: topo compacto, grupos legíveis e o painel de regras de clientes.
+   Tudo sob .mpcs-tela (ou nas classes novas), para não mexer nas outras telas. */
+
+/* Uma barra só no topo (o título já está no cabeçalho da página) */
+.mpcs-tela .mpcs-topo { padding: 14px 20px; }
+.mpcs-topo-linha { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px; }
+.mpcs-topo-linha label { display: flex; flex-direction: column; gap: 4px; font-size: 11.5px; color: var(--muted); }
+.mpcs-topo-linha select { min-width: 220px; min-height: 36px; padding: 7px 10px; border: 1px solid var(--line-strong); border-radius: 9px; background: var(--surface); color: var(--ink); font: inherit; font-size: 13px; }
+.mpcs-topo-linha .mpcs-regras-abrir { margin-left: auto; }
+.mpcs-topo-linha .cad-conta { margin-left: 2px; }
+
+/* Caminhão vazio ocupa menos; volta à altura normal com a primeira loja */
+.mpcs-tela .mpcs-caminhao:has(.mpcs-bau-vazio) .mpcs-bau { min-height: 78px; }
+.mpcs-tela .mpcs-caminhao:has(.mpcs-bau-vazio) .mpcs-cabine { min-height: 62px; }
+.mpcs-tela .mpcs-caminhao:has(.mpcs-bau-vazio) .mpcs-janela { top: 6px; }
+
+/* Grupos: sem rolagem dentro da rolagem e com o nome inteiro */
+.mpcs-tela .mpcs-por-lojas .mpcs-lista.grupos { max-height: none; overflow: visible; align-items: stretch; padding-right: 0; }
+.mpcs-tela .mpcs-grupo header { align-items: flex-start; }
+.mpcs-tela .mpcs-grupo-nome { flex: 1; flex-wrap: wrap; row-gap: 2px; min-height: 32px; }
+.mpcs-tela .mpcs-grupo-nome strong { flex: 1; min-width: 0; white-space: normal; line-height: 1.3; }
+.mpcs-tela .mpcs-grupo-nome span:last-child { flex: 0 0 100%; padding-left: 18px; }
+
+/* Painel lateral das regras */
+.overlay.mpcs-gaveta-fundo { display: flex; justify-content: flex-end; align-items: stretch; padding: 0; }
+.mpcs-gaveta {
+  display: flex; flex-direction: column; gap: 14px; width: min(440px, 100%); padding: 20px;
+  overflow-y: auto; background: var(--surface); box-shadow: -18px 0 40px -24px rgba(15, 23, 19, 0.5);
+}
+.mpcs-gaveta header { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.mpcs-gaveta h2 { margin: 0; }
+.mpcs-gaveta header p { margin: 4px 0 0; font-size: 12.5px; color: var(--muted); }
+.mpcs-regra-nova { display: flex; flex-direction: column; gap: 10px; padding: 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface-2); }
+.mpcs-regra-nova > label { display: flex; flex-direction: column; gap: 5px; font-size: 12.5px; font-weight: 600; }
+.mpcs-regra-nova > label input { min-height: 38px; padding: 8px 10px; border: 1px solid var(--line-strong); border-radius: 9px; background: var(--surface); font: inherit; font-weight: 400; font-size: 13px; }
+.mpcs-regra-marcas { display: flex; flex-direction: column; gap: 8px; font-size: 13px; }
+.mpcs-regra-marcas label { display: flex; align-items: center; gap: 8px; }
+.mpcs-regra-acoes { display: flex; gap: 8px; }
+.mpcs-regras { display: flex; flex-direction: column; margin: 0; padding: 0; list-style: none; }
+.mpcs-regras li { display: flex; flex-direction: column; gap: 6px; padding: 12px 0; border-top: 1px solid var(--line); }
+.mpcs-regras li.editando { margin: 0 -8px; padding-inline: 8px; border-radius: 9px; background: var(--blue-soft); }
+.mpcs-regra-topo { display: flex; align-items: center; gap: 6px; }
+.mpcs-regra-topo strong { flex: 1; min-width: 0; font-size: 13.5px; }
+.mpcs-regra-selos { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; }
+.mpcs-regra-selos span { padding: 3px 9px; border-radius: 99px; font-size: 11.5px; font-weight: 600; background: var(--blue-soft); color: var(--ink-2); }
+.mpcs-regra-selos .semFralda { background: var(--warn-soft); color: #6d4208; }
+.mpcs-regra-vale { margin: 0; font-size: 12px; color: var(--muted); }
+.mpcs-regra-vale summary { cursor: pointer; }
+.mpcs-regra-vale ul { max-height: 160px; margin: 6px 0 0; padding-left: 18px; overflow-y: auto; color: var(--ink-2); line-height: 1.6; }
+.mpcs-regra-vale li { display: list-item; padding: 0; border: 0; }
+.mpcs-regra-vale.nenhuma { color: var(--warn); }
+.mpcs-regras small { font-size: 11px; color: var(--muted); }
+
+/* Barra de baixo: a pendência leva até a primeira parada com problema */
+.mpcs-tela button.mpcs-barra-situacao { border: 0; font: inherit; font-weight: 600; cursor: pointer; }
+
+@media (max-width: 720px) {
+  .mpcs-topo-linha label, .mpcs-topo-linha select { width: 100%; min-width: 0; }
+  .mpcs-topo-linha .mpcs-regras-abrir { margin-left: 0; }
+}
+
+/* título só para leitor de tela */
+.mpcs-tela .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
