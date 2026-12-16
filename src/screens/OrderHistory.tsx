@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { patchOrderFields } from '../sync';
 import type { Order } from '../types';
-import { LIMITE_HISTORICO, lerHistorico } from './historicoTexto';
+import { LIMITE_HISTORICO, lerHistorico, quemAssina } from './historicoTexto';
 
 const LIMITE = LIMITE_HISTORICO;
 
@@ -93,7 +93,7 @@ export function OrderHistory({ order }: { order: Order }) {
               {registros.map((r) => (
                 <li key={r.chave} className={r.automatico ? 'auto' : 'manual'}>
                   <time>{r.data ? `${r.data.slice(0, 5)} ${r.hora}` : ''}</time>
-                  <span className="historico-autor">{r.automatico ? 'sistema' : (r.autor ?? '')}</span>
+                  <span className="historico-autor">{quemAssina(r)}</span>
                   <p>{r.texto}</p>
                 </li>
               ))}

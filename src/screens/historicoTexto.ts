@@ -11,6 +11,9 @@ export interface RegistroHistorico {
   automatico: boolean;
 }
 
+/** Nome que aparece ao lado do registro: o de quem fez a mudança, também nas linhas automáticas. */
+export const quemAssina = (registro: RegistroHistorico) => registro.autor ?? '';
+
 /** Quebra o texto do histórico em registros; linhas sem carimbo aparecem como texto livre. */
 export function lerHistorico(texto: string | null | undefined): RegistroHistorico[] {
   return String(texto ?? '')

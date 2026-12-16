@@ -965,3 +965,24 @@ export interface DadosFormulario {
   nota: string;
   parcelas: ParcelaFormulario[];
 }
+
+/** Um pedido do PDF da carteira, como a tela de PIs mostra. */
+export interface PedidoDaCarteira {
+  numero: string;
+  operacao: string;
+  codigo: string;
+  cliente: string;
+  endereco: string;
+  embarque: string;
+  totalValor: number;
+  totalKg: number;
+  avisos: string[];
+  /** Número do pedido que já cobre este; null quando gera PI. */
+  repetidoDe: string | null;
+}
+
+export interface CarteiraPi {
+  total: number;
+  pis: number;
+  pedidos: PedidoDaCarteira[];
+}

@@ -8,6 +8,7 @@ export type Rota =
   | 'cargas'
   | 'montagem-pcs'
   | 'vendas-jbs'
+  | 'pi-carteira'
   | 'anomalias'
   | 'logistica-dashboard'
   | 'contas-pagar'
@@ -29,7 +30,7 @@ const LOGISTICA: Rota[] = ['chat', 'cargas', 'anomalias', 'logistica-dashboard',
 
 const TELAS: Record<'logistica' | 'vendas', ReadonlySet<Rota>> = {
   logistica: new Set(LOGISTICA),
-  vendas: new Set<Rota>([...LOGISTICA, 'vendas-jbs']),
+  vendas: new Set<Rota>([...LOGISTICA, 'vendas-jbs', 'pi-carteira']),
 };
 
 export const gereSistema = (papel: Papel) => papel === 'administracao' || papel === 'ti';

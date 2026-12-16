@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Bell, BellOff, CalendarClock, ChevronRight, Info, ReceiptText, X } from 'lucide-react';
+import { Bell, BellOff, CalendarClock, Check, ChevronRight, Info, ReceiptText, X } from 'lucide-react';
 import { api, type ListaNotificacoes, type Notificacao } from '../api';
 import type { Rota } from '../acessos';
 import { db } from '../db';
@@ -127,7 +127,7 @@ export function Notificacoes({ onAbrir }: Props) {
                     ? ReceiptText
                     : CalendarClock;
                 return (
-                  <li key={n.id}>
+                  <li key={n.id} className="notif-linha">
                     <button
                       type="button"
                       className={`notif-item${n.lida ? '' : ' nova'}${tipo ? ` ${TYPE_CLASS[tipo]}` : ''}`}
@@ -152,6 +152,17 @@ export function Notificacoes({ onAbrir }: Props) {
                         {n.rota && <ChevronRight size={15} aria-hidden="true" />}
                       </span>
                     </button>
+                    {!n.lida && (
+                      <button
+                        type="button"
+                        className="notif-lida"
+                        title="Marcar como lida"
+                        aria-label={`Marcar como lida: ${resumo.titulo}`}
+                        onClick={() => void marcar(n.ids)}
+                      >
+                        <Check size={15} aria-hidden="true" />
+                      </button>
+                    )}
                   </li>
                 );
               })}

@@ -781,6 +781,12 @@
 .mpcs-por-produto { margin-top: 26px; }
 
 .mpcs-ocupacao { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 28px; margin: 18px 0 8px; }
+.mpcs-pecas { margin: 14px 0 0; }
+.mpcs-pecas h4 { margin: 0 0 8px; font-size: 13px; }
+.mpcs-pecas ul { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 8px; }
+.mpcs-pecas li { display: grid; gap: 2px; padding: 10px 12px; border: 1px solid var(--line-strong); border-radius: 10px; background: var(--surface); }
+.mpcs-pecas strong { font-size: 18px; }
+.mpcs-pecas span { font-size: 12px; color: var(--muted); }
 .mpcs-ocupacao-veiculo { display: flex; align-items: center; gap: 10px; color: var(--ink-2); }
 .mpcs-ocupacao-veiculo div, .mpcs-ocupacao-faturado { display: flex; flex-direction: column; gap: 1px; }
 .mpcs-ocupacao-veiculo strong { font-size: 15px; }
@@ -955,6 +961,10 @@
 .notif-lista { list-style: none; margin: 0; padding: 0 8px 8px; display: flex; flex-direction: column; gap: 2px; }
 .notif-item { --tom: var(--muted); --tom-soft: var(--surface-2); display: flex; align-items: center; gap: 12px; width: 100%; text-align: left; padding: 10px 8px; border: 0; border-radius: 12px; background: none; font: inherit; cursor: pointer; color: var(--muted); }
 .notif-item:hover { background: var(--surface-2); }
+.notif-linha { display: flex; align-items: center; gap: 4px; }
+.notif-linha .notif-item { flex: 1; min-width: 0; }
+.notif-lida { flex: none; display: grid; place-items: center; width: 32px; height: 32px; padding: 0; border: 1px solid var(--line-strong); border-radius: 50%; background: var(--surface); color: #1f6b3a; cursor: pointer; }
+.notif-lida:hover { background: #1f6b3a; border-color: #1f6b3a; color: #fff; }
 .notif-item.caixaria { --tom: var(--caixaria); --tom-soft: var(--caixaria-soft); }
 .notif-item.charque { --tom: var(--charque); --tom-soft: var(--charque-soft); }
 .notif-item.spg { --tom: var(--spg, var(--muted)); --tom-soft: var(--spg-soft, var(--surface-2)); }

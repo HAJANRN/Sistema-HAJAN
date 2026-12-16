@@ -21,6 +21,7 @@ import type {
   LinhaProrrogacao,
   NovaProrrogacao,
   Prorrogacao,
+  CarteiraPi,
 } from './types';
 import type {
   BaseEmissor,
@@ -294,6 +295,18 @@ async function requestPdf<T>(path: string, arquivo: File): Promise<T> {
     signal: AbortSignal.timeout(UPLOAD_TIMEOUT_MS),
   });
   return lerResposta<T>(response);
+}
+
+/** Manda um PDF e recebe outro de volta; o erro vem em JSON, como nas demais rotas. */
+async function pdfPorPdf(path: string, arquivo: File): Promise<Blob> {
+  const response = await fetch(path, {
+    method: 'POST',
+    body: arquivo,
+    headers: { 'Content-Type': 'application/pdf' },
+    signal: AbortSignal.timeout(UPLOAD_TIMEOUT_MS),
+  });
+  if (!response.ok) return lerResposta<Blob>(response);
+  return response.blob();
 }
 
 /** Vários arquivos num formulário; o navegador define o Content-Type com o separador. */
@@ -858,6 +871,9 @@ export const api = {
     request<ProdutosDisponiveis | { vazio: true }>(
       `/api/estoque/disponivel?${new URLSearchParams(Object.entries(filtro).filter(([, v]) => v) as [string, string][])}`,
     ),
+  piCarteira: (arquivo: File) => requestPdf<CarteiraPi>('/api/pi-carteira', arquivo),
+  piCarteiraPdf: (arquivo: File, numero?: string) =>
+    pdfPorPdf(numero ? `/api/pi-carteira/pdf?pedido=${encodeURIComponent(numero)}` : '/api/pi-carteira/pdf', arquivo),
   cargasSugeridas: () => request<Sugestoes>('/api/pedidos-mtz/sugestoes'),
   pedidosPdfEnviar: (arquivo: File) =>
     requestPdf<{ ok: boolean; impressoEm: string; mtz: number; salvo: boolean }>('/api/pedidos-mtz/manual', arquivo),

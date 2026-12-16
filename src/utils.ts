@@ -98,3 +98,15 @@ export function relativeTime(isoTimestamp: string | null | undefined) {
     month: '2-digit',
   });
 }
+
+/** Como o Map.groupBy, que os navegadores de celular mais antigos não têm. */
+export function agruparPor<T, K>(itens: readonly T[], chave: (item: T) => K): Map<K, T[]> {
+  const grupos = new Map<K, T[]>();
+  for (const item of itens) {
+    const k = chave(item);
+    const grupo = grupos.get(k);
+    if (grupo) grupo.push(item);
+    else grupos.set(k, [item]);
+  }
+  return grupos;
+}

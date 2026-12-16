@@ -37,7 +37,7 @@ export function podeAcessarApi(papel, metodo, caminhoBruto) {
   if (SO_GESTAO.some((base) => dentro(caminho, base))) return false;
   // O estoque e as sugestões de carga ficam na guia Vendas: quem vende consulta e, se o e-mail falhar,
   // envia o arquivo à mão.
-  if (['/vendas-jbs', '/estoque', '/pedidos-mtz'].some((base) => dentro(caminho, base))) return papel === 'vendas';
+  if (['/vendas-jbs', '/estoque', '/pedidos-mtz', '/pi-carteira'].some((base) => dentro(caminho, base))) return papel === 'vendas';
   // Cadastros: todos consultam; criar, alterar e excluir é só de Administração e TI, porque o que
   // muda no Cadastros base vale em todo o sistema (pedidos, cargas e PDFs).
   if (dentro(caminho, '/cadastros')) return leitura;

@@ -65,6 +65,7 @@ import { gravar as bancoDosPedidos } from './emissorBanco.js';
 import { criarRouterEstoqueScript, criarRouterPrecosScript, router as estoqueRouter } from './estoqueRoutes.js';
 import { criarRouterPedidosScript, router as pedidosMtzRouter } from './pedidosMtzRoutes.js';
 import { router as vendasJbsRouter } from './vendasJbsRoutes.js';
+import { router as piCarteiraRouter } from './piCarteiraRoutes.js';
 import { router as anomaliasRouter } from './anomaliasRoutes.js';
 import { router as abatimentosRouter } from './abatimentosRoutes.js';
 import { criarRouterAbatimentosScript } from './abatimentosGmailRoutes.js';
@@ -456,6 +457,7 @@ app.use('/api/gestao', gestaoRouter);
 
 /** Vendas de grandes contas: o time de vendas registra e baixa a planilha da JBS. */
 app.use('/api/vendas-jbs', vendasJbsRouter);
+app.use('/api/pi-carteira', piCarteiraRouter);
 app.use('/api/estoque', estoqueRouter);
 app.use('/api/pedidos-mtz', pedidosMtzRouter);
 
