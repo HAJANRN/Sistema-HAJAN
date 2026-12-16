@@ -49,6 +49,7 @@ import {
   type SituacaoFaturamento,
 } from '../cargas/faturamento';
 import { EntregasDoCartao } from './EntregasDoCartao';
+import { ImportarDevolucoes, SeloProrrogacao } from './SeloProrrogacao';
 
 type Filter = 'all' | 'CXS' | 'PCS' | 'CHQ' | 'SPG';
 
@@ -611,6 +612,7 @@ export function Dashboard({ date, onDateChange, onOpenOrder, onShowImport, offli
         </article>
       </section>
 
+      <ImportarDevolucoes />
       <section className="toolbar">
         <div className="toolbar-linha">
           <div className="segmented" role="group" aria-label="Filtrar tipo de carne">
@@ -759,6 +761,7 @@ export function Dashboard({ date, onDateChange, onOpenOrder, onShowImport, offli
                       <strong>{order.number}</strong>
                       <span className="rev">{order.revision}</span>
                       <span className="route-pill">{order.route}</span>
+                      <SeloProrrogacao order={order} />
                     </span>
                     <span className="agenda-place">
                       <span className="agenda-seq">#{delivery.seq}</span>
@@ -986,6 +989,7 @@ function OrderCard({
           <strong>{order.number}</strong>
           <span className="rev">{order.revision}</span>
           {order.pendingSync && <span className="sync-dot" title="Alterações aguardando envio" />}
+          <SeloProrrogacao order={order} />
         </div>
         {order.route && (
           <span className="order-route" title={`Unidade de carregamento ${order.route}`}>

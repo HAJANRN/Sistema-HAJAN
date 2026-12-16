@@ -1,3 +1,4 @@
+import type { ItemSelo } from './cargas/selosProrrogacao';
 import type { RegraCliente } from './montagem/regrasClientes';
 import type { Sugestoes } from './cargas/textoSugestao';
 import type { ProdutosDisponiveis, RespostaEstoque } from './vendas/estoque';
@@ -795,6 +796,12 @@ export const api = {
     request<Prorrogacao>('/api/prorrogacoes', { method: 'POST', body: JSON.stringify(dados) }),
   marcarProrrogacaoRespondida: (id: number) => request<Prorrogacao>(`/api/prorrogacoes/${id}/respondida`, { method: 'POST' }),
   cancelarProrrogacao: (id: number) => request<Prorrogacao>(`/api/prorrogacoes/${id}/cancelar`, { method: 'POST' }),
+  selosProrrogacao: () =>
+    request<{ itens: ItemSelo[]; importadaEm: string | null; podeImportar: boolean }>('/api/prorrogacoes/selos'),
+  concluirProrrogacao: (pedido: { tipo: string; numero: string; rota: string }) =>
+    request<{ ok: boolean }>('/api/prorrogacoes/concluir', { method: 'POST', body: JSON.stringify(pedido) }),
+  importarDevolucoes: (arquivo: File) =>
+    requestPlanilha<{ total: number; semLigacao: number }>('/api/prorrogacoes/planilha', arquivo, 'PUT'),
   estadoModeloFormulario: () => request<{ existe: boolean; podeEnviar: boolean }>('/api/prorrogacoes/formulario/modelo'),
   enviarModeloFormulario: (arquivo: File) =>
     requestPlanilha<{ existe: boolean }>('/api/prorrogacoes/formulario/modelo', arquivo, 'PUT'),

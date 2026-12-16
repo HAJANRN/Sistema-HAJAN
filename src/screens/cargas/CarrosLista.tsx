@@ -1,6 +1,7 @@
 import { proximaEntrega, progressoDoCarro, SITUACAO_LABEL, situacaoDoCarro } from '../../cargas/visoes';
 import { TYPE_CLASS, TYPE_SOURCE, type Order } from '../../types';
 import { fmtDate, fmtKg } from '../../utils';
+import { SeloProrrogacao } from '../SeloProrrogacao';
 
 interface Props {
   carros: Order[];
@@ -37,7 +38,8 @@ export function CarrosLista({ carros, onOpenOrder }: Props) {
                   <span className={`type-pill ${TYPE_CLASS[carro.type]}`}>{TYPE_SOURCE[carro.type]}</span>{' '}
                   <button type="button" className="link" aria-label={`Abrir pedido ${carro.number}`}>
                     {carro.number}
-                  </button>
+                  </button>{' '}
+                  <SeloProrrogacao order={carro} />
                 </td>
                 <td>{carro.route || '—'}</td>
                 <td>{carro.plates || '—'}</td>
