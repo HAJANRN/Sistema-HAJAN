@@ -1,3 +1,4 @@
+import type { RegraCliente } from './montagem/regrasClientes';
 import type { Sugestoes } from './cargas/textoSugestao';
 import type { ProdutosDisponiveis, RespostaEstoque } from './vendas/estoque';
 import type { VendaForm } from './vendas/venda';
@@ -404,6 +405,8 @@ export interface PanoramaPcs {
   faturados: FaturadoComoPcs[];
   grupos: GrupoPcs[];
   sugestoes: SugestaoGrupoPcs[];
+  /** Restrições de clientes (ponta de agulha sem fralda e quantidade fixa). */
+  regras: RegraCliente[];
   rotas: { rota: string; pedidos: number; ultimo: string | null }[];
   pedidos: { id: string; numero: number; rota: string; embarque: string | null; entrega: string | null; placa: string | null }[];
   /** Próximo nº da série PÇS (acompanhamento de cargas). */
@@ -822,6 +825,12 @@ export const api = {
       body: JSON.stringify(dados),
     }),
   montagemPcsGrupoRemover: (id: number) => request<{ ok: boolean }>(`/api/montagem-pcs/grupos/${id}`, { method: 'DELETE' }),
+  montagemPcsRegraSalvar: (dados: { nome: string; semFralda: boolean; qtdFixa: boolean }, id?: number) =>
+    request<RegraCliente>(id ? `/api/montagem-pcs/regras/${id}` : '/api/montagem-pcs/regras', {
+      method: id ? 'PUT' : 'POST',
+      body: JSON.stringify(dados),
+    }),
+  montagemPcsRegraApagar: (id: number) => request<{ ok: boolean }>(`/api/montagem-pcs/regras/${id}`, { method: 'DELETE' }),
   montagemPcsDescartar: (marca: string) =>
     request<{ ok: boolean }>('/api/montagem-pcs/sugestoes/descartar', { method: 'POST', body: JSON.stringify({ marca }) }),
   montagemPcsPedido: (id: string) => request<MontagemPcs>(`/api/montagem-pcs/pedido/${encodeURIComponent(id)}`),

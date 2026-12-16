@@ -1,7 +1,13 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { quantidadeFixa } from '../src/montagem/completarPeso.ts';
-import { agulhaDeVaca, aplicarSemFralda, exigeSemFralda } from '../src/montagem/semFralda.ts';
+import { exigeSemFralda, quantidadeFixa } from '../src/montagem/regrasClientes.ts';
+import { agulhaDeVaca, aplicarSemFralda } from '../src/montagem/semFralda.ts';
+
+const s = await import('../server/regrasClientesPcs.js' as string);
+const { DatabaseSync } = await import('node:sqlite');
+const db = new DatabaseSync(':memory:');
+s.prepararRegras(db);
+const regras = s.listarRegras(db);
 
 const catalogo = [
   { codigo: '367630', descricao: 'P. Agulha Boi S/ Fralda', unidade: 'kg', peso: 1, categoria: 'PÇS' },
@@ -13,7 +19,7 @@ const catalogo = [
 ];
 const item = (codigo: string, qtd: number, unidade = 'kg', peso = 1) => ({ codigo, descricao: 'x', qtd, unidade, peso, preco: 10 });
 const parada = (nome: string, produtos: ReturnType<typeof item>[]) => ({ chave: nome, nome, cidade: null, uf: null, grupo_id: null, kg: 0, produtos });
-const aplicar = (paradas: ReturnType<typeof parada>[]) => aplicarSemFralda(paradas, catalogo, (p) => [p.nome]);
+const aplicar = (paradas: ReturnType<typeof parada>[]) => aplicarSemFralda(paradas, catalogo, (p) => exigeSemFralda(regras, p.nome));
 
 test('os clientes combinados só levam ponta de agulha sem fralda', () => {
   for (const nome of [
@@ -26,15 +32,15 @@ test('os clientes combinados só levam ponta de agulha sem fralda', () => {
     'FRIG. ESTRELA SALGUEIRO',
     'FRIGORIFICO DUBAIÃO (3758403)',
   ]) {
-    assert.ok(exigeSemFralda(nome), nome);
+    assert.ok(exigeSemFralda(regras, nome), nome);
   }
   for (const nome of ['MIRASSOL ATACADO', 'DIST. CARNES FRIOS (1740301)', 'MERCANTIL ESTRELA', 'HIPER QUEIROZ ASSU']) {
-    assert.ok(!exigeSemFralda(nome), nome);
+    assert.ok(!exigeSemFralda(regras, nome), nome);
   }
 });
 
 test('CD Queiroz também tem quantidade fixa', () => {
-  assert.ok(quantidadeFixa('CENTRAL DIST. QUEIROZ (2024339)'));
+  assert.ok(quantidadeFixa(regras, 'CENTRAL DIST. QUEIROZ (2024339)'));
 });
 
 test('ponta de agulha de boi vira a sem fralda, em kg ou em peça', () => {
@@ -72,7 +78,7 @@ test('com o cadastro unificado, peça e kg viram o mesmo código', () => {
   const { paradas } = aplicarSemFralda(
     [parada('I L SUPERMERCADOS RUSSAS', [item('371842', 10, 'pç', 15)]), parada('FRIG. ESTRELA SALGUEIRO', [item('371842', 90)])],
     unificado,
-    (p) => [p.nome],
+    (p) => exigeSemFralda(regras, p.nome),
   );
   assert.deepEqual(paradas.map((p) => p.produtos?.map((i) => [i.codigo, i.unidade, i.peso])), [[['367630', 'pç', 15]], [['367630', 'kg', 1]]]);
 });

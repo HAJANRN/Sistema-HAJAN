@@ -2,12 +2,15 @@ import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type
 import { sugerirCostume, type Costume } from '../montagem/costume';
 import { CASADAS, PECAS_POR_CASADA, produtosDaCasada, type TipoCasada } from '../montagem/casada';
 import { clienteDaLoja } from '../montagem/clienteDaLoja';
-import { completarPeso, META_KG, quantidadeFixa } from '../montagem/completarPeso';
-import { agulhaDeVaca, aplicarSemFralda, exigeSemFralda } from '../montagem/semFralda';
+import { completarPeso, META_KG } from '../montagem/completarPeso';
+import { exigeSemFralda, quantidadeFixa, type RegraCliente } from '../montagem/regrasClientes';
+import { RegrasClientesPainel } from './montagem/RegrasClientesPainel';
+import '../montagem-pcs.css';
+import { agulhaDeVaca, aplicarSemFralda } from '../montagem/semFralda';
 import { BotaoCadastro, usePodeGerir } from './EditarCadastro';
 import { filtrarLojas, lojasDoCadastro } from '../montagem/lojasDoCadastro';
 import { moverParaPosicao, passoDeRolagem, posicaoPeloPonteiro } from '../montagem/arrastarParada';
-import { ChevronDown, FilePlus2, GripVertical, Layers, Package, Pencil, Plus, Repeat, Save, Scale, Search, Sparkles, Trash2, Truck, Undo2, X } from 'lucide-react';
+import { ChevronDown, FilePlus2, GripVertical, Layers, Package, Pencil, Plus, Repeat, Save, Scale, Search, Sparkles, Trash2, Truck, Undo2, X, ListChecks } from 'lucide-react';
 import {
   api,
   type CadastroDoPedido,
@@ -27,6 +30,7 @@ import { fmtKg, fmtMoney, todayISO } from '../utils';
 const CORES = ['#0b63a8', '#13695d', '#94601f', '#84322c', '#4a3e86', '#1d7a4b', '#b56d0c', '#2e3a33'];
 // Escuro o bastante para o número e o nome em branco serem legíveis (contraste ≥ 4,5:1).
 const SEM_GRUPO = '#5f6b64';
+const SEM_REGRAS: RegraCliente[] = [];
 
 /**
  * Nomes curtos para a carreta: tira as palavras do começo que todas as paradas repetem
@@ -204,6 +208,8 @@ export function MontagemPcsScreen({ pedidoInicial, onPedidoAberto, onGerarPedido
   const [busca, setBusca] = useState('');
   const [aberto, setAberto] = useState<number | null>(null);
   const [editor, setEditor] = useState<{ grupo?: GrupoPcs; sugestao?: SugestaoGrupoPcs } | null>(null);
+  const [verRegras, setVerRegras] = useState(false);
+  const fecharRegras = useCallback(() => setVerRegras(false), []);
   const [carga, setCarga] = useState<MontagemPcs>(montagemVazia);
   // Grupos, sugestões e lojas: abertos para começar uma carga; recolhidos quando ela já tem paradas.
   const [mostrarLojas, setMostrarLojas] = useState(true);
@@ -316,6 +322,7 @@ export function MontagemPcsScreen({ pedidoInicial, onPedidoAberto, onGerarPedido
     };
     return clienteDaLoja(loja, base?.clientes ?? [], dados?.cliente_por_loja?.[parada.chave])?.nome ?? null;
   };
+  const regras = dados?.regras ?? SEM_REGRAS;
   const clienteDa = (parada: ParadaPcs) => parada.cliente ?? clienteSugerido(parada) ?? '';
 
   const precoAnterior = (cliente: string, codigo: string): (PrecoAnteriorPcs & { de: 'cliente' | 'produto' }) | null => {
@@ -556,7 +563,7 @@ export function MontagemPcsScreen({ pedidoInicial, onPedidoAberto, onGerarPedido
   // Vale para qualquer forma de lançar (loja a loja, várias lojas, costume ou montagem salva).
   useEffect(() => {
     if (!base) return;
-    const { paradas, trocas } = aplicarSemFralda(carga.paradas, base.produtos, (p) => [p.nome, clienteDa(p)]);
+    const { paradas, trocas } = aplicarSemFralda(carga.paradas, base.produtos, (p) => exigeSemFralda(regras, p.nome, clienteDa(p)));
     if (!trocas.length) return;
     alterarCarga({ paradas });
     setAviso(`Só aceita ponta de agulha sem fralda, troquei: ${trocas.join('; ')}. Confira o preço.`);
@@ -567,7 +574,7 @@ export function MontagemPcsScreen({ pedidoInicial, onPedidoAberto, onGerarPedido
   const faltaParaMeta = total > 0 && total < META_KG ? META_KG - total : 0;
   const completar = () => {
     // o cliente sugerido também vale para a lista dos que não mudam
-    const { paradas, acrescentado } = completarPeso(carga.paradas, (p) => quantidadeFixa(clienteDa(p)));
+    const { paradas, acrescentado } = completarPeso(carga.paradas, (p) => quantidadeFixa(regras, p.nome, p.cliente, clienteDa(p)));
     if (!acrescentado) {
       setAviso('Nada para ajustar: só há quantidades que não podem mudar, ou nenhum produto foi posto.');
       return;
@@ -633,7 +640,7 @@ export function MontagemPcsScreen({ pedidoInicial, onPedidoAberto, onGerarPedido
     if (!produtos.length) lista.push('ponha os produtos');
     if (produtos.some((item) => !item.codigo)) lista.push('escolha o produto em todas as linhas');
     if (produtos.some((item) => !(item.qtd >= 1))) lista.push('quantidade mínima 1');
-    if (exigeSemFralda(p.nome, cliente) && produtos.some((item) => agulhaDeVaca(item, base?.produtos ?? []))) {
+    if (exigeSemFralda(regras, p.nome, cliente) && produtos.some((item) => agulhaDeVaca(item, base?.produtos ?? []))) {
       lista.push('só aceita ponta de agulha sem fralda: troque a de vaca');
     }
     return lista;
@@ -645,6 +652,10 @@ export function MontagemPcsScreen({ pedidoInicial, onPedidoAberto, onGerarPedido
   const pendenciasDoPedido = (): string[] =>
     carga.paradas.flatMap((p, i) => pendenciasDaParada(p).map((texto) => `${i + 1}ª ${p.nome}: ${texto}`));
   const paradasComFalta = carga.paradas.filter((p) => pendenciasDaParada(p).length).length;
+  const mostrarPendencia = () => {
+    const indice = carga.paradas.findIndex((p) => pendenciasDaParada(p).length);
+    document.querySelectorAll('.mpcs-paradas > li')[indice]?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  };
 
   /** Cliente de faturamento sugerido para a loja: última operação 3 dela ou a nota do CD da rede. */
   const faturamentoSugerido = (parada: ParadaPcs): { cliente: string; motivo: string } | null => {
@@ -765,49 +776,44 @@ export function MontagemPcsScreen({ pedidoInicial, onPedidoAberto, onGerarPedido
     );
 
   return (
-    <>
-      <section className="panel">
-        <div className="panel-head">
-          <div>
-            <h2>Carne com osso</h2>
-            <p className="panel-sub mpcs-intro">
-              Ponha as lojas na ordem de entrega, distribua os produtos e gere o pedido. Até {fmtKg(limite)} vai de bitruck;
-              acima disso, carreta.
-            </p>
-          </div>
-          <div className="panel-head-side mpcs-abrir">
-            <label>
-              <span className="eyebrow">Abrir pedido PÇS</span>
-              <select value="" onChange={(e) => void abrirPedido(e.target.value)}>
-                <option value="">Escolha o pedido…</option>
-                {(dados?.pedidos ?? []).map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.numero} · {p.rota} · embarque {dataBr(p.embarque)}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label>
-              <span className="eyebrow">Montagens salvas</span>
-              <select
-                value={carga.id ?? ''}
-                onChange={(e) => {
-                  const escolhida = salvas.find((m) => m.id === Number(e.target.value));
-                  if (escolhida) setCarga(escolhida);
-                }}
-              >
-                <option value="">{salvas.length ? 'Abrir montagem…' : 'Nenhuma salva'}</option>
-                {salvas.map((m) => (
-                  <option key={m.id} value={m.id ?? ''}>
-                    {m.titulo}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <button type="button" className="btn ghost" onClick={() => setCarga(montagemVazia())}>
-              <Plus size={15} aria-hidden="true" /> Nova montagem
-            </button>
-          </div>
+    <div className="mpcs-tela">
+      <section className="panel mpcs-topo">
+        <h2 className="visually-hidden">Carne com osso</h2>
+        <div className="mpcs-topo-linha">
+          <label>
+            <span>Abrir pedido PÇS</span>
+            <select value="" onChange={(e) => void abrirPedido(e.target.value)}>
+              <option value="">Escolha o pedido…</option>
+              {(dados?.pedidos ?? []).map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.numero} · {p.rota} · embarque {dataBr(p.embarque)}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            <span>Montagens salvas</span>
+            <select
+              value={carga.id ?? ''}
+              onChange={(e) => {
+                const escolhida = salvas.find((m) => m.id === Number(e.target.value));
+                if (escolhida) setCarga(escolhida);
+              }}
+            >
+              <option value="">{salvas.length ? 'Abrir montagem…' : 'Nenhuma salva'}</option>
+              {salvas.map((m) => (
+                <option key={m.id} value={m.id ?? ''}>
+                  {m.titulo}
+                </option>
+              ))}
+            </select>
+          </label>
+          <button type="button" className="btn ghost" onClick={() => setCarga(montagemVazia())}>
+            <Plus size={15} aria-hidden="true" /> Nova montagem
+          </button>
+          <button type="button" className="btn ghost mpcs-regras-abrir" disabled={!dados} onClick={() => setVerRegras(true)}>
+            <ListChecks size={15} aria-hidden="true" /> Regras de clientes <span className="cad-conta">{regras.length}</span>
+          </button>
         </div>
         {erro && <p className="alert">{erro}</p>}
         {aviso && <p className="cad-aviso">{aviso}</p>}
@@ -991,7 +997,7 @@ export function MontagemPcsScreen({ pedidoInicial, onPedidoAberto, onGerarPedido
             </div>
 
             {aba === 'grupos' && (
-              <div className="mpcs-lista">
+              <div className="mpcs-lista grupos">
                 <button type="button" className="btn ghost small" onClick={() => setEditor({})}>
                   <Plus size={14} aria-hidden="true" /> Novo grupo
                 </button>
@@ -1017,14 +1023,14 @@ export function MontagemPcsScreen({ pedidoInicial, onPedidoAberto, onGerarPedido
                           <button type="button" className="btn ghost small" onClick={() => setEditor({ grupo })} aria-label={`Editar ${grupo.nome}`}>
                             <Pencil size={13} aria-hidden="true" />
                           </button>
-                          <button type="button" className="btn small" disabled={!fora.length} onClick={() => adicionarLojas(fora)}>
+                          <button type="button" className="btn ghost small" disabled={!fora.length} onClick={() => adicionarLojas(fora)}>
                             <Plus size={13} aria-hidden="true" /> Carga
                           </button>
                         </div>
                       </header>
                       <p className="mpcs-info">
                         {fat
-                          ? `Faturado como ${fat.nome}: média ${fmtKg(fat.peso_medio_kg)} em ${fat.cargas} carga(s)`
+                          ? `Faturado como ${fat.nome}: média ${fmtKg(fat.peso_medio_kg)} em ${fat.cargas} ${fat.cargas === 1 ? 'carga' : 'cargas'}`
                           : pesoLojas
                             ? `Soma das médias por loja: ${fmtKg(pesoLojas)}`
                             : 'Sem peso nas notas do histórico'}
@@ -1145,6 +1151,7 @@ export function MontagemPcsScreen({ pedidoInicial, onPedidoAberto, onGerarPedido
               produtoPorRotulo={produtoPorRotulo}
               disponivel={Boolean(base)}
               clienteDa={clienteDa}
+              regras={regras}
               precoAnterior={precoAnterior}
               costume={dados?.costume ?? {}}
               chaveClienteDaLoja={(chave) => {
@@ -1160,6 +1167,8 @@ export function MontagemPcsScreen({ pedidoInicial, onPedidoAberto, onGerarPedido
             />
 
             <Etapa numero={4} titulo="Ordem de entrega">
+              {carga.paradas.length > 0 && (
+                <>
               <button type="button" className="btn ghost small" disabled={carga.paradas.length < 2} onClick={ordenarPeloHistorico}>
                 Ordenar pelo histórico
               </button>
@@ -1174,6 +1183,8 @@ export function MontagemPcsScreen({ pedidoInicial, onPedidoAberto, onGerarPedido
               >
                 Esvaziar
               </button>
+                </>
+              )}
             </Etapa>
             {avisoOrdem && avisoOrdem.paradas === carga.paradas && <p className="alert">{avisoOrdem.texto}</p>}
             {!carga.paradas.length && (
@@ -1234,8 +1245,8 @@ export function MontagemPcsScreen({ pedidoInicial, onPedidoAberto, onGerarPedido
                         {parada.faturamento ? ` · op. 3: fatura em ${parada.faturamento}` : ''}
                       </span>
                       {clientePorNome.has(cliente) && <span className="mpcs-cliente-linha">Cliente: {cliente}</span>}
-                      {quantidadeFixa(parada.nome, cliente) && <span className="mpcs-cliente-linha">Quantidade fixa: não entra no ajuste de peso</span>}
-                      {exigeSemFralda(parada.nome, cliente) && <span className="mpcs-cliente-linha">Ponta de agulha: só sem fralda</span>}
+                      {quantidadeFixa(regras, parada.nome, cliente) && <span className="mpcs-cliente-linha">Quantidade fixa: não entra no ajuste de peso</span>}
+                      {exigeSemFralda(regras, parada.nome, cliente) && <span className="mpcs-cliente-linha">Ponta de agulha: só sem fralda</span>}
                       <span className={`mpcs-situacao ${falta.length ? 'falta' : semPreco ? 'aviso' : 'pronta'}`}>
                         {falta.length ? `Falta: ${falta.join(', ')}` : semPreco ? 'Pronta, mas há produto sem preço' : 'Pronta para o pedido'}
                       </span>
@@ -1403,20 +1414,25 @@ export function MontagemPcsScreen({ pedidoInicial, onPedidoAberto, onGerarPedido
             <div className="mpcs-barra" role="region" aria-label="Resumo e ações da carga">
               <div className="mpcs-barra-numeros">
                 <span>
-                  <strong>{carga.paradas.length}</strong> parada(s)
+                  <strong>{carga.paradas.length}</strong> {carga.paradas.length === 1 ? 'parada' : 'paradas'}
                 </span>
                 <span>
                   <strong>{fmtKg(total)}</strong> {veiculo.toLowerCase()}
                 </span>
+                {faltaParaMeta > 0 && <span>faltam {fmtKg(faltaParaMeta)} para {fmtKg(META_KG)}</span>}
                 {comItens > 0 && (
                   <span>
                     <strong>{fmtMoney(valorTotal)}</strong> em produtos
                   </span>
                 )}
                 {carga.paradas.length > 0 && (
-                  <span className={`mpcs-barra-situacao ${paradasComFalta ? 'falta' : 'pronta'}`}>
-                    {paradasComFalta ? `${paradasComFalta} parada(s) com pendência` : 'Tudo pronto para o pedido'}
-                  </span>
+                  paradasComFalta ? (
+                    <button type="button" className="mpcs-barra-situacao falta" onClick={mostrarPendencia}>
+                      {paradasComFalta === 1 ? '1 parada com pendência' : `${paradasComFalta} paradas com pendência`}: ver
+                    </button>
+                  ) : (
+                    <span className="mpcs-barra-situacao pronta">Tudo pronto para o pedido</span>
+                  )
                 )}
               </div>
               <div className="mpcs-barra-acoes">
@@ -1476,7 +1492,15 @@ export function MontagemPcsScreen({ pedidoInicial, onPedidoAberto, onGerarPedido
           }}
         />
       )}
-    </>
+      {verRegras && (
+        <RegrasClientesPainel
+          regras={regras}
+          nomes={[...new Set([...(dados?.lojas ?? []).map((l) => l.nome), ...(base?.clientes ?? []).map((c) => c.nome.replace(/\s*\(\d+\)\s*$/, ''))])].sort((a, b) => a.localeCompare(b, 'pt-BR'))}
+          onFechar={fecharRegras}
+          onMudou={recarregar}
+        />
+      )}
+    </div>
   );
 }
 
@@ -1616,6 +1640,7 @@ interface ProdutosDaCargaProps {
   produtoPorRotulo: Map<string, ProdutoBase>;
   /** Cadastro de produtos carregado. */
   disponivel: boolean;
+  regras: RegraCliente[];
   clienteDa: (parada: ParadaPcs) => string;
   precoAnterior: (cliente: string, codigo: string) => (PrecoAnteriorPcs & { de: 'cliente' | 'produto' }) | null;
   atualizar: (fn: (paradas: ParadaPcs[]) => ParadaPcs[]) => void;
@@ -1648,7 +1673,7 @@ const numeroOuZero = (texto: string) => {
  * vezes quiser. Tudo é guardado nas próprias paradas (as mesmas linhas do botão Produtos de cada
  * loja), então editar aqui ou lá dá no mesmo.
  */
-function ProdutosDaCarga({ paradas, produtoPorRotulo, disponivel, clienteDa, precoAnterior, atualizar, costume, chaveClienteDaLoja, lojasDoGrupo, onCadastroProduto }: ProdutosDaCargaProps) {
+function ProdutosDaCarga({ paradas, produtoPorRotulo, disponivel, clienteDa, regras, precoAnterior, atualizar, costume, chaveClienteDaLoja, lojasDoGrupo, onCadastroProduto }: ProdutosDaCargaProps) {
   const [novo, setNovo] = useState<NovoProdutoCarga | null>(null);
   const [trocando, setTrocando] = useState<{ codigo: string; texto: string } | null>(null);
   // Produtos recolhidos mostram só o resumo; abrir um mostra as lojas, quantidades e preços.
@@ -1827,7 +1852,7 @@ function ProdutosDaCarga({ paradas, produtoPorRotulo, disponivel, clienteDa, pre
   const confirmarCasada = (casada: TipoCasada, chaves: Set<string>, casadas: number, preco: number) => {
     const catalogo = catalogoDaCarga();
     for (const parada of lojas.filter((p) => chaves.has(p.chave))) {
-      const produtos = produtosDaCasada(casada, catalogo, exigeSemFralda(parada.nome, clienteDa(parada)));
+      const produtos = produtosDaCasada(casada, catalogo, exigeSemFralda(regras, parada.nome, clienteDa(parada)));
       if (!produtos) return;
       for (const produto of produtos) {
         aplicar(produto, new Set([parada.chave]), casadas * PECAS_POR_CASADA, preco);
@@ -1852,6 +1877,8 @@ function ProdutosDaCarga({ paradas, produtoPorRotulo, disponivel, clienteDa, pre
   return (
     <section className="mpcs-por-produto" aria-label="Produtos da carga">
       <Etapa numero={3} titulo="Produtos">
+        {lojas.length > 0 && (
+          <>
         {grupos.length > 1 && (
           <button
             type="button"
@@ -1872,6 +1899,8 @@ function ProdutosDaCarga({ paradas, produtoPorRotulo, disponivel, clienteDa, pre
         <button type="button" className="btn small" disabled={!disponivel || !lojas.length || Boolean(novo)} onClick={() => abrirNovo()}>
           <Plus size={13} aria-hidden="true" /> Produto para várias lojas
         </button>
+          </>
+        )}
       </Etapa>
       {avisoAtual && (
         <p className="mpcs-costume-aviso" role="status">
