@@ -1,38 +1,32 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { ChevronDown, Upload } from 'lucide-react';
+import { useCallback, useEffect, useState } from 'react';
 import { abatimentosApi } from '../../abatimentos/api';
 import { dataBr, dinheiro } from '../../abatimentos/regras';
-import type { Painel, Pedido, TipoPlanilha } from '../../abatimentos/tipos';
-import { baixarArquivo } from '../../navegador';
+import { organizar } from '../../abatimentos/situacao';
+import type { Painel } from '../../abatimentos/tipos';
 import { PedidoAbatimento } from './PedidoAbatimento';
+import { Pedidos } from './Pedidos';
+import { Planilhas } from './Planilhas';
 import '../../abatimentos.css';
 
-const PLANILHAS: { tipo: TipoPlanilha; rotulo: string }[] = [
-  { tipo: 'ra', rotulo: 'RA e XML sem processo' },
-  { tipo: 'ap', rotulo: 'AP´s disponíveis' },
-  { tipo: 'titulos', rotulo: 'Posição de títulos' },
-];
-const SITUACOES: Record<Pedido['situacao'], string> = { pedido: 'Pedido', entrou: 'Entrou no boleto', conferir: 'Conferir', cancelado: 'Cancelado' };
-const mensagem = (erro: unknown, padrao: string) => (erro instanceof Error && erro.message ? erro.message : padrao);
-const quando = (iso: string | null) => (iso ? `enviada em ${new Date(iso).toLocaleDateString('pt-BR')}` : 'ainda não enviada');
+type Aba = 'pedir' | 'aguardando' | 'nao';
+/** Com mais clientes que isto, a busca ajuda mais do que atrapalha. */
+const CLIENTES_SEM_BUSCA = 8;
+const semAcento = (texto: string) => texto.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 
 export function AbatimentosScreen() {
   const [painel, setPainel] = useState<Painel | null>(null);
   const [erro, setErro] = useState('');
-  const [envios, setEnvios] = useState<Partial<Record<TipoPlanilha, string>>>({});
+  const [feito, setFeito] = useState('');
+  const [aba, setAba] = useState<Aba>('pedir');
   const [aberto, setAberto] = useState<string | null>(null);
-  // a ordem dos grupos não muda enquanto a tela está aberta: registrar um pedido não tira o grupo do lugar
-  const ordem = useRef<string[]>([]);
+  const [busca, setBusca] = useState('');
 
   const carregar = useCallback(async () => {
     try {
-      const dados = await abatimentosApi.painel();
-      const novos = dados.grupos.map((g) => g.grupo).filter((g) => !ordem.current.includes(g));
-      ordem.current = [...ordem.current, ...novos];
-      setPainel({ ...dados, grupos: [...dados.grupos].sort((a, b) => ordem.current.indexOf(a.grupo) - ordem.current.indexOf(b.grupo)) });
+      setPainel(await abatimentosApi.painel());
       setErro('');
     } catch (causa) {
-      setErro(mensagem(causa, 'Não consegui carregar os abatimentos.'));
+      setErro(causa instanceof Error && causa.message ? causa.message : 'Não consegui carregar. Atualize a página.');
     }
   }, []);
 
@@ -40,167 +34,143 @@ export function AbatimentosScreen() {
     void carregar();
   }, [carregar]);
 
-  const enviar = async (tipo: TipoPlanilha, arquivo: File) => {
-    setEnvios((e) => ({ ...e, [tipo]: 'Enviando…' }));
-    try {
-      const { total } = await abatimentosApi.enviarPlanilha(tipo, arquivo);
-      ordem.current = [];
-      await carregar();
-      setEnvios((e) => ({ ...e, [tipo]: `${total} linha${total === 1 ? '' : 's'} da HAJAN.` }));
-    } catch (causa) {
-      setEnvios((e) => ({ ...e, [tipo]: mensagem(causa, 'Não consegui importar.') }));
-    }
-  };
+  if (!painel) {
+    return (
+      <section className="vendas-screen abat">
+        {erro ? (
+          <p className="session-error" role="alert">
+            {erro}
+          </p>
+        ) : (
+          <p className="hint">Carregando…</p>
+        )}
+      </section>
+    );
+  }
 
-  const agir = async (acao: () => Promise<unknown>) => {
-    try {
-      await acao();
-      await carregar();
-    } catch (causa) {
-      setErro(mensagem(causa, 'Não consegui atualizar o pedido.'));
-    }
-  };
-
-  const baixar = (p: Pedido) =>
-    agir(async () => {
-      const assinatura = localStorage.getItem('abatimento-assinatura') ?? '';
-      const { blob, nome } = await abatimentosApi.formulario({ titulo: p.titulo, aps: p.aps.map((a) => a.titulo), solicitante: assinatura.split('\n')[0] });
-      baixarArquivo(blob, nome);
-    });
-
-  const grupos = painel?.grupos ?? [];
-  const disponivel = grupos.reduce((soma, g) => soma + g.disponivel, 0);
-  const semAssinatura = grupos.reduce((soma, g) => soma + g.semAssinatura, 0);
-  const porSituacao = [...new Set((painel?.devolucoes ?? []).map((d) => d.situacao))];
+  const { paraPedir, aindaNao } = organizar(painel.grupos);
+  const aguardando = painel.pedidos.filter((p) => p.situacao === 'pedido' || p.situacao === 'conferir').length;
+  const podePedir = paraPedir.reduce((soma, p) => soma + p.total, 0);
+  const procura = semAcento(busca.trim());
+  const doNome = (nome: string) => semAcento(nome).includes(procura);
+  const abas: [Aba, string, number][] = [
+    ['pedir', 'Para pedir agora', paraPedir.length],
+    ['aguardando', 'Aguardando', aguardando],
+    ['nao', 'Ainda não dá', aindaNao.length + painel.devolucoes.length],
+  ];
+  const clientes = aba === 'pedir' ? paraPedir.length : aindaNao.length;
 
   return (
     <section className="vendas-screen abat">
-      <div className="card abat-envios">
-        {PLANILHAS.map(({ tipo, rotulo }) => (
-          <div key={tipo} className="abat-envio">
-            <label className="btn ghost">
-              <Upload size={15} aria-hidden="true" />
-              {rotulo}
-              <input
-                type="file"
-                accept=".xlsx"
-                className="abat-arquivo"
-                aria-label={`Enviar planilha ${rotulo}`}
-                onChange={(e) => {
-                  const arquivo = e.target.files?.[0];
-                  e.target.value = '';
-                  if (arquivo) void enviar(tipo, arquivo);
-                }}
-              />
-            </label>
-            <small role="status">{envios[tipo] ?? quando(painel?.importadas[tipo] ?? null)}</small>
-          </div>
-        ))}
-      </div>
+      <header className="abat-chamada">
+        <h2>{podePedir ? `Você pode descontar ${dinheiro(podePedir)} dos boletos` : 'Nenhum desconto para pedir agora'}</h2>
+        <p>É o dinheiro de mercadoria devolvida que ainda não saiu do boleto do cliente.</p>
+      </header>
+      <Planilhas importadas={painel.importadas} onEnviada={carregar} />
 
       {erro && (
         <p className="session-error" role="alert">
           {erro}
         </p>
       )}
-      {!painel && !erro && <p className="hint">Carregando…</p>}
+      {feito && (
+        <div className="abat-feito" role="status">
+          {feito}
+          <button type="button" className="link" onClick={() => setFeito('')}>
+            Ok
+          </button>
+        </div>
+      )}
 
-      {painel && (
+      <div className="abat-abas" role="group" aria-label="O que mostrar">
+        {abas.map(([id, nome, quantos]) => (
+          <button key={id} type="button" aria-pressed={aba === id} onClick={() => setAba(id)}>
+            {nome}
+            <span>{quantos}</span>
+          </button>
+        ))}
+      </div>
+
+      {aba !== 'aguardando' && clientes > CLIENTES_SEM_BUSCA && (
+        <label className="abat-campo">
+          <span>Procurar cliente</span>
+          <input type="search" value={busca} onChange={(e) => setBusca(e.target.value)} />
+        </label>
+      )}
+
+      {aba === 'pedir' && (
         <>
-          <dl className="card abat-resumo">
-            <div>
-              <dt>Disponível para abater</dt>
-              <dd>{dinheiro(disponivel)}</dd>
-            </div>
-            <div>
-              <dt>AP´s sem assinatura</dt>
-              <dd>{dinheiro(semAssinatura)}</dd>
-            </div>
-            <div>
-              <dt>Devoluções paradas</dt>
-              <dd>{painel.devolucoes.length}</dd>
-            </div>
-          </dl>
-
-          {!grupos.length && <p className="hint">Envie as planilhas de AP´s e de posição de títulos para ver o que dá para abater.</p>}
-          <ul className="abat-grupos">
-            {grupos.map((g) => (
-              <li key={g.grupo} className="card">
-                <button type="button" className="abat-grupo" aria-expanded={aberto === g.grupo} onClick={() => setAberto(aberto === g.grupo ? null : g.grupo)}>
-                  <span>
-                    {g.nome}
-                    <small>
-                      {g.aps.length} AP{g.aps.length === 1 ? '' : '´s'} ·{' '}
-                      {g.titulos.length ? `${g.titulos.length} boleto${g.titulos.length === 1 ? '' : 's'} a vencer` : 'sem boleto a vencer'}
-                      {g.semAssinatura > 0 && ` · ${dinheiro(g.semAssinatura)} sem assinatura`}
-                    </small>
-                  </span>
-                  <strong>{dinheiro(g.disponivel)}</strong>
-                  <ChevronDown size={16} aria-hidden="true" />
-                </button>
-                {aberto === g.grupo && <PedidoAbatimento grupo={g} onMudou={() => void carregar()} />}
-              </li>
-            ))}
-          </ul>
-
-          {painel.pedidos.length > 0 && (
-            <div className="card abat-bloco">
-              <h3>Pedidos</h3>
-              <ul>
-                {painel.pedidos.map((p) => (
-                  <li key={p.id} className="abat-linha">
+          {!paraPedir.length && <p className="abat-vazio">Não há crédito que caiba em um boleto a vencer. Veja em “Ainda não dá” o motivo de cada cliente.</p>}
+          <ul className="abat-lista">
+            {paraPedir
+              .filter((p) => doNome(p.grupo.nome))
+              .map(({ grupo, total, titulo }) => (
+                <li key={grupo.grupo} className="card">
+                  <div className="abat-topo">
                     <span>
-                      {p.cliente.nome}
+                      {grupo.nome}
+                      <small>Sai do boleto que vence em {dataBr(titulo.vencimento)}</small>
+                    </span>
+                    <strong>{dinheiro(total)}</strong>
+                  </div>
+                  {aberto === grupo.grupo ? (
+                    <PedidoAbatimento
+                      grupo={grupo}
+                      onFechar={() => setAberto(null)}
+                      onFeito={(texto) => {
+                        setFeito(texto);
+                        setAberto(null);
+                        void carregar();
+                      }}
+                    />
+                  ) : (
+                    <button type="button" className="btn abat-pedir" onClick={() => setAberto(grupo.grupo)}>
+                      Pedir desconto
+                    </button>
+                  )}
+                </li>
+              ))}
+          </ul>
+        </>
+      )}
+
+      {aba === 'aguardando' && <Pedidos pedidos={painel.pedidos} onMudou={carregar} onErro={setErro} />}
+
+      {aba === 'nao' && (
+        <>
+          <ul className="abat-lista">
+            {aindaNao
+              .filter((n) => doNome(n.grupo.nome))
+              .map(({ grupo, valor, motivo }) => (
+                <li key={grupo.grupo} className="card">
+                  <div className="abat-topo">
+                    <span>
+                      {grupo.nome}
+                      <small>{motivo}</small>
+                    </span>
+                    <strong>{dinheiro(valor)}</strong>
+                  </div>
+                </li>
+              ))}
+          </ul>
+          {painel.devolucoes.length > 0 && (
+            <details className="card abat-paradas">
+              <summary>Devoluções paradas na JBS ({painel.devolucoes.length})</summary>
+              <ul className="abat-lista">
+                {painel.devolucoes.map((d) => (
+                  <li key={`${d.nfd}-${d.nfOrigem}`} className="abat-topo">
+                    <span>
+                      {d.cliente}
                       <small>
-                        NF {p.nf} · vence {dataBr(p.vencimento)} · {dinheiro(p.total)} · pedido em {new Date(p.criadoEm).toLocaleDateString('pt-BR')} por {p.por}
+                        {d.situacao} · nota de devolução {d.nfd} · há {d.dias} dia{d.dias === 1 ? '' : 's'}
                       </small>
                     </span>
-                    <span className={`abat-selo ${p.situacao}`}>{SITUACOES[p.situacao]}</span>
-                    {p.situacao !== 'cancelado' && (
-                      <span className="abat-acoes">
-                        <button type="button" className="link" onClick={() => void baixar(p)}>
-                          Formulário
-                        </button>
-                        {p.situacao !== 'entrou' && (
-                          <button type="button" className="link" onClick={() => void agir(() => abatimentosApi.marcarEntrou(p.id))}>
-                            Entrou no boleto
-                          </button>
-                        )}
-                        <button type="button" className="link" onClick={() => void agir(() => abatimentosApi.cancelarPedido(p.id))}>
-                          Cancelar
-                        </button>
-                      </span>
-                    )}
+                    <strong>{dinheiro(d.valor)}</strong>
                   </li>
                 ))}
               </ul>
-            </div>
+            </details>
           )}
-
-          {porSituacao.map((situacao) => {
-            const linhas = painel.devolucoes.filter((d) => d.situacao === situacao);
-            return (
-              <details key={situacao} className="card abat-bloco">
-                <summary>
-                  {situacao}: {linhas.length} · {dinheiro(linhas.reduce((soma, d) => soma + d.valor, 0))}
-                </summary>
-                <ul>
-                  {linhas.map((d) => (
-                    <li key={`${d.nfd}-${d.nfOrigem}`} className="abat-linha">
-                      <span>
-                        {d.cliente}
-                        <small>
-                          NFD {d.nfd} · nota {d.nfOrigem} · {d.dias} dia{d.dias === 1 ? '' : 's'}
-                          {d.ra && ` · RA ${d.ra}`}
-                        </small>
-                      </span>
-                      <strong>{dinheiro(d.valor)}</strong>
-                    </li>
-                  ))}
-                </ul>
-              </details>
-            );
-          })}
         </>
       )}
     </section>
