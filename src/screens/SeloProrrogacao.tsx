@@ -31,6 +31,8 @@ function assinar(avisar: () => void) {
 
 const useSelos = () => useSyncExternalStore(assinar, () => selos);
 
+export const useEstadoDoSelo = (order: PedidoDoSelo) => estadoDoSelo(useSelos().itens, order);
+
 export function SeloProrrogacao({ order }: { order: PedidoDoSelo }) {
   const estado = estadoDoSelo(useSelos().itens, order);
   if (!estado) return null;
