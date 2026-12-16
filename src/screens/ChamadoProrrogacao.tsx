@@ -3,10 +3,12 @@ import { FileText } from 'lucide-react';
 import { api } from '../api';
 import { diasValidos, listaDeNotas, MAX_DIAS, MAX_PARCELAS, montarChamado, somarDias, type NotaChamado } from '../cargas/chamadoProrrogacao';
 import { clientesDoPedido } from '../cargas/emailAtraso';
+import { buscaNoGmail, htmlDaMensagem, respostaRegistrada, type Autorizacao } from '../cargas/conversaProrrogacao';
 import { casamentosDasNotas, escolherLoja, notasDoPedido, type Loja } from '../cargas/emailProrrogacao';
 import { linkGmail } from '../emissor/emailCarro';
-import type { Order } from '../types';
+import type { Order, Prorrogacao } from '../types';
 import { ChamadoParcelas, linhasVazias, notaCompleta, parcelasDe, type LinhaParcela } from './ChamadoParcelas';
+import '../chamado.css';
 
 const CHAVE_PARA = 'hajan-chamado-para';
 const CHAVE_ASSINATURA = 'hajan-chamado-assinatura';
@@ -164,6 +166,33 @@ function useModelo() {
   return { modelo, erro, enviar };
 }
 
+/** Respostas já registradas deste pedido; sem elas o chamado sai sem citar quem autorizou. */
+function useRegistros(order: Order) {
+  const [registros, setRegistros] = useState<Prorrogacao[]>([]);
+  useEffect(() => {
+    let ativo = true;
+    api
+      .prorrogacoesDoPedido(order.type, order.number, order.route)
+      .then(({ itens }) => ativo && setRegistros(itens))
+      .catch(() => ativo && setRegistros([]));
+    return () => {
+      ativo = false;
+    };
+  }, [order.type, order.number, order.route]);
+  return registros;
+}
+
+/** Copia com a tabela formatada; navegador sem suporte copia só o texto. */
+async function copiarMensagem(corpo: string) {
+  if (typeof ClipboardItem === 'undefined') return navigator.clipboard.writeText(corpo);
+  await navigator.clipboard.write([
+    new ClipboardItem({
+      'text/html': new Blob([htmlDaMensagem(corpo)], { type: 'text/html' }),
+      'text/plain': new Blob([corpo], { type: 'text/plain' }),
+    }),
+  ]);
+}
+
 function ChamadoProrrogacao({ order, onFechar, aoMudar }: { order: Order; onFechar: () => void; aoMudar?: () => void }) {
   const dialogo = useRef<HTMLDialogElement>(null);
   const clientes = clientesDoPedido(order);
@@ -212,6 +241,9 @@ function ChamadoProrrogacao({ order, onFechar, aoMudar }: { order: Order; onFech
       ),
     [order, chaveListaNotas, usaFaturamento, codigoDaNota, nomeDoCliente],
   );
+  const registros = useRegistros(order);
+  const resposta = respostaRegistrada(registros, listaNotas);
+  const [autorizacao, setAutorizacao] = useState<Autorizacao | null>(null);
   const linhasDa = (nota: string) => linhas[nota] ?? linhasVazias();
   const diasNum = Number(dias);
 
@@ -331,6 +363,7 @@ function ChamadoProrrogacao({ order, onFechar, aoMudar }: { order: Order; onFech
     unidade,
     assinatura,
     hora: new Date().getHours(),
+    autorizacao,
   });
   const assunto = editado.assunto ?? pronto.assunto;
   const corpo = editado.corpo ?? pronto.corpo;
@@ -356,30 +389,37 @@ function ChamadoProrrogacao({ order, onFechar, aoMudar }: { order: Order; onFech
     }
   };
 
+  const registrar = (feito: string) =>
+    api
+      .registrarProrrogacao({ etapa: 'chamado', tipo: order.type, numero: String(order.number), rota: order.route, cliente: apelido, notas: listaNotas, assunto })
+      .then(() => aoMudar?.())
+      .catch((e: unknown) => setAvisoAcao(`${feito}, mas não consegui registrar o chamado: ${e instanceof Error ? e.message : 'erro desconhecido'}`));
+
   const abrirNoGmail = () => {
     // abre já, no clique: depois do await o navegador bloquearia a janela
     window.open(linkGmail({ para, cc: '', assunto, corpo }), '_blank', 'noopener');
     setAvisoAcao('');
-    api
-      .registrarProrrogacao({ etapa: 'chamado', tipo: order.type, numero: String(order.number), rota: order.route, cliente: apelido, notas: listaNotas, assunto })
-      .then(() => aoMudar?.())
-      .catch((e: unknown) => setAvisoAcao(`O Gmail abriu, mas não consegui registrar o chamado: ${e instanceof Error ? e.message : 'erro desconhecido'}`));
+    void registrar('O Gmail abriu');
   };
 
   const copiar = async () => {
+    setAvisoAcao('');
     try {
-      await navigator.clipboard.writeText(`${assunto}\n\n${corpo}`);
-      setCopiado(true);
-      window.setTimeout(() => setCopiado(false), 2000);
+      await copiarMensagem(corpo);
     } catch {
       setCopiado(false);
+      setAvisoAcao('Não consegui copiar: selecione o texto da mensagem e copie.');
+      return;
     }
+    setCopiado(true);
+    window.setTimeout(() => setCopiado(false), 2000);
+    void registrar('A mensagem foi copiada');
   };
 
   return (
     <dialog
       ref={dialogo}
-      className="vendas-dialogo email-atraso"
+      className="vendas-dialogo email-atraso chamado-prorrogacao"
       aria-labelledby="chamado-prorrogacao-titulo"
       onCancel={(event) => {
         event.preventDefault();
@@ -397,6 +437,7 @@ function ChamadoProrrogacao({ order, onFechar, aoMudar }: { order: Order; onFech
             onChange={(event) => {
               setIndice(Number(event.target.value));
               setNotas(null);
+              setAutorizacao(null);
               setCodigoDigitado(null);
               setLinhas({});
               setEditado({});
@@ -442,6 +483,7 @@ function ChamadoProrrogacao({ order, onFechar, aoMudar }: { order: Order; onFech
             placeholder="Digite o número da nota"
             onChange={(event) => {
               setNotas(event.target.value);
+              setAutorizacao(null);
               setLinhas({});
               setEditado({});
             }}
@@ -485,6 +527,22 @@ function ChamadoProrrogacao({ order, onFechar, aoMudar }: { order: Order; onFech
             />
           </div>
         ))}
+        {resposta && (
+          <label className="chamado-autorizacao">
+            <input
+              type="checkbox"
+              checked={Boolean(autorizacao)}
+              onChange={(event) => {
+                setAutorizacao(event.target.checked ? resposta : null);
+                setEditado({});
+              }}
+            />
+            <span>
+              Citar na mensagem: autorizado por {resposta.nome} em {resposta.data.split('-').reverse().join('/')}. Marque só se a
+              resposta foi mesmo uma autorização.
+            </span>
+          </label>
+        )}
         <label>
           <span>Unidade do pedido</span>
           <input value={unidade} onChange={(event) => mudou(setUnidade, CHAVE_UNIDADE)(event.target.value)} />
@@ -510,7 +568,10 @@ function ChamadoProrrogacao({ order, onFechar, aoMudar }: { order: Order; onFech
           <span>Mensagem</span>
           <textarea rows={12} value={corpo} onChange={(event) => setEditado((e) => ({ ...e, corpo: event.target.value }))} />
         </label>
-        <p className="hint">Anexe no Gmail: a nota, o e-mail de autorização e o(s) formulário(s) baixados. Com mais de uma nota, o navegador pode pedir permissão para baixar vários arquivos.</p>
+        <p className="hint chamado-passos">
+          O chamado vai dentro da conversa antiga: abra a mensagem com a autorização, clique em <strong>Responder</strong>, troque o “Para”,
+          cole a mensagem copiada e anexe a nota e o(s) formulário(s) baixados.
+        </p>
         <AvisoModelo modelo={modelo} onEnviar={(arquivo) => void enviar(arquivo)} />
         {erroModelo && <p className="hint" role="status">{erroModelo}</p>}
         {falta && <p className="hint" role="status">Preencha {falta} para enviar.</p>}
@@ -519,11 +580,19 @@ function ChamadoProrrogacao({ order, onFechar, aoMudar }: { order: Order; onFech
           <button type="button" className="btn ghost" disabled={Boolean(falta) || modelo.estado !== 'pronto' || !divisaoOk} onClick={() => void baixar()}>
             Baixar formulário
           </button>
-          <button type="button" className="btn" disabled={Boolean(falta)} onClick={abrirNoGmail}>
-            Abrir no Gmail
+          <button
+            type="button"
+            className="btn"
+            disabled={!listaNotas.length}
+            onClick={() => window.open(buscaNoGmail(listaNotas), '_blank', 'noopener')}
+          >
+            Achar o e-mail antigo
           </button>
-          <button type="button" className="btn ghost" disabled={Boolean(falta)} onClick={() => void copiar()}>
-            {copiado ? 'Copiado' : 'Copiar'}
+          <button type="button" className="btn" disabled={Boolean(falta)} onClick={() => void copiar()}>
+            {copiado ? 'Copiado' : 'Copiar mensagem'}
+          </button>
+          <button type="button" className="btn ghost" disabled={Boolean(falta)} onClick={abrirNoGmail}>
+            Abrir e-mail novo
           </button>
           <button type="button" className="btn ghost" onClick={onFechar}>
             Fechar

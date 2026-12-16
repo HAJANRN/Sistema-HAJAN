@@ -1,3 +1,5 @@
+import type { Autorizacao } from './conversaProrrogacao';
+
 /** Texto e datas do e-mail do chamado de prorrogação (2º passo, depois do aval do e-mail de prorrogação). */
 
 export const MAX_PARCELAS = 3;
@@ -28,6 +30,8 @@ export interface DadosChamado {
   unidade: string;
   assinatura: string;
   hora?: number;
+  /** Só quando o operador confirmou quem autorizou. */
+  autorizacao?: Autorizacao | null;
 }
 
 const ISO_DATA = /^\d{4}-\d{2}-\d{2}$/;
@@ -111,11 +115,12 @@ export function montarChamado(dados: DadosChamado): { assunto: string; corpo: st
   const pedido = ['Pedido', dados.tipo, 'nº', dados.numero, dados.unidade.trim()].filter(Boolean).join(' ');
   const cliente = dados.codigo ? `${dados.cliente} (${dados.codigo})` : dados.cliente;
   const arquivos = dados.notas.length;
+  const quemAutorizou = dados.autorizacao ? ` por ${dados.autorizacao.nome} em ${dataBr(dados.autorizacao.data)}` : '';
   const assunto = `Chamado Prorrogação NF JBS ${dados.notas.map((n) => n.nota).join(' / ')} (${quem})`;
   const corpo = [
     'Prezados,',
     '',
-    `${saudacao(dados.hora ?? 15)}! Favor abrir Chamado p/ solicitar Prorrogação por Atraso na Entrega conforme autorizado vide e-mail anexo:`,
+    `${saudacao(dados.hora ?? 15)}! Favor abrir Chamado p/ solicitar Prorrogação por Atraso na Entrega conforme autorizado${quemAutorizou} vide e-mail anexo:`,
     '',
     cliente,
     '',
