@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { FileText } from 'lucide-react';
 import { api } from '../api';
-import { diasValidos, listaDeNotas, MAX_DIAS, MAX_PARCELAS, montarChamado, somarDias, type NotaChamado } from '../cargas/chamadoProrrogacao';
+import { diasValidos, listaDeNotas, MAX_DIAS, MAX_PARCELAS, montarChamado, somarDias, unidadeDoPedido, type NotaChamado } from '../cargas/chamadoProrrogacao';
 import { clientesDoPedido } from '../cargas/emailAtraso';
 import { buscaNoGmail, htmlDaMensagem, respostaRegistrada, type Autorizacao } from '../cargas/conversaProrrogacao';
 import { casamentosDasNotas, escolherLoja, notasDoPedido, type Loja } from '../cargas/emailProrrogacao';
@@ -47,30 +47,29 @@ interface PedidoDeFormulario {
   unidade: string;
   divisao: number;
   dias: number;
-  notas: NotaChamado[];
+  nota: string;
+  parcelas: NotaChamado['parcelas'];
 }
 
-/** Um formulário por nota, baixados um depois do outro. */
-async function baixarFormularios({ order, nomeDoCliente, unidade, divisao, dias, notas }: PedidoDeFormulario) {
-  for (const { nota, parcelas } of notas) {
-    const { blob, nome } = await api.baixarFormulario({
-      data: hojeIso(),
-      unidade: unidade.trim(),
-      cliente: nomeDoCliente,
-      divisao,
-      tipo: order.type,
-      numero: String(order.number),
+/** O formulário de uma nota. */
+async function baixarFormulario({ order, nomeDoCliente, unidade, divisao, dias, nota, parcelas }: PedidoDeFormulario) {
+  const { blob, nome } = await api.baixarFormulario({
+    data: hojeIso(),
+    unidade: unidade.trim(),
+    cliente: nomeDoCliente,
+    divisao,
+    tipo: order.type,
+    numero: String(order.number),
+    nota,
+    parcelas: parcelas.map((p) => ({
       nota,
-      parcelas: parcelas.map((p) => ({
-        nota,
-        valor: p.valor,
-        vencimento: p.vencimento,
-        dias: p.dias ?? dias,
-        novaData: p.novaData || somarDias(p.vencimento, p.dias ?? dias),
-      })),
-    });
-    baixarArquivo(blob, nome);
-  }
+      valor: p.valor,
+      vencimento: p.vencimento,
+      dias: p.dias ?? dias,
+      novaData: p.novaData || somarDias(p.vencimento, p.dias ?? dias),
+    })),
+  });
+  baixarArquivo(blob, nome);
 }
 
 /** Aviso de modelo ausente, com o envio para quem pode. */
@@ -204,7 +203,7 @@ function ChamadoProrrogacao({ order, onFechar, aoMudar }: { order: Order; onFech
   const [avisosTitulos, setAvisosTitulos] = useState<Record<string, string>>({});
   const [notasAcimaLimite, setNotasAcimaLimite] = useState<string[]>([]);
   const [carregandoTitulos, setCarregandoTitulos] = useState(false);
-  const [unidade, setUnidade] = useState(() => localStorage.getItem(CHAVE_UNIDADE) ?? 'LIN/LIF');
+  const [unidade, setUnidade] = useState(() => unidadeDoPedido(order.type, order.route, localStorage.getItem(CHAVE_UNIDADE)));
   const [divisao, setDivisao] = useState(() => localStorage.getItem(CHAVE_DIVISAO) ?? '1');
   const [para, setPara] = useState(() => localStorage.getItem(CHAVE_PARA) ?? '');
   const [assinatura, setAssinatura] = useState(() => localStorage.getItem(CHAVE_ASSINATURA) ?? '');
@@ -380,10 +379,11 @@ function ChamadoProrrogacao({ order, onFechar, aoMudar }: { order: Order; onFech
     setEditado({});
   };
 
-  const baixar = async () => {
+  /** Uma nota por clique: num clique só o navegador barra do segundo arquivo em diante. */
+  const baixar = async (nota: string) => {
     setAvisoAcao('');
     try {
-      await baixarFormularios({ order, nomeDoCliente, unidade, divisao: Number(divisao), dias: diasNum, notas: listaNotas.map((nota) => ({ nota, parcelas: parcelasDe(linhasDa(nota)) })) });
+      await baixarFormulario({ order, nomeDoCliente, unidade, divisao: Number(divisao), dias: diasNum, nota, parcelas: parcelasDe(linhasDa(nota)) });
     } catch (e) {
       setAvisoAcao(e instanceof Error ? e.message : 'Não consegui baixar o formulário.');
     }
@@ -545,7 +545,7 @@ function ChamadoProrrogacao({ order, onFechar, aoMudar }: { order: Order; onFech
         )}
         <label>
           <span>Unidade do pedido</span>
-          <input value={unidade} onChange={(event) => mudou(setUnidade, CHAVE_UNIDADE)(event.target.value)} />
+          <input value={unidade} onChange={(event) => mudou(setUnidade, order.type === 'CHQ' ? CHAVE_UNIDADE : undefined)(event.target.value)} />
         </label>
         <label>
           <span>Divisão comercial</span>
@@ -577,9 +577,17 @@ function ChamadoProrrogacao({ order, onFechar, aoMudar }: { order: Order; onFech
         {falta && <p className="hint" role="status">Preencha {falta} para enviar.</p>}
         {avisoAcao && <p className="hint" role="status">{avisoAcao}</p>}
         <div className="emissor-acoes">
-          <button type="button" className="btn ghost" disabled={Boolean(falta) || modelo.estado !== 'pronto' || !divisaoOk} onClick={() => void baixar()}>
-            Baixar formulário
-          </button>
+          {listaNotas.map((nota) => (
+            <button
+              key={nota}
+              type="button"
+              className="btn ghost"
+              disabled={Boolean(falta) || modelo.estado !== 'pronto' || !divisaoOk}
+              onClick={() => void baixar(nota)}
+            >
+              {listaNotas.length > 1 ? `Baixar formulário NF ${nota}` : 'Baixar formulário'}
+            </button>
+          ))}
           <button
             type="button"
             className="btn"

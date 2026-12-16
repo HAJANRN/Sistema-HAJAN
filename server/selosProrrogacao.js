@@ -1,6 +1,6 @@
 /**
  * Selos de prorrogação. A planilha de devoluções entra uma vez, como carga inicial dos casos antigos;
- * daí em diante valem os registros do sistema e a conclusão marcada no pedido.
+ * daí em diante valem os registros do sistema e as etapas marcadas à mão no pedido.
  */
 import XLSX from 'xlsx';
 
@@ -68,6 +68,11 @@ export function prepararSelos(db) {
     );
     CREATE TABLE IF NOT EXISTS prorrogacoes_concluidas (
       tipo TEXT NOT NULL, numero TEXT NOT NULL, rota TEXT NOT NULL, concluida_em TEXT NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS prorrogacoes_marcas (
+      id INTEGER PRIMARY KEY,
+      tipo TEXT NOT NULL, numero TEXT NOT NULL, rota TEXT NOT NULL,
+      feitas INTEGER NOT NULL, por TEXT NOT NULL, em TEXT NOT NULL
     )
   `);
   return db;
@@ -91,21 +96,64 @@ export function guardarPlanilha(db, itens, agora = new Date()) {
 const chave = (tipo, numero, rota) =>
   `${tipo}|${Number(numero)}|${tipo === 'CHQ' || tipo === 'SPG' ? '' : texto(rota).toUpperCase()}`;
 
-export function concluirProrrogacao(db, dados, agora = new Date()) {
+/** Total de etapas da linha do tempo; a última é a conclusão. */
+const ETAPAS = 4;
+
+function pedidoValido(dados) {
   const tipo = texto(dados.tipo).toUpperCase();
   const numero = texto(dados.numero);
   if (!['CXS', 'CHQ', 'SPG'].includes(tipo) || !/^\d+$/.test(numero)) throw erro400('pedido inválido');
-  db.prepare('INSERT INTO prorrogacoes_concluidas (tipo, numero, rota, concluida_em) VALUES (?, ?, ?, ?)').run(
+  return { tipo, numero, rota: texto(dados.rota).toUpperCase() };
+}
+
+/** Guarda em que etapa a equipe diz que o pedido está (quantas já foram feitas). */
+export function marcarEtapa(db, dados, por, agora = new Date()) {
+  const { tipo, numero, rota } = pedidoValido(dados);
+  const feitas = Number(dados.feitas);
+  if (!Number.isInteger(feitas) || feitas < 0 || feitas > ETAPAS) throw erro400('etapa inválida');
+  db.prepare('INSERT INTO prorrogacoes_marcas (tipo, numero, rota, feitas, por, em) VALUES (?, ?, ?, ?, ?, ?)').run(
     tipo,
     numero,
-    texto(dados.rota).toUpperCase(),
+    rota,
+    feitas,
+    texto(por),
     agora.toISOString(),
   );
 }
 
+export function concluirProrrogacao(db, dados, agora = new Date()) {
+  const { tipo, numero, rota } = pedidoValido(dados);
+  db.prepare('INSERT INTO prorrogacoes_concluidas (tipo, numero, rota, concluida_em) VALUES (?, ?, ?, ?)').run(
+    tipo,
+    numero,
+    rota,
+    agora.toISOString(),
+  );
+}
+
+/** A marca mais nova de cada pedido; o botão de concluir conta como "todas feitas". */
+function marcasPorPedido(db) {
+  const concluidas = db
+    .prepare('SELECT tipo, numero, rota, concluida_em AS em FROM prorrogacoes_concluidas')
+    .all()
+    .map((c) => ({ ...c, feitas: ETAPAS, por: '' }));
+  const marcas = db.prepare('SELECT tipo, numero, rota, feitas, por, em FROM prorrogacoes_marcas ORDER BY id').all();
+  const porPedido = new Map();
+  for (const m of [...concluidas, ...marcas]) {
+    const k = chave(m.tipo, m.numero, m.rota);
+    if (m.em >= (porPedido.get(k)?.em ?? '')) porPedido.set(k, m);
+  }
+  return porPedido;
+}
+
+export function marcaDoPedido(db, { tipo, numero, rota }) {
+  const m = marcasPorPedido(db).get(chave(texto(tipo).toUpperCase(), numero, rota));
+  return m ? { feitas: Number(m.feitas), em: m.em, por: m.por } : null;
+}
+
 /**
- * Carga da planilha mais os registros não cancelados (pendentes). A conclusão marcada no pedido vale
- * sobre a planilha e sobre registros anteriores a ela; um registro novo volta a ficar pendente.
+ * Carga da planilha mais os registros não cancelados (pendentes). A marca feita no pedido vale sobre
+ * a planilha e sobre registros anteriores a ela; um registro novo volta a ficar pendente.
  */
 export function listarSelos(db) {
   const planilha = db.prepare('SELECT * FROM prorrogacoes_planilha').all();
@@ -114,27 +162,30 @@ export function listarSelos(db) {
   const fechadoNaPlanilha = new Set(
     planilha.map((l) => chave(l.tipo, l.numero, l.rota)).filter((c) => !abertoNaPlanilha.has(c)),
   );
-  const conclusoes = db.prepare('SELECT * FROM prorrogacoes_concluidas').all();
-  const concluidaEm = new Map();
-  for (const c of conclusoes) {
-    const k = chave(c.tipo, c.numero, c.rota);
-    if (c.concluida_em > (concluidaEm.get(k) ?? '')) concluidaEm.set(k, c.concluida_em);
-  }
-  const daPlanilha = planilha.map(({ tipo, numero, rota, nota, estado }) => ({
-    tipo,
-    numero,
-    rota,
-    nota,
-    estado: concluidaEm.has(chave(tipo, numero, rota)) ? 'prorrogado' : estado,
-  }));
-  const doSistema = db
-    .prepare("SELECT tipo, numero, rota, criada_em FROM prorrogacoes WHERE situacao <> 'cancelada'")
-    .all()
+  const marcas = marcasPorPedido(db);
+  const daPlanilha = planilha.map(({ tipo, numero, rota, nota, estado }) => {
+    const marca = marcas.get(chave(tipo, numero, rota));
+    return { tipo, numero, rota, nota, estado: marca ? (marca.feitas === ETAPAS ? 'prorrogado' : 'pendente') : estado };
+  });
+  const registros = db.prepare("SELECT tipo, numero, rota, criada_em FROM prorrogacoes WHERE situacao <> 'cancelada'").all();
+  const comRegistro = new Set(registros.map((r) => chave(r.tipo, r.numero, r.rota)));
+  const doSistema = registros
     .filter((r) => {
       const k = chave(r.tipo, r.numero, r.rota);
-      return !(fechadoNaPlanilha.has(k) && r.criada_em <= importadaEm) && !(r.criada_em <= (concluidaEm.get(k) ?? ''));
+      const marca = marcas.get(k);
+      if (marca) return r.criada_em > marca.em;
+      return !(fechadoNaPlanilha.has(k) && r.criada_em <= importadaEm);
     })
     .map((r) => ({ tipo: r.tipo, numero: r.numero, rota: texto(r.rota).toUpperCase(), nota: '', estado: 'pendente' }));
-  const marcados = conclusoes.map((c) => ({ tipo: c.tipo, numero: c.numero, rota: c.rota, nota: '', estado: 'prorrogado' }));
+  // marca sem etapa feita só liga o selo se o pedido tiver prorrogação por outra fonte
+  const marcados = [...marcas]
+    .filter(([k, m]) => m.feitas > 0 || comRegistro.has(k))
+    .map(([, m]) => ({
+      tipo: m.tipo,
+      numero: m.numero,
+      rota: m.rota,
+      nota: '',
+      estado: m.feitas === ETAPAS ? 'prorrogado' : 'pendente',
+    }));
   return { itens: [...daPlanilha, ...marcados, ...doSistema], importadaEm };
 }

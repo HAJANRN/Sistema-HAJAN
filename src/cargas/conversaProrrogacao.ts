@@ -48,23 +48,37 @@ export function buscaNoGmail(notas: string[]): string {
 
 const escapar = (texto: string) => texto.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
-const CELULA = 'border:1px solid #000;padding:4px 10px;text-align:left';
+const CELULA = 'border:1px solid #000;padding:4px 10px';
+const RECUO = 'margin-left:48px';
+const COLUNA_DOS_DIAS = 2;
 
-/** O texto do chamado em HTML: as linhas separadas por " | " viram a tabela das parcelas. */
+/** Cabeçalho em negrito; a coluna dos dias fica centralizada, como no modelo da equipe. */
+function linhaDaTabela(celulas: string[], cabecalho: boolean): string {
+  const marca = cabecalho ? 'th' : 'td';
+  const conteudo = celulas.map((celula, i) => {
+    const alinhamento = !cabecalho && i === COLUNA_DOS_DIAS ? 'center' : 'left';
+    return `<${marca} style="${CELULA};text-align:${alinhamento}">${escapar(celula)}</${marca}>`;
+  });
+  return `<tr>${conteudo.join('')}</tr>`;
+}
+
+/** "•" é o cliente, "◦" é a nota; as linhas com " | " viram a tabela das parcelas daquela nota. */
 export function htmlDaMensagem(corpo: string): string {
   const partes: string[] = [];
   let tabela: string[] = [];
   const fechar = () => {
-    if (tabela.length) partes.push(`<table style="border-collapse:collapse">${tabela.join('')}</table>`);
+    if (tabela.length) partes.push(`<table style="border-collapse:collapse;${RECUO}">${tabela.join('')}</table>`);
     tabela = [];
   };
   for (const linha of corpo.split('\n')) {
     if (linha.includes(' | ')) {
-      tabela.push(`<tr>${linha.split(' | ').map((c) => `<td style="${CELULA}">${escapar(c)}</td>`).join('')}</tr>`);
-    } else {
-      fechar();
-      partes.push(linha ? `<div>${escapar(linha)}</div>` : '<div><br></div>');
+      tabela.push(linhaDaTabela(linha.split(' | '), tabela.length === 0));
+      continue;
     }
+    fechar();
+    if (linha.startsWith('• ')) partes.push(`<ul><li><strong>${escapar(linha.slice(2))}</strong></li></ul>`);
+    else if (linha.startsWith('◦ ')) partes.push(`<ul style="list-style-type:circle;${RECUO}"><li><strong>${escapar(linha.slice(2))}</strong></li></ul>`);
+    else partes.push(linha ? `<div>${escapar(linha)}</div>` : '<div><br></div>');
   }
   fechar();
   return partes.join('');

@@ -69,6 +69,10 @@ export const valorBr = (valor: number): string => {
 
 export const MAX_DIAS = 365;
 
+/** No charque a rota do pedido não é a unidade: vale a última digitada. Nos demais, a rota do pedido. */
+export const unidadeDoPedido = (tipo: string, rota: string, lembrada: string | null): string =>
+  tipo === 'CHQ' || !rota ? (lembrada ?? 'LIN/LIF') : rota;
+
 /** Dias de prorrogação aceitos: inteiro de 1 a MAX_DIAS. */
 export const diasValidos = (dias: number): boolean => Number.isInteger(dias) && dias >= 1 && dias <= MAX_DIAS;
 
@@ -100,7 +104,7 @@ function linhaParcela(parcela: Parcela, dias: number): string {
 
 function blocoNota(nota: NotaChamado, dias: number, pedido: string): string[] {
   return [
-    `NF JBS ${nota.nota} (${pedido})`,
+    `◦ NF JBS ${nota.nota} (${pedido})`,
     'Valor | Data Vencimento | dias a prorrogar | Nova Data Vencimento',
     ...nota.parcelas.map((p) => linhaParcela(p, dias)),
     '',
@@ -113,7 +117,7 @@ export function montarChamado(dados: DadosChamado): { assunto: string; corpo: st
   }
   const quem = [dados.apelido, dados.codigo].filter(Boolean).join(' – ');
   const pedido = ['Pedido', dados.tipo, 'nº', dados.numero, dados.unidade.trim()].filter(Boolean).join(' ');
-  const cliente = dados.codigo ? `${dados.cliente} (${dados.codigo})` : dados.cliente;
+  const cliente = [dados.cliente, dados.codigo].filter(Boolean).join(' – ');
   const arquivos = dados.notas.length;
   const quemAutorizou = dados.autorizacao ? ` por ${dados.autorizacao.nome} em ${dataBr(dados.autorizacao.data)}` : '';
   const assunto = `Chamado Prorrogação NF JBS ${dados.notas.map((n) => n.nota).join(' / ')} (${quem})`;
@@ -122,7 +126,7 @@ export function montarChamado(dados: DadosChamado): { assunto: string; corpo: st
     '',
     `${saudacao(dados.hora ?? 15)}! Favor abrir Chamado p/ solicitar Prorrogação por Atraso na Entrega conforme autorizado${quemAutorizou} vide e-mail anexo:`,
     '',
-    cliente,
+    `• (${cliente}) (Vide Anexo – Formulário Prorrogação)`,
     '',
     ...dados.notas.flatMap((n) => blocoNota(n, dados.dias, pedido)),
     'Segue anexo:',

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { etapasDaProrrogacao, resumoDasEtapas } from '../src/cargas/etapasProrrogacao.ts';
+import { etapasDaProrrogacao, feitasAoClicar, resumoDasEtapas } from '../src/cargas/etapasProrrogacao.ts';
 
 const reg = (etapa: 'pedido' | 'chamado', situacao: 'aguardando' | 'respondida' | 'cancelada', criadaEm = '2026-12-10T10:00:00Z', respondidaEm: string | null = null) =>
   ({ id: 1, etapa, situacao, criadaEm, respondidaEm });
@@ -38,4 +38,28 @@ test('registro cancelado não conta; data é a do mais novo', () => {
 test('o nome da primeira etapa muda no charque', () => {
   assert.equal(etapasDaProrrogacao([], null, 'CHQ')[0].titulo, 'E-mail de prorrogação');
   assert.equal(etapasDaProrrogacao([], null, 'SPG')[0].titulo, 'E-mail de atraso');
+});
+
+const marca = (feitas: number, em = '2026-12-12T10:00:00Z') => ({ feitas, em, por: 'maria' });
+
+test('marcada à mão: as etapas anteriores ficam feitas e a seguinte é a atual', () => {
+  assert.deepEqual(estados([], 'pendente', 'CXS', marca(2)), ['feita', 'feita', 'atual', 'futura']);
+  assert.equal(etapasDaProrrogacao([], 'pendente', 'CXS', marca(2))[0].por, 'maria');
+});
+
+test('voltar etapas desmarca o que os registros antigos tinham marcado', () => {
+  const chamado = [reg('pedido', 'respondida', undefined, '2026-12-11T10:00:00Z'), reg('chamado', 'aguardando', '2026-12-11T12:00:00Z')];
+  assert.deepEqual(estados(chamado, 'pendente', 'CXS', marca(1)), ['feita', 'atual', 'futura', 'futura']);
+});
+
+test('um registro depois da marca volta a valer', () => {
+  const novo = [reg('chamado', 'aguardando', '2026-12-13T10:00:00Z')];
+  assert.deepEqual(estados(novo, 'pendente', 'CXS', marca(1)), ['feita', 'sem-registro', 'feita', 'atual']);
+});
+
+test('clicar numa etapa: marca até ela; numa já feita, volta para ela', () => {
+  const etapas = etapasDaProrrogacao([], 'pendente', 'CXS', marca(2));
+  assert.equal(feitasAoClicar(etapas, 3), 4);
+  assert.equal(feitasAoClicar(etapas, 2), 3);
+  assert.equal(feitasAoClicar(etapas, 0), 0);
 });
