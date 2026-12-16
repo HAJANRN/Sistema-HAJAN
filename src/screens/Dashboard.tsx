@@ -35,6 +35,7 @@ import {
 } from '../utils';
 import { contarSemInstrucao, faltaInstrucao } from '../semInstrucao';
 import { faltaPedirDados } from '../cargas/dadosFaturamento';
+import '../cargas.css';
 import { SemInstrucao } from './SemInstrucao';
 import { mesDe, mesesComPedidos, rotuloMes } from '../filtros';
 import { FiltroMes } from './FiltroMes';
@@ -54,7 +55,7 @@ type Filter = 'all' | 'CXS' | 'PCS' | 'CHQ' | 'SPG';
 type View = 'all' | 'day' | 'week';
 
 const VIEW_KEY = 'expedicao-view';
-const VIEWS: View[] = ['all', 'week', 'day'];
+const VIEWS: View[] = ['day', 'week', 'all'];
 const readView = (): View => {
   const saved = localStorage.getItem(VIEW_KEY);
   return VIEWS.includes(saved as View) ? (saved as View) : 'week';
@@ -421,7 +422,7 @@ export function Dashboard({ date, onDateChange, onOpenOrder, onShowImport, offli
   const weekLabel = `${weekInfo.week}${weekInfo.year === parseISO(monday).getFullYear() ? '' : ` · ${weekInfo.year}`}`;
 
   return (
-    <>
+    <div className="cargas-tela">
       <section className="panel">
         <div className="panel-head">
           <div>
@@ -929,7 +930,7 @@ export function Dashboard({ date, onDateChange, onOpenOrder, onShowImport, offli
           ))}
         </section>
       )}
-    </>
+    </div>
   );
 }
 
@@ -1022,7 +1023,8 @@ function OrderCard({
             {soRetorno ? 'sem venda' : 'faturado'} · {notas} NF{notas === 1 ? '' : 's'}
           </span>
         )}
-        {!soRetorno && emNota.comNota > 0 && (
+        {/* com todas as entregas com nota, o selo "faturado" já diz */}
+        {!soRetorno && emNota.comNota > 0 && !(billing && emNota.comNota === emNota.total) && (
           <span className="billing-flag" title="Entregas que já têm nota fiscal de venda">
             NF em {emNota.comNota}/{emNota.total} entregas
           </span>

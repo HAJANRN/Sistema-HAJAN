@@ -55,7 +55,7 @@ export function CargasVisoes({ visao, date, onDateChange, onOpenOrder }: Props) 
   };
 
   return (
-    <section className="cargas-visoes" aria-label="Cargas">
+    <section className="cargas-visoes cargas-tela" aria-label="Cargas">
       <FiltrosVisoes filtro={filtro} onChange={mudarFiltro} comPeriodoESituacao={!noCalendario} date={date} onDateChange={onDateChange} />
       {pedidos === undefined && <p className="hint">Carregando…</p>}
       {pedidos !== undefined && visao === 'lista' && <CarrosLista carros={carros} onOpenOrder={onOpenOrder} />}

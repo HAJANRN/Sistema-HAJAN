@@ -43,12 +43,12 @@ export function FiltrosVisoes({ filtro, onChange, comPeriodoESituacao, date, onD
 
   return (
     <div className="cargas-filtros">
-      <div className="anomalia-abas" role="group" aria-label="Tipo de pedido">
+      <div className="segmented" role="group" aria-label="Tipo de pedido">
         {(['todos', ...TIPOS] as const).map((tipo) => (
           <button
             key={tipo}
             type="button"
-            className={`btn small${filtro.tipo === tipo ? '' : ' ghost'}`}
+            className={filtro.tipo === tipo ? 'active' : ''}
             aria-pressed={filtro.tipo === tipo}
             onClick={() => onChange({ tipo })}
           >
@@ -72,7 +72,7 @@ export function FiltrosVisoes({ filtro, onChange, comPeriodoESituacao, date, onD
           <label className="cargas-filtro-campo">
             <span>Situação</span>
             <select value={filtro.situacao} onChange={escolherSituacao}>
-              <option value="todas">Todas</option>
+              <option value="todas">Todas as situações</option>
               {SITUACOES.map((situacao) => (
                 <option key={situacao} value={situacao}>
                   {SITUACAO_LABEL[situacao]}
@@ -82,12 +82,12 @@ export function FiltrosVisoes({ filtro, onChange, comPeriodoESituacao, date, onD
           </label>
 
           <div className="cargas-periodo">
-            <div className="anomalia-abas" role="group" aria-label="Período">
+            <div className="segmented" role="group" aria-label="Período">
               {PERIODOS.map(({ id, rotulo }) => (
                 <button
                   key={id}
                   type="button"
-                  className={`btn small${filtro.periodo === id ? '' : ' ghost'}`}
+                  className={filtro.periodo === id ? 'active' : ''}
                   aria-pressed={filtro.periodo === id}
                   onClick={() => onChange({ periodo: id })}
                 >
