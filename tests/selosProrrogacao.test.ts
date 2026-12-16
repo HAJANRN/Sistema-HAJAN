@@ -4,7 +4,7 @@ import { DatabaseSync } from 'node:sqlite';
 import XLSX from 'xlsx';
 import { estadoDoSelo } from '../src/cargas/selosProrrogacao.ts';
 import { prepararProrrogacoes, registrarProrrogacao } from '../server/prorrogacoes.js';
-import { concluirProrrogacao, guardarPlanilha, lerPlanilhaDevolucoes, listarSelos, prepararSelos } from '../server/selosProrrogacao.js';
+import { concluirProrrogacao, guardarPlanilha, lerPlanilhaDevolucoes, listarSelos, marcaDoPedido, marcarEtapa, prepararSelos } from '../server/selosProrrogacao.js';
 
 const CABECALHO = ['NF JBS', 'UND', 'VALOR NOTA', 'VENC DUPLICATA', 'NOTA DEV', 'VALOR DEV', 'G', 'CLIENTE', 'CE', 'RACC', 'AP', 'Status'];
 const linha = (nf: unknown, und: string, pedido: unknown, status: string, obs = '') => [nf, und, pedido, '', '', '', '', 'Cliente Teste', '', obs, '', status];
@@ -117,4 +117,48 @@ test('pedido só do sistema continua com selo depois de concluído, e um novo re
 test('concluir exige um pedido válido', () => {
   assert.throws(() => concluirProrrogacao(novoBanco(), { tipo: 'PCS', numero: '1', rota: 'A' }), { status: 400 });
   assert.throws(() => concluirProrrogacao(novoBanco(), { tipo: 'CXS', numero: '', rota: 'A' }), { status: 400 });
+});
+
+const cxs = { tipo: 'CXS', numero: '9001', rota: 'AAA' };
+const selo = (db: ReturnType<typeof novoBanco>) => estadoDoSelo(listarSelos(db).itens, pedido);
+const dia = (d: number) => new Date(`2026-02-0${d}T10:00:00Z`);
+
+test('voltar uma prorrogação concluída a reabre, mesmo vinda da planilha', () => {
+  const db = novoBanco();
+  guardarPlanilha(db, [item], dia(1));
+  marcarEtapa(db, { ...cxs, feitas: 2 }, 'maria', dia(2));
+  assert.equal(selo(db), 'pendente');
+  marcarEtapa(db, { ...cxs, feitas: 4 }, 'maria', dia(3));
+  assert.equal(selo(db), 'prorrogado');
+  assert.deepEqual(marcaDoPedido(db, cxs), { feitas: 4, em: dia(3).toISOString(), por: 'maria' });
+});
+
+test('marcar à mão liga o selo; desfazer num pedido sem nada tira', () => {
+  const db = novoBanco();
+  marcarEtapa(db, { ...cxs, feitas: 1 }, 'maria', dia(1));
+  assert.equal(selo(db), 'pendente');
+  marcarEtapa(db, { ...cxs, feitas: 0 }, 'maria', dia(2));
+  assert.equal(selo(db), null);
+});
+
+test('voltar até o começo mantém o selo de quem tem prorrogação registrada', () => {
+  const db = novoBanco();
+  registrarProrrogacao(db, registro, dia(1));
+  marcarEtapa(db, { ...cxs, feitas: 0 }, 'maria', dia(2));
+  assert.equal(selo(db), 'pendente');
+});
+
+test('o botão de concluir antigo conta como marca e uma marca posterior vence', () => {
+  const db = novoBanco();
+  registrarProrrogacao(db, registro, dia(1));
+  concluirProrrogacao(db, cxs, dia(2));
+  assert.equal(marcaDoPedido(db, cxs)?.feitas, 4);
+  marcarEtapa(db, { ...cxs, feitas: 3 }, 'maria', dia(3));
+  assert.equal(selo(db), 'pendente');
+});
+
+test('etapa inválida é recusada', () => {
+  for (const feitas of [-1, 5, 1.5, 'x']) {
+    assert.throws(() => marcarEtapa(novoBanco(), { ...cxs, feitas }, 'maria'), { status: 400 });
+  }
 });

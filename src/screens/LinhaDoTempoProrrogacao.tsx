@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Check, ChevronDown, CalendarClock } from 'lucide-react';
 import { api } from '../api';
-import { etapasDaProrrogacao, resumoDasEtapas, type Etapa, type IdEtapa } from '../cargas/etapasProrrogacao';
+import { etapasDaProrrogacao, feitasAoClicar, resumoDasEtapas, type Etapa, type IdEtapa, type Marca as MarcaManual } from '../cargas/etapasProrrogacao';
 import type { Order, Prorrogacao } from '../types';
 import { BotaoChamadoProrrogacao } from './ChamadoProrrogacao';
 import { BotaoEmailAtraso } from './EmailAtraso';
@@ -22,6 +22,7 @@ function textoDoLeitor(leitor: EstadoLeitor): string {
 
 function useProrrogacoes(order: Order, versao: number) {
   const [itens, setItens] = useState<Prorrogacao[]>([]);
+  const [marca, setMarca] = useState<MarcaManual | null>(null);
   const [leitor, setLeitor] = useState<EstadoLeitor | null>(null);
   const [erro, setErro] = useState('');
 
@@ -31,7 +32,7 @@ function useProrrogacoes(order: Order, versao: number) {
     void atualizarSelos();
     api
       .prorrogacoesDoPedido(order.type, order.number, order.route)
-      .then(({ itens: lista }) => ativo && (setItens(lista), setErro('')))
+      .then(({ itens: lista, marca: atual }) => ativo && (setItens(lista), setMarca(atual), setErro('')))
       .catch((e: unknown) => ativo && setErro(e instanceof Error ? e.message : 'Não consegui ler as prorrogações.'));
     api.estadoLeitorGmail().then((estado) => ativo && setLeitor(estado)).catch(() => undefined);
     return () => {
@@ -39,7 +40,7 @@ function useProrrogacoes(order: Order, versao: number) {
     };
   }, [order.type, order.number, order.route, versao]);
 
-  return { itens, leitor, erro, setErro };
+  return { itens, marca, leitor, erro, setErro };
 }
 
 /** Situação dos envios ainda sem resposta de uma etapa, com marcar e cancelar. */
@@ -57,16 +58,31 @@ function Aguardando({ itens, ocupado, onAcao }: { itens: Prorrogacao[]; ocupado:
   ));
 }
 
-function Marco({ etapa, numero, children }: { etapa: Etapa; numero: number; children: React.ReactNode }) {
+function detalhe(etapa: Etapa): string {
+  if (etapa.estado === 'sem-registro') return 'sem registro';
+  if (etapa.estado === 'atual') return 'próximo passo';
+  if (etapa.estado !== 'feita') return '';
+  if (etapa.quando) return quando(etapa.quando);
+  return etapa.por ? `marcada por ${etapa.por}` : 'feita';
+}
+
+interface PropsDoMarco {
+  etapa: Etapa;
+  numero: number;
+  ocupado: boolean;
+  onMarcar: () => void;
+  children: React.ReactNode;
+}
+
+function Marco({ etapa, numero, ocupado, onMarcar, children }: PropsDoMarco) {
+  const dica = etapa.estado === 'feita' ? `Voltar para "${etapa.titulo}"` : `Marcar "${etapa.titulo}" como feita`;
   return (
     <li className={`tempo-etapa ${etapa.estado}`} aria-current={etapa.estado === 'atual' ? 'step' : undefined}>
-      <span className="tempo-marca" aria-hidden="true">
-        {etapa.estado === 'feita' ? <Check size={14} /> : numero}
-      </span>
+      <button type="button" className="tempo-marca" title={dica} aria-label={dica} disabled={ocupado} onClick={onMarcar}>
+        {etapa.estado === 'feita' ? <Check size={14} aria-hidden="true" /> : numero}
+      </button>
       <strong>{etapa.titulo}</strong>
-      <small>
-        {etapa.estado === 'feita' ? quando(etapa.quando) || 'feita' : etapa.estado === 'sem-registro' ? 'sem registro' : etapa.estado === 'atual' ? 'próximo passo' : ''}
-      </small>
+      <small>{detalhe(etapa)}</small>
       {children}
     </li>
   );
@@ -76,9 +92,9 @@ function Marco({ etapa, numero, children }: { etapa: Etapa; numero: number; chil
 export function LinhaDoTempoProrrogacao({ order, versao, aoMudar }: { order: Order; versao: number; aoMudar: () => void }) {
   const [aberta, setAberta] = useState(false);
   const [ocupado, setOcupado] = useState(false);
-  const { itens, leitor, erro, setErro } = useProrrogacoes(order, versao);
+  const { itens, marca, leitor, erro, setErro } = useProrrogacoes(order, versao);
   const selo = useEstadoDoSelo(order);
-  const etapas = etapasDaProrrogacao(itens, selo, order.type);
+  const etapas = etapasDaProrrogacao(itens, selo, order.type, marca);
 
   const agir = useCallback(
     async (id: number, acao: Acao) => {
@@ -95,6 +111,19 @@ export function LinhaDoTempoProrrogacao({ order, versao, aoMudar }: { order: Ord
     },
     [aoMudar, setErro],
   );
+
+  const marcar = async (feitas: number) => {
+    setOcupado(true);
+    setErro('');
+    try {
+      await api.marcarEtapaProrrogacao({ tipo: order.type, numero: String(order.number), rota: order.route, feitas });
+      aoMudar();
+    } catch (e) {
+      setErro(e instanceof Error ? e.message : 'Não consegui marcar a etapa.');
+    } finally {
+      setOcupado(false);
+    }
+  };
 
   const aguardando = (etapa: 'pedido' | 'chamado') => (
     <Aguardando itens={itens.filter((i) => i.etapa === etapa && i.situacao === 'aguardando')} ocupado={ocupado} onAcao={(id, acao) => void agir(id, acao)} />
@@ -125,11 +154,12 @@ export function LinhaDoTempoProrrogacao({ order, versao, aoMudar }: { order: Ord
         <>
           <ol className="tempo-trilho">
             {etapas.map((etapa, i) => (
-              <Marco key={etapa.id} etapa={etapa} numero={i + 1}>
+              <Marco key={etapa.id} etapa={etapa} numero={i + 1} ocupado={ocupado} onMarcar={() => void marcar(feitasAoClicar(etapas, i))}>
                 {acoes[etapa.id]}
               </Marco>
             ))}
           </ol>
+          <p className="hint">Clique no círculo de uma etapa para marcar ou voltar.</p>
           {leitor && <p className="hint">{textoDoLeitor(leitor)}</p>}
         </>
       )}

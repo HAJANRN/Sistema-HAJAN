@@ -24,10 +24,12 @@
 /* o trecho até a próxima etapa sai do centro desta marca */
 .tempo-etapa:not(:last-child)::after { content: ''; position: absolute; top: 13px; left: calc(50% + 18px); width: calc(100% - 36px); height: 2px; background: var(--line-strong); }
 .tempo-etapa.feita:not(:last-child)::after { background: #2f855a; }
-.tempo-marca { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; border: 2px solid var(--line-strong); background: var(--surface); color: var(--muted); font-size: 12px; font-weight: 700; }
+.tempo-marca { position: relative; z-index: 1; display: grid; place-items: center; width: 28px; height: 28px; padding: 0; cursor: pointer; font-family: inherit; border-radius: 50%; border: 2px solid var(--line-strong); background: var(--surface); color: var(--muted); font-size: 12px; font-weight: 700; }
 .tempo-etapa.feita .tempo-marca { border-color: #2f855a; background: #2f855a; color: #fff; }
 .tempo-etapa.atual .tempo-marca { border-color: #b45309; background: #ffb020; color: #2a1500; }
 .tempo-etapa.sem-registro .tempo-marca { border-style: dashed; }
+.tempo-marca:hover:not(:disabled) { box-shadow: 0 0 0 4px color-mix(in srgb, var(--caixaria) 22%, transparent); }
+.tempo-marca:focus-visible { outline: 2px solid var(--caixaria); outline-offset: 2px; }
 .tempo-etapa strong { font-size: 12.5px; }
 .tempo-etapa small { min-height: 16px; font-size: 11.5px; color: var(--muted); }
 .tempo-etapa.futura strong { color: var(--muted); font-weight: 600; }

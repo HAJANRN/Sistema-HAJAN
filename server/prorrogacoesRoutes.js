@@ -1,5 +1,6 @@
 import express from 'express';
 import { papel } from './acesso.js';
+import { quemFez } from './registroRoutes.js';
 import { gereSistema } from './equipes.js';
 import { gravar } from './emissorBanco.js';
 import { guardarModelo, lerModelo, modeloExiste, nomeDoArquivo, preencherFormulario } from './formularioProrrogacao.js';
@@ -10,7 +11,7 @@ import {
   prepararProrrogacoes,
   registrarProrrogacao,
 } from './prorrogacoes.js';
-import { concluirProrrogacao, guardarPlanilha, lerPlanilhaDevolucoes, listarSelos, prepararSelos } from './selosProrrogacao.js';
+import { concluirProrrogacao, guardarPlanilha, lerPlanilhaDevolucoes, listarSelos, marcaDoPedido, marcarEtapa, prepararSelos } from './selosProrrogacao.js';
 
 /** Registro das prorrogações pedidas; logística e vendas usam (área comum). */
 export const router = express.Router();
@@ -35,7 +36,8 @@ function idDaRota(req) {
 router.get('/', (req, res) => {
   try {
     const { tipo, numero, rota } = req.query;
-    res.json({ itens: listarDoPedido(bancoProrrogacoes(), { tipo, numero, rota }) });
+    const db = bancoProrrogacoes();
+    res.json({ itens: listarDoPedido(db, { tipo, numero, rota }), marca: marcaDoPedido(db, { tipo, numero, rota }) });
   } catch (erro) {
     responder(res, erro, 'não consegui ler as prorrogações');
   }
@@ -66,6 +68,15 @@ router.get('/selos', (req, res) => {
     res.json({ ...listarSelos(bancoProrrogacoes()), podeImportar: gereSistema(papel(req)) });
   } catch (erro) {
     responder(res, erro, 'não consegui ler os selos de prorrogação');
+  }
+});
+
+router.post('/etapa', (req, res) => {
+  try {
+    marcarEtapa(bancoProrrogacoes(), req.body ?? {}, quemFez(req, res, papel(req)));
+    res.json({ ok: true });
+  } catch (erro) {
+    responder(res, erro, 'não consegui marcar a etapa');
   }
 });
 

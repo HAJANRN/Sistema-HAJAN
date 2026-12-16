@@ -44,15 +44,15 @@ test('monta o assunto e o corpo do chamado com duas notas', () => {
     '',
     'Boa tarde! Favor abrir Chamado p/ solicitar Prorrogação por Atraso na Entrega conforme autorizado vide e-mail anexo:',
     '',
-    'LOJA EXEMPLO LTDA (999111)',
+    '• (LOJA EXEMPLO LTDA – 999111) (Vide Anexo – Formulário Prorrogação)',
     '',
-    'NF JBS 100001 (Pedido CHQ nº 42 AAA/BBB)',
+    '◦ NF JBS 100001 (Pedido CHQ nº 42 AAA/BBB)',
     cab,
     '1.234,56 | 05/12/2026 | 12 | 17/12/2026',
     '9.000,00 | 11/12/2026 | 12 | 23/12/2026',
     '1.234,50 | 18/12/2026 | 12 | 30/12/2026',
     '',
-    'NF JBS 100002 (Pedido CHQ nº 42 AAA/BBB)',
+    '◦ NF JBS 100002 (Pedido CHQ nº 42 AAA/BBB)',
     cab,
     '500,00 | 05/12/2026 | 12 | 17/12/2026',
     '',
@@ -72,7 +72,7 @@ test('saudação pela hora e sem código some o código e os parênteses', () =>
   const { assunto, corpo } = montarChamado(sem);
   assert.equal(assunto, 'Chamado Prorrogação NF JBS 100001 / 100002 (LOJA EXEMPLO)');
   assert.match(corpo, /^Prezados,\n\nBom dia! Favor abrir/);
-  assert.match(corpo, /\nLOJA EXEMPLO LTDA\n/);
+  assert.match(corpo, /\n• \(LOJA EXEMPLO LTDA\) \(Vide Anexo/);
   assert.match(montarChamado({ ...dados, hora: 20 }).corpo, /Boa noite! /);
 });
 

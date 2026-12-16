@@ -1,3 +1,4 @@
+import type { Marca } from './cargas/etapasProrrogacao';
 import type { ItemSelo } from './cargas/selosProrrogacao';
 import type { RegraCliente } from './montagem/regrasClientes';
 import type { Sugestoes } from './cargas/textoSugestao';
@@ -791,7 +792,9 @@ export const api = {
       method: 'POST',
     }),
   prorrogacoesDoPedido: (tipo: string, numero: string | number, rota: string) =>
-    request<{ itens: Prorrogacao[] }>(`/api/prorrogacoes?${new URLSearchParams({ tipo, numero: String(numero), rota })}`),
+    request<{ itens: Prorrogacao[]; marca: Marca | null }>(`/api/prorrogacoes?${new URLSearchParams({ tipo, numero: String(numero), rota })}`),
+  marcarEtapaProrrogacao: (dados: { tipo: string; numero: string; rota: string; feitas: number }) =>
+    request<{ ok: boolean }>('/api/prorrogacoes/etapa', { method: 'POST', body: JSON.stringify(dados) }),
   registrarProrrogacao: (dados: NovaProrrogacao) =>
     request<Prorrogacao>('/api/prorrogacoes', { method: 'POST', body: JSON.stringify(dados) }),
   marcarProrrogacaoRespondida: (id: number) => request<Prorrogacao>(`/api/prorrogacoes/${id}/respondida`, { method: 'POST' }),

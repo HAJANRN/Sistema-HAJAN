@@ -11,13 +11,21 @@ export interface Etapa {
   titulo: string;
   estado: EstadoEtapa;
   quando: string | null;
+  /** Preenchido quando quem diz que está feita é a marca à mão. */
+  por: string | null;
+}
+
+export interface Marca {
+  feitas: number;
+  em: string;
+  por: string;
 }
 
 type Registro = Pick<Prorrogacao, 'etapa' | 'situacao' | 'criadaEm' | 'respondidaEm'>;
 
 const maisNova = (datas: Array<string | null>) => datas.filter((d): d is string => Boolean(d)).sort().at(-1) ?? null;
 
-export function etapasDaProrrogacao(registros: Registro[], selo: EstadoSelo | null, tipo: string): Etapa[] {
+export function etapasDaProrrogacao(registros: Registro[], selo: EstadoSelo | null, tipo: string, marca: Marca | null = null): Etapa[] {
   const validos = registros.filter((r) => r.situacao !== 'cancelada');
   const emails = validos.filter((r) => r.etapa === 'pedido');
   const chamados = validos.filter((r) => r.etapa === 'chamado');
@@ -29,15 +37,23 @@ export function etapasDaProrrogacao(registros: Registro[], selo: EstadoSelo | nu
     { id: 'chamado', titulo: 'Chamado aberto', feita: chamados.length > 0, quando: maisNova(chamados.map((r) => r.criadaEm)) },
     { id: 'concluida', titulo: 'Prorrogação concluída', feita: selo === 'prorrogado', quando: null },
   ];
-  const ultimaFeita = passos.map((p) => p.feita).lastIndexOf(true);
+  // a marca à mão vale sobre os registros anteriores a ela; o que veio depois volta a contar
+  const marcados = passos.map((p, i) => {
+    const depois = Boolean(marca && p.quando && p.quando > marca.em);
+    if (!marca || p.id === 'concluida' || depois) return { ...p, por: null };
+    const feita = i < marca.feitas;
+    return { ...p, feita, quando: feita ? p.quando : null, por: feita ? marca.por : null };
+  });
+  const ultimaFeita = marcados.map((p) => p.feita).lastIndexOf(true);
   // pendente sem nenhum registro veio da carga antiga: só falta concluir
-  const antiga = selo === 'pendente' && ultimaFeita === -1;
+  const antiga = !marca && selo === 'pendente' && ultimaFeita === -1;
   const atual = antiga ? passos.length - 1 : ultimaFeita + 1;
 
-  return passos.map(({ id, titulo, feita, quando }, i) => ({
+  return marcados.map(({ id, titulo, feita, quando, por }, i) => ({
     id,
     titulo,
     quando,
+    por,
     estado: feita ? 'feita' : i === atual ? 'atual' : i < atual ? 'sem-registro' : 'futura',
   }));
 }
@@ -49,3 +65,7 @@ export function resumoDasEtapas(etapas: Etapa[]): string {
   const feitas = etapas.filter((e) => e.estado === 'feita').length;
   return `Prorrogação · ${feitas} de ${etapas.length} · próximo: ${atual.titulo.toLowerCase()}`;
 }
+
+/** Etapa não feita: marca até ela. Já feita: volta para ela (desmarca dela em diante). */
+export const feitasAoClicar = (etapas: Etapa[], indice: number): number =>
+  etapas[indice].estado === 'feita' ? indice : indice + 1;
