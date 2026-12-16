@@ -1,0 +1,47 @@
+/* Prorrogação do pedido: botão discreto e, aberto, as etapas lado a lado. */
+.linha-tempo { margin-top: 12px; display: grid; gap: 10px; justify-items: start; }
+.linha-tempo .hint { margin: 0; }
+.tempo-abrir {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 12px;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.tempo-abrir.pendente { border-color: #b45309; }
+.tempo-seta { transition: transform 0.15s; }
+.tempo-abrir[aria-expanded='true'] .tempo-seta { transform: rotate(180deg); }
+
+.tempo-trilho { list-style: none; margin: 0; padding: 4px 0 0; width: 100%; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.tempo-etapa { position: relative; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 0 8px; text-align: center; }
+/* o trecho até a próxima etapa sai do centro desta marca */
+.tempo-etapa:not(:last-child)::after { content: ''; position: absolute; top: 13px; left: calc(50% + 18px); width: calc(100% - 36px); height: 2px; background: var(--line-strong); }
+.tempo-etapa.feita:not(:last-child)::after { background: #2f855a; }
+.tempo-marca { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; border: 2px solid var(--line-strong); background: var(--surface); color: var(--muted); font-size: 12px; font-weight: 700; }
+.tempo-etapa.feita .tempo-marca { border-color: #2f855a; background: #2f855a; color: #fff; }
+.tempo-etapa.atual .tempo-marca { border-color: #b45309; background: #ffb020; color: #2a1500; }
+.tempo-etapa.sem-registro .tempo-marca { border-style: dashed; }
+.tempo-etapa strong { font-size: 12.5px; }
+.tempo-etapa small { min-height: 16px; font-size: 11.5px; color: var(--muted); }
+.tempo-etapa.futura strong { color: var(--muted); font-weight: 600; }
+
+/* os botões de sempre, em tamanho de ação secundária; só o do próximo passo fica cheio */
+.tempo-etapa .order-open { width: auto; min-height: 0; margin: 2px 0 0; padding: 6px 10px; gap: 6px; font-size: 12px; background: transparent; border: 1px solid var(--line-strong); color: var(--ink); box-shadow: none; }
+.tempo-etapa.atual .order-open { background: var(--caixaria-soft); border-color: var(--caixaria); color: var(--caixaria); }
+.tempo-aguardando { display: flex; flex-direction: column; align-items: center; gap: 2px; font-size: 11.5px; color: var(--muted); }
+
+@media (max-width: 640px) {
+  .tempo-trilho { grid-template-columns: minmax(0, 1fr); gap: 14px; }
+  .tempo-etapa { display: grid; grid-template-columns: 28px minmax(0, 1fr); justify-items: start; column-gap: 10px; padding: 0; text-align: left; }
+  .tempo-etapa > :not(.tempo-marca) { grid-column: 2; }
+  .tempo-marca { grid-row: span 2; }
+  .tempo-etapa:not(:last-child)::after { top: 30px; left: 13px; width: 2px; height: calc(100% - 16px); }
+  .tempo-aguardando { align-items: flex-start; }
+}

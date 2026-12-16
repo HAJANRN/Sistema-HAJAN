@@ -7,11 +7,8 @@ import { db } from '../db';
 import { linkDanfe, usePdfsDrive } from './NotasDrive';
 import { OrderHistory } from './OrderHistory';
 import { BotaoDadosFaturamento } from './EmailDadosFaturamento';
-import { BotaoEmailAtraso } from './EmailAtraso';
-import { BotaoChamadoProrrogacao } from './ChamadoProrrogacao';
-import { BotaoEmailProrrogacao } from './EmailProrrogacao';
-import { ProrrogacoesDoPedido } from './ProrrogacoesDoPedido';
-import { atualizarSelos, ConcluirProrrogacao, SeloProrrogacao } from './SeloProrrogacao';
+import { LinhaDoTempoProrrogacao } from './LinhaDoTempoProrrogacao';
+import { atualizarSelos, SeloProrrogacao } from './SeloProrrogacao';
 import {
   deleteAnomalyFile,
   patchDelivery,
@@ -112,7 +109,6 @@ export function OrderDetail({ orderId, onBack, onVerCarreta }: Props) {
           </h2>
           <span className="route-pill">{order.route}</span>
           <SeloProrrogacao order={order} />
-          <ConcluirProrrogacao order={order} />
           {order.pendingSync && <span className="sync-dot" title="Alterações aguardando envio" />}
           {order.type === 'PCS' && onVerCarreta && (
             <button type="button" className="btn ghost small" onClick={() => onVerCarreta(order.id)}>
@@ -141,11 +137,10 @@ export function OrderDetail({ orderId, onBack, onVerCarreta }: Props) {
         />
 
         <OrderFields order={order} />
-        {(isCaixaria || order.type === 'SPG') && <BotaoEmailAtraso order={order} aoMudar={atualizarProrrogacoes} />}
         {order.type === 'PCS' && <BotaoDadosFaturamento order={order} />}
-        {order.type === 'CHQ' && <BotaoEmailProrrogacao order={order} aoMudar={atualizarProrrogacoes} />}
-        {(order.type === 'CHQ' || order.type === 'SPG' || order.type === 'CXS') && <BotaoChamadoProrrogacao order={order} aoMudar={atualizarProrrogacoes} />}
-        {(order.type === 'CHQ' || order.type === 'SPG' || order.type === 'CXS') && <ProrrogacoesDoPedido order={order} versao={versaoProrrogacoes} aoMudar={atualizarProrrogacoes} />}
+        {(order.type === 'CHQ' || order.type === 'SPG' || order.type === 'CXS') && (
+          <LinhaDoTempoProrrogacao order={order} versao={versaoProrrogacoes} aoMudar={atualizarProrrogacoes} />
+        )}
         <OrderHistory order={order} />
 
         <div className="detail-progress">
