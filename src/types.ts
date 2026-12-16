@@ -159,6 +159,8 @@ export interface Order {
   instrucaoTransporte?: { transportadora: string | null; motorista: string | null; conferir: string | null } | null;
   /** Caixaria sem Inst. Filial, e as que as notas sugerem para confirmar. */
   semInstrucao?: boolean;
+  /** Carne com osso: quando os dados do faturamento foram pedidos à unidade. */
+  dadosFaturamentoEm?: string | null;
   instrucaoSugerida?: { instFilial: string; clientes: string[]; emissao: string; placa: string | null }[];
   updatedAt: string;
   deliveries: Delivery[];

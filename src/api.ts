@@ -539,6 +539,8 @@ export const api = {
       `/api/orders?from=${from}&to=${to}${revision ? `&revision=${revision}` : ''}`,
     ),
   order: (id: string) => request<Order>(`/api/orders/${id}`),
+  marcarDadosFaturamento: (id: string) =>
+    request<Order>(`/api/orders/${encodeURIComponent(id)}/dados-faturamento`, { method: 'POST' }),
   patchOrder: (id: string, patch: OrderPatch) =>
     request<{ id: string; plates: string | null; branchInstruction: string | null; history?: string | null }>(
       `/api/orders/${id}`,
