@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { FileText } from 'lucide-react';
+import { createPortal } from 'react-dom';
+import { Copy, Download, FileText, Search, X } from 'lucide-react';
 import { api } from '../api';
 import { diasValidos, listaDeNotas, MAX_DIAS, MAX_PARCELAS, montarChamado, somarDias, unidadeDoPedido, type NotaChamado } from '../cargas/chamadoProrrogacao';
 import { clientesDoPedido } from '../cargas/emailAtraso';
@@ -8,6 +9,7 @@ import { casamentosDasNotas, escolherLoja, notasDoPedido, type Loja } from '../c
 import { linkGmail } from '../emissor/emailCarro';
 import type { Order, Prorrogacao } from '../types';
 import { ChamadoParcelas, linhasVazias, notaCompleta, parcelasDe, type LinhaParcela } from './ChamadoParcelas';
+import { PreviaDoChamado } from './PreviaDoChamado';
 import '../chamado.css';
 
 const CHAVE_PARA = 'hajan-chamado-para';
@@ -209,6 +211,8 @@ function ChamadoProrrogacao({ order, onFechar, aoMudar }: { order: Order; onFech
   const [assinatura, setAssinatura] = useState(() => localStorage.getItem(CHAVE_ASSINATURA) ?? '');
   const [avisoAcao, setAvisoAcao] = useState('');
   const [copiado, setCopiado] = useState(false);
+  /** Sem assinatura guardada, o bloco dela já vem aberto. */
+  const [abrirExtras] = useState(() => !localStorage.getItem(CHAVE_ASSINATURA));
   /** Texto mexido à mão; volta a acompanhar os campos quando um deles muda. */
   const [editado, setEditado] = useState<{ assunto?: string; corpo?: string }>({});
   const { modelo, erro: erroModelo, enviar } = useModelo();
@@ -416,197 +420,207 @@ function ChamadoProrrogacao({ order, onFechar, aoMudar }: { order: Order; onFech
     void registrar('A mensagem foi copiada');
   };
 
-  return (
+  const liberado = !falta;
+  const trocarCliente = (novo: number) => {
+    setIndice(novo);
+    setNotas(null);
+    setAutorizacao(null);
+    setCodigoDigitado(null);
+    setLinhas({});
+    setEditado({});
+  };
+  const trocarNotas = (texto: string) => {
+    setNotas(texto);
+    setAutorizacao(null);
+    setLinhas({});
+    setEditado({});
+  };
+  /** Mudar os dias recalcula as novas datas, inclusive as que tinham sido ajustadas à mão. */
+  const trocarDias = (texto: string) => {
+    setDias(texto);
+    setLinhas((atuais) =>
+      Object.fromEntries(Object.entries(atuais).map(([numero, parcelas]) => [numero, parcelas.map((parcela) => ({ ...parcela, novaData: '' }))])),
+    );
+    setEditado({});
+  };
+
+  // no body: dentro da linha do tempo a janela herdaria o texto centrado e cinza da etapa
+  return createPortal(
     <dialog
       ref={dialogo}
-      className="vendas-dialogo email-atraso chamado-prorrogacao"
+      className="chamado-prorrogacao"
       aria-labelledby="chamado-prorrogacao-titulo"
       onCancel={(event) => {
         event.preventDefault();
         onFechar();
       }}
     >
-      <div className="email-carro">
-        <h3 id="chamado-prorrogacao-titulo">
-          Chamado de prorrogação · {order.type} {order.number} {order.route}
-        </h3>
-        <label>
-          <span>Cliente</span>
-          <select
-            value={indice}
-            onChange={(event) => {
-              setIndice(Number(event.target.value));
-              setNotas(null);
-              setAutorizacao(null);
-              setCodigoDigitado(null);
-              setLinhas({});
-              setEditado({});
-            }}
-          >
-            {clientes.map((c, i) => (
-              <option key={`${c.apelido}-${i}`} value={i}>
-                {c.apelido}
-              </option>
-            ))}
-          </select>
-        </label>
-        {lojas.length > 1 && (
-          <label>
-            <span>Loja</span>
-            <select
-              value={lojaId}
-              onChange={(event) => {
-                setLojaId(event.target.value);
-                localStorage.setItem(chaveLoja(nomeDoCliente), event.target.value);
-                setCodigoDigitado(null);
-                setEditado({});
-              }}
-            >
-              <option value="">Escolha a loja</option>
-              {lojas.map((l) => (
-                <option key={l.id} value={l.id}>
-                  {l.nome} · {l.cnpj} ({l.codigo})
-                </option>
-              ))}
-            </select>
-          </label>
-        )}
-        <label>
-          <span>Código do cliente</span>
-          <input value={codigo} onChange={(event) => mudou(setCodigoDigitado)(event.target.value)} />
-        </label>
-        {avisoLoja && <p className="hint" role="status">{avisoLoja}</p>}
-        <label>
-          <span>Notas fiscais</span>
-          <input
-            value={textoNotas}
-            placeholder="Digite o número da nota"
-            onChange={(event) => {
-              setNotas(event.target.value);
-              setAutorizacao(null);
-              setLinhas({});
-              setEditado({});
-            }}
-          />
-        </label>
-        <label>
-          <span>Dias a prorrogar</span>
-          <input
-            type="number"
-            min={1}
-            max={MAX_DIAS}
-            step={1}
-            value={dias}
-            onChange={(event) => {
-              setDias(event.target.value);
-              setLinhas((atuais) =>
-                Object.fromEntries(
-                  Object.entries(atuais).map(([numero, parcelas]) => [
-                    numero,
-                    parcelas.map((parcela) => ({ ...parcela, novaData: '' })),
-                  ]),
-                ),
-              );
-              setEditado({});
-            }}
-          />
-        </label>
-        {carregandoTitulos && <p className="hint" role="status">Buscando valores e vencimentos no XML das notas…</p>}
-        {avisosTitulos._geral && <p className="hint" role="status">{avisosTitulos._geral}</p>}
-        {listaNotas.map((nota) => (
-          <div key={nota}>
-            {avisosTitulos[nota] && <p className="hint" role="status">{avisosTitulos[nota]}</p>}
-            <ChamadoParcelas
-              nota={nota}
-              linhas={linhasDa(nota)}
-              dias={diasNum}
-              onMudar={(novas) => {
-                setLinhas((atual) => ({ ...atual, [nota]: novas }));
-                setEditado({});
-              }}
-            />
-          </div>
-        ))}
-        {resposta && (
-          <label className="chamado-autorizacao">
-            <input
-              type="checkbox"
-              checked={Boolean(autorizacao)}
-              onChange={(event) => {
-                setAutorizacao(event.target.checked ? resposta : null);
-                setEditado({});
-              }}
-            />
-            <span>
-              Citar na mensagem: autorizado por {resposta.nome} em {resposta.data.split('-').reverse().join('/')}. Marque só se a
-              resposta foi mesmo uma autorização.
-            </span>
-          </label>
-        )}
-        <label>
-          <span>Unidade do pedido</span>
-          <input value={unidade} onChange={(event) => mudou(setUnidade, order.type === 'CHQ' ? CHAVE_UNIDADE : undefined)(event.target.value)} />
-        </label>
-        <label>
-          <span>Divisão comercial</span>
-          <input type="number" min={1} step={1} value={divisao} onChange={(event) => mudou(setDivisao, CHAVE_DIVISAO)(event.target.value)} />
-        </label>
-        <label>
-          <span>Para</span>
-          <input value={para} onChange={(event) => { setPara(event.target.value); localStorage.setItem(CHAVE_PARA, event.target.value); }} />
-        </label>
-        <label>
-          <span>Assinatura</span>
-          <input value={assinatura} onChange={(event) => mudou(setAssinatura, CHAVE_ASSINATURA)(event.target.value)} />
-        </label>
-        <label>
-          <span>Assunto</span>
-          <input value={assunto} onChange={(event) => setEditado((e) => ({ ...e, assunto: event.target.value }))} />
-        </label>
-        <p className="hint">Mantenha o número da nota no assunto: é por ele que o sistema acha a resposta.</p>
-        <label>
-          <span>Mensagem</span>
-          <textarea rows={12} value={corpo} onChange={(event) => setEditado((e) => ({ ...e, corpo: event.target.value }))} />
-        </label>
-        <p className="hint chamado-passos">
-          O chamado vai dentro da conversa antiga: abra a mensagem com a autorização, clique em <strong>Responder</strong>, troque o “Para”,
-          cole a mensagem copiada e anexe a nota e o(s) formulário(s) baixados.
-        </p>
-        <AvisoModelo modelo={modelo} onEnviar={(arquivo) => void enviar(arquivo)} />
-        {erroModelo && <p className="hint" role="status">{erroModelo}</p>}
-        {falta && <p className="hint" role="status">Preencha {falta} para enviar.</p>}
-        {avisoAcao && <p className="hint" role="status">{avisoAcao}</p>}
-        <div className="emissor-acoes">
-          {listaNotas.map((nota) => (
-            <button
-              key={nota}
-              type="button"
-              className="btn ghost"
-              disabled={Boolean(falta) || modelo.estado !== 'pronto' || !divisaoOk}
-              onClick={() => void baixar(nota)}
-            >
-              {listaNotas.length > 1 ? `Baixar formulário NF ${nota}` : 'Baixar formulário'}
-            </button>
-          ))}
-          <button
-            type="button"
-            className="btn"
-            disabled={!listaNotas.length}
-            onClick={() => window.open(buscaNoGmail(listaNotas), '_blank', 'noopener')}
-          >
-            Achar o e-mail antigo
-          </button>
-          <button type="button" className="btn" disabled={Boolean(falta)} onClick={() => void copiar()}>
-            {copiado ? 'Copiado' : 'Copiar mensagem'}
-          </button>
-          <button type="button" className="btn ghost" disabled={Boolean(falta)} onClick={abrirNoGmail}>
-            Abrir e-mail novo
-          </button>
-          <button type="button" className="btn ghost" onClick={onFechar}>
-            Fechar
-          </button>
+      <header className="chamado-topo">
+        <div>
+          <h3 id="chamado-prorrogacao-titulo">Chamado de prorrogação</h3>
+          <p>
+            Pedido {order.type} {order.number} · {order.route}
+          </p>
         </div>
+        <button type="button" className="chamado-fechar" aria-label="Fechar" onClick={onFechar}>
+          <X size={18} aria-hidden="true" />
+        </button>
+      </header>
+
+      <div className="chamado-corpo">
+        <div className="chamado-dados">
+          <section className="chamado-bloco" aria-label="Cliente">
+            <h4>Cliente</h4>
+            <div className="chamado-grade cliente">
+              <label className="chamado-campo">
+                <span>Nome</span>
+                <select value={indice} onChange={(event) => trocarCliente(Number(event.target.value))}>
+                  {clientes.map((c, i) => (
+                    <option key={`${c.apelido}-${i}`} value={i}>
+                      {c.apelido}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="chamado-campo">
+                <span>Código</span>
+                <input inputMode="numeric" value={codigo} onChange={(event) => mudou(setCodigoDigitado)(event.target.value)} />
+              </label>
+            </div>
+            {lojas.length > 1 && (
+              <label className="chamado-campo">
+                <span>Loja</span>
+                <select
+                  value={lojaId}
+                  onChange={(event) => {
+                    setLojaId(event.target.value);
+                    localStorage.setItem(chaveLoja(nomeDoCliente), event.target.value);
+                    setCodigoDigitado(null);
+                    setEditado({});
+                  }}
+                >
+                  <option value="">Escolha a loja</option>
+                  {lojas.map((l) => (
+                    <option key={l.id} value={l.id}>
+                      {l.nome} · {l.cnpj} ({l.codigo})
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
+            {avisoLoja && <p className="hint" role="status">{avisoLoja}</p>}
+          </section>
+
+          <section className="chamado-bloco" aria-label="Notas e prazo">
+            <h4>Notas e prazo</h4>
+            <div className="chamado-grade prazo">
+              <label className="chamado-campo">
+                <span>Notas fiscais</span>
+                <input value={textoNotas} placeholder="Ex.: 123456 / 123457" onChange={(event) => trocarNotas(event.target.value)} />
+              </label>
+              <label className={`chamado-campo ${diasOk ? '' : 'pedindo'}`}>
+                <span>Dias a prorrogar</span>
+                <input autoFocus type="number" min={1} max={MAX_DIAS} step={1} value={dias} onChange={(event) => trocarDias(event.target.value)} />
+              </label>
+            </div>
+            {carregandoTitulos && <p className="hint" role="status">Buscando valores e vencimentos no XML das notas…</p>}
+            {avisosTitulos._geral && <p className="hint" role="status">{avisosTitulos._geral}</p>}
+            {listaNotas.map((nota) => (
+              <div key={nota}>
+                {avisosTitulos[nota] && <p className="hint" role="status">{avisosTitulos[nota]}</p>}
+                <ChamadoParcelas
+                  nota={nota}
+                  linhas={linhasDa(nota)}
+                  dias={diasNum}
+                  onMudar={(novas) => {
+                    setLinhas((atual) => ({ ...atual, [nota]: novas }));
+                    setEditado({});
+                  }}
+                />
+              </div>
+            ))}
+          </section>
+
+          <section className="chamado-bloco" aria-label="Formulário">
+            <h4>Formulário</h4>
+            <div className="chamado-grade">
+              <label className="chamado-campo">
+                <span>Unidade do pedido</span>
+                <input value={unidade} onChange={(event) => mudou(setUnidade, order.type === 'CHQ' ? CHAVE_UNIDADE : undefined)(event.target.value)} />
+              </label>
+              <label className="chamado-campo">
+                <span>Divisão comercial</span>
+                <input type="number" min={1} step={1} value={divisao} onChange={(event) => mudou(setDivisao, CHAVE_DIVISAO)(event.target.value)} />
+              </label>
+            </div>
+            <AvisoModelo modelo={modelo} onEnviar={(arquivo) => void enviar(arquivo)} />
+            {erroModelo && <p className="hint" role="status">{erroModelo}</p>}
+            <div className="chamado-arquivos">
+              {listaNotas.map((nota) => (
+                <button
+                  key={nota}
+                  type="button"
+                  className="btn ghost"
+                  disabled={!liberado || modelo.estado !== 'pronto' || !divisaoOk}
+                  onClick={() => void baixar(nota)}
+                >
+                  <Download size={15} aria-hidden="true" />
+                  {listaNotas.length > 1 ? `Baixar formulário NF ${nota}` : 'Baixar formulário'}
+                </button>
+              ))}
+            </div>
+          </section>
+
+          <details className="chamado-bloco" open={abrirExtras}>
+            <summary>Assinatura e e-mail novo</summary>
+            <label className="chamado-campo">
+              <span>Assinatura</span>
+              <input value={assinatura} onChange={(event) => mudou(setAssinatura, CHAVE_ASSINATURA)(event.target.value)} />
+            </label>
+            <label className="chamado-campo">
+              <span>Para (só no e-mail novo)</span>
+              <input value={para} onChange={(event) => { setPara(event.target.value); localStorage.setItem(CHAVE_PARA, event.target.value); }} />
+            </label>
+            <button type="button" className="btn ghost" disabled={!liberado} onClick={abrirNoGmail}>
+              Abrir e-mail novo
+            </button>
+            <p className="hint">Use só quando não houver conversa antiga: vai sem as tabelas formatadas.</p>
+          </details>
+        </div>
+
+        <PreviaDoChamado
+          assunto={assunto}
+          corpo={corpo}
+          onAssunto={(valor) => setEditado((e) => ({ ...e, assunto: valor }))}
+          onCorpo={(valor) => setEditado((e) => ({ ...e, corpo: valor }))}
+          resposta={resposta}
+          citar={Boolean(autorizacao)}
+          onCitar={(marcado) => {
+            setAutorizacao(marcado ? resposta : null);
+            setEditado({});
+          }}
+        />
       </div>
-    </dialog>
+
+      <footer className="chamado-rodape">
+        <p role="status" className={falta || avisoAcao ? 'chamado-falta' : undefined}>
+          {avisoAcao || (falta ? `Falta preencher ${falta}.` : 'No e-mail da autorização: Responder, trocar o “Para”, colar e anexar.')}
+        </p>
+        <button
+          type="button"
+          className="btn ghost"
+          disabled={!listaNotas.length}
+          onClick={() => window.open(buscaNoGmail(listaNotas), '_blank', 'noopener')}
+        >
+          <Search size={15} aria-hidden="true" />
+          Achar o e-mail antigo
+        </button>
+        <button type="button" className="btn" disabled={!liberado} onClick={() => void copiar()}>
+          <Copy size={15} aria-hidden="true" />
+          {copiado ? 'Copiado' : 'Copiar mensagem'}
+        </button>
+      </footer>
+    </dialog>,
+    document.body,
   );
 }

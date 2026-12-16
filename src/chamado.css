@@ -1,5 +1,78 @@
-/* Chamado de prorrogação: a caixa "citar quem autorizou" fica ao lado do texto. */
-.email-carro label.chamado-autorizacao { flex-direction: row; align-items: flex-start; gap: 8px; }
-.email-carro label.chamado-autorizacao > span { font-size: 12.5px; font-weight: 400; color: var(--ink-2); }
-.chamado-prorrogacao .emissor-acoes { flex-wrap: wrap; }
-.chamado-prorrogacao .emissor-acoes .btn { white-space: nowrap; }
+/* Chamado de prorrogação: dados à esquerda, o e-mail como vai chegar à direita, ações sempre à mão. */
+dialog.chamado-prorrogacao {
+  width: min(1100px, calc(100vw - 24px));
+  height: min(820px, calc(100dvh - 24px));
+  max-width: none;
+  max-height: none;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--ink);
+  overflow: hidden;
+  text-align: left;
+}
+dialog.chamado-prorrogacao[open] { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; }
+.chamado-prorrogacao::backdrop { background: rgba(15, 23, 20, 0.45); }
+
+.chamado-topo, .chamado-rodape { display: flex; align-items: center; gap: 12px; padding: 14px 20px; }
+.chamado-topo { justify-content: space-between; border-bottom: 1px solid var(--line); }
+.chamado-topo h3 { margin: 0; font-size: 17px; }
+.chamado-topo p { margin: 2px 0 0; font-size: 12.5px; color: var(--muted); }
+.chamado-fechar { display: grid; place-items: center; width: 34px; height: 34px; border: 1px solid var(--line); border-radius: 9px; background: transparent; color: var(--ink); cursor: pointer; }
+.chamado-rodape { flex-wrap: wrap; justify-content: flex-end; border-top: 1px solid var(--line); }
+.chamado-rodape p { flex: 1 1 260px; margin: 0; font-size: 12.5px; color: var(--muted); }
+.chamado-rodape p.chamado-falta { color: var(--warn); font-weight: 600; }
+.chamado-prorrogacao .btn { display: inline-flex; align-items: center; justify-content: center; gap: 7px; white-space: nowrap; }
+
+.chamado-corpo { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr); min-height: 0; }
+.chamado-dados, .chamado-previa { min-width: 0; min-height: 0; overflow-y: auto; padding: 16px 20px; }
+.chamado-dados { display: flex; flex-direction: column; gap: 20px; border-right: 1px solid var(--line); }
+.chamado-bloco { display: flex; flex-direction: column; gap: 10px; flex-shrink: 0; }
+.chamado-bloco h4, .chamado-previa h4 { margin: 0; font-size: 13.5px; }
+.chamado-bloco summary { cursor: pointer; font-size: 13.5px; font-weight: 700; }
+details.chamado-bloco[open] { gap: 0; }
+details.chamado-bloco > * + * { margin-top: 10px; }
+.chamado-bloco .hint { margin: 0; }
+
+.chamado-grade { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.chamado-grade.cliente { grid-template-columns: minmax(0, 1fr) 130px; }
+.chamado-grade.prazo { grid-template-columns: minmax(0, 1fr) 130px; }
+.chamado-campo, .chamado-prorrogacao .chamado-parcela label { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.chamado-campo > span, .chamado-prorrogacao .chamado-parcela label > span { font-size: 11.5px; font-weight: 600; color: var(--muted); }
+.chamado-campo small { font-size: 11.5px; color: var(--muted); }
+.chamado-prorrogacao :is(input:not([type='checkbox']), select, textarea) {
+  width: 100%;
+  box-sizing: border-box;
+  min-height: 36px;
+  padding: 7px 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: 9px;
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  font-size: 13px;
+}
+.chamado-prorrogacao :is(input, select, textarea):focus-visible { outline: 2px solid var(--blue-soft); border-color: var(--blue); }
+.chamado-campo.pedindo input { border-color: var(--warn); background: var(--warn-soft); }
+.chamado-arquivos { display: flex; flex-wrap: wrap; gap: 8px; }
+
+.chamado-previa { display: flex; flex-direction: column; gap: 12px; }
+.chamado-autorizacao { display: flex; align-items: flex-start; gap: 8px; font-size: 12.5px; }
+.chamado-previa-topo { display: flex; align-items: baseline; justify-content: space-between; }
+/* a folha é sempre branca: é assim que o e-mail chega a quem recebe */
+.chamado-folha { flex: 1 0 auto; padding: 16px; border: 1px solid var(--line); border-radius: 10px; background: #fff; color: #1f1f1f; font: 13px/1.5 Arial, sans-serif; overflow-x: auto; }
+.chamado-folha ul { margin: 0; padding-left: 20px; }
+.chamado-folha li { display: list-item; list-style: disc outside; }
+.chamado-folha ul[style] li { list-style-type: circle; }
+.chamado-folha :is(ul, li, strong, table, th, td) { color: inherit; }
+.chamado-previa textarea { flex: 1 0 320px; resize: vertical; line-height: 1.5; }
+
+@media (max-width: 820px) {
+  dialog.chamado-prorrogacao { height: calc(100dvh - 16px); width: calc(100vw - 16px); }
+  .chamado-corpo { display: block; overflow-y: auto; }
+  .chamado-dados, .chamado-previa { overflow: visible; }
+  .chamado-dados { border-right: 0; border-bottom: 1px solid var(--line); }
+  .chamado-rodape p { flex-basis: 100%; }
+  .chamado-rodape .btn { flex: 1 1 auto; }
+}
