@@ -10,12 +10,13 @@ import {
   prepararProrrogacoes,
   registrarProrrogacao,
 } from './prorrogacoes.js';
+import { concluirProrrogacao, guardarPlanilha, lerPlanilhaDevolucoes, listarSelos, prepararSelos } from './selosProrrogacao.js';
 
 /** Registro das prorrogações pedidas; logística e vendas usam (área comum). */
 export const router = express.Router();
 
 let banco = null;
-export const bancoProrrogacoes = () => (banco ??= prepararProrrogacoes(gravar()));
+export const bancoProrrogacoes = () => (banco ??= prepararSelos(prepararProrrogacoes(gravar())));
 
 function responder(res, erro, padrao) {
   if ([400, 404, 409].includes(erro?.status)) return res.status(erro.status).json({ error: erro.message });
@@ -51,7 +52,7 @@ router.post('/', (req, res) => {
 const TIPO_XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
 
 const soQuemGereSistema = (req, res, next) =>
-  gereSistema(papel(req)) ? next() : res.status(403).json({ error: 'só a administração e a TI enviam o modelo do formulário' });
+  gereSistema(papel(req)) ? next() : res.status(403).json({ error: 'só a administração e a TI enviam este arquivo' });
 
 /** Cabeçalho com nome ASCII de reserva e o nome completo em UTF-8 (RFC 5987). */
 function cabecalhoDeAnexo(nome) {
@@ -59,6 +60,37 @@ function cabecalhoDeAnexo(nome) {
   const utf8 = encodeURIComponent(nome).replace(/['()*]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`);
   return `attachment; filename="${ascii}"; filename*=UTF-8''${utf8}`;
 }
+
+router.get('/selos', (req, res) => {
+  try {
+    res.json({ ...listarSelos(bancoProrrogacoes()), podeImportar: gereSistema(papel(req)) });
+  } catch (erro) {
+    responder(res, erro, 'não consegui ler os selos de prorrogação');
+  }
+});
+
+router.post('/concluir', (req, res) => {
+  try {
+    concluirProrrogacao(bancoProrrogacoes(), req.body ?? {});
+    res.json({ ok: true });
+  } catch (erro) {
+    responder(res, erro, 'não consegui concluir a prorrogação');
+  }
+});
+
+/** Carga inicial: a equipe informou que a planilha está toda concluída até esta linha. */
+const LINHAS_JA_CONCLUIDAS = 192;
+
+router.put('/planilha', soQuemGereSistema, express.raw({ type: '*/*', limit: '10mb' }), (req, res) => {
+  try {
+    const arquivo = Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0);
+    const { itens, semLigacao } = lerPlanilhaDevolucoes(arquivo, LINHAS_JA_CONCLUIDAS);
+    guardarPlanilha(bancoProrrogacoes(), itens);
+    res.json({ total: itens.length, semLigacao });
+  } catch (erro) {
+    responder(res, erro, 'não consegui importar a planilha');
+  }
+});
 
 router.get('/formulario/modelo', (req, res) => {
   res.json({ existe: modeloExiste(), podeEnviar: gereSistema(papel(req)) });

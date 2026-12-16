@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { filtrarCarros } from '../../cargas/filtrarCarros';
 import { useCarros } from '../../cargas/useCarros';
 import type { OrderType } from '../../types';
+import { ImportarDevolucoes } from '../SeloProrrogacao';
 import { CarrosCalendario } from './CarrosCalendario';
 import { CarrosLista } from './CarrosLista';
 import { CarrosQuadro } from './CarrosQuadro';
@@ -57,6 +58,7 @@ export function CargasVisoes({ visao, date, onDateChange, onOpenOrder }: Props) 
   return (
     <section className="cargas-visoes cargas-tela" aria-label="Cargas">
       <FiltrosVisoes filtro={filtro} onChange={mudarFiltro} comPeriodoESituacao={!noCalendario} date={date} onDateChange={onDateChange} />
+      <ImportarDevolucoes />
       {pedidos === undefined && <p className="hint">Carregando…</p>}
       {pedidos !== undefined && visao === 'lista' && <CarrosLista carros={carros} onOpenOrder={onOpenOrder} />}
       {pedidos !== undefined && visao === 'quadro' && <CarrosQuadro carros={carros} onOpenOrder={onOpenOrder} />}

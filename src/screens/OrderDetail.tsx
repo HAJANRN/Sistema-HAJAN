@@ -11,6 +11,7 @@ import { BotaoEmailAtraso } from './EmailAtraso';
 import { BotaoChamadoProrrogacao } from './ChamadoProrrogacao';
 import { BotaoEmailProrrogacao } from './EmailProrrogacao';
 import { ProrrogacoesDoPedido } from './ProrrogacoesDoPedido';
+import { atualizarSelos, ConcluirProrrogacao, SeloProrrogacao } from './SeloProrrogacao';
 import {
   deleteAnomalyFile,
   patchDelivery,
@@ -65,7 +66,10 @@ interface Props {
 export function OrderDetail({ orderId, onBack, onVerCarreta }: Props) {
   const order = useLiveQuery(() => db.orders.get(orderId), [orderId]);
   const [versaoProrrogacoes, setVersaoProrrogacoes] = useState(0);
-  const atualizarProrrogacoes = () => setVersaoProrrogacoes((v) => v + 1);
+  const atualizarProrrogacoes = () => {
+    setVersaoProrrogacoes((v) => v + 1);
+    void atualizarSelos();
+  };
 
   if (!order) {
     return (
@@ -107,6 +111,8 @@ export function OrderDetail({ orderId, onBack, onVerCarreta }: Props) {
             Pedido {order.number} <span className="rev">{order.revision}</span>
           </h2>
           <span className="route-pill">{order.route}</span>
+          <SeloProrrogacao order={order} />
+          <ConcluirProrrogacao order={order} />
           {order.pendingSync && <span className="sync-dot" title="Alterações aguardando envio" />}
           {order.type === 'PCS' && onVerCarreta && (
             <button type="button" className="btn ghost small" onClick={() => onVerCarreta(order.id)}>

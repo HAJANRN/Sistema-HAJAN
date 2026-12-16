@@ -1,6 +1,7 @@
 import { proximaEntrega, progressoDoCarro, SITUACAO_LABEL, SITUACOES, situacaoDoCarro, type Situacao } from '../../cargas/visoes';
 import { STATUS_LABEL, TYPE_CLASS, TYPE_SOURCE, type Order } from '../../types';
 import { fmtDate } from '../../utils';
+import { SeloProrrogacao } from '../SeloProrrogacao';
 
 interface Props {
   carros: Order[];
@@ -17,6 +18,7 @@ function CartaoCarro({ carro, onOpenOrder }: { carro: Order; onOpenOrder: (id: s
         <strong>{carro.number}</strong>
         <span className="cargas-cartao-data">{fmtDate(carro.deliveryDate)}</span>
       </span>
+      <SeloProrrogacao order={carro} />
       <span className="cargas-cartao-linha">
         {[carro.route, carro.plates].filter(Boolean).join(' · ') || '—'}
       </span>
