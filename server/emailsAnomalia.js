@@ -7,6 +7,8 @@ const PREFIXO_RESPOSTA = /^\s*(?:(?:re|res|enc|fw|fwd)\s*:\s*)+/i;
 const CE = /\bCE\s*n?[°º.]*\s*(\d{1,6})\s*\/\s*(\d{2})\b/i;
 const AVISO_DA_JBS = /anomalia|quebra de peso|falta de (?:peso|caixa|pe[cç]a)|sobra de (?:peso|pe[cç]a)|avaria/i;
 const DOMINIOS_DA_JBS = ['friboi.com.br', 'jbs.com.br'];
+/** "RA: 3471112" é o número da resposta da JBS, não de uma nota. */
+const RA = /\bRA\s*:?\s*\d+/gi;
 const NOTA = /(?<![\w-])\d{5,7}(?![\w-])/g;
 
 const tipoDaAnomalia = (assunto) => {
@@ -51,7 +53,7 @@ export function classificarEmail(mensagem, propriaConta = '', equipe = []) {
   const assuntoBase = assunto.replace(PREFIXO_RESPOSTA, '').replace(/\s+/g, ' ').trim();
   const resposta = PREFIXO_RESPOSTA.test(assunto);
   const endereco = enderecoDe(mensagem.de);
-  const nfs = [...new Set(assuntoBase.replace(CE, ' ').match(NOTA) ?? [])];
+  const nfs = [...new Set(assuntoBase.replace(CE, ' ').replace(RA, ' ').match(NOTA) ?? [])];
   const ce = CE.exec(assuntoBase);
   if (ce) {
     const numero = `${Number(ce[1])}/${ce[2]}`;

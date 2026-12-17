@@ -131,3 +131,24 @@ test('sem total no quadro, a quebra é a soma dos itens', () => {
   const [{ anomalia }] = a.registrarAnomaliaDeEmail({ ...ENTRADA, quadro: { ...QUADRO, total: null } }, db);
   assert.equal(anomalia.peso_faltante, 6.75);
 });
+
+test('a CE lida guarda o motivo de não ter virado anomalia, e o motivo some quando vira', () => {
+  const db = banco(['1100/26']);
+  const entrada = { tipo: 'quebra_peso', assumido: false, assunto: 'CE n° 1111/26 NF 777777', ce: '1111/26' };
+  a.registrarAnomaliaDeEmail({ ...entrada, nfs: ['777777'] }, db);
+  const antes = a.listarCesLidas(db).find((x: { ce: string }) => x.ce === '1111/26');
+  assert.match(antes.motivo, /NF 777777 não está nas notas do Drive/);
+  db.prepare('INSERT INTO notas_drive (chave, numero, destinatario, atualizado_em) VALUES (?, ?, ?, ?)').run('CH777', '777777', 'CLIENTE 7', 'x');
+  a.registrarAnomaliaDeEmail({ ...entrada, nfs: ['777777'] }, db);
+  const depois = a.listarCesLidas(db).find((x: { ce: string }) => x.ce === '1111/26');
+  assert.equal(depois.motivo, '');
+  assert.equal(depois.anomalias.length, 1);
+});
+
+test('motivo também para NF com várias anomalias e para anomalia já encerrada', () => {
+  const db = banco(['', '']);
+  db.prepare("UPDATE anomalias SET nf = '5000', tipo = 'quebra_peso'").run();
+  db.prepare("UPDATE notas_drive SET numero = '5000' WHERE chave = 'CH0'").run();
+  a.registrarAnomaliaDeEmail({ nfs: ['5000'], tipo: 'quebra_peso', assumido: true, ce: '1105/26', assunto: 'x' }, db);
+  assert.match(a.listarCesLidas(db)[0].motivo, /mais de uma anomalia/);
+});

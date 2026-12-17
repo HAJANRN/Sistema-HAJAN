@@ -936,7 +936,7 @@ export const api = {
   anomaliaCancelar: (id: number, motivo: string) =>
     request<Anomalia>(`/api/anomalias/${id}/cancelar`, { method: 'POST', body: JSON.stringify({ motivo }) }),
   anomaliaCesLidas: () =>
-    request<{ ce: string; assunto: string; vistoEm: string; anomalias: { id: number; nf: string; cliente: string }[] }[]>(
+    request<{ ce: string; assunto: string; vistoEm: string; motivo: string; anomalias: { id: number; nf: string; cliente: string }[] }[]>(
       '/api/anomalias/ces-lidas',
     ),
   anomaliaProximaCe: () => request<{ ce: string }>('/api/anomalias/proxima-ce'),

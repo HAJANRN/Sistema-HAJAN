@@ -108,3 +108,15 @@ test('tipo exato não confunde com outro tipo da mesma NF', () => {
   assert.equal(r[0].criada, true);
   assert.equal(a.listarAnomalias({}, db).length, 2);
 });
+
+test('RA no assunto não é lido como NF', async () => {
+  const { classificarEmail } = await import('../server/emailsAnomalia.js' as string);
+  const c = classificarEmail(
+    { de: 'x <hajan.rn.logistica1@gmail.com>', assunto: 'CE nº 1105/26 - Irregularidade NF JBS 76454 (Pedido Hajan nº 2650 TCM) RA: 3471112', chave: '1' },
+    'hajan.rn.equipe@gmail.com',
+    ['hajan.rn.logistica1@gmail.com'],
+  );
+  assert.deepEqual(c.nfs, ['76454']);
+  const d = classificarEmail({ de: 'x <hajan.rn.logistica1@gmail.com>', assunto: 'CE nº 921/26 - NF JBS 75281 - REVENDA RA:3450200', chave: '2' }, 'hajan.rn.equipe@gmail.com', ['hajan.rn.logistica1@gmail.com']);
+  assert.deepEqual(d.nfs, ['75281']);
+});
