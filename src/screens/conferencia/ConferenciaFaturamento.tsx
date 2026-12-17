@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
-import { CheckCircle2, Download, RefreshCw } from 'lucide-react';
-import { request } from '../../api';
+import { CheckCircle2, Download, RefreshCw, Upload } from 'lucide-react';
+import { request, requestPlanilha } from '../../api';
 
 const BASE = '/api/anomalias/conferencia-faturamento';
 
@@ -15,6 +15,7 @@ interface Painel {
   relatorio: { nome: string; emailEm: string; pedidos: number } | null;
   divergencias: Divergencia[];
 }
+type Envio = Painel & { ignorada?: boolean; novas?: number };
 
 const dataHora = (iso: string) => new Date(iso).toLocaleString('pt-BR', { timeZone: 'America/Fortaleza', dateStyle: 'short', timeStyle: 'short' });
 
@@ -23,6 +24,7 @@ export function ConferenciaFaturamento() {
   const [painel, setPainel] = useState<Painel | null>(null);
   const [erro, setErro] = useState('');
   const [ocupado, setOcupado] = useState(false);
+  const [envio, setEnvio] = useState('');
 
   const executar = useCallback(async (chamada: () => Promise<Painel>) => {
     setOcupado(true);
@@ -39,6 +41,20 @@ export function ConferenciaFaturamento() {
   useEffect(() => {
     void executar(() => request<Painel>(BASE));
   }, [executar]);
+
+  const enviar = async (arquivo: File) => {
+    setEnvio('Enviando…');
+    await executar(async () => {
+      try {
+        const resposta = await requestPlanilha<Envio>(`${BASE}/enviar?nome=${encodeURIComponent(arquivo.name)}`, arquivo, 'PUT');
+        setEnvio(resposta.ignorada ? 'Esse relatório já tinha sido recebido.' : `Relatório recebido e conferido: ${resposta.novas ?? 0} divergência(s) nova(s).`);
+        return resposta;
+      } catch (causa) {
+        setEnvio(causa instanceof Error && causa.message ? causa.message : 'Não consegui ler o arquivo.');
+        return request<Painel>(BASE);
+      }
+    });
+  };
 
   if (!painel) {
     return (
@@ -60,6 +76,23 @@ export function ConferenciaFaturamento() {
           </p>
         )}
       </header>
+      <div className="conf-fat-acoes">
+        <label className={`btn small${relatorio ? ' ghost' : ''}`}>
+          <Upload size={14} aria-hidden="true" /> Enviar relatório de faturamento
+          <input
+            type="file"
+            accept=".xlsx"
+            className="conf-fat-arquivo"
+            aria-label="Enviar relatório de faturamento"
+            onChange={(e) => {
+              const escolhido = e.target.files?.[0];
+              e.target.value = '';
+              if (escolhido) void enviar(escolhido);
+            }}
+          />
+        </label>
+        {envio && <small role="status">{envio}</small>}
+      </div>
       {relatorio && (
         <div className="conf-fat-acoes">
           <button type="button" className="btn small ghost" disabled={ocupado} onClick={() => void executar(() => request<Painel>(`${BASE}/conferir`, { method: 'POST' }))}>
