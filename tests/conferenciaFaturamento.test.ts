@@ -19,6 +19,7 @@ const planilha = (linhas: Linha[]) => {
 
 function banco(clones: { numero: string; categoria: string; entregas: Record<string, string>[] }[] = []) {
   const db = new DatabaseSync(':memory:');
+  db.exec('CREATE TABLE orders (number INTEGER, type TEXT, plates TEXT, branch_instruction TEXT)');
   db.exec('CREATE TABLE emissor_pedidos_clonagem (numero TEXT, categoria TEXT, criado_em TEXT, payload TEXT, PRIMARY KEY (numero, categoria))');
   for (const c of clones) db.prepare('INSERT INTO emissor_pedidos_clonagem VALUES (?, ?, ?, ?)').run(c.numero, c.categoria, 'x', JSON.stringify({ entregas: c.entregas }));
   return m.prepararConferencia(db);
@@ -108,6 +109,25 @@ test('divergência com pedido HAJAN aparece por número do pedido; sem pedido n�
   assert.deepEqual(mapa['3878'][0].categorias, ['CXS']);
   m.dispensar(db, mapa['3878'][0].id);
   assert.deepEqual(m.divergenciasPorPedido(db), {});
+});
+
+test('carga importada em Cargas: não é "sem pedido" e a placa diferente aparece nela', () => {
+  const db = banco([]);
+  db.prepare('INSERT INTO orders VALUES (?, ?, ?, ?)').run(2651, 'PCS', 'OXW2250', '202.284');
+  m.receberRelatorio(db, planilha([{ pedido: '777', filial: '202284', placa: 'OXW2250' }]), '2026-12-16T10:00:00Z');
+  assert.deepEqual(tipos(db), []);
+  m.receberRelatorio(db, planilha([{ pedido: '777', filial: '202284', placa: 'ZZZ9Z99' }]), '2026-12-17T10:00:00Z');
+  assert.deepEqual(tipos(db), ['placa_diferente']);
+  const mapa = m.divergenciasPorPedido(db);
+  assert.deepEqual(Object.keys(mapa), ['2651']);
+  assert.deepEqual(mapa['2651'][0].categorias, ['PCS']);
+});
+
+test('Inst. Filial do faturamento já anotada na carga não vira "diferente" do pedido gerado', () => {
+  const db = banco(clone);
+  db.prepare('INSERT INTO orders VALUES (?, ?, ?, ?)').run(3878, 'CXS', '', '777');
+  m.receberRelatorio(db, planilha([{ pedido: '111', filial: '777' }]), '2026-12-16T10:00:00Z');
+  assert.deepEqual(tipos(db), []);
 });
 
 test('conferir de novo pega o pedido que o sistema ganhou depois', () => {
