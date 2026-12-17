@@ -88,6 +88,8 @@ export function prepararAnomalias(db) {
     CREATE TABLE IF NOT EXISTS anomalias_prazos (chave TEXT PRIMARY KEY, valor REAL);
     CREATE TABLE IF NOT EXISTS anomalias_ces_vistas (ce TEXT PRIMARY KEY, assunto TEXT NOT NULL DEFAULT '', visto_em TEXT NOT NULL);
   `);
+  const colunasVistas = new Set(db.prepare('PRAGMA table_info(anomalias_ces_vistas)').all().map((c) => c.name));
+  if (!colunasVistas.has('motivo')) db.exec("ALTER TABLE anomalias_ces_vistas ADD COLUMN motivo TEXT NOT NULL DEFAULT ''");
   const existentes = new Set(db.prepare('PRAGMA table_info(anomalias)').all().map((c) => c.name));
   for (const [nome, tipo] of Object.entries(COLUNAS_NOVAS)) {
     if (!existentes.has(nome)) db.exec(`ALTER TABLE anomalias ADD COLUMN ${nome} ${tipo}`);
@@ -237,6 +239,32 @@ function notaPeloNumero(numero, db) {
 const arredondar = (n) => Math.round(n * 1000) / 1000;
 const kgBr = (n) => n.toLocaleString('pt-BR', { maximumFractionDigits: 3 });
 
+/** Cadastra (ou completa) a anomalia de uma NF do e-mail; `motivo` explica por que não saiu anomalia. */
+function registrarNf({ numero, tipo, assumido, ce, assunto, soCompletar, dadosDoQuadro }, db) {
+  const nota = notaPeloNumero(numero, db);
+  if (!nota) return { motivo: `NF ${numero} não está nas notas do Drive` };
+  const daNf = db.prepare('SELECT id, tipo, etapa FROM anomalias WHERE nf = ? ORDER BY id DESC').all(texto(nota.numero));
+  if (assumido && daNf.length > 1) return { motivo: `NF ${numero} tem mais de uma anomalia; ligue à mão` };
+  const existente = assumido ? daNf[0] : daNf.filter((x) => x.tipo === tipo)[0];
+  if (existente && TERMINAIS.includes(existente.etapa)) return { motivo: `NF ${numero}: anomalia já ${existente.etapa}` };
+  // resposta da JBS só completa o número da CE de uma anomalia que já existe
+  if (!existente && soCompletar) return { motivo: `NF ${numero}: resposta da JBS sem anomalia aberta` };
+  if (existente) {
+    let anomalia = obterAnomalia(existente.id, db);
+    if (ce && !anomalia.ce) anomalia = atualizarAnomalia(existente.id, { ce }, db);
+    if (ce && anomalia.etapa === 'aviso') anomalia = avancarEtapa(existente.id, db);
+    anomalia = completarComQuadro(anomalia, dadosDoQuadro, db);
+    return { resultado: { anomalia, criada: false } };
+  }
+  const observacoes = [`Cadastrada do e-mail: ${texto(assunto, 300)}`, assumido ? 'Tipo assumido (quebra de peso): confira.' : '']
+    .filter(Boolean)
+    .join('\n');
+  let anomalia = criarAnomalia({ tipo, chave_nf: nota.chave, ce: ce ?? '', observacoes }, db);
+  if (ce) anomalia = avancarEtapa(anomalia.id, db);
+  anomalia = completarComQuadro(anomalia, dadosDoQuadro, db);
+  return { resultado: { anomalia, criada: true } };
+}
+
 /** Campos que o quadro do e-mail preenche: só os vazios, nunca o que a equipe já digitou. */
 function camposDoQuadro(anomalia, quadro) {
   const campos = {};
@@ -273,32 +301,18 @@ export function registrarAnomaliaDeEmail({ nfs, tipo, assumido = false, ce = nul
   if (ce && !soCompletar && cePlausivel(ce, db)) {
     db.prepare('INSERT OR IGNORE INTO anomalias_ces_vistas (ce, assunto, visto_em) VALUES (?, ?, ?)').run(ce, texto(assunto, 300), agora());
   }
+  const motivos = [];
   for (const numero of nfs ?? []) {
-    const nota = notaPeloNumero(numero, db);
-    if (!nota) continue;
-    const daNf = db.prepare('SELECT id, tipo, etapa FROM anomalias WHERE nf = ? ORDER BY id DESC').all(texto(nota.numero));
-    const iguais = daNf.filter((x) => x.tipo === tipo);
-    if (assumido && daNf.length > 1) continue;
-    const existente = assumido ? daNf[0] : iguais[0];
-    if (existente && TERMINAIS.includes(existente.etapa)) continue;
-    // resposta da JBS só completa o número da CE de uma anomalia que já existe
-    if (!existente && soCompletar) continue;
-    if (existente) {
-      let anomalia = obterAnomalia(existente.id, db);
-      if (ce && !anomalia.ce) anomalia = atualizarAnomalia(existente.id, { ce }, db);
-      if (ce && anomalia.etapa === 'aviso') anomalia = avancarEtapa(existente.id, db);
-      anomalia = completarComQuadro(anomalia, dadosDoQuadro, db);
-      resultado.push({ anomalia, criada: false });
-      continue;
+    try {
+      const feito = registrarNf({ numero, tipo, assumido, ce, assunto, soCompletar, dadosDoQuadro }, db);
+      if (feito.motivo) motivos.push(feito.motivo);
+      if (feito.resultado) resultado.push(feito.resultado);
+    } catch (erroDaNf) {
+      console.error(`anomalia do e-mail (NF ${numero}):`, erroDaNf);
+      motivos.push(`NF ${numero}: erro ao cadastrar (${texto(erroDaNf?.message, 120)})`);
     }
-    const observacoes = [`Cadastrada do e-mail: ${texto(assunto, 300)}`, assumido ? 'Tipo assumido (quebra de peso): confira.' : '']
-      .filter(Boolean)
-      .join('\n');
-    let anomalia = criarAnomalia({ tipo, chave_nf: nota.chave, ce: ce ?? '', observacoes }, db);
-    if (ce) anomalia = avancarEtapa(anomalia.id, db);
-    anomalia = completarComQuadro(anomalia, dadosDoQuadro, db);
-    resultado.push({ anomalia, criada: true });
   }
+  if (ce) db.prepare('UPDATE anomalias_ces_vistas SET motivo = ? WHERE ce = ?').run(texto(motivos.join('; '), 300), ce);
   return resultado;
 }
 
@@ -395,9 +409,9 @@ export function proximaNumeroCe(db = banco(), hoje = new Date()) {
 export function listarCesLidas(db = banco()) {
   const ligadas = db.prepare('SELECT id, nf, cliente FROM anomalias WHERE ce = ?');
   return db
-    .prepare('SELECT ce, assunto, visto_em FROM anomalias_ces_vistas ORDER BY visto_em DESC, rowid DESC LIMIT 100')
+    .prepare('SELECT ce, assunto, visto_em, motivo FROM anomalias_ces_vistas ORDER BY visto_em DESC, rowid DESC LIMIT 100')
     .all()
-    .map((v) => ({ ce: v.ce, assunto: v.assunto, vistoEm: v.visto_em, anomalias: ligadas.all(v.ce) }));
+    .map((v) => ({ ce: v.ce, assunto: v.assunto, vistoEm: v.visto_em, motivo: v.motivo, anomalias: ligadas.all(v.ce) }));
 }
 
 export function lerPrazos(db = banco()) {

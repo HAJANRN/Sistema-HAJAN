@@ -42,7 +42,7 @@ export function CesLidas({ aoAbrir }: { aoAbrir: (id: number) => void }) {
                 <td>{dataBr(v.vistoEm)}</td>
                 <td>
                   {v.anomalias.length === 0
-                    ? 'sem anomalia'
+                    ? `sem anomalia${v.motivo ? ` — ${v.motivo}` : ''}`
                     : v.anomalias.map((a) => (
                         <button key={a.id} type="button" className="btn ghost small" onClick={() => aoAbrir(a.id)}>
                           NF {a.nf}
