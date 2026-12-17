@@ -790,6 +790,7 @@ async function completarMontado(montado) {
     entrega: montado.data_entrega,
     placas: montado.entregas.map((e) => e.placa),
     transportadoras: montado.entregas.map((e) => e.transportadora),
+    produtos: montado.entregas.flatMap((e) => e.produtos ?? []),
   };
   const emitidos = await emitidosParaSituacao();
   const status = { ...statusPedidoHajan(fonte, emitidos), mudancas: mudancasDoPedido(fonte, emitidos) };
