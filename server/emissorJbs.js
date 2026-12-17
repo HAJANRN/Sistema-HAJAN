@@ -29,6 +29,7 @@ import {
   REPRESENTANTE_HAJAN,
   serieDoPedido,
   statusPedidoHajan,
+  alteracoesDoPedido,
   mudancasDoPedido,
 } from './emissorJbsMontagem.js';
 import { dataBr } from './emissorRegras.js';
@@ -794,7 +795,11 @@ async function completarMontado(montado) {
     produtos: montado.entregas.flatMap((e) => e.produtos ?? []),
   };
   const emitidos = await emitidosParaSituacao();
-  const status = { ...statusPedidoHajan(fonte, emitidos), mudancas: mudancasDoPedido(fonte, emitidos) };
+  const status = {
+    ...statusPedidoHajan(fonte, emitidos),
+    mudancas: mudancasDoPedido(fonte, emitidos),
+    alteracoes: alteracoesDoPedido(fonte, emitidos),
+  };
   const salva = instrucoesSalvas().find(
     (inst) => inst.instrucao === montado.instrucao && inst.instFilial === montado.instFilial,
   );

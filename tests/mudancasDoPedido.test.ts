@@ -96,3 +96,18 @@ test('troca de carro vinda de PDF de instrução novo é descrita; igual não é
   assert.equal(descricaoDaTroca(antes, { ...antes, placas: [] }), '');
   assert.match(descricaoDaTroca(antes, { placas: ['AAA1A11'], motoristas: ['PEDRO'], transportadoras: ['BETA'] }), /motorista JOAO → PEDRO; transportadora ALFA → BETA/);
 });
+
+const { alteracoesDoPedido } = await import('../server/emissorJbsMontagem.js' as string);
+
+test('alterações vêm separadas por assunto, com antes e depois, e batem com o aviso em texto', () => {
+  const f = fonte({ placas: ['ZZZ9Z99'], motoristas: ['PEDRO LIMA'], pedidosJbs: ['1', '2', '5'] });
+  const [alt] = alteracoesDoPedido(f, [feito]);
+  assert.equal(alt.numero, '3878');
+  assert.deepEqual(alt.itens.map((i: { tipo: string }) => i.tipo), ['carro', 'motorista', 'entregas']);
+  assert.deepEqual([alt.itens[0].antes, alt.itens[0].depois], ['AAA1A11', 'ZZZ9Z99']);
+  assert.deepEqual(alt.itens[2].lista, ['pedido JBS 5']);
+  assert.equal(
+    mudancasDoPedido(f, [feito])[0],
+    `Pedido nº 3878: mudou ${alt.itens.map((i: { texto: string }) => i.texto).join(' e ')}. Atualize o pedido.`,
+  );
+});
