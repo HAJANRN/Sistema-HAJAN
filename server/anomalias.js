@@ -86,6 +86,7 @@ export function prepararAnomalias(db) {
       criado_em TEXT NOT NULL
     );
     CREATE TABLE IF NOT EXISTS anomalias_prazos (chave TEXT PRIMARY KEY, valor REAL);
+    CREATE TABLE IF NOT EXISTS anomalias_ces_vistas (ce TEXT PRIMARY KEY, assunto TEXT NOT NULL DEFAULT '', visto_em TEXT NOT NULL);
   `);
   const existentes = new Set(db.prepare('PRAGMA table_info(anomalias)').all().map((c) => c.name));
   for (const [nome, tipo] of Object.entries(COLUNAS_NOVAS)) {
@@ -233,8 +234,12 @@ function notaPeloNumero(numero, db) {
  * anomalia quando a NF tem uma única; com duas ou mais fica sem ligar (ambíguo).
  * @returns {Array<{ anomalia: object, criada: boolean }>} uma entrada por NF achada
  */
-export function registrarAnomaliaDeEmail({ nfs, tipo, assumido = false, ce = null, assunto = '' }, db = banco()) {
+export function registrarAnomaliaDeEmail({ nfs, tipo, assumido = false, ce = null, assunto = '', soCompletar = false }, db = banco()) {
   const resultado = [];
+  // o número da CE lido do e-mail vale para a próxima sugestão mesmo que a NF não esteja nas notas
+  if (ce && NUMERO_DE_CE.test(ce)) {
+    db.prepare('INSERT OR IGNORE INTO anomalias_ces_vistas (ce, assunto, visto_em) VALUES (?, ?, ?)').run(ce, texto(assunto, 300), agora());
+  }
   for (const numero of nfs ?? []) {
     const nota = notaPeloNumero(numero, db);
     if (!nota) continue;
@@ -243,6 +248,8 @@ export function registrarAnomaliaDeEmail({ nfs, tipo, assumido = false, ce = nul
     if (assumido && daNf.length > 1) continue;
     const existente = assumido ? daNf[0] : iguais[0];
     if (existente && TERMINAIS.includes(existente.etapa)) continue;
+    // resposta da JBS só completa o número da CE de uma anomalia que já existe
+    if (!existente && soCompletar) continue;
     if (existente) {
       let anomalia = obterAnomalia(existente.id, db);
       if (ce && !anomalia.ce) anomalia = atualizarAnomalia(existente.id, { ce }, db);
@@ -322,11 +329,23 @@ const NUMERO_DE_CE = /^(\d{1,6})\s*\/\s*(\d{2})$/;
 export function proximaNumeroCe(db = banco(), hoje = new Date()) {
   const ano = String(hoje.getFullYear() % 100).padStart(2, '0');
   let maior = 0;
-  for (const { ce } of db.prepare("SELECT ce FROM anomalias WHERE ce <> ''").all()) {
+  const numeros = db
+    .prepare("SELECT ce FROM anomalias WHERE ce <> '' UNION SELECT ce FROM anomalias_ces_vistas")
+    .all();
+  for (const { ce } of numeros) {
     const achado = NUMERO_DE_CE.exec(String(ce).trim());
     if (achado && achado[2] === ano) maior = Math.max(maior, Number(achado[1]));
   }
   return `${maior + 1}/${ano}`;
+}
+
+/** CEs lidas dos e-mails, da mais recente para a mais antiga, com a anomalia a que cada uma pertence (nenhuma = NF não achada). */
+export function listarCesLidas(db = banco()) {
+  const ligadas = db.prepare('SELECT id, nf, cliente FROM anomalias WHERE ce = ?');
+  return db
+    .prepare('SELECT ce, assunto, visto_em FROM anomalias_ces_vistas ORDER BY visto_em DESC, rowid DESC LIMIT 100')
+    .all()
+    .map((v) => ({ ce: v.ce, assunto: v.assunto, vistoEm: v.visto_em, anomalias: ligadas.all(v.ce) }));
 }
 
 export function lerPrazos(db = banco()) {

@@ -68,7 +68,7 @@ export function avisoDoEmail(mensagem, classe, achadas = [], criadas = []) {
  * Função que o leitor do Gmail chama a cada mensagem nova.
  * `listarAnomalias()` devolve as anomalias abertas do sistema para ligar o e-mail a elas.
  */
-const CADASTRAM = new Set(['aviso_jbs', 'ce_criada']);
+const CADASTRAM = new Set(['aviso_jbs', 'ce_criada', 'ce_resposta']);
 
 /** Cadastra a anomalia do e-mail; um erro aqui nunca impede o aviso. */
 function cadastrar(registrar, classe, mensagem) {
@@ -79,7 +79,8 @@ function cadastrar(registrar, classe, mensagem) {
       nfs: classe.nfs,
       tipo: classe.tipoAnomalia,
       assumido: classe.tipoAssumido,
-      ce: classe.tipo === 'ce_criada' ? classe.ce : null,
+      ce: classe.ce,
+      soCompletar: classe.tipo === 'ce_resposta',
       assunto: classe.assuntoBase,
     })
       .filter((r) => r.criada)
