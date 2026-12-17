@@ -71,6 +71,7 @@ import { router as anomaliasRouter } from './anomaliasRoutes.js';
 import { router as abatimentosRouter } from './abatimentosRoutes.js';
 import { criarRouterAbatimentosScript } from './abatimentosGmailRoutes.js';
 import { criarRouterConferencia } from './conferenciaFaturamentoRoutes.js';
+import { router as usoDoDiscoRouter } from './usoDoDisco.js';
 import { armazemDeSessoes, bancoUsuarios, contaAtiva, router as usuariosRouter } from './usuariosRoutes.js';
 import { criarArmazemNoBanco } from './tentativasLogin.js';
 import { bancoNotificacoes, garantirAvisoTrocaSenha, router as notificacoesRouter } from './notificacoesRoutes.js';
@@ -460,6 +461,7 @@ app.use('/api/cadastros', cadastrosRouter);
 app.use('/api/montagem-pcs', montagemPcsRouter);
 
 /** Renumerar/excluir pedidos e editar cadastro pelo pop-up: só Administração e TI. */
+app.use('/api/gestao/uso-do-disco', usoDoDiscoRouter);
 app.use('/api/gestao', gestaoRouter);
 
 /** Vendas de grandes contas: o time de vendas registra e baixa a planilha da JBS. */
