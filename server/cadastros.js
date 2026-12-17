@@ -645,7 +645,7 @@ export function lerEsc(rotulo) {
  * apaga um registro que já está no cadastro. Devolve quantos registros novos entraram por tabela.
  */
 export function importarDadosExistentes(db = banco(), agora = new Date().toISOString()) {
-  const resumo = { unidades: 0, produtos: 0, vendedores: 0, clientes: 0, lojas: 0, rotas: 0 };
+  const resumo = { unidades: 0, produtos: 0, vendedores: 0, clientes: 0, lojas: 0, rotas: 0, atualizados: 0 };
   const inserir = (tabela, chave, valores) => {
     const colunas = [...Object.keys(valores), 'origem', 'chave_origem', 'criado_em', 'atualizado_em'];
     const resultado = db
@@ -678,7 +678,7 @@ export function importarDadosExistentes(db = banco(), agora = new Date().toISOSt
         const descricao = vazioParaNulo(p.descricao) ?? vazioParaNulo(p.descricao_completa);
         if (!codigo || !descricao) continue;
         const categoria = String(p.categoria ?? '').trim().toUpperCase();
-        resumo.produtos += inserir('cad_produtos', `emissor:produto:${codigo}:${descricao}`, {
+        const valores = {
           codigo,
           descricao,
           descricao_completa: vazioParaNulo(p.descricao_completa),
@@ -688,7 +688,48 @@ export function importarDadosExistentes(db = banco(), agora = new Date().toISOSt
           estado_fisico: vazioParaNulo(p.estado_fisico)?.toUpperCase() ?? null,
           linha_marca: vazioParaNulo(p.linha_marca),
           f_s_a: vazioParaNulo(p.f_s_a),
-        });
+        };
+        const existente = db.prepare('SELECT id, origem FROM cad_produtos WHERE codigo = ?').get(codigo);
+        if (!existente) {
+          resumo.produtos += inserir('cad_produtos', `emissor:produto:${codigo}:${descricao}`, valores);
+          continue;
+        }
+        if (existente.origem !== 'importado') continue;
+        const alteracao = db
+          .prepare(
+            `UPDATE cad_produtos SET
+              descricao = ?, descricao_completa = ?, categoria = ?, unidade = ?,
+              peso_padrao = ?, estado_fisico = ?, linha_marca = ?, f_s_a = ?,
+              chave_origem = ?, atualizado_em = ?
+              WHERE id = ?
+                AND (
+                  descricao IS NOT ? OR descricao_completa IS NOT ? OR categoria IS NOT ?
+                  OR unidade IS NOT ? OR peso_padrao IS NOT ? OR estado_fisico IS NOT ?
+                  OR linha_marca IS NOT ? OR f_s_a IS NOT ?
+                )`,
+          )
+          .run(
+            valores.descricao,
+            valores.descricao_completa,
+            valores.categoria,
+            valores.unidade,
+            valores.peso_padrao,
+            valores.estado_fisico,
+            valores.linha_marca,
+            valores.f_s_a,
+            `emissor:produto:${codigo}:${descricao}`,
+            agora,
+            existente.id,
+            valores.descricao,
+            valores.descricao_completa,
+            valores.categoria,
+            valores.unidade,
+            valores.peso_padrao,
+            valores.estado_fisico,
+            valores.linha_marca,
+            valores.f_s_a,
+          );
+        resumo.atualizados += alteracao.changes;
       }
     }
 

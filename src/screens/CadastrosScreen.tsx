@@ -205,13 +205,12 @@ export function CadastrosScreen() {
     setImportando(true);
     setAviso(null);
     try {
-      const { acrescentados } = await api.cadastrosImportar();
+      const { acrescentados, atualizados } = await api.cadastrosImportar();
       const novos = Object.entries(acrescentados).filter(([, n]) => n > 0);
-      setAviso(
-        novos.length
-          ? `Acrescentados dos dados existentes: ${novos.map(([nome, n]) => `${n} ${nome}`).join(', ')}.`
-          : 'Nada novo nos dados existentes: os cadastros já estão em dia com o Emissor e os pedidos.',
-      );
+      const partes: string[] = [];
+      if (novos.length) partes.push(`acrescentados: ${novos.map(([nome, n]) => `${n} ${nome}`).join(', ')}`);
+      if (typeof atualizados === 'number' && atualizados > 0) partes.push(`produtos atualizados: ${atualizados}`);
+      setAviso(partes.length ? partes.join('. ') + '.' : 'Os cadastros já estão em dia com o Emissor e os pedidos.');
       recarregar();
     } catch (causa) {
       setAviso(msg(causa));

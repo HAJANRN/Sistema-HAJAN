@@ -62,7 +62,13 @@ router.get('/campos', (req, res) => res.json(camposPublicos));
 
 router.post('/importar', (req, res) => {
   try {
-    res.json({ acrescentados: importarDadosExistentes(bancoCadastros()), resumo: resumoCadastros() });
+    const resultado = importarDadosExistentes(bancoCadastros());
+    const { atualizados, ...acrescentados } = resultado;
+    res.json({
+      acrescentados,
+      atualizados,
+      resumo: resumoCadastros(),
+    });
   } catch (erro) {
     tratar(res, erro);
   }

@@ -853,7 +853,7 @@ export const api = {
   emissorImportarHistorico: (arquivos: File[], confirmar: boolean) =>
     requestArquivos<ResumoHistorico>(`/api/emissor/importar/historico${confirmar ? '?confirmar=1' : ''}`, arquivos),
   cadastrosImportar: () =>
-    request<{ acrescentados: Record<string, number>; resumo: Record<string, number> }>('/api/cadastros/importar', {
+    request<{ acrescentados: Record<string, number>; atualizados: number; resumo: Record<string, number> }>('/api/cadastros/importar', {
       method: 'POST',
     }),
   prorrogacoesDoPedido: (tipo: string, numero: string | number, rota: string) =>

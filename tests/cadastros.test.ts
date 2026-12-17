@@ -69,8 +69,8 @@ test('nome do ESC vira praça e vendedor', () => {
 test('carga usa só o que existe nas fontes e não duplica', () => {
   const db = bancoDeOrigem();
   const primeira = importarDadosExistentes(db, '2026-12-03T00:00:00Z');
-  assert.deepEqual(primeira, { unidades: 1, produtos: 2, vendedores: 2, clientes: 2, lojas: 3, rotas: 2 });
-  assert.deepEqual(importarDadosExistentes(db), { unidades: 0, produtos: 0, vendedores: 0, clientes: 0, lojas: 0, rotas: 0 });
+  assert.deepEqual(primeira, { unidades: 1, produtos: 2, vendedores: 2, clientes: 2, lojas: 3, rotas: 2, atualizados: 0 });
+  assert.deepEqual(importarDadosExistentes(db), { unidades: 0, produtos: 0, vendedores: 0, clientes: 0, lojas: 0, rotas: 0, atualizados: 0 });
 
   const grupo = listar('clientes', { q: 'grupo exemplo' }, db).itens[0];
   assert.equal(grupo.codigo, '100');
@@ -106,6 +106,20 @@ test('carga usa só o que existe nas fontes e não duplica', () => {
     ],
   );
   assert.equal(resumoCadastros(db).transportadoras, 0);
+});
+
+test('carga atualiza produto importado quando o Emissor muda', () => {
+  const db = bancoDeOrigem();
+  importarDadosExistentes(db);
+  db.prepare("UPDATE emissor_produtos SET descricao = 'CORTE RENOVADO', unidade = 'pç', peso = 18, categoria = 'PÇS' WHERE codigo = '9001'").run();
+
+  const resultado = importarDadosExistentes(db);
+  assert.equal(resultado.atualizados, 1);
+  const produto = listar('produtos', { q: '9001' }, db).itens[0];
+  assert.equal(produto.descricao, 'CORTE RENOVADO');
+  assert.equal(produto.unidade, 'pç');
+  assert.equal(produto.peso_padrao, 18);
+  assert.equal(produto.categoria, 'PÇS');
 });
 
 test('edição não é desfeita por uma nova carga', () => {
