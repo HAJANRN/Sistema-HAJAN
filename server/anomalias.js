@@ -328,19 +328,16 @@ export function registrarAnomaliaDeEmail({ nfs, tipo, assumido = false, ce = nul
 }
 
 /**
- * Marca o ok da JBS nas anomalias em "Aviso" das NFs citadas, se o e-mail é posterior à criação da anomalia
- * (o e-mail que originou o aviso não conta) e ainda não havia ok. @returns anomalias marcadas agora
+ * Marca o ok da JBS nas anomalias em "Aviso" das NFs citadas que ainda não têm ok. `em` é a data do e-mail do ok
+ * (pode ser anterior à criação da anomalia: o e-mail às vezes é lido depois). @returns anomalias marcadas agora
  */
 export function registrarOkDaJbs({ nfs, em }, db = banco()) {
   const quando = new Date(em);
   if (Number.isNaN(quando.getTime())) return [];
   const marcadas = [];
-  const candidatas = db.prepare("SELECT id, criado_em FROM anomalias WHERE nf = ? AND etapa = 'aviso' AND ok_jbs_em = ''");
+  const candidatas = db.prepare("SELECT id FROM anomalias WHERE nf = ? AND etapa = 'aviso' AND ok_jbs_em = ''");
   for (const numero of nfs ?? []) {
-    for (const { id, criado_em } of candidatas.all(texto(numero))) {
-      if (new Date(criado_em) >= quando) continue;
-      marcadas.push(atualizarAnomalia(id, { ok_jbs_em: quando.toISOString() }, db));
-    }
+    for (const { id } of candidatas.all(texto(numero))) marcadas.push(atualizarAnomalia(id, { ok_jbs_em: quando.toISOString() }, db));
   }
   return marcadas;
 }

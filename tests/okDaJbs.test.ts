@@ -5,7 +5,8 @@ import { montarCe } from '../src/anomalias/ce.ts';
 
 const a = await import('../server/anomalias.js' as string);
 const drive = await import('../server/driveNotas.js' as string);
-const { okDaJbs } = await import('../server/emailsAnomalia.js' as string);
+const { okDaJbs, ehAprovacao } = await import('../server/emailsAnomalia.js' as string);
+const { inicioDoTexto } = await import('../server/quadroDoEmail.js' as string);
 const { avisarSemOk } = await import('../server/avisoSemOk.js' as string);
 const { criarAoReceber } = await import('../server/avisoAnomalias.js' as string);
 
@@ -33,16 +34,31 @@ test('okDaJbs: e-mail autenticado da JBS que cita a NF, sem confundir CE e RA co
   assert.equal(okDaJbs(jbs('RES: QUEBRA 321295', new Date(), 'x@golpe.com'), CONTA), null);
   assert.equal(okDaJbs(jbs('RES: QUEBRA 321295', new Date(), 'a@friboi.com.br', ''), CONTA), null);
   assert.equal(okDaJbs(jbs('bom dia', new Date()), CONTA), null);
+  // e-mail novo (sem RE/RES) não é resposta, logo não é ok
+  assert.equal(okDaJbs(jbs('QUEBRA DE PESO TUCUMA 76618', new Date()), CONTA), null);
+  assert.deepEqual(okDaJbs(jbs('Re: QUEBRA DE PESO TUCUMA 76618 RQE4C92', new Date()), CONTA).nfs, ['76618']);
   assert.equal(okDaJbs(jbs('RES: QUEBRA 321295', new Date(), CONTA), CONTA), null);
 });
 
-test('registrarOkDaJbs marca o ok só se o e-mail é posterior à anomalia, e uma vez só', () => {
+test('ehAprovacao: "ok" e parecidos no começo da resposta; cobrança e ressalva não', () => {
+  for (const t of ['ok', 'Ok, obrigado', 'Olá, ok', 'Prezados, de acordo', 'autorizado', 'Pode seguir com a CE']) assert.equal(ehAprovacao(t), true, t);
+  for (const t of ['Algum retorno?', 'ok mas precisamos rever o peso', 'não ok', 'Bom dia, segue o pedido', '', 'okay do cliente mudou']) assert.equal(ehAprovacao(t), false, t);
+});
+
+test('inicioDoTexto: texto visível do começo do e-mail, sem tags nem script', () => {
+  assert.equal(inicioDoTexto('<style>p{}</style><div>ok</div><br><b>Hélcio</b>'), 'ok Hélcio');
+  assert.equal(inicioDoTexto('<script>x</script>&nbsp;Olá,&nbsp;<i>ok</i>'), 'Olá, ok');
+  assert.equal(inicioDoTexto(undefined), '');
+  assert.ok(inicioDoTexto('a'.repeat(5000)).length <= 300);
+});
+
+test('registrarOkDaJbs marca o ok pela data do e-mail, mesmo anterior à criação da anomalia, e uma vez só', () => {
   const db = banco();
   const anomalia = criar(db);
-  assert.deepEqual(a.registrarOkDaJbs({ nfs: ['321295'], em: new Date(new Date(anomalia.criado_em).getTime() - 1000) }, db), []);
-  const marcadas = a.registrarOkDaJbs({ nfs: ['321295'], em: depoisDe(db) }, db);
+  const antes = new Date(new Date(anomalia.criado_em).getTime() - 3_600_000);
+  const marcadas = a.registrarOkDaJbs({ nfs: ['321295'], em: antes }, db);
   assert.equal(marcadas.length, 1);
-  assert.ok(marcadas[0].ok_jbs_em);
+  assert.equal(marcadas[0].ok_jbs_em, antes.toISOString());
   assert.deepEqual(a.registrarOkDaJbs({ nfs: ['321295'], em: depoisDe(db, 2) }, db), []);
   assert.equal(a.listarAnomalias({}, db)[0].etapa, 'aviso');
 });
@@ -86,28 +102,49 @@ test('avisarSemOk não avisa com ok recebido, fora da etapa Aviso, sem prazo ou 
   assert.equal(enviados.length, 0);
 });
 
-test('ao receber o e-mail da JBS, marca o ok e avisa; sem autenticação não marca', () => {
-  const db = banco();
-  const anomalia = criar(db);
-  const ok: unknown[] = [];
+const HTML_OK = '<div>ok</div><p>Helcio</p><div>De: Luciano Pereira</div>';
+
+function receptor(db: DatabaseSync) {
+  const marcadas: unknown[] = [];
   const aoReceber = criarAoReceber({
     propriaConta: CONTA,
     listarAnomalias: () => a.listarAnomalias({}, db),
     registrar: () => [],
     registrarOk: (d: { nfs: string[]; em: Date }) => {
       const m = a.registrarOkDaJbs(d, db);
-      ok.push(...m);
+      marcadas.push(...m);
       return m;
     },
   });
-  const quando = depoisDe(db);
-  const semAut = aoReceber(jbs('RES: sobre a NF 321295', quando, 'Paulo <a@friboi.com.br>', ''));
-  assert.equal(ok.length, 0);
-  assert.equal(semAut, null);
-  const aviso = aoReceber(jbs('RES: sobre a NF 321295', quando));
-  assert.equal(ok.length, 1);
-  assert.match((aviso as { titulo: string }).titulo, /Ok da JBS recebido: NF 321295/);
-  assert.equal((aviso as { chave: string }).chave, `anomalia-ok-jbs-${anomalia.id}`);
+  return { aoReceber, marcadas };
+}
+
+test('resposta "ok" da JBS no mesmo e-mail marca o ok e avisa; sem autenticação ou sem o texto de ok, não', () => {
+  const db = banco();
+  const anomalia = criar(db);
+  const { aoReceber, marcadas } = receptor(db);
+  const resposta = (extra = {}) => ({ ...jbs('RES: QUEBRA DE PESO TUCUMA 321295 RQE4C92', new Date()), ...extra });
+  const titulosDe = (r: unknown) => ([] as { titulo: string }[]).concat((r ?? []) as { titulo: string }[]).map((x) => x.titulo);
+  const semOk = [resposta({ autenticacao: '', corpoHtml: HTML_OK }), resposta({ corpoHtml: '<div>Algum retorno?</div>' }), resposta()]; // o último: corpo não veio
+  for (const m of semOk) assert.ok(!titulosDe(aoReceber(m)).some((t) => /Ok da JBS/.test(t)));
+  assert.equal(marcadas.length, 0);
+  const aviso = aoReceber(resposta({ corpoHtml: HTML_OK }));
+  assert.equal(marcadas.length, 1);
+  const lista = ([] as { titulo: string; chave: string }[]).concat(aviso);
+  assert.ok(lista.some((x) => /Ok da JBS recebido: NF 321295/.test(x.titulo) && x.chave === `anomalia-ok-jbs-${anomalia.id}`));
+});
+
+test('querCorpo também vale para resposta da JBS a uma anomalia ainda sem ok', () => {
+  const db = banco();
+  const anomalia = criar(db);
+  // já tem os dados do quadro: o único motivo para baixar o corpo é conferir se a resposta é um ok
+  a.atualizarAnomalia(anomalia.id, { peso_faltante: 1, itens_ce: [{ produto: 'X', faturado_kg: 10, quebra_kg: 1, preco: null }] }, db);
+  const { aoReceber } = receptor(db);
+  const resposta = jbs('RES: QUEBRA DE PESO TUCUMA 321295 RQE4C92', new Date());
+  assert.equal(aoReceber.querCorpo(resposta), true);
+  assert.equal(aoReceber.querCorpo(jbs('QUEBRA DE PESO TUCUMA 321295', new Date())), false); // não é resposta
+  a.registrarOkDaJbs({ nfs: ['321295'], em: new Date() }, db);
+  assert.equal(aoReceber.querCorpo(resposta), false);
 });
 
 const base = { nf: '321295', cliente: 'AGIL', ce: '1111/26', itens_ce: [] };
