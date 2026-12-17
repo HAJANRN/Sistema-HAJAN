@@ -237,7 +237,8 @@ function notaPeloNumero(numero, db) {
 export function registrarAnomaliaDeEmail({ nfs, tipo, assumido = false, ce = null, assunto = '', soCompletar = false }, db = banco()) {
   const resultado = [];
   // o número da CE lido do e-mail vale para a próxima sugestão mesmo que a NF não esteja nas notas
-  if (ce && NUMERO_DE_CE.test(ce)) {
+  // só CE criada pela equipe alimenta a sequência, e só se o número é plausível (perto do maior já usado)
+  if (ce && !soCompletar && cePlausivel(ce, db)) {
     db.prepare('INSERT OR IGNORE INTO anomalias_ces_vistas (ce, assunto, visto_em) VALUES (?, ?, ?)').run(ce, texto(assunto, 300), agora());
   }
   for (const numero of nfs ?? []) {
@@ -325,18 +326,35 @@ export function listarAnomalias(filtros = {}, db = banco()) {
 
 const NUMERO_DE_CE = /^(\d{1,6})\s*\/\s*(\d{2})$/;
 
-/** Próximo número de CE do ano ("1110/26"): o maior já usado nas anomalias, mais um; ano novo começa em 1. */
-export function proximaNumeroCe(db = banco(), hoje = new Date()) {
-  const ano = String(hoje.getFullYear() % 100).padStart(2, '0');
-  let maior = 0;
+const SALTO_MAXIMO_DE_CE = 50;
+
+/** Maior número de CE usado no ano (anomalias e CEs lidas dos e-mails); 0 se não há nenhum. */
+function maiorNumeroDeCe(db, ano) {
   const numeros = db
     .prepare("SELECT ce FROM anomalias WHERE ce <> '' UNION SELECT ce FROM anomalias_ces_vistas")
     .all();
+  let maior = 0;
   for (const { ce } of numeros) {
     const achado = NUMERO_DE_CE.exec(String(ce).trim());
     if (achado && achado[2] === ano) maior = Math.max(maior, Number(achado[1]));
   }
-  return `${maior + 1}/${ano}`;
+  return maior;
+}
+
+const anoDe = (hoje) => String(hoje.getFullYear() % 100).padStart(2, '0');
+
+/** O número está no formato N/AA do ano e não pula mais que SALTO_MAXIMO_DE_CE acima do maior já usado? */
+function cePlausivel(ce, db, hoje = new Date()) {
+  const achado = NUMERO_DE_CE.exec(String(ce).trim());
+  if (!achado || achado[2] !== anoDe(hoje)) return false;
+  const maior = maiorNumeroDeCe(db, achado[2]);
+  return maior === 0 || Number(achado[1]) <= maior + SALTO_MAXIMO_DE_CE;
+}
+
+/** Próximo número de CE do ano ("1110/26"): o maior já usado, mais um; ano novo começa em 1. */
+export function proximaNumeroCe(db = banco(), hoje = new Date()) {
+  const ano = anoDe(hoje);
+  return `${maiorNumeroDeCe(db, ano) + 1}/${ano}`;
 }
 
 /** CEs lidas dos e-mails, da mais recente para a mais antiga, com a anomalia a que cada uma pertence (nenhuma = NF não achada). */
