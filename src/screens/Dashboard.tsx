@@ -36,6 +36,7 @@ import {
 import { contarSemInstrucao, faltaInstrucao } from '../semInstrucao';
 import { faltaPedirDados } from '../cargas/dadosFaturamento';
 import '../cargas.css';
+import { AvisoFaturamento } from './AvisoFaturamento';
 import { SemInstrucao } from './SemInstrucao';
 import { mesDe, mesesComPedidos, rotuloMes } from '../filtros';
 import { FiltroMes } from './FiltroMes';
@@ -1071,6 +1072,7 @@ function OrderCard({
         conferir={order.instrucaoTransporte?.conferir ?? null}
       />
       <SemInstrucao order={order} />
+      <AvisoFaturamento numero={String(order.number)} tipo={order.type} />
       {billing && (
         <p className="billing-line">
           <span className="field-label">Faturamento</span>

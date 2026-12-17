@@ -99,6 +99,17 @@ test('falha na conferência não deixa o relatório guardado como se já tivesse
   assert.equal((db.prepare('SELECT COUNT(*) c FROM conferencia_relatorios').get() as { c: number }).c, 0);
 });
 
+test('divergência com pedido HAJAN aparece por número do pedido; sem pedido não', () => {
+  const db = banco(clone);
+  m.receberRelatorio(db, planilha([{ pedido: '999' }, { pedido: '111', filial: '100', placa: 'ZZZ9Z99' }]), '2026-12-16T10:00:00Z');
+  const mapa = m.divergenciasPorPedido(db);
+  assert.deepEqual(Object.keys(mapa), ['3878']);
+  assert.equal(mapa['3878'][0].tipo, 'placa_diferente');
+  assert.deepEqual(mapa['3878'][0].categorias, ['CXS']);
+  m.dispensar(db, mapa['3878'][0].id);
+  assert.deepEqual(m.divergenciasPorPedido(db), {});
+});
+
 test('conferir de novo pega o pedido que o sistema ganhou depois', () => {
   const db = banco([]);
   m.receberRelatorio(db, planilha([{ pedido: '111', filial: '100' }]), '2026-12-16T10:00:00Z');
