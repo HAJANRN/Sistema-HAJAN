@@ -67,9 +67,9 @@ export function avisoDoEmail(mensagem, classe, achadas = []) {
  * Função que o leitor do Gmail chama a cada mensagem nova.
  * `listarAnomalias()` devolve as anomalias abertas do sistema para ligar o e-mail a elas.
  */
-export function criarAoReceber({ propriaConta, listarAnomalias }) {
+export function criarAoReceber({ propriaConta, equipe = [], listarAnomalias }) {
   return (mensagem) => {
-    const classe = classificarEmail(mensagem, propriaConta);
+    const classe = classificarEmail(mensagem, propriaConta, equipe);
     if (!classe) return null;
     const achadas = listarAnomalias().filter(
       (a) => (classe.ce && a.ce && a.ce.replace(/\s/g, '') === classe.ce) || classe.nfs.includes(String(a.nf)),

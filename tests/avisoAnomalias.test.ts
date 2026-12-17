@@ -6,15 +6,25 @@ import { avisoDaAnomalia, criarAoReceber } from '../server/avisoAnomalias.js';
 const CONTA = 'hajan.rn.equipe@gmail.com';
 const msg = (assunto: string, de: string, chave = 'm1') => ({ chave, de, assunto, recebidaEm: new Date() });
 
+const EQUIPE = ['hajan.rn.logistica1@gmail.com'];
+
 test('CE enviada pela equipe é "ce_criada" e traz a NF do assunto', () => {
-  const c = classificarEmail(msg('CE n° 1109/26 - Irregularidade NF JBS 310072 (Pedido CXS 3838 CGR)', 'Allana <hajan.rn.logistica1@gmail.com>'), CONTA);
+  const c = classificarEmail(msg('CE n° 1109/26 - Irregularidade NF JBS 310072 (Pedido CXS 3838 CGR)', 'Allana <hajan.rn.logistica1@gmail.com>'), CONTA, EQUIPE);
   assert.deepEqual({ tipo: c?.tipo, ce: c?.ce, nfs: c?.nfs }, { tipo: 'ce_criada', ce: '1109/26', nfs: ['310072'] });
 });
 
 test('resposta da JBS à CE é "ce_resposta"; nossa própria resposta não conta', () => {
   const assunto = 'RES: CE n° 1109/26 - Irregularidade NF JBS 310072 (Pedido CXS 3838 CGR)';
   assert.equal(classificarEmail(msg(assunto, 'Cairo <cairo.santos@friboi.com.br>'), CONTA)?.tipo, 'ce_resposta');
-  assert.equal(classificarEmail(msg(assunto, 'Allana <hajan.rn.logistica1@gmail.com>'), CONTA), null);
+  assert.equal(classificarEmail(msg(assunto, 'Allana <hajan.rn.logistica1@gmail.com>'), CONTA, EQUIPE), null);
+});
+
+test('assunto de CE copiado por remetente de fora não vira aviso', () => {
+  const ce = 'CE n° 1109/26 - Irregularidade NF JBS 310072';
+  assert.equal(classificarEmail(msg(ce, 'golpe@example.com'), CONTA, EQUIPE), null);
+  assert.equal(classificarEmail(msg(`RES: ${ce}`, 'golpe@example.com'), CONTA, EQUIPE), null);
+  assert.equal(classificarEmail(msg(ce, 'hajan.rn.outra@gmail.com'), CONTA, EQUIPE), null);
+  assert.equal(classificarEmail(msg(ce, 'Fulano <fulano@minhaempresa.com.br>'), CONTA, ['@minhaempresa.com.br'])?.tipo, 'ce_criada');
 });
 
 test('aviso de anomalia da JBS é reconhecido e junta as duas NFs', () => {
@@ -41,7 +51,7 @@ test('e-mail comum, ou de quebra de peso que não é da JBS, é ignorado', () =>
 });
 
 test('o aviso da JBS repete a mesma chave nas respostas da conversa; a resposta da CE não', () => {
-  const ao = criarAoReceber({ propriaConta: CONTA, listarAnomalias: () => [] });
+  const ao = criarAoReceber({ propriaConta: CONTA, equipe: EQUIPE, listarAnomalias: () => [] });
   const a = ao(msg('QUEBRA DE PESO - MARABA 31294/321295', 'paulo@friboi.com.br', 'x1'));
   const b = ao(msg('RES: QUEBRA DE PESO - MARABA 31294/321295', 'paulo@friboi.com.br', 'x2'));
   assert.equal(a?.chave, b?.chave);

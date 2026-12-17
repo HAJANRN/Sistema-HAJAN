@@ -18,6 +18,7 @@ import {
   GMAIL_USUARIO,
   GMAIL_SENHA_APP,
   GMAIL_INTERVALO_MS,
+  GMAIL_EQUIPE,
   GMAIL_REMETENTES,
 } from './config.js';
 import { problemaDaSenha } from './politicaSenha.js';
@@ -922,7 +923,7 @@ function iniciarLeitorGmail() {
     notificar: notificadorDoBanco(bancoNotificacoes()),
     intervaloMs: GMAIL_INTERVALO_MS,
     remetentes: GMAIL_REMETENTES,
-    aoReceber: criarAoReceber({ propriaConta: GMAIL_USUARIO, listarAnomalias: () => listarAnomalias({}) }),
+    aoReceber: criarAoReceber({ propriaConta: GMAIL_USUARIO, equipe: GMAIL_EQUIPE, listarAnomalias: () => listarAnomalias({}) }),
   });
   definirLeitor(leitor);
   leitor.iniciar();
