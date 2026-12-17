@@ -42,6 +42,8 @@ export function instrucoesComTransporte(pedidos) {
         chave,
         instFilial: carga.inst_filial,
         pedidosJbs: unicos([...(atual?.pedidosJbs ?? []), ...parte.pedidosJbs]),
+        embarque: carga.dt_embarque || atual?.embarque || '',
+        entrega: carga.dt_entrega || atual?.entrega || '',
         ...juntarCampos(atual ? [atual, parte] : [parte]),
       });
     }
@@ -200,7 +202,7 @@ const temTabela = (db, nome) => Boolean(db.prepare("SELECT 1 FROM sqlite_master 
 /** PDFs já lidos, por função de leitura: o mesmo arquivo não é aberto de novo a cada rodada. */
 const lidos = new WeakMap();
 
-function instrucoesGuardadas(db, ler) {
+export function instrucoesGuardadas(db, ler = extrairPedidos) {
   if (!temTabela(db, 'emissor_instrucoes_pdf')) return [];
   if (!lidos.has(ler)) lidos.set(ler, new Map());
   const cache = lidos.get(ler);

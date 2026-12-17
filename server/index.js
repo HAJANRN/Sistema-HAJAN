@@ -74,6 +74,8 @@ import { armazemDeSessoes, bancoUsuarios, contaAtiva, router as usuariosRouter }
 import { criarArmazemNoBanco } from './tentativasLogin.js';
 import { bancoNotificacoes, garantirAvisoTrocaSenha, router as notificacoesRouter } from './notificacoesRoutes.js';
 import { criarNotificacaoUmaVez } from './notificacoes.js';
+import { atualizarPedidosPelasInstrucoes } from './pedidoAtualizadoPelaJbs.js';
+import { agentesReais } from './pedidosRegerar.js';
 import { bancoProrrogacoes, definirLeitor, router as prorrogacoesRouter } from './prorrogacoesRoutes.js';
 import { criarAoReceber } from './avisoAnomalias.js';
 import { listarAnomalias, registrarAnomaliaDeEmail, registrarOkDaJbs } from './anomalias.js';
@@ -102,7 +104,7 @@ import { iniciarNotasDrive } from './driveNotas.js';
 import { iniciarInstrucoesDrive } from './driveInstrucoes.js';
 import { gravar as bancoDoEmissor } from './emissorBanco.js';
 import { pedidosEmitidos } from './emissorJbs.js';
-import { atualizarTransporte } from './transporteInstrucao.js';
+import { atualizarTransporte, instrucoesGuardadas } from './transporteInstrucao.js';
 import { getScanState, scanAll, startWatch } from './importer.js';
 import { getBillingState, startBillingWatch, syncBilling } from './billing.js';
 import {
@@ -963,21 +965,26 @@ const server = app.listen(PORT, HOST, () => {
   iniciarInstrucoesDrive({
     // pedidos de caixaria puxam o transporte das instruções recebidas
     aoSincronizar: async () => {
-      const aoTrocar = ({ numero, categoria, descricao }) => {
-        // só dispara quando a linha realmente mudou; a hora na chave deixa avisar A→B, B→A, A→B
-        const chave = `transporte-mudou-${categoria}-${numero}-${Date.now()}`;
-        try {
-          criarNotificacaoUmaVez(bancoNotificacoes(), chave, {
-            titulo: `Pedido ${categoria} nº ${numero}: o carro mudou`,
-            mensagem: `${descricao}. Atualize o pedido.`,
-            equipes: ['administracao', 'ti', 'logistica'],
-            rota: 'pedidos-emitidos',
-          });
-        } catch (erro) {
-          console.error('aviso de troca de carro:', erro.message);
-        }
-      };
-      if (atualizarTransporte(bancoDoEmissor(), await pedidosEmitidos(), undefined, aoTrocar)) marcarAlterado();
+      if (atualizarTransporte(bancoDoEmissor(), await pedidosEmitidos())) marcarAlterado();
+      // pedido em andamento acompanha o carro e a data de embarque da instrução nova
+      try {
+        const feitos = await atualizarPedidosPelasInstrucoes(
+          gravarEmissor(),
+          instrucoesGuardadas(gravarEmissor()),
+          agentesReais(gravarEmissor()),
+          ({ numero, categoria, descricao }) => {
+            criarNotificacaoUmaVez(bancoNotificacoes(), `pedido-acompanhou-jbs-${categoria}-${numero}-${Date.now()}`, {
+              titulo: `Pedido ${categoria} nº ${numero} atualizado pela JBS`,
+              mensagem: `${descricao}. O pedido, a carga e o PDF já foram atualizados.`,
+              equipes: ['administracao', 'ti', 'logistica'],
+              rota: 'pedidos-emitidos',
+            });
+          },
+        );
+        if (feitos.length) marcarAlterado();
+      } catch (erro) {
+        console.error('pedidos não acompanharam a instrução da JBS:', erro.message);
+      }
       refreshAutoFields();
     },
   });
