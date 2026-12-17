@@ -846,6 +846,21 @@ async function completarMontado(montado) {
   return { encontrado: true, ...montado, numero, status, naLista };
 }
 
+/** Cliente que a carteira passou para outro carro sai do pedido antigo; a prévia da instrução (rota abaixo) só lê. */
+router.post('/jbs/instrucao/trocas', corpoPdf, async (req, res) => {
+  try {
+    const pedidos = extrairPedidos(pdfDoCorpo(req));
+    const { agentesReais } = await import('./pedidosRegerar.js');
+    const { avisoDeTroca, reconciliar } = await import('./trocasDeCarro.js');
+    const { observadosDaCarteira } = await import('./trocasObservadores.js');
+    const db = gravar();
+    const trocas = await reconciliar(db, observadosDaCarteira(pedidos), agentesReais(db), { soltarSemDestino: true });
+    res.json({ avisos: trocas.map((troca) => `${avisoDeTroca(troca).titulo}: ${avisoDeTroca(troca).mensagem}`) });
+  } catch (erro) {
+    responderErro(res, erro, 'não consegui conferir as trocas de carro');
+  }
+});
+
 router.post('/jbs/instrucao', corpoPdf, async (req, res) => {
   try {
     const pdf = pdfDoCorpo(req);
@@ -858,17 +873,6 @@ router.post('/jbs/instrucao', corpoPdf, async (req, res) => {
     }
     const automatico = cadastrarProdutosAusentes(pedidos);
     const avisos = avisosCadastroAutomatico(automatico);
-    // cliente que a carteira passou para outro carro sai do pedido antigo antes de o lote montar o novo
-    try {
-      const { agentesReais } = await import('./pedidosRegerar.js');
-      const { avisoDeTroca, reconciliar } = await import('./trocasDeCarro.js');
-      const { observadosDaCarteira } = await import('./trocasObservadores.js');
-      const db = gravar();
-      const trocas = await reconciliar(db, observadosDaCarteira(pedidos), agentesReais(db), { soltarSemDestino: true });
-      for (const troca of trocas) avisos.push(`${avisoDeTroca(troca).titulo}: ${avisoDeTroca(troca).mensagem}`);
-    } catch (causa) {
-      console.error('troca de carro pela carteira não feita:', causa);
-    }
     const montadas = montarTodasInstrucoes(automatico.cadastro, pedidos);
     const completas = [];
     for (const montado of montadas) {

@@ -790,8 +790,12 @@ export const api = {
       body: JSON.stringify(corpo),
     }),
   emissorJbsRelatorio: (arquivo: File) => requestPdf<RelatorioJbs>('/api/emissor/jbs/relatorio', arquivo),
-  emissorJbsInstrucao: (arquivo: File) =>
-    requestPdf<{ encontrado: boolean; montadas: InstrucaoMontadaJbs[]; avisos: string[] }>('/api/emissor/jbs/instrucao', arquivo),
+  emissorJbsInstrucao: async (arquivo: File) => {
+    // primeiro move o cliente que mudou de carro; se falhar, a prévia segue (a próxima leitura tenta de novo)
+    const trocas = await requestPdf<{ avisos: string[] }>('/api/emissor/jbs/instrucao/trocas', arquivo).catch(() => ({ avisos: [] as string[] }));
+    const previa = await requestPdf<{ encontrado: boolean; montadas: InstrucaoMontadaJbs[]; avisos: string[] }>('/api/emissor/jbs/instrucao', arquivo);
+    return { ...previa, avisos: [...trocas.avisos, ...previa.avisos] };
+  },
   emissorJbsInstrucoes: () => request<ListaInstrucoesJbs>('/api/emissor/jbs/instrucoes'),
   emissorJbsSolicitacaoPdf: async (data: string, grupos: InstrucaoRelatorioJbs[]): Promise<void> => {
     const resposta = await fetch('/api/emissor/jbs/solicitacao', {
