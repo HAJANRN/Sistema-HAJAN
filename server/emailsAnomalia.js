@@ -9,6 +9,11 @@ const AVISO_DA_JBS = /anomalia|quebra de peso|falta de (?:peso|caixa|pe[cç]a)|s
 const DOMINIOS_DA_JBS = ['friboi.com.br', 'jbs.com.br'];
 const NOTA = /(?<![\w-])\d{5,7}(?![\w-])/g;
 
+const tipoDaAnomalia = (assunto) => {
+  const { tipo, assumido } = tipoDoAssunto(assunto);
+  return { tipoAnomalia: tipo, tipoAssumido: assumido };
+};
+
 const enderecoDe = (de) => (/<([^>]+)>/.exec(String(de))?.[1] ?? String(de)).trim().toLowerCase();
 const ehDaJbs = (endereco) => DOMINIOS_DA_JBS.some((d) => endereco.endsWith(`@${d}`));
 /** A própria caixa ou uma conta da equipe (endereço inteiro ou "@dominio"); nunca por prefixo do nome. */
@@ -17,6 +22,21 @@ const ehNosso = (endereco, propriaConta, equipe) =>
     const alvo = String(item ?? '').trim().toLowerCase();
     return Boolean(alvo) && (endereco === alvo || (alvo.startsWith('@') && endereco.endsWith(alvo)));
   });
+
+const TIPOS_DO_ASSUNTO = [
+  [/quebra de peso|falta de peso/i, 'quebra_peso'],
+  [/falta de (?:caixa|pe[cç]a)|troca/i, 'troca_falta_peca'],
+  [/sobra de peso/i, 'sobra_peso'],
+  [/sobra de pe[cç]a/i, 'sobra_peca'],
+  [/qualidade|avaria/i, 'qualidade'],
+  [/validade|vencid/i, 'validade'],
+];
+
+/** Tipo da anomalia pelo assunto; sem palavra-chave assume quebra de peso (e avisa que foi suposição). */
+export function tipoDoAssunto(assunto) {
+  const achado = TIPOS_DO_ASSUNTO.find(([regra]) => regra.test(String(assunto ?? '')));
+  return achado ? { tipo: achado[1], assumido: false } : { tipo: 'quebra_peso', assumido: true };
+}
 
 /**
  * Cada tipo exige o remetente esperado; o leitor só vê o cabeçalho "De" (sem DKIM/DMARC), então isto reduz
@@ -33,9 +53,10 @@ export function classificarEmail(mensagem, propriaConta = '', equipe = []) {
   if (ce) {
     const numero = `${Number(ce[1])}/${ce[2]}`;
     // quem pode ter mandado: CE só da equipe, resposta só da JBS (o resto é assunto copiado por alguém de fora)
-    if (!resposta) return ehNosso(endereco, propriaConta, equipe) ? { tipo: 'ce_criada', ce: numero, nfs, assuntoBase } : null;
-    return ehDaJbs(endereco) ? { tipo: 'ce_resposta', ce: numero, nfs, assuntoBase } : null;
+    const base = { ce: numero, nfs, assuntoBase, ...tipoDaAnomalia(assuntoBase) };
+    if (!resposta) return ehNosso(endereco, propriaConta, equipe) ? { tipo: 'ce_criada', ...base } : null;
+    return ehDaJbs(endereco) ? { tipo: 'ce_resposta', ...base } : null;
   }
-  if (ehDaJbs(endereco) && AVISO_DA_JBS.test(assuntoBase)) return { tipo: 'aviso_jbs', ce: null, nfs, assuntoBase };
+  if (ehDaJbs(endereco) && AVISO_DA_JBS.test(assuntoBase)) return { tipo: 'aviso_jbs', ce: null, nfs, assuntoBase, ...tipoDaAnomalia(assuntoBase) };
   return null;
 }

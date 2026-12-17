@@ -104,5 +104,35 @@ test('o leitor do Gmail avisa as anomalias mesmo sem nenhuma prorrogação abert
   assert.equal(avisos.length, 1);
   assert.equal(avisos[0].rota, 'anomalias');
   assert.equal(buscas.length, 1);
-  assert.ok(agora.getTime() - buscas[0].getTime() <= 5 * 86_400_000);
+  assert.ok(agora.getTime() - buscas[0].getTime() <= 8 * 86_400_000);
+});
+
+test('e-mail da JBS cadastra a anomalia e o aviso diz que foi cadastrada', () => {
+  const registradas: unknown[] = [];
+  const ao = criarAoReceber({
+    propriaConta: CONTA,
+    listarAnomalias: () => [{ nf: '321295', cliente: 'AGIL' }],
+    registrar: (dados: unknown) => {
+      registradas.push(dados);
+      return [{ criada: true, anomalia: { nf: '321295', cliente: 'AGIL' } }];
+    },
+  });
+  const aviso = ao(msg('RES: QUEBRA DE PESO - MARABA 31294/321295', 'paulo@friboi.com.br'));
+  assert.equal(registradas.length, 1);
+  assert.match(aviso?.mensagem ?? '', /Cadastrada em Anomalias: NF 321295/);
+});
+
+test('falha ao cadastrar não derruba o aviso; resposta da CE não cadastra', () => {
+  let chamadas = 0;
+  const ao = criarAoReceber({
+    propriaConta: CONTA,
+    listarAnomalias: () => [],
+    registrar: () => {
+      chamadas += 1;
+      throw new Error('banco travado');
+    },
+  });
+  assert.ok(ao(msg('QUEBRA DE PESO 321295', 'paulo@friboi.com.br')));
+  assert.ok(ao(msg('RES: CE n° 1109/26 NF 310072', 'cairo@friboi.com.br', 'z')));
+  assert.equal(chamadas, 1);
 });

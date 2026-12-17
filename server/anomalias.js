@@ -212,6 +212,48 @@ export function criarAnomalia(entrada, db = banco()) {
   return obterAnomalia(Number(lastInsertRowid), db);
 }
 
+function notaPeloNumero(numero, db) {
+  const n = String(numero).replace(/\D/g, '');
+  if (!n) return null;
+  return (
+    db
+      .prepare("SELECT * FROM notas_drive WHERE numero IN (?, ?) AND COALESCE(situacao, '') <> 'cancelada' ORDER BY emissao DESC LIMIT 1")
+      .get(n, String(Number(n))) ?? null
+  );
+}
+
+/**
+ * Cadastra (ou completa) a anomalia de um e-mail lido no Gmail. Só vale para NF que está nas notas do
+ * Drive; NF desconhecida não cadastra nada. Ler o mesmo e-mail de novo não duplica: a anomalia da NF
+ * já existente é reaproveitada, e uma CE leva a etapa "aviso" para "CE enviada".
+ * @returns {Array<{ anomalia: object, criada: boolean }>} uma entrada por NF achada
+ */
+export function registrarAnomaliaDeEmail({ nfs, tipo, assumido = false, ce = null, assunto = '' }, db = banco()) {
+  const resultado = [];
+  for (const numero of nfs ?? []) {
+    const nota = notaPeloNumero(numero, db);
+    if (!nota) continue;
+    const abertas = db
+      .prepare("SELECT id, tipo, ce, etapa FROM anomalias WHERE nf = ? AND etapa <> 'cancelada' ORDER BY id DESC")
+      .all(texto(nota.numero));
+    const existente = abertas.find((x) => assumido || x.tipo === tipo);
+    if (existente) {
+      let anomalia = obterAnomalia(existente.id, db);
+      if (ce && !anomalia.ce) anomalia = atualizarAnomalia(existente.id, { ce }, db);
+      if (ce && anomalia.etapa === 'aviso') anomalia = avancarEtapa(existente.id, db);
+      resultado.push({ anomalia, criada: false });
+      continue;
+    }
+    const observacoes = [`Cadastrada do e-mail: ${texto(assunto, 300)}`, assumido ? 'Tipo assumido (quebra de peso): confira.' : '']
+      .filter(Boolean)
+      .join('\n');
+    let anomalia = criarAnomalia({ tipo, chave_nf: nota.chave, ce: ce ?? '', observacoes }, db);
+    if (ce) anomalia = avancarEtapa(anomalia.id, db);
+    resultado.push({ anomalia, criada: true });
+  }
+  return resultado;
+}
+
 export function atualizarAnomalia(id, campos, db = banco()) {
   obterAnomalia(id, db);
   const novos = {};

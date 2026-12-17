@@ -9,7 +9,7 @@ import { criarNotificacaoUmaVez } from './notificacoes.js';
 const MS_POR_DIA = 24 * 60 * 60 * 1000;
 const NOMES_DO_TIPO = { CHQ: 'charque', SPG: 'SPG', CXS: 'caixaria' };
 const JANELA_MAXIMA_DIAS = 30;
-const JANELA_ANOMALIAS_DIAS = 3;
+const JANELA_ANOMALIAS_DIAS = 7;
 const LIMITE_DA_RODADA_MS = 120_000;
 const EQUIPES_DO_AVISO = ['logistica', 'vendas'];
 
