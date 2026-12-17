@@ -19,7 +19,7 @@ const planilha = (linhas: Linha[]) => {
 
 function banco(clones: { numero: string; categoria: string; entregas: Record<string, string>[] }[] = []) {
   const db = new DatabaseSync(':memory:');
-  db.exec('CREATE TABLE orders (number INTEGER, type TEXT, plates TEXT, branch_instruction TEXT)');
+  db.exec('CREATE TABLE orders (id INTEGER PRIMARY KEY AUTOINCREMENT, number INTEGER, type TEXT, plates TEXT, branch_instruction TEXT)');
   db.exec('CREATE TABLE emissor_pedidos_clonagem (numero TEXT, categoria TEXT, criado_em TEXT, payload TEXT, PRIMARY KEY (numero, categoria))');
   for (const c of clones) db.prepare('INSERT INTO emissor_pedidos_clonagem VALUES (?, ?, ?, ?)').run(c.numero, c.categoria, 'x', JSON.stringify({ entregas: c.entregas }));
   return m.prepararConferencia(db);
@@ -119,7 +119,7 @@ test('divergência com pedido HAJAN aparece por número do pedido; sem pedido n�
 
 test('carga importada em Cargas: não é "sem pedido" e a placa diferente aparece nela', () => {
   const db = banco([]);
-  db.prepare('INSERT INTO orders VALUES (?, ?, ?, ?)').run(2651, 'PCS', 'OXW2250', '202.284');
+  db.prepare('INSERT INTO orders (number, type, plates, branch_instruction) VALUES (?, ?, ?, ?)').run(2651, 'PCS', 'OXW2250', '202.284');
   m.receberRelatorio(db, planilha([{ pedido: '777', filial: '202284', placa: 'OXW2250' }]), '2026-12-16T10:00:00Z');
   assert.deepEqual(tipos(db), []);
   m.receberRelatorio(db, planilha([{ pedido: '777', filial: '202284', placa: 'ZZZ9Z99' }]), '2026-12-17T10:00:00Z');
@@ -131,9 +131,41 @@ test('carga importada em Cargas: não é "sem pedido" e a placa diferente aparec
 
 test('Inst. Filial do faturamento já anotada na carga não vira "diferente" do pedido gerado', () => {
   const db = banco(clone);
-  db.prepare('INSERT INTO orders VALUES (?, ?, ?, ?)').run(3878, 'CXS', '', '777');
+  db.prepare('INSERT INTO orders (number, type, plates, branch_instruction) VALUES (?, ?, ?, ?)').run(3878, 'CXS', '', '777');
   m.receberRelatorio(db, planilha([{ pedido: '111', filial: '777' }]), '2026-12-16T10:00:00Z');
   assert.deepEqual(tipos(db), []);
+});
+
+test('usar a placa do faturamento: atualiza carga e pedido gerado, fecha o aviso e respeita falhas', async () => {
+  const db = banco(clone);
+  db.prepare('INSERT INTO orders (number, type, plates, branch_instruction) VALUES (?, ?, ?, ?)').run(2651, 'PCS', 'OXW2250', '202.284');
+  const ordemId = (db.prepare('SELECT id FROM orders').get() as { id: number }).id;
+  m.receberRelatorio(db, planilha([{ pedido: '111', filial: '100', placa: 'ZZZ9Z99' }, { pedido: '777', filial: '202284', placa: 'YYY8Y88' }]), '2026-12-16T10:00:00Z');
+  const abertas = db.prepare("SELECT id, pedido FROM conferencia_faturamento WHERE tipo = 'placa_diferente'").all() as { id: number; pedido: string }[];
+  assert.equal(abertas.length, 2);
+  const chamadas: unknown[] = [];
+  const agir = {
+    atualizarCarga: (id: number, placas: string) => (chamadas.push(['carga', id, placas]), true),
+    atualizarPedido: async (numero: string, montado: unknown) => void chamadas.push(['pedido', numero, montado]),
+  };
+  assert.ok(m.painelConferencia(db).divergencias.every((d: { usaPlaca: boolean }) => d.usaPlaca));
+  for (const d of abertas) await m.usarPlacaDoFaturamento(db, d.id, agir);
+  assert.deepEqual(chamadas.find((c) => (c as string[])[0] === 'carga'), ['carga', ordemId, 'YYY-8Y88']);
+  assert.deepEqual(chamadas.find((c) => (c as string[])[0] === 'pedido'), ['pedido', '3878', { instFilial: '', entregas: [{ pedido_jbs: '111', placa: 'ZZZ-9Z99' }] }]);
+  assert.deepEqual(tipos(db), []);
+  await assert.rejects(m.usarPlacaDoFaturamento(db, abertas[0].id, agir), /não encontrada/);
+});
+
+test('usar a placa: falha deixa o aviso aberto e muitas placas não oferecem o botão', async () => {
+  const db = banco(clone);
+  m.receberRelatorio(db, planilha([{ pedido: '111', filial: '100', placa: 'ZZZ9Z99' }]), '2026-12-16T10:00:00Z');
+  const id = (db.prepare('SELECT id FROM conferencia_faturamento').get() as { id: number }).id;
+  const r = await m.usarPlacaDoFaturamento(db, id, { atualizarCarga: () => true, atualizarPedido: async () => { throw new Error('pedido encerrado'); } });
+  assert.match(r.falhas[0], /pedido encerrado/);
+  assert.deepEqual(tipos(db), ['placa_diferente']);
+  const db2 = banco(clone);
+  m.receberRelatorio(db2, planilha([{ pedido: '111', filial: '100', placa: 'AAA1A11' }, { pedido: '111', filial: '100', placa: 'BBB2B22' }, { pedido: '111', filial: '100', placa: 'CCC3C33' }]), '2026-12-16T10:00:00Z');
+  assert.ok(m.painelConferencia(db2).divergencias.every((d: { usaPlaca: boolean }) => !d.usaPlaca));
 });
 
 test('conferir de novo pega o pedido que o sistema ganhou depois', () => {

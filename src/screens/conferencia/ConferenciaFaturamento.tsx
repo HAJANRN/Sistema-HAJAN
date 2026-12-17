@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { CheckCircle2, Download, RefreshCw, Upload } from 'lucide-react';
+import { CheckCircle2, Download, RefreshCw, Truck, Upload } from 'lucide-react';
 import { request, requestPlanilha } from '../../api';
 
 const BASE = '/api/anomalias/conferencia-faturamento';
@@ -10,12 +10,14 @@ interface Divergencia {
   rotulo: string;
   pedido: string;
   detalhe: string;
+  usaPlaca?: boolean;
 }
 interface Painel {
   relatorio: { nome: string; emailEm: string; pedidos: number } | null;
   divergencias: Divergencia[];
 }
 type Envio = Painel & { ignorada?: boolean; novas?: number };
+type ResultadoPlaca = Painel & { feitos: string[]; falhas: string[] };
 
 const dataHora = (iso: string) => new Date(iso).toLocaleString('pt-BR', { timeZone: 'America/Fortaleza', dateStyle: 'short', timeStyle: 'short' });
 
@@ -41,6 +43,18 @@ export function ConferenciaFaturamento() {
   useEffect(() => {
     void executar(() => request<Painel>(BASE));
   }, [executar]);
+
+  const usarPlaca = async (id: number) => {
+    await executar(async () => {
+      const resposta = await request<ResultadoPlaca>(`${BASE}/${id}/usar-placa`, { method: 'POST' });
+      setEnvio(
+        resposta.falhas.length
+          ? `Não consegui atualizar tudo: ${resposta.falhas.join('; ')}`
+          : `Placa atualizada em ${resposta.feitos.join(', ')}.`,
+      );
+      return resposta;
+    });
+  };
 
   const enviar = async (arquivo: File) => {
     setEnvio('Enviando…');
@@ -114,9 +128,16 @@ export function ConferenciaFaturamento() {
                   <strong>Pedido JBS {d.pedido}</strong>
                   <span>{d.detalhe}</span>
                 </div>
-                <button type="button" className="btn small ghost" disabled={ocupado} onClick={() => void executar(() => request<Painel>(`${BASE}/${d.id}/resolver`, { method: 'POST' }))}>
-                  <CheckCircle2 size={14} aria-hidden="true" /> Resolvido
-                </button>
+                <div className="conf-fat-botoes">
+                  {d.usaPlaca && (
+                    <button type="button" className="btn small" disabled={ocupado} onClick={() => void usarPlaca(d.id)}>
+                      <Truck size={14} aria-hidden="true" /> Usar a placa do faturamento
+                    </button>
+                  )}
+                  <button type="button" className="btn small ghost" disabled={ocupado} onClick={() => void executar(() => request<Painel>(`${BASE}/${d.id}/resolver`, { method: 'POST' }))}>
+                    <CheckCircle2 size={14} aria-hidden="true" /> Resolvido
+                  </button>
+                </div>
               </li>
             ))}
           </ul>

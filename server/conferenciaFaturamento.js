@@ -70,11 +70,11 @@ export function cargasDoSistema(db) {
   const mapa = new Map();
   const existe = db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'orders'").get();
   if (!existe) return mapa;
-  for (const o of db.prepare("SELECT number, type, plates, branch_instruction FROM orders WHERE COALESCE(branch_instruction, '') <> ''").all()) {
+  for (const o of db.prepare("SELECT id, number, type, plates, branch_instruction FROM orders WHERE COALESCE(branch_instruction, '') <> ''").all()) {
     const filial = soDigitos(o.branch_instruction);
     if (!filial) continue;
     const atual = mapa.get(filial) ?? [];
-    atual.push({ numero: String(o.number), categoria: String(o.type ?? ''), placas: placasDoTexto(o.plates) });
+    atual.push({ ordemId: Number(o.id), numero: String(o.number), categoria: String(o.type ?? ''), placas: placasDoTexto(o.plates) });
     mapa.set(filial, atual);
   }
   return mapa;
@@ -119,7 +119,9 @@ export function conferir(pedidos, sistema) {
   const achados = [];
   const novo = (tipo, p, detalhe, entregas = []) => {
     // pedidos HAJAN (número + categoria) a que a divergência pertence, para aparecer na carga
-    const hajan = [...new Map(entregas.map((e) => [`${e.numero}|${e.categoria}`, { numero: e.numero, categoria: e.categoria }])).values()];
+    // `placas` e `pedidoJbs` deixam o botão "Usar a placa do faturamento" agir sem reler o relatório
+    const alvo = (e) => ({ numero: e.numero, categoria: e.categoria, ...(e.ordemId ? { ordemId: e.ordemId } : {}), pedidoJbs: p.pedido, placas: [...p.placas] });
+    const hajan = [...new Map(entregas.map((e) => [`${e.numero}|${e.categoria}|${e.ordemId ?? ''}`, alvo(e)])).values()];
     achados.push({ chave: `${tipo}|${p.pedido}`, tipo, pedido: p.pedido, detalhe, hajan });
   };
   const cargas = sistema.cargas ?? new Map();
@@ -279,11 +281,11 @@ export function conferirDeNovo(db, agora = new Date()) {
 }
 
 export function painelConferencia(db) {
-  const abertas = db.prepare('SELECT id, tipo, pedido, detalhe, visto_em AS vistoEm FROM conferencia_faturamento WHERE resolvida_em IS NULL ORDER BY tipo, pedido').all();
+  const abertas = db.prepare('SELECT id, tipo, pedido, detalhe, visto_em AS vistoEm, hajan FROM conferencia_faturamento WHERE resolvida_em IS NULL ORDER BY tipo, pedido').all();
   const ultimo = ultimoRelatorio(db);
   return {
     relatorio: ultimo ? { id: ultimo.id, nome: ultimo.nome, emailEm: ultimo.email_em, pedidos: ultimo.pedidos } : null,
-    divergencias: abertas.map((a) => ({ ...a, rotulo: rotuloDoTipo(a.tipo) })),
+    divergencias: abertas.map(({ hajan, ...a }) => ({ ...a, rotulo: rotuloDoTipo(a.tipo), usaPlaca: podeUsarPlaca(a.tipo, hajan) })),
   };
 }
 
@@ -301,10 +303,56 @@ export function divergenciasPorPedido(db) {
     }
     for (const { numero, categoria } of destinos) {
       const lista = (porNumero[numero] ??= []);
-      lista.push({ id: d.id, tipo: d.tipo, rotulo: rotuloDoTipo(d.tipo), pedido: d.pedido, detalhe: d.detalhe, categorias: normalizarCategoria(categoria).split('-') });
+      lista.push({ id: d.id, tipo: d.tipo, rotulo: rotuloDoTipo(d.tipo), pedido: d.pedido, detalhe: d.detalhe, categorias: normalizarCategoria(categoria).split('-'), usaPlaca: podeUsarPlaca(d.tipo, d.hajan) });
     }
   }
   return porNumero;
+}
+
+const MAX_PLACAS_AUTOMATICAS = 2;
+const lerAlvos = (hajan) => {
+  try {
+    return JSON.parse(hajan);
+  } catch {
+    return [];
+  }
+};
+/** "Usar a placa do faturamento" só quando o relatório tem 1 ou 2 placas: com mais, o pedido é só parte da carga. */
+export function podeUsarPlaca(tipo, hajan) {
+  const alvos = lerAlvos(hajan);
+  return tipo === 'placa_diferente' && alvos.length > 0 && alvos.every((a) => a.placas?.length >= 1 && a.placas.length <= MAX_PLACAS_AUTOMATICAS);
+}
+
+const formatarPlaca = (placa) => (/^[A-Z]{3}\d/.test(placa) ? `${placa.slice(0, 3)}-${placa.slice(3)}` : placa);
+
+/**
+ * Leva a placa do faturamento para a carga (Cargas) e para o pedido gerado e fecha o aviso.
+ * `agir`: { atualizarCarga(ordemId, placas), atualizarPedido(numero, montado) }. Devolve o que foi feito e o que falhou.
+ */
+export async function usarPlacaDoFaturamento(db, id, agir, agora = new Date()) {
+  const d = db.prepare('SELECT id, tipo, hajan FROM conferencia_faturamento WHERE id = ? AND resolvida_em IS NULL').get(id);
+  if (!d) throw erro('divergência não encontrada', 404);
+  if (!podeUsarPlaca(d.tipo, d.hajan)) throw erro('esta divergência não tem uma placa única do faturamento para usar (rode "Conferir de novo")');
+  const feitos = [];
+  const falhas = [];
+  for (const alvo of lerAlvos(d.hajan)) {
+    const placas = alvo.placas.map(formatarPlaca);
+    const nome = `${alvo.numero} ${alvo.categoria}`;
+    try {
+      if (alvo.ordemId) {
+        if (!agir.atualizarCarga(alvo.ordemId, placas.join(' / '))) throw erro('carga não encontrada');
+      } else {
+        await agir.atualizarPedido(alvo.numero, { instFilial: '', entregas: [{ pedido_jbs: alvo.pedidoJbs, placa: placas.join(' ') }] });
+      }
+      feitos.push(nome);
+    } catch (causa) {
+      falhas.push(`${nome}: ${causa.message}`);
+    }
+  }
+  if (!falhas.length) {
+    db.prepare("UPDATE conferencia_faturamento SET resolvida_em = ?, motivo = 'placa' WHERE id = ?").run(agora.toISOString(), id);
+  }
+  return { feitos, falhas };
 }
 
 export function dispensar(db, id, agora = new Date()) {

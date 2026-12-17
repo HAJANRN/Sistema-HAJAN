@@ -10,6 +10,7 @@ export interface AvisoFaturamento {
   pedido: string;
   detalhe: string;
   categorias: string[];
+  usaPlaca: boolean;
 }
 
 type PorNumero = Record<string, AvisoFaturamento[]>;
@@ -51,6 +52,14 @@ export function useAvisosFaturamento(numero: string, tipo: string): AvisoFaturam
   const doNumero = cache?.[numero] ?? [];
   // pedido misto guarda "CXS-PCS": vale se o tipo do cartão é uma das categorias
   return doNumero.filter((a) => a.categorias.length === 0 || a.categorias.includes('') || a.categorias.includes(categoria(tipo)));
+}
+
+/** Leva a placa do faturamento para a carga e o pedido gerado; devolve o que não deu certo, se algo falhou. */
+export async function usarPlacaDoFaturamento(id: number): Promise<string[]> {
+  const resposta = await request<{ falhas: string[] }>(`${BASE}/${id}/usar-placa`, { method: 'POST' });
+  cache = null;
+  await carregar();
+  return resposta.falhas;
 }
 
 export async function dispensarAvisoFaturamento(id: number): Promise<void> {

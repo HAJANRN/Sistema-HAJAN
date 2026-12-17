@@ -71,6 +71,7 @@ import { router as anomaliasRouter } from './anomaliasRoutes.js';
 import { router as abatimentosRouter } from './abatimentosRoutes.js';
 import { criarRouterAbatimentosScript } from './abatimentosGmailRoutes.js';
 import { criarRouterConferencia } from './conferenciaFaturamentoRoutes.js';
+import { atualizarPedidoComMontado } from './atualizarPedidoJbs.js';
 import { router as usoDoDiscoRouter } from './usoDoDisco.js';
 import { armazemDeSessoes, bancoUsuarios, contaAtiva, router as usuariosRouter } from './usuariosRoutes.js';
 import { criarArmazemNoBanco } from './tentativasLogin.js';
@@ -472,7 +473,16 @@ app.use('/api/pedidos-mtz', pedidosMtzRouter);
 
 /** Anomalias de entrega: substitui o quadro do Trello (etapas, prazos e alerta de título). */
 app.use('/api/anomalias/abatimentos', abatimentosRouter);
-app.use('/api/anomalias/conferencia-faturamento', criarRouterConferencia());
+app.use(
+  '/api/anomalias/conferencia-faturamento',
+  criarRouterConferencia({
+    // a placa do faturamento vai para a carga em Cargas e para o pedido gerado, com o autor no histórico
+    agir: (req, res) => ({
+      atualizarCarga: (ordemId, placas) => updateOrderFields(ordemId, { plates: placas }, quemFez(req, res, papel(req))),
+      atualizarPedido: (numero, montado) => atualizarPedidoComMontado(gravarEmissor(), numero, montado, agentesReais(gravarEmissor())),
+    }),
+  }),
+);
 app.use('/api/anomalias', anomaliasRouter);
 
 /** Contas das equipes (só Administração e TI passam pelo gate). */
