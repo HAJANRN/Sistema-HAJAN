@@ -195,6 +195,24 @@ function cadastrarProdutosAusentes(pedidos, escolha = null) {
   return { cadastro: base, cadastrados, pendentes };
 }
 
+/** Pedido montado de uma instrução (Inst. Filial + nº) a partir do PDF, ou null se falta cadastro de produto. */
+export function montarDoPdf(pdf, escolha) {
+  const pedidos = extrairPedidos(pdf);
+  const automatico = cadastrarProdutosAusentes(pedidos, escolha);
+  if (automatico.pendentes.some((i) => i.instrucao === escolha.instrucao && i.instFilial === escolha.instFilial)) return null;
+  return montarPedidoInstrucao(automatico.cadastro, pedidos, escolha);
+}
+
+/** Todas as instruções de caixaria do PDF (carteira ou instrução), já montadas, para refazer os carros. */
+export function montadosDoPdf(pdf) {
+  const pedidos = extrairPedidos(pdf);
+  const automatico = cadastrarProdutosAusentes(pedidos);
+  return montarTodasInstrucoes(automatico.cadastro, pedidos)
+    .filter((m) => categoriaPermitidaCaixaria(m.categoria))
+    .filter((m) => !automatico.pendentes.some((i) => i.instrucao === m.instrucao && i.instFilial === m.instFilial))
+    .map((m) => ({ ...m, pedidosDaInstrucao: m.entregas.map((e) => e.pedido_jbs) }));
+}
+
 function avisosCadastroAutomatico(resultado, escolha = null) {
   const selecionados = (itens) =>
     itens.filter(
@@ -846,16 +864,14 @@ async function completarMontado(montado) {
   return { encontrado: true, ...montado, numero, status, naLista };
 }
 
-/** Cliente que a carteira passou para outro carro sai do pedido antigo; a prévia da instrução (rota abaixo) só lê. */
+/** O PDF enviado (carteira ou instrução) refaz os carros: entra e sai cliente conforme as instruções dele. A prévia (rota abaixo) só lê. */
 router.post('/jbs/instrucao/trocas', corpoPdf, async (req, res) => {
   try {
-    const pedidos = extrairPedidos(pdfDoCorpo(req));
     const { agentesReais } = await import('./pedidosRegerar.js');
-    const { avisoDeTroca, reconciliar } = await import('./trocasDeCarro.js');
-    const { observadosDaCarteira } = await import('./trocasObservadores.js');
+    const { avisoDeTroca, refazerCarros } = await import('./trocasDeCarro.js');
     const db = gravar();
-    const trocas = await reconciliar(db, observadosDaCarteira(pedidos), agentesReais(db), { soltarSemDestino: true });
-    res.json({ avisos: trocas.map((troca) => `${avisoDeTroca(troca).titulo}: ${avisoDeTroca(troca).mensagem}`) });
+    const resultados = await refazerCarros(db, montadosDoPdf(pdfDoCorpo(req)), agentesReais(db));
+    res.json({ avisos: resultados.map((r) => `${avisoDeTroca(r).titulo}: ${avisoDeTroca(r).mensagem}`) });
   } catch (erro) {
     responderErro(res, erro, 'não consegui conferir as trocas de carro');
   }

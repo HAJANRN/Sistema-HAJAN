@@ -1,9 +1,7 @@
 /**
- * Transforma cada fonte (instruções da JBS, carteira, relatório de faturamento, notas do Drive) em
- * observações `{ pedidoJbs, instFilial, fonte }` para `reconciliar` (server/trocasDeCarro.js).
+ * Transforma o faturamento (relatório e notas do Drive) em confirmações `{ pedidoJbs, instFilial, fonte }`
+ * para `confirmarEntregas` (server/trocasDeCarro.js): o que o faturamento confirmou fica travado no carro.
  */
-import { REPRESENTANTE_HAJAN } from './emissorJbsMontagem.js';
-
 const digitos = (valor) => String(valor ?? '').replace(/\D/g, '');
 const temTabela = (db, nome) => Boolean(db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?").get(nome));
 const isoDeBr = (br) => {
@@ -11,38 +9,9 @@ const isoDeBr = (br) => {
   return m ? `${m[3]}-${m[2]}-${m[1]}` : '';
 };
 
-/**
- * Cada pedido JBS vale pela instrução recebida por último: a antiga continua guardada por semanas e
- * contradiria a nova. `recebidas`: Map chave "instrucao|instFilial" → { recebidoEm } (recebidasPorInstrucao).
- */
-export function observadosDasInstrucoes(instrucoes, recebidas = new Map()) {
-  const melhor = new Map();
-  for (const instrucao of instrucoes) {
-    const instFilial = digitos(instrucao.instFilial);
-    if (!instFilial) continue;
-    const quando = String(recebidas.get(instrucao.chave)?.recebidoEm ?? '');
-    for (const pedido of instrucao.pedidosJbs ?? []) {
-      const atual = melhor.get(String(pedido));
-      if (!atual || quando >= atual.quando) melhor.set(String(pedido), { pedidoJbs: String(pedido), instFilial, fonte: 'instrucao', quando });
-    }
-  }
-  return [...melhor.values()].map(({ quando, ...observado }) => observado);
-}
-
-export function observadosDaCarteira(pedidos) {
-  return pedidos
-    .filter((p) => p.representante_codigo === REPRESENTANTE_HAJAN)
-    .flatMap((p) =>
-      (p.cargas ?? [])
-        .filter((c) => digitos(c.inst_filial))
-        .map((c) => ({ pedidoJbs: String(p.numero), instFilial: digitos(c.inst_filial), fonte: 'carteira' })),
-    );
-}
-
+/** Cada Inst. Filial em que o relatório de faturamento mostra o pedido JBS faturado está confirmada. */
 export function observadosDoRelatorio(pedidos) {
-  return pedidos
-    .filter((p) => p.filiais?.size === 1)
-    .map((p) => ({ pedidoJbs: String(p.pedido), instFilial: [...p.filiais][0], fonte: 'relatorio' }));
+  return pedidos.flatMap((p) => [...(p.filiais ?? [])].map((filial) => ({ pedidoJbs: String(p.pedido), instFilial: digitos(filial), fonte: 'relatorio' })));
 }
 
 /** Nota do Drive do cliente da entrega (pelo CNPJ do cadastro), desde a data do pedido: precisa ser de uma Inst. Filial só. */
