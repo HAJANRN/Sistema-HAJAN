@@ -1229,17 +1229,20 @@ function placasDasNotasPorInstrucao() {
   }
 }
 
-/** Transporte da instrução de cada pedido de caixaria; null para os demais. */
+const semCaixaria = (linha) => !String(linha.categoria ?? '').split('-').includes('CXS');
+
+/** Transporte da instrução de cada pedido (caixaria e PÇS); null quando a instrução não trouxe nada. */
 function transporteDasInstrucoes() {
   const linhas = lerTransporte(db);
   const rotas = new Map();
   if (linhas.length) {
-    for (const { number, route } of db.prepare("SELECT DISTINCT number, route FROM orders WHERE type = 'CXS'").all()) {
+    for (const { number, route } of db.prepare('SELECT DISTINCT number, route FROM orders').all()) {
       rotas.set(number, [...(rotas.get(number) ?? []), route]);
     }
   }
   return (order) =>
-    order.type === 'CXS' && linhas.length ? transporteDoPedido(order, linhas, rotas.get(order.number) ?? []) : null;
+    // no pedido que mistura PÇS e caixaria a instrução é do caminhão da caixaria
+    linhas.length ? transporteDoPedido(order, order.type === 'CXS' ? linhas : linhas.filter(semCaixaria), rotas.get(order.number) ?? []) : null;
 }
 
 /** Com placa ou faturamento no pedido, a dúvida sobre a instrução já não importa. */
