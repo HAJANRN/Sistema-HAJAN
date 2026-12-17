@@ -39,6 +39,7 @@ import { MontagemPcsScreen } from './screens/MontagemPcsScreen';
 import { VendasJbsScreen } from './screens/VendasJbsScreen';
 import { AnomaliasNfScreen } from './screens/AnomaliasNfScreen';
 import { AbatimentosScreen } from './screens/abatimentos/AbatimentosScreen';
+import { ConferenciaFaturamento } from './screens/conferencia/ConferenciaFaturamento';
 import { CargasHistoricoScreen } from './screens/CargasHistoricoScreen';
 import { CargasVisoes, type VisaoCargas } from './screens/cargas/CargasVisoes';
 import { UsuariosScreen } from './screens/UsuariosScreen';
@@ -130,7 +131,7 @@ export default function App() {
     () => localStorage.getItem(MENU_RECOLHIDO_KEY) === '1',
   );
   const [openOrderId, setOpenOrderId] = useState<string | null>(null);
-  const [visaoAnomalia, setVisaoAnomalia] = useState<'nf' | 'entregas' | 'abatimentos'>('nf');
+  const [visaoAnomalia, setVisaoAnomalia] = useState<'nf' | 'entregas' | 'abatimentos' | 'faturamento'>('nf');
   const [visaoCargas, setVisaoCargas] = useState<'dia' | VisaoCargas | 'historico'>('dia');
   const [showImport, setShowImport] = useState(false);
   const [trocandoSenha, setTrocandoSenha] = useState(false);
@@ -499,10 +500,14 @@ export default function App() {
                 <button type="button" className={`btn small${visaoAnomalia === 'abatimentos' ? '' : ' ghost'}`} aria-pressed={visaoAnomalia === 'abatimentos'} onClick={() => setVisaoAnomalia('abatimentos')}>
                   Abatimentos
                 </button>
+                <button type="button" className={`btn small${visaoAnomalia === 'faturamento' ? '' : ' ghost'}`} aria-pressed={visaoAnomalia === 'faturamento'} onClick={() => setVisaoAnomalia('faturamento')}>
+                  Conferência do faturamento
+                </button>
               </div>
               {visaoAnomalia === 'nf' && <AnomaliasNfScreen />}
               {visaoAnomalia === 'entregas' && <AnomaliasScreen onOpenOrder={abrirPedido} />}
               {visaoAnomalia === 'abatimentos' && <AbatimentosScreen />}
+              {visaoAnomalia === 'faturamento' && <ConferenciaFaturamento />}
             </>
           )}
           {rota === 'logistica-dashboard' && <LogisticaDashboardScreen />}

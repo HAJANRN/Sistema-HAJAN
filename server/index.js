@@ -70,6 +70,7 @@ import { router as piCarteiraRouter } from './piCarteiraRoutes.js';
 import { router as anomaliasRouter } from './anomaliasRoutes.js';
 import { router as abatimentosRouter } from './abatimentosRoutes.js';
 import { criarRouterAbatimentosScript } from './abatimentosGmailRoutes.js';
+import { criarRouterConferencia } from './conferenciaFaturamentoRoutes.js';
 import { armazemDeSessoes, bancoUsuarios, contaAtiva, router as usuariosRouter } from './usuariosRoutes.js';
 import { criarArmazemNoBanco } from './tentativasLogin.js';
 import { bancoNotificacoes, garantirAvisoTrocaSenha, router as notificacoesRouter } from './notificacoesRoutes.js';
@@ -469,6 +470,7 @@ app.use('/api/pedidos-mtz', pedidosMtzRouter);
 
 /** Anomalias de entrega: substitui o quadro do Trello (etapas, prazos e alerta de título). */
 app.use('/api/anomalias/abatimentos', abatimentosRouter);
+app.use('/api/anomalias/conferencia-faturamento', criarRouterConferencia());
 app.use('/api/anomalias', anomaliasRouter);
 
 /** Contas das equipes (só Administração e TI passam pelo gate). */

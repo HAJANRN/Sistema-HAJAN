@@ -1264,3 +1264,12 @@ small.jbs-final { display: block; color: var(--muted); }
 .chamado-parcelas .hint { margin: 0; }
 .chamado-parcelas-acoes { display: flex; flex-wrap: wrap; gap: 8px; }
 @media (max-width: 520px) { .chamado-parcela { grid-template-columns: 1fr 1fr; } }
+
+/* ---- Conferência do faturamento ---- */
+.conf-fat { display: grid; gap: 14px; }
+.conf-fat-acoes { display: flex; gap: 8px; flex-wrap: wrap; }
+.conf-fat-grupo h3 { margin: 0 0 6px; font-size: 14px; }
+.conf-fat-grupo ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.conf-fat-grupo li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface, #fff); }
+.conf-fat-grupo li > div { display: grid; gap: 2px; min-width: 0; }
+.conf-fat-grupo li span { font-size: 12.5px; color: var(--muted); }

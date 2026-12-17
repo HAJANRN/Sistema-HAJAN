@@ -1,0 +1,37 @@
+/**
+ * Painel da conferência do faturamento, sob /api/anomalias/conferencia-faturamento (área comum, como os
+ * abatimentos). Precisa ser montado ANTES de /api/anomalias.
+ */
+import express from 'express';
+import { gravar } from './emissorBanco.js';
+import { arquivoDoRelatorio, conferirDeNovo, dispensar, painelConferencia, prepararConferencia } from './conferenciaFaturamento.js';
+
+const TIPO_XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+
+export function criarRouterConferencia({ banco = () => prepararConferencia(gravar()) } = {}) {
+  const router = express.Router();
+  const rota = (padrao, fazer) => (req, res) => {
+    try {
+      return fazer(req, res);
+    } catch (erro) {
+      if ([400, 404].includes(erro?.status)) return res.status(erro.status).json({ error: erro.message });
+      console.error(padrao, erro);
+      return res.status(500).json({ error: padrao });
+    }
+  };
+  router.get('/', rota('não consegui carregar a conferência', (req, res) => res.json(painelConferencia(banco()))));
+  router.post('/conferir', rota('não consegui conferir', (req, res) => res.json({ ...conferirDeNovo(banco()), ...painelConferencia(banco()) })));
+  router.post('/:id/resolver', rota('não consegui dispensar', (req, res) => {
+    if (!/^[1-9]\d{0,9}$/.test(req.params.id)) return res.status(400).json({ error: 'id inválido' });
+    dispensar(banco(), Number(req.params.id));
+    return res.json(painelConferencia(banco()));
+  }));
+  router.get('/arquivo', rota('não consegui baixar o relatório', (req, res) => {
+    const arquivo = arquivoDoRelatorio(banco());
+    if (!arquivo) return res.status(404).json({ error: 'ainda não chegou nenhum relatório de faturamento' });
+    const ascii = arquivo.nome.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^\x20-\x7e]/g, '_').replace(/["\\%]/g, '_');
+    res.set({ 'Content-Type': TIPO_XLSX, 'Content-Disposition': `attachment; filename="${ascii}"`, 'Cache-Control': 'no-store' });
+    return res.send(arquivo.xlsx);
+  }));
+  return router;
+}
