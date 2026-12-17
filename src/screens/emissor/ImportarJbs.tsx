@@ -7,8 +7,9 @@ import { GruposRelatorio } from './GruposRelatorio';
 import { Instrucoes, TabelaInstrucoes } from './InstrucoesFechadas';
 import { ContagemStatus } from './jbsComum';
 import { SolicitarInstrucoes } from './SolicitarInstrucoes';
+import { TrocasDeCarro } from './TrocasDeCarro';
 
-export type AbaCaixaria = 'grupos' | 'email' | 'instrucoes' | 'digitar';
+export type AbaCaixaria = 'grupos' | 'email' | 'instrucoes' | 'trocas' | 'digitar';
 
 /** O que sobrevive ao "Novo pedido": o PDF lido e o que o usuário escolheu sobre ele. */
 export interface MemoriaDoRelatorio {
@@ -129,6 +130,10 @@ export function ImportarJbs({ aba, dispatch, base, memoria, pedidosGerados, onCa
           onEscolher={abrirGrupo}
           onCarregar={carregar}
         />
+      </section>
+
+      <section className="card emissor-jbs" hidden={aba !== 'trocas'}>
+        <TrocasDeCarro ativa={aba === 'trocas'} />
       </section>
 
       <section className="card emissor-jbs" hidden={aba !== 'email'}>

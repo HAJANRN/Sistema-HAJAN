@@ -17,6 +17,32 @@ export function prepararTrocas(db) {
     pedido_jbs TEXT PRIMARY KEY, inst_filial TEXT NOT NULL, visto_em TEXT NOT NULL)`);
   db.exec(`CREATE TABLE IF NOT EXISTS entregas_confirmadas (
     pedido_jbs TEXT PRIMARY KEY, inst_filial TEXT NOT NULL, fonte TEXT NOT NULL, quando TEXT NOT NULL)`);
+  db.exec(`CREATE TABLE IF NOT EXISTS trocas_de_carro (
+    id INTEGER PRIMARY KEY AUTOINCREMENT, quando TEXT NOT NULL, pedido_jbs TEXT NOT NULL, cliente TEXT NOT NULL DEFAULT '',
+    inst_filial TEXT NOT NULL DEFAULT '', fonte TEXT NOT NULL DEFAULT '', situacao TEXT NOT NULL,
+    de_numero TEXT NOT NULL DEFAULT '', para_numero TEXT NOT NULL DEFAULT '', mensagem TEXT NOT NULL DEFAULT '')`);
+}
+
+/** Últimas trocas registradas (mais novas primeiro), para o painel da Caixaria. */
+export function trocasRecentes(db, limite = 100) {
+  prepararTrocas(db);
+  return db
+    .prepare('SELECT id, quando, pedido_jbs, cliente, inst_filial, fonte, situacao, de_numero, para_numero, mensagem FROM trocas_de_carro ORDER BY id DESC LIMIT ?')
+    .all(limite)
+    .map((l) => ({ id: l.id, quando: l.quando, pedidoJbs: l.pedido_jbs, cliente: l.cliente, instFilial: l.inst_filial, fonte: l.fonte, situacao: l.situacao, de: l.de_numero, para: l.para_numero, mensagem: l.mensagem }));
+}
+
+/** Grava o resultado; 'aguardando', 'travada' e 'aviso' iguais ao último registro do mesmo pedido JBS não se repetem. */
+function registrarResultado(db, r, cliente, agora) {
+  if (r.situacao !== 'movida' && r.situacao !== 'erro') {
+    const ultimo = db
+      .prepare('SELECT situacao, inst_filial, mensagem FROM trocas_de_carro WHERE pedido_jbs = ? ORDER BY id DESC LIMIT 1')
+      .get(r.pedidoJbs);
+    if (ultimo && ultimo.situacao === r.situacao && ultimo.inst_filial === r.instFilial && ultimo.mensagem === r.mensagem) return;
+  }
+  db.prepare(
+    'INSERT INTO trocas_de_carro (quando, pedido_jbs, cliente, inst_filial, fonte, situacao, de_numero, para_numero, mensagem) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+  ).run(agora, r.pedidoJbs, cliente, r.instFilial, r.fonte, r.situacao, r.de?.numero ?? '', r.para?.numero ?? '', r.mensagem ?? '');
 }
 
 /** Só se move entrega de caixaria com número de pedido JBS, e só de pedido que é todo de caixaria. */
@@ -158,7 +184,12 @@ export async function reconciliar(db, observados, agir, { avisar = () => {}, sol
   for (const o of plano.aprender) if (!aguardando.has(String(o.pedidoJbs))) vista.run(String(o.pedidoJbs), o.instFilial, agora);
   const confirmada = db.prepare('INSERT OR REPLACE INTO entregas_confirmadas (pedido_jbs, inst_filial, fonte, quando) VALUES (?, ?, ?, ?)');
   for (const o of plano.confirmar) confirmada.run(String(o.pedidoJbs), o.instFilial, o.fonte, agora);
-  for (const r of resultados) avisar(r);
+  const clienteDe = (pedidoJbs) =>
+    clones.flatMap((c) => c.entregas ?? []).find((e) => String(e.pedido_jbs) === String(pedidoJbs))?.cliente ?? '';
+  for (const r of resultados) {
+    registrarResultado(db, r, clienteDe(r.pedidoJbs), agora);
+    avisar(r);
+  }
   return resultados;
 }
 

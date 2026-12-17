@@ -1310,3 +1310,12 @@ small.jbs-final { display: block; color: var(--muted); }
 
 .conf-fat-botoes, .aviso-fat-botoes { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; flex: none; }
 .aviso-fat-falha { margin: 0; padding: 8px 12px; font-size: 12.5px; color: #9b2c1f; background: #fdecea; }
+
+.jbs-trocas { display: grid; gap: 10px; }
+.jbs-trocas-barra { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.jbs-trocas-tabela { width: 100%; border-collapse: collapse; font-size: 13px; }
+.jbs-trocas-tabela th, .jbs-trocas-tabela td { text-align: left; padding: 7px 8px; border-bottom: 1px solid var(--line-strong); vertical-align: top; }
+.jbs-trocas-situacao { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 12px; font-weight: 600; background: var(--surface); }
+.jbs-trocas-situacao.ok { color: #1c6b3a; }
+.jbs-trocas-situacao.aviso { color: #8a5309; }
+.jbs-trocas-situacao.erro { color: #a3201a; }
