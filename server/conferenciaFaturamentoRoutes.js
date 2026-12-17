@@ -22,7 +22,7 @@ export function criarRouterConferencia({ banco = () => prepararConferencia(grava
   router.get('/', rota('não consegui carregar a conferência', (req, res) => res.json(painelConferencia(banco()))));
   router.get('/por-pedido', rota('não consegui carregar os avisos', (req, res) => res.json(divergenciasPorPedido(banco()))));
   // envio à mão: vale como um relatório recebido agora (o mesmo arquivo de antes é reconhecido e não repete)
-  router.put('/enviar', express.raw({ type: () => true, limit: '20mb' }), rota('não consegui ler o relatório', (req, res) => {
+  router.put('/enviar', express.raw({ type: () => true, limit: '8mb' }), rota('não consegui ler o relatório', (req, res) => {
     const nome = String(req.query.nome ?? '').slice(0, 200);
     const resultado = receberRelatorio(banco(), req.body, new Date().toISOString(), nome);
     return res.json({ ...resultado, ...painelConferencia(banco()) });

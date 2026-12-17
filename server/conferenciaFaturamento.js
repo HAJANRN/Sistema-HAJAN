@@ -10,6 +10,9 @@ import XLSX from 'xlsx';
 import { criarNotificacaoUmaVez, prepararNotificacoes } from './notificacoes.js';
 
 const GUARDADOS = 5;
+/** O relatório real tem uns 400 linhas por mês: o teto só barra planilha gigante antes de montar tudo na memória. */
+const MAX_LINHAS = 20000;
+const MAX_COLUNAS = 200;
 const FILIAIS_PARA_MISTURA = 3;
 const erro = (mensagem, status = 400) => Object.assign(new Error(mensagem), { status });
 const semAcento = (t) => String(t ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').toUpperCase().replace(/\s+/g, ' ').trim();
@@ -29,11 +32,16 @@ const COLUNAS = {
 export function lerRelatorio(buffer) {
   let planilha;
   try {
-    planilha = XLSX.read(buffer, { type: 'buffer' });
+    planilha = XLSX.read(buffer, { type: 'buffer', sheetRows: MAX_LINHAS + 2 });
   } catch {
     throw erro('planilha ilegível');
   }
-  const linhas = XLSX.utils.sheet_to_json(planilha.Sheets[planilha.SheetNames[0]], { header: 1, defval: '' });
+  const folha = planilha.Sheets[planilha.SheetNames[0]];
+  if (!folha) throw erro('planilha vazia');
+  const area = XLSX.utils.decode_range(folha['!ref'] ?? 'A1');
+  if (area.e.c + 1 > MAX_COLUNAS) throw erro('planilha com colunas demais para ser o relatório de faturamento');
+  const linhas = XLSX.utils.sheet_to_json(folha, { header: 1, defval: '' });
+  if (linhas.length > MAX_LINHAS) throw erro('planilha com linhas demais para ser o relatório de faturamento');
   const cabecalho = linhas.findIndex((l) => l.some((c) => semAcento(c) === 'PEDIDO') && l.some((c) => semAcento(c) === 'CODIGO INSTRUCAO FILIAL'));
   if (cabecalho < 0) throw erro('não parece o relatório de faturamento (faltam as colunas Pedido e Código Instrução Filial)');
   const nomes = linhas[cabecalho].map(semAcento);
