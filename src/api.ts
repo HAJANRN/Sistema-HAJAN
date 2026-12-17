@@ -521,6 +521,37 @@ export interface TransporteNotas {
 }
 
 /** Carga do histórico, montada das notas da mesma Inst. Filial (GET /api/notas/cargas). */
+export interface NotaSemPedido {
+  chave: string;
+  numero: string;
+  casamento: string | null;
+  natureza: string | null;
+  inst_filial: string | null;
+  emissao: string | null;
+  destinatario: string | null;
+  cidade: string | null;
+  uf: string | null;
+  valor: number | null;
+  peso_liquido: number | null;
+}
+
+export interface VinculoManual {
+  casamento: string;
+  numero: number;
+  destinatario: string | null;
+  valor: number | null;
+  natureza: string | null;
+}
+
+export interface CargaSemPedido {
+  instFilial: string | null;
+  data: string | null;
+  notas: NotaSemPedido[];
+  kg: number;
+  valor: number;
+  clientes: string[];
+}
+
 export interface CargaHistorico {
   instFilial: string;
   instrucao: string | null;
@@ -909,6 +940,13 @@ export const api = {
     request<AnomaliaPrazos>('/api/anomalias/prazos', { method: 'PUT', body: JSON.stringify(prazos) }),
   anomaliaNotas: (q: string, signal?: AbortSignal) =>
     request<AnomaliaNotaBusca[]>(`/api/anomalias/notas?q=${encodeURIComponent(q)}`, { signal }),
+  vincularNotas: (casamentos: string[], numero: number) =>
+    request<{ ok: true }>('/api/notas/vinculo', { method: 'PUT', body: JSON.stringify({ casamentos, numero }) }),
+  vinculosManuais: () => request<VinculoManual[]>('/api/notas/vinculos'),
+  desvincularNota: (casamento: string) =>
+    request<{ ok: true }>(`/api/notas/vinculo/${encodeURIComponent(casamento)}`, { method: 'DELETE' }),
+  notasSemPedido: (dias: number, signal?: AbortSignal) =>
+    request<CargaSemPedido[]>(`/api/notas/sem-pedido?dias=${dias}`, { signal }),
   historicoCargas: (filtros: { de?: string; ate?: string; q?: string }, signal?: AbortSignal) => {
     const busca = new URLSearchParams();
     for (const [chave, valor] of Object.entries(filtros)) if (valor) busca.set(chave, valor);

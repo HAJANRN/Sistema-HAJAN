@@ -1,9 +1,10 @@
 import express from 'express';
 import { papel, usuarioDaSessao } from './acesso.js';
 import { avisarFaturados } from './avisoFaturamento.js';
+import { avisarNotasSemPedido } from './avisoNotasSemPedido.js';
 import { gravar } from './emissorBanco.js';
 import { criarNotificacao, criarNotificacaoUmaVez, listarNotificacoes, marcarLidas, prepararNotificacoes } from './notificacoes.js';
-import { listOrders } from './store.js';
+import { listOrders, notasDriveSemPedido } from './store.js';
 
 export const router = express.Router();
 
@@ -28,6 +29,8 @@ const leitorDe = (req) => {
 const INTERVALO_FATURADOS = 2 * 60_000;
 const DIAS_CONFERIDOS = 30;
 let ultimaConferencia = 0;
+let ultimaConferenciaNotas = 0;
+const DIAS_NOTAS_AVISADAS = 15;
 
 function conferirFaturados() {
   if (Date.now() - ultimaConferencia < INTERVALO_FATURADOS) return;
@@ -42,10 +45,23 @@ function conferirFaturados() {
   }
 }
 
+function conferirNotasSemPedido() {
+  if (Date.now() - ultimaConferenciaNotas < INTERVALO_FATURADOS) return;
+  ultimaConferenciaNotas = Date.now();
+  try {
+    const db = bancoNotificacoes();
+    avisarNotasSemPedido(db, notasDriveSemPedido(DIAS_NOTAS_AVISADAS), (dados) => criarNotificacao(db, dados));
+  } catch (erro) {
+    // o sino continua respondendo mesmo se a conferência falhar
+    console.error('aviso de notas sem pedido:', erro);
+  }
+}
+
 router.get('/', (req, res) => {
   try {
     garantirAvisoTrocaSenha();
     conferirFaturados();
+    conferirNotasSemPedido();
     res.json(listarNotificacoes(bancoNotificacoes(), { papel: papel(req), leitor: leitorDe(req) }));
   } catch (erro) {
     console.error('notificações:', erro);

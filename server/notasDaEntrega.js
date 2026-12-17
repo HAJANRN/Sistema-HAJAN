@@ -172,8 +172,11 @@ function juntarVendaAOrdem(notas) {
 }
 
 const ehDevolucao = (nota) => /devolu/i.test(nota.natureza ?? '');
+/** Mercadoria adquirida de terceiros (a venda a ordem tem a palavra "ordem" e é venda comum). */
+const ehRevenda = (nota) => /merc.*(adq|terceiros)/i.test(nota.natureza ?? '') && !/ordem/i.test(nota.natureza ?? '');
+const tipoDaNota = (nota) => (ehDevolucao(nota) ? 'devolucao' : ehRevenda(nota) ? 'revenda' : 'venda');
 
-const comoNotaDoFaturamento = (nota) => ({
+export const comoNotaDoFaturamento = (nota) => ({
   number: String(nota.numero),
   series: nota.serie == null ? null : String(nota.serie),
   date: String(nota.emissao ?? '').slice(0, 10) || null,
@@ -181,7 +184,7 @@ const comoNotaDoFaturamento = (nota) => ({
   city: nota.cidade ?? null,
   kg: nota.peso_liquido ?? null,
   value: nota.valor ?? 0,
-  kind: ehDevolucao(nota) ? 'devolucao' : 'venda',
+  kind: tipoDaNota(nota),
 });
 
 const FOLGA_DE_PESO = 0.05;
@@ -300,5 +303,38 @@ export function notasDasEntregas(pedidos, notas, cadastro, faturadas = new Set()
     }
     resultado.set(pedido.id, porEntrega);
   }
+  ligarDevolucoes(resultado, notas, faturadas);
   return resultado;
+}
+
+const PESO_IGUAL = 0.01;
+
+/**
+ * A devolução leva a Inst. Filial dela, não a da venda: liga pela venda devolvida, que tem o mesmo
+ * peso. Só liga quando todas as vendas desse peso estão na mesma entrega (ou, entre vários
+ * pedidos, só uma é do mesmo cliente); na dúvida a devolução fica sem pedido.
+ */
+function ligarDevolucoes(resultado, notas, faturadas) {
+  const jaLigadas = new Set();
+  const vendas = [];
+  for (const [pedidoId, porEntrega] of resultado) {
+    for (const [seq, lista] of porEntrega) {
+      for (const nota of lista) {
+        jaLigadas.add(casamentoDaNota(nota.number, nota.series));
+        if (nota.kind === 'venda' && nota.kg) vendas.push({ pedidoId, seq, nota });
+      }
+    }
+  }
+  for (const devolucao of notas.filter(ehDevolucao)) {
+    if (!devolucao.peso_liquido || faturadas.has(devolucao.casamento) || jaLigadas.has(casamentoDaNota(devolucao.numero, devolucao.serie))) continue;
+    let candidatas = vendas.filter(({ nota }) => Math.abs(nota.kg - devolucao.peso_liquido) <= PESO_IGUAL);
+    if (new Set(candidatas.map((c) => `${c.pedidoId}|${c.seq}`)).size > 1) {
+      candidatas = candidatas.filter(({ nota }) => nomeSimples(nota.client) === nomeSimples(devolucao.destinatario));
+    }
+    const lugares = new Set(candidatas.map((c) => `${c.pedidoId}|${c.seq}`));
+    if (lugares.size !== 1) continue;
+    const { pedidoId, seq } = candidatas[0];
+    const porEntrega = resultado.get(pedidoId);
+    porEntrega.set(seq, [...porEntrega.get(seq), comoNotaDoFaturamento(devolucao)]);
+  }
 }

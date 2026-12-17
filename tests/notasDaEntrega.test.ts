@@ -376,3 +376,38 @@ test('nota substituída não volta quando a reemitida já está faturada', () =>
   const mapa = notasDasEntregas([p], [antiga, nota(113, cadastro[2].cnpj)], cadastro, new Set(['113-1']));
   assert.deepEqual(numeros(mapa, '1', 1), []);
 });
+
+const DEVOLUCAO = 'DEVOLUCAO DE VEND.PROD.DO ESTABELECIMENTO';
+const REVENDA = 'VENDA MERC.ADQ.E/OU REC.DE TERC.';
+
+test('devolução com outra Inst. Filial vai para a entrega da venda devolvida (mesmo peso)', () => {
+  const p = pedido('1', [entrega(1, 'LOJA BETA', '222')]);
+  const venda = nota(30, cadastro[2].cnpj, { peso_liquido: 812.4 });
+  const devolucao = nota(31, '99999999000199', { natureza: DEVOLUCAO, inst_filial: '777777', peso_liquido: 812.4 });
+  const mapa = notasDasEntregas([p], [venda, devolucao], cadastro);
+  assert.deepEqual(numeros(mapa, '1', 1), ['30', '31']);
+  assert.equal(mapa.get('1')?.get(1)?.[1].kind, 'devolucao');
+});
+
+test('devolução que bate o peso com vendas de pedidos diferentes não é ligada', () => {
+  const a = pedido('1', [entrega(1, 'LOJA BETA', '222')]);
+  const b = pedido('2', [entrega(1, 'REDE ALFA CENTRO', '111')], { instrucao: '900.200' });
+  const vendaA = nota(40, cadastro[2].cnpj, { peso_liquido: 500 });
+  const vendaB = nota(41, cadastro[0].cnpj, { peso_liquido: 500, inst_filial: '900200' });
+  const devolucao = nota(42, '99999999000199', { natureza: DEVOLUCAO, inst_filial: '777777', peso_liquido: 500 });
+  const mapa = notasDasEntregas([a, b], [vendaA, vendaB, devolucao], cadastro);
+  assert.deepEqual(numeros(mapa, '1', 1), ['40']);
+  assert.deepEqual(numeros(mapa, '2', 1), ['41']);
+});
+
+test('devolução de peso sem venda correspondente fica sem pedido', () => {
+  const p = pedido('1', [entrega(1, 'LOJA BETA', '222')]);
+  const devolucao = nota(50, '99999999000199', { natureza: DEVOLUCAO, inst_filial: '777777', peso_liquido: 123 });
+  assert.equal(notasDasEntregas([p], [nota(51, cadastro[2].cnpj), devolucao], cadastro).get('1')?.get(1)?.length, 1);
+});
+
+test('nota de mercadoria de terceiros é revenda, e venda a ordem não', () => {
+  const p = pedido('1', [entrega(1, 'LOJA BETA', '222')]);
+  const mapa = notasDasEntregas([p], [nota(60, cadastro[2].cnpj, { natureza: REVENDA })], cadastro);
+  assert.equal(mapa.get('1')?.get(1)?.[0].kind, 'revenda');
+});
