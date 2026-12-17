@@ -1307,3 +1307,6 @@ small.jbs-final { display: block; color: var(--muted); }
 .conf-fat-acoes label { position: relative; overflow: hidden; cursor: pointer; }
 .conf-fat-arquivo { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
 .conf-fat-acoes small { align-self: center; color: var(--muted); }
+
+.conf-fat-botoes, .aviso-fat-botoes { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; flex: none; }
+.aviso-fat-falha { margin: 0; padding: 8px 12px; font-size: 12.5px; color: #9b2c1f; background: #fdecea; }

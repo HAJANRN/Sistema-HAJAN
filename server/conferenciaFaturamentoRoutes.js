@@ -4,11 +4,15 @@
  */
 import express from 'express';
 import { gravar } from './emissorBanco.js';
-import { arquivoDoRelatorio, conferirDeNovo, dispensar, divergenciasPorPedido, painelConferencia, prepararConferencia, receberRelatorio } from './conferenciaFaturamento.js';
+import { arquivoDoRelatorio, conferirDeNovo, dispensar, divergenciasPorPedido, painelConferencia, prepararConferencia, receberRelatorio, usarPlacaDoFaturamento } from './conferenciaFaturamento.js';
 
 const TIPO_XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
 
-export function criarRouterConferencia({ banco = () => prepararConferencia(gravar()) } = {}) {
+/**
+ * `agir` liga a ação à carga e ao pedido gerado: { atualizarCarga(ordemId, placas), atualizarPedido(numero, montado) }.
+ * Sem ele, o botão "Usar a placa do faturamento" responde que não está disponível.
+ */
+export function criarRouterConferencia({ banco = () => prepararConferencia(gravar()), agir = null } = {}) {
   const router = express.Router();
   const rota = (padrao, fazer) => (req, res) => {
     try {
@@ -33,6 +37,18 @@ export function criarRouterConferencia({ banco = () => prepararConferencia(grava
     dispensar(banco(), Number(req.params.id));
     return res.json(painelConferencia(banco()));
   }));
+  router.post('/:id/usar-placa', async (req, res) => {
+    try {
+      if (!agir) return res.status(404).json({ error: 'não disponível' });
+      if (!/^[1-9]\d{0,9}$/.test(req.params.id)) return res.status(400).json({ error: 'id inválido' });
+      const resultado = await usarPlacaDoFaturamento(banco(), Number(req.params.id), agir(req, res));
+      return res.json({ ...resultado, ...painelConferencia(banco()) });
+    } catch (erro) {
+      if ([400, 404].includes(erro?.status)) return res.status(erro.status).json({ error: erro.message });
+      console.error('usar a placa do faturamento:', erro);
+      return res.status(500).json({ error: 'não consegui atualizar a placa' });
+    }
+  });
   router.get('/arquivo', rota('não consegui baixar o relatório', (req, res) => {
     const arquivo = arquivoDoRelatorio(banco());
     if (!arquivo) return res.status(404).json({ error: 'ainda não chegou nenhum relatório de faturamento' });
