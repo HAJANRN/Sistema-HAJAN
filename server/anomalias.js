@@ -19,6 +19,9 @@ export const TIPOS = [
   { valor: 'prorrogacao', rotulo: 'Prorrogação' },
 ];
 
+/** Etapas que encerram a anomalia: o e-mail nunca mexe nelas. */
+const TERMINAIS = ['encerrada', 'cancelada'];
+
 export function proximaEtapa(etapa) {
   const i = ETAPAS.indexOf(etapa);
   return i < 0 || i >= ETAPAS.length - 1 ? null : ETAPAS[i + 1];
@@ -225,7 +228,9 @@ function notaPeloNumero(numero, db) {
 /**
  * Cadastra (ou completa) a anomalia de um e-mail lido no Gmail. Só vale para NF que está nas notas do
  * Drive; NF desconhecida não cadastra nada. Ler o mesmo e-mail de novo não duplica: a anomalia da NF
- * já existente é reaproveitada, e uma CE leva a etapa "aviso" para "CE enviada".
+ * já existente é reaproveitada, e uma CE leva a etapa "aviso" para "CE enviada". Anomalia cancelada ou
+ * encerrada conta como existente e nunca é alterada nem recriada. Com tipo só suposto, só liga a uma
+ * anomalia quando a NF tem uma única; com duas ou mais fica sem ligar (ambíguo).
  * @returns {Array<{ anomalia: object, criada: boolean }>} uma entrada por NF achada
  */
 export function registrarAnomaliaDeEmail({ nfs, tipo, assumido = false, ce = null, assunto = '' }, db = banco()) {
@@ -233,10 +238,11 @@ export function registrarAnomaliaDeEmail({ nfs, tipo, assumido = false, ce = nul
   for (const numero of nfs ?? []) {
     const nota = notaPeloNumero(numero, db);
     if (!nota) continue;
-    const abertas = db
-      .prepare("SELECT id, tipo, ce, etapa FROM anomalias WHERE nf = ? AND etapa <> 'cancelada' ORDER BY id DESC")
-      .all(texto(nota.numero));
-    const existente = abertas.find((x) => assumido || x.tipo === tipo);
+    const daNf = db.prepare('SELECT id, tipo, etapa FROM anomalias WHERE nf = ? ORDER BY id DESC').all(texto(nota.numero));
+    const iguais = daNf.filter((x) => x.tipo === tipo);
+    if (assumido && daNf.length > 1) continue;
+    const existente = assumido ? daNf[0] : iguais[0];
+    if (existente && TERMINAIS.includes(existente.etapa)) continue;
     if (existente) {
       let anomalia = obterAnomalia(existente.id, db);
       if (ce && !anomalia.ce) anomalia = atualizarAnomalia(existente.id, { ce }, db);

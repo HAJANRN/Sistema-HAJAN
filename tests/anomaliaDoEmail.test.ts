@@ -75,3 +75,36 @@ test('classificarEmail devolve o tipo do assunto', () => {
   assert.equal(c?.tipo, 'aviso_jbs');
   assert.deepEqual({ tipoAnomalia: c?.tipoAnomalia, assumido: c?.tipoAssumido }, { tipoAnomalia: 'quebra_peso', assumido: false });
 });
+
+test('anomalia cancelada ou encerrada não volta nem é alterada pelo e-mail', () => {
+  for (const etapa of ['cancelada', 'encerrada']) {
+    const db = banco();
+    const [{ anomalia }] = a.registrarAnomaliaDeEmail({ nfs: ['310072'], tipo: 'quebra_peso', assumido: false, ce: null, assunto: 'QUEBRA DE PESO 310072' }, db);
+    db.prepare('UPDATE anomalias SET etapa = ? WHERE id = ?').run(etapa, anomalia.id);
+    const entrada = { nfs: ['310072'], tipo: 'quebra_peso', assumido: false, ce: '1109/26', assunto: 'CE n° 1109/26 NF 310072' };
+    assert.deepEqual(a.registrarAnomaliaDeEmail(entrada, db), []);
+    assert.deepEqual(a.registrarAnomaliaDeEmail({ ...entrada, ce: null }, db), []);
+    const depois = a.listarAnomalias({}, db);
+    assert.equal(depois.length, 1);
+    assert.equal(depois[0].etapa, etapa);
+    assert.equal(depois[0].ce, '');
+  }
+});
+
+test('tipo só suposto não escolhe entre duas anomalias da mesma NF', () => {
+  const db = banco();
+  const base = { nfs: ['310072'], assumido: false, ce: null };
+  a.registrarAnomaliaDeEmail({ ...base, tipo: 'quebra_peso', assunto: 'QUEBRA DE PESO 310072' }, db);
+  a.registrarAnomaliaDeEmail({ ...base, tipo: 'troca_falta_peca', assunto: 'FALTA DE CAIXA 310072' }, db);
+  const r = a.registrarAnomaliaDeEmail({ ...base, tipo: 'quebra_peso', assumido: true, ce: '1109/26', assunto: 'CE n° 1109/26 NF 310072' }, db);
+  assert.deepEqual(r, []);
+  assert.ok(a.listarAnomalias({}, db).every((x: { ce: string; etapa: string }) => x.ce === '' && x.etapa === 'aviso'));
+});
+
+test('tipo exato não confunde com outro tipo da mesma NF', () => {
+  const db = banco();
+  a.registrarAnomaliaDeEmail({ nfs: ['310072'], tipo: 'quebra_peso', assumido: false, ce: null, assunto: 'QUEBRA DE PESO 310072' }, db);
+  const r = a.registrarAnomaliaDeEmail({ nfs: ['310072'], tipo: 'sobra_peca', assumido: false, ce: null, assunto: 'SOBRA DE PEÇA 310072' }, db);
+  assert.equal(r[0].criada, true);
+  assert.equal(a.listarAnomalias({}, db).length, 2);
+});
