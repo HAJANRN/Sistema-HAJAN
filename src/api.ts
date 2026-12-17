@@ -21,6 +21,7 @@ import type {
   LinhaProrrogacao,
   NovaProrrogacao,
   Prorrogacao,
+  ArquivoPi,
   CarteiraPi,
 } from './types';
 import type {
@@ -287,11 +288,11 @@ async function lerResposta<T>(response: Response): Promise<T> {
 }
 
 /** PDF no corpo da requisição (sem multipart): o servidor lê o arquivo inteiro. */
-async function requestPdf<T>(path: string, arquivo: File): Promise<T> {
+async function requestPdf<T>(path: string, arquivo: File, extras: Record<string, string> = {}): Promise<T> {
   const response = await fetch(path, {
     method: 'POST',
     body: arquivo,
-    headers: { 'Content-Type': 'application/pdf' },
+    headers: { 'Content-Type': 'application/pdf', ...extras },
     signal: AbortSignal.timeout(UPLOAD_TIMEOUT_MS),
   });
   return lerResposta<T>(response);
@@ -902,7 +903,17 @@ export const api = {
     request<ProdutosDisponiveis | { vazio: true }>(
       `/api/estoque/disponivel?${new URLSearchParams(Object.entries(filtro).filter(([, v]) => v) as [string, string][])}`,
     ),
-  piCarteira: (arquivo: File) => requestPdf<CarteiraPi>('/api/pi-carteira', arquivo),
+  piCarteira: (arquivo: File) =>
+    requestPdf<CarteiraPi>('/api/pi-carteira', arquivo, { 'X-Nome-Arquivo': encodeURIComponent(arquivo.name) }),
+  piCarteiraArquivos: () => request<ArquivoPi[]>('/api/pi-carteira/arquivos'),
+  piCarteiraArquivo: (id: number) => request<CarteiraPi>(`/api/pi-carteira/arquivos/${id}`),
+  piCarteiraArquivoPdf: async (id: number, numeros: string[] = []): Promise<Blob> => {
+    const response = await fetch(`/api/pi-carteira/arquivos/${id}/pdf?${new URLSearchParams(numeros.map((n) => ['pedido', n]))}`, {
+      signal: AbortSignal.timeout(UPLOAD_TIMEOUT_MS),
+    });
+    if (!response.ok) return lerResposta<Blob>(response);
+    return response.blob();
+  },
   piCarteiraPdf: (arquivo: File, numeros: string[] = []) =>
     pdfPorPdf(`/api/pi-carteira/pdf?${new URLSearchParams(numeros.map((n) => ['pedido', n]))}`, arquivo),
   cargasSugeridas: () => request<Sugestoes>('/api/pedidos-mtz/sugestoes'),

@@ -982,8 +982,18 @@ export interface PedidoDaCarteira {
   repetidoDe: string | null;
 }
 
+/** PDF de pedidos da JBS guardado no servidor. */
+export interface ArquivoPi {
+  id: number;
+  nome: string;
+  enviadoEm: string;
+  pedidos: number;
+  pis: number;
+}
+
 export interface CarteiraPi {
   total: number;
   pis: number;
   pedidos: PedidoDaCarteira[];
+  arquivo?: ArquivoPi;
 }

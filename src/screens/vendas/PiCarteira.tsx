@@ -1,7 +1,7 @@
 import { Check, ChevronDown, Download, FileUp, Search, X } from 'lucide-react';
-import { useState, type DragEvent } from 'react';
+import { useEffect, useState, type DragEvent } from 'react';
 import { api } from '../../api';
-import type { CarteiraPi, PedidoDaCarteira } from '../../types';
+import type { ArquivoPi, CarteiraPi, PedidoDaCarteira } from '../../types';
 import {
   filtrarPedidos,
   numerosParaBaixar,
@@ -40,7 +40,22 @@ interface Acoes {
   baixar: Baixar;
 }
 
-function EnvioDoPdf({ nome, ocupado, enviar }: { nome: string | null; ocupado: boolean; enviar: (arquivo: File) => void }) {
+const quando = (iso: string) =>
+  new Date(iso).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+
+function EnvioDoPdf({
+  atual,
+  arquivos,
+  ocupado,
+  enviar,
+  abrir,
+}: {
+  atual: ArquivoPi | null;
+  arquivos: ArquivoPi[];
+  ocupado: boolean;
+  enviar: (arquivo: File) => void;
+  abrir: (id: number) => void;
+}) {
   const [arrastando, setArrastando] = useState(false);
   const soltar = (e: DragEvent) => {
     e.preventDefault();
@@ -70,12 +85,29 @@ function EnvioDoPdf({ nome, ocupado, enviar }: { nome: string | null; ocupado: b
     onDrop: soltar,
   };
 
-  if (nome) {
+  if (atual) {
     return (
       <div className={arrastando ? 'pic-atual arrastando' : 'pic-atual'} {...alvo}>
-        <span>{nome}</span>
+        <span>
+          <b>{atual.nome}</b> · enviado em {quando(atual.enviadoEm)} · {plural(atual.pis, 'PI', 'PIs')}
+          <small>Fica guardado: qualquer pessoa da equipe baixa as PIs sem mandar o arquivo de novo.</small>
+        </span>
+        {arquivos.length > 1 && (
+          <select
+            aria-label="Escolher outra carteira guardada"
+            value={atual.id}
+            disabled={ocupado}
+            onChange={(e) => abrir(Number(e.target.value))}
+          >
+            {arquivos.map((a) => (
+              <option key={a.id} value={a.id}>
+                {quando(a.enviadoEm)} · {a.nome}
+              </option>
+            ))}
+          </select>
+        )}
         <label className="btn ghost small">
-          <FileUp size={14} aria-hidden /> Trocar o PDF
+          <FileUp size={14} aria-hidden /> Enviar PDF novo
           {campo}
         </label>
       </div>
@@ -85,7 +117,7 @@ function EnvioDoPdf({ nome, ocupado, enviar }: { nome: string | null; ocupado: b
     <label className={arrastando ? 'card pic-soltar arrastando' : 'card pic-soltar'} {...alvo}>
       <FileUp size={30} aria-hidden />
       <b>Escolher o PDF dos pedidos</b>
-      <span>Toque aqui ou arraste o arquivo “PEDIDOS HAJAN” que a JBS manda. Ele não fica salvo no sistema.</span>
+      <span>Toque aqui ou arraste o arquivo “PEDIDOS HAJAN” que a JBS manda. Ele fica guardado para a equipe baixar as PIs depois.</span>
       {campo}
     </label>
   );
@@ -272,12 +304,12 @@ function ListaDaCarteira({ carteira, ...acoes }: { carteira: CarteiraPi } & Acoe
   );
 }
 
-/** Vendas → PIs da carteira: enviar o PDF de pedidos da JBS e baixar as PIs prontas. */
+/** Vendas → PIs da carteira: o PDF de pedidos da JBS fica guardado; é só abrir e baixar as PIs. */
 export function PiCarteira() {
-  const [arquivo, setArquivo] = useState<File | null>(null);
+  const [arquivos, setArquivos] = useState<ArquivoPi[]>([]);
   const [carteira, setCarteira] = useState<CarteiraPi | null>(null);
   const [baixados, setBaixados] = useState<ReadonlySet<string>>(new Set());
-  const [ocupado, setOcupado] = useState('');
+  const [ocupado, setOcupado] = useState('Procurando a carteira guardada…');
   const [erro, setErro] = useState('');
 
   const executar = async (rotulo: string, tarefa: () => Promise<void>) => {
@@ -292,26 +324,49 @@ export function PiCarteira() {
     }
   };
 
+  const mostrar = (lida: CarteiraPi) => {
+    setCarteira(lida);
+    setBaixados(new Set());
+  };
+
+  // ao abrir a tela, já mostra a carteira mais recente que a equipe enviou
+  useEffect(() => {
+    let ativo = true;
+    void executar('Procurando a carteira guardada…', async () => {
+      const guardados = await api.piCarteiraArquivos();
+      if (!ativo) return;
+      setArquivos(guardados);
+      if (guardados[0]) mostrar(await api.piCarteiraArquivo(guardados[0].id));
+    });
+    return () => {
+      ativo = false;
+    };
+  }, []);
+
   const enviar = (novo: File) =>
     void executar('Lendo o PDF…', async () => {
       const lida = await api.piCarteira(novo);
-      setArquivo(novo);
-      setCarteira(lida);
-      setBaixados(new Set());
+      mostrar(lida);
+      setArquivos(await api.piCarteiraArquivos());
+    });
+
+  const abrir = (id: number) =>
+    void executar('Abrindo a carteira…', async () => {
+      mostrar(await api.piCarteiraArquivo(id));
     });
 
   // lista vazia = todas menos as repetidas (o servidor decide)
   const baixar: Baixar = (numeros, nome) =>
     void executar('Montando o PDF…', async () => {
-      if (!arquivo || !carteira) return;
-      salvar(await api.piCarteiraPdf(arquivo, numeros), `${nome}.pdf`);
+      if (!carteira?.arquivo) return;
+      salvar(await api.piCarteiraArquivoPdf(carteira.arquivo.id, numeros), `${nome}.pdf`);
       const feitos = numeros.length ? numeros : numerosParaBaixar(carteira.pedidos);
       setBaixados((atual) => new Set([...atual, ...feitos]));
     });
 
   return (
     <div className="pic">
-      <EnvioDoPdf nome={arquivo?.name ?? null} ocupado={!!ocupado} enviar={enviar} />
+      <EnvioDoPdf atual={carteira?.arquivo ?? null} arquivos={arquivos} ocupado={!!ocupado} enviar={enviar} abrir={abrir} />
       {erro && (
         <p className="alert" role="alert">
           {erro}
@@ -321,7 +376,7 @@ export function PiCarteira() {
         {ocupado}
       </p>
       {carteira && (
-        <ListaDaCarteira key={arquivo?.lastModified} carteira={carteira} ocupado={!!ocupado} baixados={baixados} baixar={baixar} />
+        <ListaDaCarteira key={carteira.arquivo?.id} carteira={carteira} ocupado={!!ocupado} baixados={baixados} baixar={baixar} />
       )}
     </div>
   );
