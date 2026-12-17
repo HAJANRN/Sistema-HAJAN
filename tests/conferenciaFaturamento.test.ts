@@ -40,6 +40,12 @@ test('planilha que não é o relatório de faturamento é recusada', () => {
   assert.throws(() => m.lerRelatorio(Buffer.from(XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' }))), /não parece o relatório/);
 });
 
+test('planilha com colunas demais é recusada antes de ser lida por inteiro', () => {
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([Array.from({ length: 300 }, (_, i) => `c${i}`)]), 'x');
+  assert.throws(() => m.lerRelatorio(Buffer.from(XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' }))), /colunas demais/);
+});
+
 test('acha pedido sem pedido HAJAN, filial e placa diferentes', () => {
   const db = banco(clone);
   const r = m.receberRelatorio(db, planilha([{ pedido: '999' }, { pedido: '111', filial: '777', placa: 'ZZZ9Z99' }]), '2026-12-16T10:00:00Z');
