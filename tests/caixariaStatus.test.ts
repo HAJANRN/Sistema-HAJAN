@@ -64,7 +64,13 @@ test('avisa troca de carro, de transportadora e de local de carregamento', () =>
 
 test('sem mudança, outra Inst. Filial ou outra unidade não avisam', () => {
   assert.deepEqual(mudancasDoPedido(novo(), [feito]), []);
-  assert.deepEqual(mudancasDoPedido(novo({ instFilial: '999999', placas: ['BBB2B22'] }), [feito]), []);
+  // Inst. Filial outra e pedido JBS diferente: é outro pedido, não aviso
+  assert.deepEqual(mudancasDoPedido(novo({ instFilial: '999999', pedidosJbs: ['68999999'], placas: ['BBB2B22'] }), [feito]), []);
+  // a instrução mudou de número mas o pedido JBS é o mesmo: avisa
+  assert.match(
+    mudancasDoPedido(novo({ instFilial: '999999', placas: ['BBB2B22'] }), [feito])[0],
+    /Inst\. Filial de 111111 para 999999 e carro \(placa AAA1A11 → BBB2B22\)/,
+  );
   assert.deepEqual(mudancasDoPedido(novo({ unidade: 'BBB', pedidosJbs: ['1'] }), [feito]), []);
 });
 

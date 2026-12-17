@@ -384,15 +384,22 @@ function produtosDaFonte(fonte) {
   return produtosSomados([{ produtos: fonte.produtos ?? [] }]);
 }
 
-/** O que já foi feito para esta Inst. Filial no pedido `e` (cai no pedido todo se as entregas não trazem a filial). */
-function transporteDaFilial(e, instFilial) {
-  const filial = e.porFilial?.get(instFilial);
+/** Inst. Filiais que o pedido `e` guardou para estes pedidos JBS (a instrução pode ter mudado de número). */
+function filiaisDosPedidos(e, numerosJbs) {
+  return [...(e.porFilial ?? [])].filter(([, dados]) => numerosJbs.some((n) => dados.pedidosJbs.has(n))).map(([filial]) => filial);
+}
+
+/** O que já foi feito para estas Inst. Filiais no pedido `e` (cai no pedido todo se as entregas não trazem a filial). */
+function transporteDaFilial(e, filiais) {
   const doPedido = { placas: e.placas, motoristas: e.motoristas ?? new Set(), transportadoras: e.transportadoras };
-  if (!filial) return doPedido;
+  const dados = filiais.map((f) => e.porFilial?.get(f)).filter(Boolean);
+  if (!dados.length) return doPedido;
+  const juntar = (campo) => new Set(dados.flatMap((d) => [...d[campo]]));
+  const [placas, motoristas, transportadoras] = ['placas', 'motoristas', 'transportadoras'].map(juntar);
   return {
-    placas: filial.placas.size ? filial.placas : doPedido.placas,
-    motoristas: filial.motoristas.size ? filial.motoristas : doPedido.motoristas,
-    transportadoras: filial.transportadoras.size ? filial.transportadoras : doPedido.transportadoras,
+    placas: placas.size ? placas : doPedido.placas,
+    motoristas: motoristas.size ? motoristas : doPedido.motoristas,
+    transportadoras: transportadoras.size ? transportadoras : doPedido.transportadoras,
   };
 }
 
@@ -424,16 +431,26 @@ export function alteracoesDoPedido(fonte, emitidos) {
   const alteracoes = [];
   const todos = juntarEmitidos(emitidos);
   for (const e of todos) {
-    if (!e.instFiliais.has(instFilial)) continue;
+    const filialIgual = e.instFiliais.has(instFilial);
+    const peloPedido = numerosJbs.some((n) => e.pedidosJbs.has(n));
+    // a instrução pode ter mudado de número: o pedido JBS continua ligando a instrução ao pedido feito
+    if (!filialIgual && !peloPedido) continue;
     // outra unidade com o mesmo nº de Inst. Filial é outro pedido, salvo se o pedido JBS ligar os dois
-    if (e.sigla !== unidade && !numerosJbs.some((n) => e.pedidosJbs.has(n))) continue;
+    if (e.sigla !== unidade && !peloPedido) continue;
     const itens = [];
     const troca = (tipo, rotulo, antes, depois, texto) => itens.push({ tipo, rotulo, antes, depois, texto });
     if (unidade && e.sigla && e.sigla !== unidade) {
       troca('local', 'Local de carregamento', e.sigla, unidade, `local de carregamento de ${e.sigla} para ${unidade}`);
     }
-    const feito = transporteDaFilial(e, instFilial);
-    if (placasDiferentes(placas, feito.placas)) {
+    const filiaisFeitas = filialIgual ? [instFilial] : filiaisDosPedidos(e, numerosJbs);
+    if (!filialIgual) {
+      const antes = filiaisFeitas.length ? filiaisFeitas : [...e.instFiliais];
+      troca('instfilial', 'Inst. Filial', listar(antes), instFilial, `Inst. Filial de ${listar(antes)} para ${instFilial}`);
+    }
+    const feito = transporteDaFilial(e, filiaisFeitas);
+    if (placas.length && feito.placas.size === 0) {
+      troca('carro', 'Carro (placa)', '', listar(placas), `carro (placa informada: ${listar(placas)})`);
+    } else if (placasDiferentes(placas, feito.placas)) {
       troca('carro', 'Carro (placa)', listar(feito.placas), listar(placas), `carro (placa ${listar(feito.placas)} → ${listar(placas)})`);
     }
     if (semNenhumEmComum(motoristas, feito.motoristas)) {

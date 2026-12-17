@@ -12,14 +12,20 @@ const saudacao = (hora: number) => (hora < 12 ? 'Bom dia' : hora < 18 ? 'Boa tar
 export const linhaDaInstrucao = (i: InstrucaoPedida): string =>
   `JBS - ${i.instrucao || 'sem instrução'} (${i.unidade || '?'} - ${i.instFilial || '?'})`;
 
+type InstrucaoDaLista = InstrucaoPedida & { status: { tipo: string; mudancas?: string[] }; pdfRecebido: boolean };
+
+/** Já tem pedido, mas a JBS mudou algo (carro, instrução, datas, produtos, entregas): vale pedir a instrução nova. */
+export const mudouDepoisDoPedido = (i: Pick<InstrucaoDaLista, 'status'>): boolean =>
+  i.status.tipo === 'gerado' && (i.status.mudancas?.length ?? 0) > 0;
+
 /**
  * O que vem marcado: toda Inst. Filial ainda sem pedido HAJAN ligado a ela (a "provável" também,
- * porque só as datas batem), menos a que já teve o PDF recebido.
+ * porque só as datas batem) e a que já tem pedido mas mudou na JBS, menos a que já teve o PDF recebido.
  */
-export function instrucoesAPedir(
-  instrucoes: (InstrucaoPedida & { status: { tipo: string }; pdfRecebido: boolean })[],
-): Set<string> {
-  return new Set(instrucoes.filter((i) => i.status.tipo !== 'gerado' && !i.pdfRecebido).map(linhaDaInstrucao));
+export function instrucoesAPedir(instrucoes: InstrucaoDaLista[]): Set<string> {
+  return new Set(
+    instrucoes.filter((i) => (i.status.tipo !== 'gerado' || mudouDepoisDoPedido(i)) && !i.pdfRecebido).map(linhaDaInstrucao),
+  );
 }
 
 /** O padrão acima com o que o usuário mudou à mão (chave: a linha da instrução). */

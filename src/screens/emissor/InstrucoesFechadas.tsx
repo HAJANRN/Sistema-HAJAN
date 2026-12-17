@@ -108,7 +108,11 @@ function BotaoRecebido({
 // 2ª forma: PDF de instrução fechada
 // ---------------------------------------------------------------------------
 
+type OrigemDoPdf = { arquivo: File } | { driveId: string };
+
 interface Enviada {
+  /** De onde o PDF veio, para o botão "Atualizar o pedido" ler a instrução de novo. */
+  origem?: OrigemDoPdf;
   arquivo: string;
   montado: InstrucaoMontadaJbs | null;
   erro?: string;
@@ -145,6 +149,8 @@ export function Instrucoes({
   const [carregando, setCarregando] = useState<string | null>(null);
   const [procurando, setProcurando] = useState(false);
   const [erroRecebido, setErroRecebido] = useState<string | null>(null);
+  // resultado do botão "Atualizar o pedido", por quadro: o cartão some quando o pedido passa a bater
+  const [resultados, setResultados] = useState<Record<string, string>>({});
 
   const carregarLista = useCallback(async () => {
     try {
@@ -171,7 +177,7 @@ export function Instrucoes({
         const resposta = await api.emissorJbsInstrucao(arquivo);
         if (resposta.montadas.length) {
           for (const montado of resposta.montadas) {
-            lidas.push({ arquivo: arquivo.name, montado, avisos: resposta.avisos });
+            lidas.push({ arquivo: arquivo.name, origem: { arquivo }, montado, avisos: resposta.avisos });
           }
         } else {
           lidas.push({ arquivo: arquivo.name, montado: null, avisos: resposta.avisos });
@@ -213,7 +219,7 @@ export function Instrucoes({
     setErroRecebido(null);
     try {
       const montado = await api.emissorJbsInstrucaoRecebida(recebido.driveId, instrucao, instFilial);
-      juntar([{ arquivo: recebido.nome, montado }]);
+      juntar([{ arquivo: recebido.nome, origem: { driveId: recebido.driveId }, montado }]);
       // Rola até o quadro depois de desenhado.
       window.setTimeout(() => {
         document.getElementById(idQuadro(instrucao, instFilial))?.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -247,7 +253,7 @@ export function Instrucoes({
       if (!recebido) continue;
       try {
         const montado = await api.emissorJbsInstrucaoRecebida(recebido.driveId, instrucao, instFilial);
-        lidas.push({ arquivo: recebido.nome, montado });
+        lidas.push({ arquivo: recebido.nome, origem: { driveId: recebido.driveId }, montado });
       } catch (cause) {
         falhas.push(`${recebido.nome}: ${cause instanceof Error ? cause.message : 'não consegui carregar o PDF'}`);
       }
@@ -255,6 +261,34 @@ export function Instrucoes({
     juntar(lidas);
     if (falhas.length) setErroRecebido(falhas.join(' · '));
     setCarregando(null);
+  };
+
+  /** Leva ao pedido feito o que esta instrução trouxe e relê a instrução para a situação sair do aviso. */
+  const atualizarPedido = async (enviada: Enviada, numero: string): Promise<string> => {
+    const { montado, origem } = enviada;
+    if (!montado || !origem) throw new Error('reenvie o PDF da instrução para atualizar o pedido');
+    const resultado = await api.emissorJbsAtualizarPedido(numero, montado.instrucao, montado.instFilial, origem);
+    const feitas = [...new Set(resultado.trocas.map((t) => t.campo))];
+    const resumo = feitas.length
+      ? `Pedido ${resultado.numero} atualizado: ${feitas.join(', ')}.`
+      : `Pedido ${resultado.numero} já estava igual à instrução.`;
+    const avisos = [...resultado.avisos];
+    try {
+      const nova =
+        'driveId' in origem
+          ? await api.emissorJbsInstrucaoRecebida(origem.driveId, montado.instrucao, montado.instFilial)
+          : (await api.emissorJbsInstrucao(origem.arquivo)).montadas.find(
+              (m) => m.instrucao === montado.instrucao && m.instFilial === montado.instFilial,
+            );
+      if (nova) juntar([{ ...enviada, montado: nova }]);
+    } catch {
+      // o pedido já foi gravado: só a situação na tela ficou para trás
+      avisos.push('Não consegui reler a instrução para atualizar o aviso; envie o PDF de novo.');
+    }
+    void carregarLista();
+    const texto = [resumo, ...avisos].join(' ');
+    setResultados((atual) => ({ ...atual, [chaveEnviada(enviada)]: texto }));
+    return texto;
   };
 
   const procurarAgora = async () => {
@@ -401,7 +435,13 @@ export function Instrucoes({
                 status={montado.status}
                 rotulo="instrução"
                 extra={montado.naLista ? '' : 'Atenção: esta instrução não está na lista guardada (1ª etapa).'}
+                aoAtualizar={enviada.origem ? (numero) => atualizarPedido(enviada, numero) : undefined}
               />
+              {resultados[chaveEnviada(enviada)] && (
+                <p className="jbs-alt-resultado ok" role="status">
+                  {resultados[chaveEnviada(enviada)]}
+                </p>
+              )}
               <TabelaPrevia linhas={montado.linhas} modo="instrucao" />
               <Avisos avisos={montado.avisos} />
               <BotoesCarregar pedido={montado} onCarregar={onCarregar} />

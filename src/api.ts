@@ -28,6 +28,7 @@ import type {
   ClonePayload,
   EntregaForm,
   InstrucaoMontadaJbs,
+  ResultadoAtualizacaoPedido,
   InstrucaoRelatorioJbs,
   ListaInstrucoesJbs,
   PedidoForm,
@@ -816,6 +817,18 @@ export const api = {
     request<InstrucaoMontadaJbs>(
       `/api/emissor/jbs/instrucao-recebida/${encodeURIComponent(driveId)}?${new URLSearchParams({ instrucao, instFilial })}`,
     ),
+  /** Leva ao pedido já feito o que a instrução da JBS trouxe de novo (carro, Inst. Filial, datas, produtos, entregas). */
+  emissorJbsAtualizarPedido: async (
+    numero: string,
+    instrucao: string,
+    instFilial: string,
+    origem: { arquivo: File } | { driveId: string },
+  ) => {
+    const consulta = new URLSearchParams({ numero, instrucao, instFilial, ...('driveId' in origem ? { driveId: origem.driveId } : {}) });
+    const caminho = `/api/emissor/jbs/atualizar-pedido?${consulta}`;
+    if ('arquivo' in origem) return requestPdf<ResultadoAtualizacaoPedido>(caminho, origem.arquivo);
+    return request<ResultadoAtualizacaoPedido>(caminho, { method: 'POST' });
+  },
   emissorJbsSincronizarInstrucoes: () =>
     request<{ ok: boolean; emAndamento: boolean; drive: SituacaoDriveInstrucoes }>(
       '/api/emissor/jbs/sincronizar-instrucoes',

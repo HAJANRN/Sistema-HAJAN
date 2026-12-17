@@ -393,6 +393,12 @@
 .jbs-alt-troca { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 13.5px; }
 .jbs-alt-antes { color: var(--muted); text-decoration-thickness: 1.5px; text-decoration-color: #c0392b; }
 .jbs-alt-depois { color: #145c33; background: var(--ok-soft); padding: 1px 8px; border-radius: 7px; }
+.jbs-alt-cartao > header .btn { margin-left: auto; flex: none; }
+.jbs-alt-vazio { color: var(--muted); font-style: italic; }
+.jbs-alt-resultado { margin: 0; padding: 9px 14px; font-size: 12.5px; border-top: 1px solid var(--line); }
+.jbs-alt-resultado.ok { color: #145c33; background: var(--ok-soft); }
+.jbs-alt-resultado.erro { color: #9b2c1f; background: #fdecea; }
+.jbs-solicitacao-mudou { display: block; font-size: 12px; color: #8a5309; }
 .jbs-alt-chips { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
 .jbs-alt-chips li { padding: 3px 10px; border-radius: 999px; font-size: 12px; background: var(--warn-soft); border: 1px solid #ecd4a6; color: #6f4208; }
 .jbs-detalhes { border: 1px solid var(--line); border-radius: 12px; padding: 10px 14px; background: var(--surface); }
