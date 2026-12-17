@@ -1303,3 +1303,7 @@ small.jbs-final { display: block; color: var(--muted); }
 .uso-disco details td { padding: 4px 6px; border-top: 1px solid var(--line); }
 .uso-disco details td:last-child { text-align: right; font-variant-numeric: tabular-nums; }
 .uso-disco summary { cursor: pointer; font-weight: 600; font-size: 13px; }
+
+.conf-fat-acoes label { position: relative; overflow: hidden; cursor: pointer; }
+.conf-fat-arquivo { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+.conf-fat-acoes small { align-self: center; color: var(--muted); }

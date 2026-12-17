@@ -167,6 +167,13 @@ test('o script do Gmail envia o relatório, e o painel lista, baixa e dispensa',
   assert.ok((await arquivo.arrayBuffer()).byteLength > 100);
   const depois = (await (await fetch(`${base}/painel/${painel.divergencias[0].id}/resolver`, { method: 'POST' })).json()) as { divergencias: unknown[] };
   assert.equal(depois.divergencias.length, 0);
+  const manual = await fetch(`${base}/painel/enviar?nome=${encodeURIComponent('relatorio manual.xlsx')}`, { method: 'PUT', body: new Uint8Array(planilha([{ pedido: '888' }])) });
+  assert.equal(manual.status, 200);
+  const corpo = (await manual.json()) as { divergencias: { pedido: string }[]; relatorio: { nome: string } };
+  assert.equal(corpo.relatorio.nome, 'relatorio manual.xlsx');
+  assert.deepEqual(corpo.divergencias.map((d) => d.pedido), ['888']);
+  assert.equal(((await (await fetch(`${base}/painel/enviar`, { method: 'PUT', body: new Uint8Array(planilha([{ pedido: '888' }])) })).json()) as { ignorada?: boolean }).ignorada, true);
+  assert.equal((await fetch(`${base}/painel/enviar`, { method: 'PUT', body: 'lixo' })).status, 400);
   assert.equal((await fetch(`${base}/gmail/faturamento`, { method: 'POST', headers: { 'x-token-estoque': 'errado' }, body: 'x' })).status, 401);
   assert.equal((await fetch(`${base}/gmail/faturamento`, { method: 'POST', headers: { 'x-token-estoque': TOKEN, 'x-email-data': '2026-12-17T10:00:00Z' }, body: 'lixo' })).status, 400);
 });
