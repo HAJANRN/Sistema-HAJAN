@@ -1,4 +1,4 @@
-import { useState, type KeyboardEvent } from 'react';
+import { useEffect, useState, type KeyboardEvent } from 'react';
 import { api } from '../../api';
 import { montarCe, totaisItens, type ItemCe } from '../../anomalias/ce';
 import type { Anomalia } from '../../anomalias/regras';
@@ -56,6 +56,24 @@ export function CeAnomalia({ anomalia, onSalva }: Props) {
   const [f, setF] = useState<CeForm>(() => deAnomalia(anomalia));
   const [aviso, setAviso] = useState<string | null>(null);
   const [ocupado, setOcupado] = useState(false);
+  const [sugerida, setSugerida] = useState(false);
+
+  // sem número de CE ainda: sugere o próximo do ano (a pessoa confere e pode trocar)
+  useEffect(() => {
+    if (anomalia.ce.trim()) return;
+    let ativo = true;
+    api
+      .anomaliaProximaCe()
+      .then(({ ce }) => {
+        if (!ativo) return;
+        setF((v) => (v.ce.trim() ? v : { ...v, ce }));
+        setSugerida(true);
+      })
+      .catch(() => undefined);
+    return () => {
+      ativo = false;
+    };
+  }, [anomalia.ce]);
 
   const mudar = (campo: Exclude<keyof CeForm, 'itens'>, valor: string) => setF((v) => ({ ...v, [campo]: valor }));
   const mudarItem = (i: number, campo: keyof ItemForm, valor: string) =>
@@ -91,6 +109,7 @@ export function CeAnomalia({ anomalia, onSalva }: Props) {
         itens_ce: itens,
       });
       onSalva(salva);
+      setSugerida(false);
       setAviso('Dados da CE gravados.');
     } catch (cause) {
       setAviso(cause instanceof Error ? cause.message : 'não consegui gravar a CE');
@@ -119,7 +138,15 @@ export function CeAnomalia({ anomalia, onSalva }: Props) {
       <div className="anomalia-grade">
         <label>
           <span>Nº da CE</span>
-          <input value={f.ce} onChange={(e) => mudar('ce', e.target.value)} placeholder="ex.: 1077/26" />
+          <input
+            value={f.ce}
+            onChange={(e) => {
+              setSugerida(false);
+              mudar('ce', e.target.value);
+            }}
+            placeholder="ex.: 1077/26"
+          />
+          {sugerida && <small className="hint">Próximo número do ano; confira antes de gravar.</small>}
         </label>
         <label>
           <span>Pedido Hajan</span>

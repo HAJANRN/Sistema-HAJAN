@@ -4,6 +4,7 @@
  * - GET  /api/anomalias            lista (?etapa=&tipo=&q=)
  * - GET  /api/anomalias/prazos     prazos por etapa e dias de alerta do título
  * - PUT  /api/anomalias/prazos     altera prazos
+ * - GET  /api/anomalias/proxima-ce   próximo número de CE do ano
  * - GET  /api/anomalias/notas?q=   busca NFs (notas do Drive) por número ou destinatário
  * - GET  /api/anomalias/:id        uma anomalia
  * - POST /api/anomalias            cria
@@ -21,6 +22,7 @@ import {
   lerPrazos,
   listarAnomalias,
   obterAnomalia,
+  proximaNumeroCe,
   salvarPrazos,
 } from './anomalias.js';
 import { avisoDaAnomalia } from './avisoAnomalias.js';
@@ -63,6 +65,7 @@ const responder = (contexto, fn) => (req, res) => {
 router.get('/', responder('listar', (req) => listarAnomalias(req.query ?? {})));
 router.get('/prazos', responder('prazos', () => lerPrazos()));
 router.put('/prazos', responder('salvar prazos', (req) => salvarPrazos(req.body ?? {})));
+router.get('/proxima-ce', responder('próxima CE', () => ({ ce: proximaNumeroCe() })));
 router.get('/notas', responder('notas', (req) => buscarNotas(req.query?.q)));
 router.get('/:id', responder('abrir', (req) => obterAnomalia(id(req.params.id))));
 router.post('/', responder('criar', (req) => avisar(criarAnomalia(req.body ?? {}), 'aviso')));

@@ -308,12 +308,25 @@ export function listarAnomalias(filtros = {}, db = banco()) {
   }
   const busca = texto(filtros?.q, 60);
   if (busca) {
-    condicoes.push("(nf LIKE ? ESCAPE '\\' OR cliente LIKE ? ESCAPE '\\')");
+    condicoes.push("(nf LIKE ? ESCAPE '\\' OR cliente LIKE ? ESCAPE '\\' OR ce LIKE ? ESCAPE '\\')");
     const padrao = `%${busca.replace(/[\\%_]/g, '\\$&')}%`;
-    valores.push(padrao, padrao);
+    valores.push(padrao, padrao, padrao);
   }
   const onde = condicoes.length ? `WHERE ${condicoes.join(' AND ')}` : '';
   return db.prepare(`SELECT * FROM anomalias ${onde} ORDER BY id DESC LIMIT ${LIMITE_LISTA}`).all(...valores).map(deLinha);
+}
+
+const NUMERO_DE_CE = /^(\d{1,6})\s*\/\s*(\d{2})$/;
+
+/** Próximo número de CE do ano ("1110/26"): o maior já usado nas anomalias, mais um; ano novo começa em 1. */
+export function proximaNumeroCe(db = banco(), hoje = new Date()) {
+  const ano = String(hoje.getFullYear() % 100).padStart(2, '0');
+  let maior = 0;
+  for (const { ce } of db.prepare("SELECT ce FROM anomalias WHERE ce <> ''").all()) {
+    const achado = NUMERO_DE_CE.exec(String(ce).trim());
+    if (achado && achado[2] === ano) maior = Math.max(maior, Number(achado[1]));
+  }
+  return `${maior + 1}/${ano}`;
 }
 
 export function lerPrazos(db = banco()) {
