@@ -81,9 +81,10 @@ import { bancoNotificacoes, garantirAvisoTrocaSenha, router as notificacoesRoute
 import { criarNotificacaoUmaVez } from './notificacoes.js';
 import { atualizarPedidosPelasInstrucoes } from './pedidoAtualizadoPelaJbs.js';
 import { agentesReais } from './pedidosRegerar.js';
-import { avisoDeTroca, reconciliar } from './trocasDeCarro.js';
+import { avisoDeTroca, confirmarEntregas, refazerCarros } from './trocasDeCarro.js';
+import { montadosGuardados } from './montadosGuardados.js';
 import { criarRouterTrocas } from './trocasDeCarroRoutes.js';
-import { observadosDasInstrucoes, observadosDasNotas, observadosDoRelatorio } from './trocasObservadores.js';
+import { observadosDasNotas, observadosDoRelatorio } from './trocasObservadores.js';
 import { bancoProrrogacoes, definirLeitor, router as prorrogacoesRouter } from './prorrogacoesRoutes.js';
 import { criarAoReceber } from './avisoAnomalias.js';
 import { listarAnomalias, registrarAnomaliaDeEmail, registrarOkDaJbs } from './anomalias.js';
@@ -109,7 +110,7 @@ import {
   unificarPecas,
 } from './pesoPecas.js';
 import { iniciarNotasDrive } from './driveNotas.js';
-import { iniciarInstrucoesDrive, recebidasPorInstrucao } from './driveInstrucoes.js';
+import { iniciarInstrucoesDrive } from './driveInstrucoes.js';
 import { gravar as bancoDoEmissor } from './emissorBanco.js';
 import { pedidosEmitidos } from './emissorJbs.js';
 import { atualizarTransporte, instrucoesGuardadas } from './transporteInstrucao.js';
@@ -975,35 +976,36 @@ const server = app.listen(PORT, HOST, () => {
   } catch (erro) {
     console.error('previsão Google Maps:', erro.message);
   }
-  /** Cliente que mudou de carro: move sozinho nos pedidos de caixaria e avisa a logística. */
-  const reconciliarTrocas = async (observados) => {
+  /** Carros refeitos pela instrução atual de cada Inst. Filial; o que o faturamento confirmou fica travado. */
+  const refazerCarrosAgora = async (confirmacoes = []) => {
     try {
-      const feitos = await reconciliar(gravarEmissor(), observados, agentesReais(gravarEmissor()), {
+      const db = gravarEmissor();
+      if (confirmacoes.length) confirmarEntregas(db, confirmacoes);
+      const filiais = new Set(
+        clonesEmAndamento(db).flatMap((c) => (c.entregas ?? []).map((e) => String(e.inst_filial ?? '').replace(/\D/g, ''))).filter(Boolean),
+      );
+      const feitos = await refazerCarros(db, montadosGuardados(db, filiais), agentesReais(db), {
         avisar: (r) => {
           const aviso = avisoDeTroca(r);
-          criarNotificacaoUmaVez(bancoNotificacoes(), `troca-carro-${r.situacao}-${r.pedidoJbs || aviso.mensagem}-${r.instFilial}`, {
+          criarNotificacaoUmaVez(bancoNotificacoes(), `troca-carro-${r.situacao}-${r.pedidoJbs || aviso.mensagem}-${r.instFilial}-${r.para?.numero ?? ''}`, {
             ...aviso,
             equipes: ['administracao', 'ti', 'logistica'],
             rota: 'pedidos-emitidos',
           });
         },
       });
-      if (feitos.some((r) => r.situacao === 'movida' || r.situacao === 'erro')) marcarAlterado();
+      if (feitos.some((r) => ['movida', 'incluida', 'erro'].includes(r.situacao))) marcarAlterado();
       return feitos;
     } catch (erro) {
-      console.error('troca de carro não feita:', erro.message);
+      console.error('carros não refeitos pela instrução:', erro.message);
       return [];
     }
   };
-  conferirTrocasAgora = () =>
-    reconciliarTrocas([
-      ...observadosDasInstrucoes(instrucoesGuardadas(gravarEmissor()), recebidasPorInstrucao(gravarEmissor())),
-      ...observadosDasNotas(gravarEmissor(), clonesEmAndamento(gravarEmissor())),
-    ]);
-  definirAposRelatorio((pedidos) => reconciliarTrocas(observadosDoRelatorio(pedidos)));
+  conferirTrocasAgora = () => refazerCarrosAgora();
+  definirAposRelatorio((pedidos) => refazerCarrosAgora(observadosDoRelatorio(pedidos)));
   iniciarNotasDrive({
     aposSincronizar: (resumo) => {
-      if (resumo?.xml) void reconciliarTrocas(observadosDasNotas(gravarEmissor(), clonesEmAndamento(gravarEmissor())));
+      if (resumo?.xml) void refazerCarrosAgora(observadosDasNotas(gravarEmissor(), clonesEmAndamento(gravarEmissor())));
       refreshAutoFields();
       // nota nova pode trazer sugestão para pedido sem instrução: a tela precisa baixar de novo
       if (resumo?.xml || resumo?.pdf) marcarAlterado();
@@ -1033,7 +1035,7 @@ const server = app.listen(PORT, HOST, () => {
       } catch (erro) {
         console.error('pedidos não acompanharam a instrução da JBS:', erro.message);
       }
-      await reconciliarTrocas(observadosDasInstrucoes(instrucoesGuardadas(gravarEmissor()), recebidasPorInstrucao(gravarEmissor())));
+      await refazerCarrosAgora();
       refreshAutoFields();
     },
   });

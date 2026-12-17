@@ -26,18 +26,44 @@ function mesmosProdutos(antigos, novos) {
 }
 
 /**
+ * Só tira do pedido as entregas da instrução que ela não traz mais. `opcoes.membros`: todos os pedidos JBS
+ * da instrução (a carteira lista mais do que o PDF monta); `opcoes.podeRemover(entrega)` veta a saída.
+ * Nunca esvazia o pedido.
+ */
+function removerSaidas(clone, montado, ligadas, { membros = new Set(), podeRemover = () => true } = {}) {
+  const daInstrucao = new Set([...(montado.entregas ?? []).map((m) => String(m.pedido_jbs)), ...[...membros].map(String)]);
+  const saem = (clone.entregas ?? []).filter(
+    (e) => ligadas.has(e) && e.pedido_jbs && !daInstrucao.has(String(e.pedido_jbs)) && podeRemover(e),
+  );
+  if (!saem.length) return { clone, trocas: [], avisos: [], incluidas: [], removidas: [] };
+  if (saem.length >= (clone.entregas ?? []).length) {
+    return { clone, trocas: [], avisos: [`O pedido ${clone.numero} ficaria sem entregas; nada foi removido.`], incluidas: [], removidas: [] };
+  }
+  const removidas = saem.map((e) => ({ pedidoJbs: String(e.pedido_jbs), cliente: texto(e.cliente), entrega: e }));
+  return {
+    clone: { ...clone, entregas: clone.entregas.filter((e) => !saem.includes(e)) },
+    trocas: removidas.map((r) => ({ campo: 'entrega removida', de: `pedido JBS ${r.pedidoJbs} (${r.cliente})`, para: '' })),
+    avisos: [],
+    incluidas: [],
+    removidas,
+  };
+}
+
+/**
  * Aplica a instrução montada ao clone. Devolve { clone, trocas, avisos }.
  * `emOutros`: pedidos JBS que já estão em outro pedido HAJAN em andamento (não entram duas vezes).
  */
-export function aplicarMontadoAoClone(clone, montado, emOutros = new Set()) {
+export function aplicarMontadoAoClone(clone, montado, emOutros = new Set(), opcoes = {}) {
   const trocas = [];
   const avisos = [];
+  const incluidas = [];
   const troca = (campo, de, para) => trocas.push({ campo, de: texto(de), para: texto(para) });
   const cabecalho = { ...clone };
   const ligadas = entregasDaInstrucao(clone, {
     instFilial: montado.instFilial,
     pedidosJbs: (montado.entregas ?? []).map((e) => e.pedido_jbs),
   });
+  if (opcoes.soRemover) return removerSaidas(clone, montado, ligadas, opcoes);
   // data e local valem para o pedido todo: só mudam se ele é todo desta instrução
   const pedidoTodoDaInstrucao = ligadas.size === (clone.entregas ?? []).length;
   if (pedidoTodoDaInstrucao) {
@@ -73,6 +99,7 @@ export function aplicarMontadoAoClone(clone, montado, emOutros = new Set()) {
       }
       const nova = Object.fromEntries(CAMPOS_ENTREGA.filter((c) => m[c] !== undefined).map((c) => [c, m[c]]));
       entregas.push(nova);
+      incluidas.push({ pedidoJbs: numero, cliente: texto(m.cliente) });
       troca('entrega incluída', '', `pedido JBS ${numero} (${texto(m.cliente)})`);
       continue;
     }
@@ -98,7 +125,7 @@ export function aplicarMontadoAoClone(clone, montado, emOutros = new Set()) {
       avisos.push(`O pedido JBS ${e.pedido_jbs} continua no pedido, mas não está mais nesta instrução. Confira se deve sair.`);
     }
   }
-  return trocas.length ? { clone: { ...cabecalho, entregas }, trocas, avisos } : { clone, trocas, avisos };
+  return trocas.length ? { clone: { ...cabecalho, entregas }, trocas, avisos, incluidas, removidas: [] } : { clone, trocas, avisos, incluidas, removidas: [] };
 }
 
 const noFormatoDe = (atual, br) => {

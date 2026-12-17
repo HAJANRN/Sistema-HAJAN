@@ -2,7 +2,8 @@ import { useCallback, useEffect, useState } from 'react';
 import { api, type TrocaDeCarro } from '../../api';
 
 const SITUACAO: Record<string, { rotulo: string; classe: string }> = {
-  movida: { rotulo: 'Movida', classe: 'ok' },
+  movida: { rotulo: 'Trocou de carro', classe: 'ok' },
+  incluida: { rotulo: 'Entrou no carro', classe: 'ok' },
   aguardando: { rotulo: 'Aguardando carro novo', classe: 'aviso' },
   travada: { rotulo: 'Travada pelo faturamento', classe: 'aviso' },
   erro: { rotulo: 'Carga ou PDF não refeitos', classe: 'erro' },
@@ -16,6 +17,7 @@ const dataBr = (iso: string) => {
 };
 
 function detalhe(t: TrocaDeCarro): string {
+  if (t.situacao === 'incluida') return `Entrou no pedido ${t.para}`;
   if (t.situacao === 'movida' || t.situacao === 'erro') return t.para ? `Pedido ${t.de} → pedido ${t.para}` : `Saiu do pedido ${t.de}`;
   if (t.situacao === 'aguardando') return `Pedido ${t.de} → Inst. Filial ${t.instFilial}, ainda sem pedido`;
   if (t.situacao === 'travada') return `Fica no pedido ${t.de}: já confirmado no faturamento`;
@@ -63,8 +65,9 @@ export function TrocasDeCarro({ ativa }: { ativa: boolean }) {
     <div className="jbs-trocas">
       <h4>Trocas de carro</h4>
       <p className="hint">
-        Quando a JBS passa um cliente para outra Inst. Filial, ele sai do pedido antigo e entra no certo. O faturamento
-        confirma e trava o cliente no carro.
+        Cada pedido é refeito pela instrução atual da sua Inst. Filial: entra o cliente que a instrução tem e o carro
+        não, e sai o que ela não traz mais (vai para o carro da instrução que o traz). O faturamento confirma e trava o
+        cliente no carro.
       </p>
       <div className="jbs-trocas-barra">
         <button type="button" className="btn" onClick={() => void conferir()} disabled={ocupado}>

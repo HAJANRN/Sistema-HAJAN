@@ -1000,7 +1000,7 @@ export interface TrocaDeCarro {
   cliente: string;
   instFilial: string;
   fonte: string;
-  situacao: 'movida' | 'aguardando' | 'travada' | 'erro' | 'aviso';
+  situacao: 'movida' | 'incluida' | 'aguardando' | 'travada' | 'erro' | 'aviso';
   de: string;
   para: string;
   mensagem: string;

@@ -2,38 +2,18 @@ import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
 
-const { observadosDasInstrucoes, observadosDaCarteira, observadosDoRelatorio, observadosDasNotas } = await import('../server/trocasObservadores.js' as string);
+const { observadosDoRelatorio, observadosDasNotas } = await import('../server/trocasObservadores.js' as string);
 
-test('instruções: um por pedido JBS e Inst. Filial; vale a instrução recebida por último', () => {
-  const instrucoes = [
-    { chave: '26382453|737292', instFilial: '737.292', pedidosJbs: ['1', '2'] },
-    { chave: '26382999|737477', instFilial: '737477', pedidosJbs: ['2'] },
-    { chave: '26000000|', instFilial: '', pedidosJbs: ['9'] },
-  ];
-  const recebidas = new Map([
-    ['26382453|737292', { recebidoEm: '2026-12-14T10:00:00Z' }],
-    ['26382999|737477', { recebidoEm: '2026-12-16T10:00:00Z' }],
-  ]);
-  assert.deepEqual(observadosDasInstrucoes(instrucoes, recebidas), [
-    { pedidoJbs: '1', instFilial: '737292', fonte: 'instrucao' },
-    { pedidoJbs: '2', instFilial: '737477', fonte: 'instrucao' },
-  ]);
-});
-
-test('carteira: só pedidos do representante HAJAN e cargas com Inst. Filial', () => {
-  const pedidos = [
-    { numero: '10', representante_codigo: '1677169', cargas: [{ inst_filial: '500001' }, { inst_filial: '' }] },
-    { numero: '11', representante_codigo: '999', cargas: [{ inst_filial: '500002' }] },
-  ];
-  assert.deepEqual(observadosDaCarteira(pedidos), [{ pedidoJbs: '10', instFilial: '500001', fonte: 'carteira' }]);
-});
-
-test('relatório: só pedido faturado em uma única Inst. Filial', () => {
+test('relatório: cada Inst. Filial em que o pedido foi faturado vira confirmação', () => {
   const pedidos = [
     { pedido: '1', filiais: new Set(['500001']) },
     { pedido: '2', filiais: new Set(['500001', '500002']) },
   ];
-  assert.deepEqual(observadosDoRelatorio(pedidos), [{ pedidoJbs: '1', instFilial: '500001', fonte: 'relatorio' }]);
+  assert.deepEqual(observadosDoRelatorio(pedidos), [
+    { pedidoJbs: '1', instFilial: '500001', fonte: 'relatorio' },
+    { pedidoJbs: '2', instFilial: '500001', fonte: 'relatorio' },
+    { pedidoJbs: '2', instFilial: '500002', fonte: 'relatorio' },
+  ]);
 });
 
 const bancoDeNotas = (notas: Array<[string, string, string]>) => {
