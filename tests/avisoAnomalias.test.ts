@@ -163,6 +163,15 @@ test('remetenteAutenticado: só o cabeçalho do Gmail, no topo, com o domínio e
   assert.equal(remetenteAutenticado(m('a@friboi.com.br', `${gmail('dmarc=fail header.from=friboi.com.br')}\r\n${forjado}`)), false);
   assert.equal(remetenteAutenticado(m('a@friboi.com.br', forjado)), false);
   assert.equal(remetenteAutenticado(m('a@friboi.com.br', '')), false);
+  // texto escrito por quem mandou dentro do cabeçalho do Gmail: comentário e aspas não contam
+  assert.equal(remetenteAutenticado(m('a@friboi.com.br', gmail('spf=pass smtp.mailfrom="a;dmarc=pass header.from=friboi.com.br"'))), false);
+  assert.equal(remetenteAutenticado(m('a@friboi.com.br', gmail('spf=pass (x; dmarc=pass header.from=friboi.com.br)'))), false);
+  assert.equal(remetenteAutenticado(m('a@friboi.com.br', gmail('spf=pass (x (y) ; dmarc=pass header.from=friboi.com.br)'))), false);
+  assert.equal(remetenteAutenticado(m('a@friboi.com.br', gmail('spf=pass (sem fechar; dmarc=pass header.from=friboi.com.br'))), false);
+  // o método tem de ser o primeiro item da cláusula
+  assert.equal(remetenteAutenticado(m('a@friboi.com.br', gmail('spf=pass dmarc=pass header.from=friboi.com.br'))), false);
+  // dmarc reprovado vence um dkim aprovado
+  assert.equal(remetenteAutenticado(m('a@friboi.com.br', gmail('dkim=pass header.i=@friboi.com.br; dmarc=fail header.from=friboi.com.br'))), false);
   // endereços estranhos não passam
   assert.equal(remetenteAutenticado(m('"a@x.com"@friboi.com.br', AUTENTICADA)), false);
   assert.equal(remetenteAutenticado(m('a@friboi.com.br@golpe.com', AUTENTICADA)), false);

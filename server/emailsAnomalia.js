@@ -75,16 +75,45 @@ function resultadosDeAutenticacao(bloco) {
     .filter((valor) => valor !== undefined);
 }
 
-/** Propriedades "chave=valor" de uma cláusula, sem comentários entre parênteses. */
-const propriedades = (clausula) =>
-  Object.fromEntries(
-    clausula
-      .replace(/\([^)]*\)/g, ' ')
-      .trim()
-      .split(/\s+/)
-      .filter((parte) => parte.includes('='))
-      .map((parte) => [parte.slice(0, parte.indexOf('=')), parte.slice(parte.indexOf('=') + 1)]),
+/**
+ * Tira comentários (aninhados, entre parênteses) e textos entre aspas (RFC 8601), que podem trazer ";" ou
+ * "método=resultado" escritos por quem mandou. Parênteses ou aspas sem fechar invalidam o cabeçalho (null).
+ */
+function semComentariosEAspas(texto) {
+  let saida = '';
+  let profundidade = 0;
+  let emAspas = false;
+  for (let i = 0; i < texto.length; i += 1) {
+    const ch = texto[i];
+    if (ch === '\\' && (profundidade > 0 || emAspas)) {
+      i += 1;
+    } else if (emAspas) {
+      if (ch === '"') emAspas = false;
+    } else if (ch === '"' && profundidade === 0) {
+      emAspas = true;
+      saida += ' ';
+    } else if (ch === '(') {
+      profundidade += 1;
+    } else if (ch === ')' && profundidade > 0) {
+      profundidade -= 1;
+      if (profundidade === 0) saida += ' ';
+    } else if (profundidade === 0) {
+      saida += ch;
+    }
+  }
+  return profundidade === 0 && !emAspas ? saida : null;
+}
+
+/** Cláusula "método=resultado chave=valor ...": o método é o primeiro item; devolve também as chaves que vêm depois dele. */
+function lerClausula(clausula) {
+  const [metodo, ...resto] = clausula.trim().split(/\s+/);
+  const [nome, resultado, ...sobra] = String(metodo).split('=');
+  if (!nome || !resultado || sobra.length) return null;
+  const propriedades = Object.fromEntries(
+    resto.filter((parte) => parte.includes('=')).map((parte) => [parte.slice(0, parte.indexOf('=')), parte.slice(parte.indexOf('=') + 1)]),
   );
+  return { nome, resultado, propriedades };
+}
 
 const mesmoDominioOuSubdominio = (assinante, dominio) => assinante === dominio || assinante.endsWith(`.${dominio}`);
 
@@ -99,12 +128,17 @@ export function remetenteAutenticado(mensagem) {
   const dominio = dominioDe(enderecoDe(mensagem.de));
   const [topo] = resultadosDeAutenticacao(mensagem.autenticacao);
   if (!dominio || !topo) return false;
-  const [servidor, ...clausulas] = topo.split(';');
-  if (servidor.trim().toLowerCase().split(/\s+/)[0] !== SERVIDOR_DE_CONFIANCA) return false;
-  return clausulas.some((texto) => {
-    const p = propriedades(texto.toLowerCase());
-    if (p.dmarc === 'pass') return p['header.from'] === dominio;
-    if (p.dkim === 'pass') {
+  const limpo = semComentariosEAspas(topo.toLowerCase());
+  if (limpo === null) return false;
+  const [servidor, ...textos] = limpo.split(';');
+  if (servidor.trim().split(/\s+/)[0] !== SERVIDOR_DE_CONFIANCA) return false;
+  const clausulas = textos.map(lerClausula).filter(Boolean);
+  // um dmarc reprovado vale mais que qualquer outra cláusula aprovada
+  if (clausulas.some((x) => x.nome === 'dmarc' && x.resultado !== 'pass')) return false;
+  return clausulas.some(({ nome, resultado, propriedades: p }) => {
+    if (resultado !== 'pass') return false;
+    if (nome === 'dmarc') return p['header.from'] === dominio;
+    if (nome === 'dkim') {
       const assinante = String(p['header.d'] ?? p['header.i'] ?? '').replace(/^@/, '').replace(/^.*@/, '');
       return Boolean(assinante) && mesmoDominioOuSubdominio(assinante, dominio);
     }
