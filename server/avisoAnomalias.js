@@ -2,7 +2,7 @@
  * Textos dos avisos de anomalia: os que nascem das mudanças feitas na tela (anomalia criada, CE enviada,
  * resposta da JBS...) e os que nascem dos e-mails lidos no Gmail. Todas as equipes recebem.
  */
-import { classificarEmail } from './emailsAnomalia.js';
+import { classificarEmail, remetenteAutenticado } from './emailsAnomalia.js';
 
 const EQUIPES = ['administracao', 'ti', 'logistica', 'vendas'];
 const ROTA = 'anomalias';
@@ -71,8 +71,9 @@ export function avisoDoEmail(mensagem, classe, achadas = [], criadas = []) {
 const CADASTRAM = new Set(['aviso_jbs', 'ce_criada']);
 
 /** Cadastra a anomalia do e-mail; um erro aqui nunca impede o aviso. */
-function cadastrar(registrar, classe) {
-  if (!registrar || !CADASTRAM.has(classe.tipo)) return [];
+function cadastrar(registrar, classe, mensagem) {
+  // cadastrar altera dados: exige remetente autenticado pelo Gmail (o "De" sozinho é forjável)
+  if (!registrar || !CADASTRAM.has(classe.tipo) || !remetenteAutenticado(mensagem)) return [];
   try {
     return registrar({
       nfs: classe.nfs,
@@ -93,7 +94,7 @@ export function criarAoReceber({ propriaConta, equipe = [], listarAnomalias, reg
   return (mensagem) => {
     const classe = classificarEmail(mensagem, propriaConta, equipe);
     if (!classe) return null;
-    const criadas = cadastrar(registrar, classe);
+    const criadas = cadastrar(registrar, classe, mensagem);
     const achadas = listarAnomalias().filter(
       (a) => (classe.ce && a.ce && a.ce.replace(/\s/g, '') === classe.ce) || classe.nfs.includes(String(a.nf)),
     );

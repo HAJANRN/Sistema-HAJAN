@@ -4,7 +4,8 @@ import { classificarEmail } from '../server/emailsAnomalia.js';
 import { avisoDaAnomalia, criarAoReceber } from '../server/avisoAnomalias.js';
 
 const CONTA = 'hajan.rn.equipe@gmail.com';
-const msg = (assunto: string, de: string, chave = 'm1') => ({ chave, de, assunto, recebidaEm: new Date() });
+const msg = (assunto: string, de: string, chave = 'm1', autenticacao = '') => ({ chave, de, assunto, recebidaEm: new Date(), autenticacao });
+const AUTENTICADA = 'Authentication-Results: mx.google.com; dkim=pass header.i=@friboi.com.br header.s=s1; dmarc=pass (p=REJECT) header.from=friboi.com.br';
 
 const EQUIPE = ['hajan.rn.logistica1@gmail.com'];
 
@@ -117,7 +118,7 @@ test('e-mail da JBS cadastra a anomalia e o aviso diz que foi cadastrada', () =>
       return [{ criada: true, anomalia: { nf: '321295', cliente: 'AGIL' } }];
     },
   });
-  const aviso = ao(msg('RES: QUEBRA DE PESO - MARABA 31294/321295', 'paulo@friboi.com.br'));
+  const aviso = ao(msg('RES: QUEBRA DE PESO - MARABA 31294/321295', 'paulo@friboi.com.br', 'a1', AUTENTICADA));
   assert.equal(registradas.length, 1);
   assert.match(aviso?.mensagem ?? '', /Cadastrada em Anomalias: NF 321295/);
 });
@@ -132,7 +133,25 @@ test('falha ao cadastrar não derruba o aviso; resposta da CE não cadastra', ()
       throw new Error('banco travado');
     },
   });
-  assert.ok(ao(msg('QUEBRA DE PESO 321295', 'paulo@friboi.com.br')));
+  assert.ok(ao(msg('QUEBRA DE PESO 321295', 'paulo@friboi.com.br', 'q1', AUTENTICADA)));
   assert.ok(ao(msg('RES: CE n° 1109/26 NF 310072', 'cairo@friboi.com.br', 'z')));
   assert.equal(chamadas, 1);
+});
+
+test('sem autenticação do Gmail o e-mail só avisa, não cadastra nada', () => {
+  let chamadas = 0;
+  const ao = criarAoReceber({ propriaConta: CONTA, listarAnomalias: () => [], registrar: () => { chamadas += 1; return []; } });
+  assert.ok(ao(msg('QUEBRA DE PESO 321295', 'paulo@friboi.com.br', 'f1')));
+  assert.ok(ao(msg('QUEBRA DE PESO 321296', 'paulo@friboi.com.br', 'f2', 'mx.google.com; dkim=fail header.i=@friboi.com.br; dmarc=fail header.from=friboi.com.br')));
+  assert.equal(chamadas, 0);
+});
+
+test('remetenteAutenticado: DMARC do mesmo domínio ou DKIM do próprio domínio; outro domínio não vale', async () => {
+  const { remetenteAutenticado } = await import('../server/emailsAnomalia.js');
+  const m = (de: string, autenticacao: string) => ({ de, autenticacao });
+  assert.equal(remetenteAutenticado(m('a@friboi.com.br', AUTENTICADA)), true);
+  assert.equal(remetenteAutenticado(m('a@friboi.com.br', 'mx; dkim=pass header.i=@mail.friboi.com.br; spf=pass')), true);
+  assert.equal(remetenteAutenticado(m('a@friboi.com.br', 'mx; dkim=pass header.i=@golpe.com; dmarc=pass header.from=golpe.com')), false);
+  assert.equal(remetenteAutenticado(m('a@friboi.com.br', 'mx; dkim=pass header.i=@naofriboi.com.br')), false);
+  assert.equal(remetenteAutenticado(m('a@friboi.com.br', '')), false);
 });

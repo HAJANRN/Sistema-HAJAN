@@ -60,3 +60,16 @@ export function classificarEmail(mensagem, propriaConta = '', equipe = []) {
   if (ehDaJbs(endereco) && AVISO_DA_JBS.test(assuntoBase)) return { tipo: 'aviso_jbs', ce: null, nfs, assuntoBase, ...tipoDaAnomalia(assuntoBase) };
   return null;
 }
+
+/**
+ * O remetente passou na autenticação do Gmail (DMARC, ou DKIM do próprio domínio do "De")? Sem o
+ * cabeçalho `Authentication-Results` a mensagem não é confiável: pode avisar, mas não alterar dados.
+ */
+export function remetenteAutenticado(mensagem) {
+  const resultado = String(mensagem.autenticacao ?? '').toLowerCase();
+  if (!resultado) return false;
+  const dominio = enderecoDe(mensagem.de).split('@')[1] ?? '';
+  if (!dominio) return false;
+  if (/dmarc=pass/.test(resultado)) return resultado.includes(`header.from=${dominio}`);
+  return new RegExp(`dkim=pass[^;]*header\\.(?:i|d)=@?(?:[\\w.-]*\\.)?${dominio.replace(/\./g, '\\.')}(?![\\w.-])`).test(resultado);
+}
