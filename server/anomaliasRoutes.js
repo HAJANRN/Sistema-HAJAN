@@ -23,6 +23,9 @@ import {
   obterAnomalia,
   salvarPrazos,
 } from './anomalias.js';
+import { avisoDaAnomalia } from './avisoAnomalias.js';
+import { criarNotificacao } from './notificacoes.js';
+import { bancoNotificacoes } from './notificacoesRoutes.js';
 
 export const router = express.Router();
 
@@ -38,6 +41,17 @@ const falhar = (res, erro, contexto) => {
   return res.status(500).json({ error: 'não consegui concluir a operação com a anomalia' });
 };
 
+/** O aviso nunca derruba a operação: a anomalia já foi gravada. */
+const avisar = (anomalia, etapa) => {
+  try {
+    const aviso = avisoDaAnomalia(anomalia, etapa);
+    if (aviso) criarNotificacao(bancoNotificacoes(), aviso);
+  } catch (erro) {
+    console.error('aviso de anomalia:', erro);
+  }
+  return anomalia;
+};
+
 const responder = (contexto, fn) => (req, res) => {
   try {
     res.json(fn(req));
@@ -51,7 +65,7 @@ router.get('/prazos', responder('prazos', () => lerPrazos()));
 router.put('/prazos', responder('salvar prazos', (req) => salvarPrazos(req.body ?? {})));
 router.get('/notas', responder('notas', (req) => buscarNotas(req.query?.q)));
 router.get('/:id', responder('abrir', (req) => obterAnomalia(id(req.params.id))));
-router.post('/', responder('criar', (req) => criarAnomalia(req.body ?? {})));
+router.post('/', responder('criar', (req) => avisar(criarAnomalia(req.body ?? {}), 'aviso')));
 router.put('/:id', responder('alterar', (req) => atualizarAnomalia(id(req.params.id), req.body ?? {})));
-router.post('/:id/avancar', responder('avançar', (req) => avancarEtapa(id(req.params.id))));
+router.post('/:id/avancar', responder('avançar', (req) => avisar(avancarEtapa(id(req.params.id)))));
 router.post('/:id/cancelar', responder('cancelar', (req) => cancelarAnomalia(id(req.params.id), req.body?.motivo)));

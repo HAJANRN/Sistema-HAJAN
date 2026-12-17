@@ -44,7 +44,7 @@ function anotarEAvisar(db, cargas, criar, agora) {
         ...clientes,
         ...(carga.clientes.length > clientes.length ? [`+${carga.clientes.length - clientes.length} clientes`] : []),
       ].join('\n'),
-      equipes: ['logistica', 'vendas'],
+      equipes: ['administracao', 'ti', 'logistica', 'vendas'],
       rota: 'cargas',
     });
   }

@@ -186,6 +186,8 @@ export const listaDoAmbiente = (valor) =>
     .map((item) => item.trim().toLowerCase())
     .filter(Boolean);
 export const GMAIL_REMETENTES = listaDoAmbiente(process.env.FRIBOI_GMAIL_REMETENTES);
+/** Contas da equipe que mandam CE à JBS (endereços ou @domínios, separados por vírgula); sem isto só a própria caixa conta. */
+export const GMAIL_EQUIPE = listaDoAmbiente(process.env.FRIBOI_GMAIL_EQUIPE);
 export const GMAIL_SENHA_APP = process.env.FRIBOI_GMAIL_SENHA_APP ?? '';
 export const GMAIL_INTERVALO_MS = milissegundosDoAmbiente('FRIBOI_GMAIL_INTERVALO_MS', 300000, 60000, 3600000);
 

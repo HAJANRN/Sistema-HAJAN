@@ -18,6 +18,7 @@ import {
   GMAIL_USUARIO,
   GMAIL_SENHA_APP,
   GMAIL_INTERVALO_MS,
+  GMAIL_EQUIPE,
   GMAIL_REMETENTES,
 } from './config.js';
 import { problemaDaSenha } from './politicaSenha.js';
@@ -73,6 +74,8 @@ import { armazemDeSessoes, bancoUsuarios, contaAtiva, router as usuariosRouter }
 import { criarArmazemNoBanco } from './tentativasLogin.js';
 import { bancoNotificacoes, garantirAvisoTrocaSenha, router as notificacoesRouter } from './notificacoesRoutes.js';
 import { bancoProrrogacoes, definirLeitor, router as prorrogacoesRouter } from './prorrogacoesRoutes.js';
+import { criarAoReceber } from './avisoAnomalias.js';
+import { listarAnomalias } from './anomalias.js';
 import { criarLeitorGmail, notificadorDoBanco } from './leitorGmail.js';
 import { abrirCaixaImap } from './gmailImap.js';
 import { router as chatRouter } from './chat.js';
@@ -920,6 +923,7 @@ function iniciarLeitorGmail() {
     notificar: notificadorDoBanco(bancoNotificacoes()),
     intervaloMs: GMAIL_INTERVALO_MS,
     remetentes: GMAIL_REMETENTES,
+    aoReceber: criarAoReceber({ propriaConta: GMAIL_USUARIO, equipe: GMAIL_EQUIPE, listarAnomalias: () => listarAnomalias({}) }),
   });
   definirLeitor(leitor);
   leitor.iniciar();

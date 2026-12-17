@@ -9,6 +9,7 @@ import { criarNotificacaoUmaVez } from './notificacoes.js';
 const MS_POR_DIA = 24 * 60 * 60 * 1000;
 const NOMES_DO_TIPO = { CHQ: 'charque', SPG: 'SPG', CXS: 'caixaria' };
 const JANELA_MAXIMA_DIAS = 30;
+const JANELA_ANOMALIAS_DIAS = 3;
 const LIMITE_DA_RODADA_MS = 120_000;
 const EQUIPES_DO_AVISO = ['logistica', 'vendas'];
 
@@ -30,8 +31,8 @@ const tituloDe = (p, acao) => `Pedido ${p.numero} (${NOMES_DO_TIPO[p.tipo] ?? p.
 
 /** Liga o aviso ao banco de notificações (uma vez por chave). */
 export function notificadorDoBanco(db) {
-  return ({ titulo, mensagem, chave }) =>
-    criarNotificacaoUmaVez(db, chave, { titulo, mensagem, equipes: EQUIPES_DO_AVISO, rota: 'cargas' });
+  return ({ titulo, mensagem, chave, equipes = EQUIPES_DO_AVISO, rota = 'cargas' }) =>
+    criarNotificacaoUmaVez(db, chave, { titulo, mensagem, equipes, rota });
 }
 
 function avisarLembretes(db, notificar, agora) {
@@ -69,8 +70,10 @@ export function inicioDaBusca(pendentes, agora) {
 const fecharSemFalhar = (caixa) => Promise.resolve().then(() => caixa?.fechar()).catch(() => {});
 
 /** `controle.caixa` guarda a caixa aberta; `controle.encerrada` avisa que a rodada estourou o tempo. */
-async function lerCaixa({ db, usuario, abrirCaixa, notificar, agora, remetentes }, controle) {
-  const desde = inicioDaBusca(abertas(db), agora);
+async function lerCaixa({ db, usuario, abrirCaixa, notificar, agora, remetentes, aoReceber }, controle) {
+  const desdeProrrogacoes = inicioDaBusca(abertas(db), agora);
+  const desdeAnomalias = aoReceber ? new Date(agora.getTime() - JANELA_ANOMALIAS_DIAS * MS_POR_DIA) : null;
+  const desde = [desdeProrrogacoes, desdeAnomalias].filter(Boolean).sort((a, b) => a - b)[0];
   if (!desde) return;
   const caixa = await abrirCaixa();
   controle.caixa = caixa;
@@ -81,6 +84,8 @@ async function lerCaixa({ db, usuario, abrirCaixa, notificar, agora, remetentes 
       if (controle.encerrada) return;
       const casadas = casarResposta(mensagem, abertas(db), usuario, remetentes);
       if (casadas.length) registrarResposta(db, notificar, mensagem, casadas);
+      const aviso = aoReceber?.(mensagem);
+      if (aviso) notificar(aviso);
     }
   } finally {
     await fecharSemFalhar(caixa);
@@ -120,7 +125,7 @@ function textoDoErro(erro, senha) {
   return texto.slice(0, LIMITE_ERRO);
 }
 
-export function criarLeitorGmail({ db, usuario, abrirCaixa, notificar, agora = () => new Date(), intervaloMs, senha = '', limiteDaRodadaMs = LIMITE_DA_RODADA_MS, remetentes = [] }) {
+export function criarLeitorGmail({ db, usuario, abrirCaixa, notificar, agora = () => new Date(), intervaloMs, senha = '', limiteDaRodadaMs = LIMITE_DA_RODADA_MS, remetentes = [], aoReceber }) {
   const ligado = Boolean(usuario && abrirCaixa);
   let ultimaVerificacao = null;
   let ultimoErro = null;
@@ -134,7 +139,7 @@ export function criarLeitorGmail({ db, usuario, abrirCaixa, notificar, agora = (
       const controle = { caixa: null, encerrada: false };
       const corpo = async () => {
         avisarLembretes(db, notificar, agora());
-        if (ligado) await lerCaixa({ db, usuario, abrirCaixa, notificar, agora: agora(), remetentes }, controle);
+        if (ligado) await lerCaixa({ db, usuario, abrirCaixa, notificar, agora: agora(), remetentes, aoReceber }, controle);
       };
       await comLimiteDeTempo(corpo, controle, limiteDaRodadaMs);
       if (ultimoErro) console.log('leitor do Gmail: recuperado');
