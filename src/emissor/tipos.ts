@@ -59,6 +59,7 @@ export interface ProdutoForm {
 export interface InfoJbs {
   pedido_jbs?: string;
   inst_filial?: string;
+  instrucao?: string;
   transportadora?: string;
   placa?: string;
   motorista?: string;

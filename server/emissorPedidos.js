@@ -240,7 +240,7 @@ const erro400 = (mensagem) => Object.assign(new Error(mensagem), { status: 400 }
  * formato do Emissor Local: é por `pedido_jbs` e `inst_filial` que a importação reconhece
  * os grupos/instruções que já têm pedido HAJAN.
  */
-const CAMPOS_JBS = ['pedido_jbs', 'inst_filial', 'transportadora', 'placa', 'motorista', 'cliente_jbs', 'cidade', 'uf'];
+const CAMPOS_JBS = ['pedido_jbs', 'inst_filial', 'instrucao', 'transportadora', 'placa', 'motorista', 'cliente_jbs', 'cidade', 'uf'];
 
 function camposJbs(entrega) {
   const origem = entrega?.jbs && typeof entrega.jbs === 'object' ? entrega.jbs : {};

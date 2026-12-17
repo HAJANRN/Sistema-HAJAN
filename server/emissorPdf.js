@@ -212,6 +212,15 @@ function desenhar(doc, pedido, contexto) {
         width: LARGURA_UTIL,
       });
 
+    // instrução da JBS que cobre esta entrega (vem do PDF da instrução)
+    const instrucaoJbs = [
+      texto(item.instrucao) && `Instrução: ${texto(item.instrucao)}`,
+      texto(item.inst_filial) && `Inst. Filial: ${texto(item.inst_filial)}`,
+    ].filter(Boolean);
+    if (instrucaoJbs.length) {
+      doc.text(instrucaoJbs.join(' | '), MARGEM, doc.y + 1, { width: LARGURA_UTIL });
+    }
+
     const localizacao = localDe(final?.cidade ? final : dados);
     if (localizacao) {
       doc.text(`Cidade: ${localizacao}`, MARGEM, doc.y + 1, { width: LARGURA_UTIL });
