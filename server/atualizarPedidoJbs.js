@@ -14,7 +14,7 @@ import { entregasDaInstrucao, prepararAtualizacoesJbs } from './pedidoAtualizado
 const DATA_BR = /^\d{2}\/\d{2}\/\d{4}$/;
 const erro = (mensagem, status) => Object.assign(new Error(mensagem), { status });
 const texto = (v) => String(v ?? '').replace(/\s+/g, ' ').trim();
-const CAMPOS_ENTREGA = ['cliente', 'destino', 'operacao', 'produtos', 'peso_manual', 'pedido_jbs', 'cliente_jbs', 'cidade', 'uf', 'inst_filial', 'transportadora', 'placa', 'motorista'];
+const CAMPOS_ENTREGA = ['cliente', 'destino', 'operacao', 'produtos', 'peso_manual', 'pedido_jbs', 'cliente_jbs', 'cidade', 'uf', 'inst_filial', 'instrucao', 'transportadora', 'placa', 'motorista'];
 
 /** Mesmos produtos, quantidades e preços? (a ordem não importa) */
 function mesmosProdutos(antigos, novos) {
@@ -76,10 +76,10 @@ export function aplicarMontadoAoClone(clone, montado, emOutros = new Set()) {
       troca('entrega incluída', '', `pedido JBS ${numero} (${texto(m.cliente)})`);
       continue;
     }
-    for (const campo of ['inst_filial', 'placa', 'motorista', 'transportadora']) {
+    for (const campo of ['inst_filial', 'instrucao', 'placa', 'motorista', 'transportadora']) {
       const novo = texto(m[campo]);
       if (novo && novo.toUpperCase() !== texto(atual[campo]).toUpperCase()) {
-        troca(campo === 'inst_filial' ? 'Inst. Filial' : campo, atual[campo], novo);
+        troca(campo === 'inst_filial' ? 'Inst. Filial' : campo === 'instrucao' ? 'instrução' : campo, atual[campo], novo);
         atual[campo] = m[campo];
       }
     }

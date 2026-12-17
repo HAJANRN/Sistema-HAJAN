@@ -150,6 +150,8 @@ test('instrução fechada: Escala, ESC com peso bruto e aviso de escala faltando
   const montado = montarPedidoInstrucao(cadastro, pedidos);
   assert.ok(montado);
   assert.equal(montado.instrucao, '90000001');
+  // o número da instrução vai em cada entrega, para sair no PDF do pedido
+  assert.ok(montado.entregas.every((e: { instrucao?: string }) => e.instrucao === '90000001'));
   assert.equal(montado.unidade, 'ITB - ITUIUTABA');
   assert.deepEqual(
     montado.entregas.map((e: { cliente: string; peso_manual?: number }) => [e.cliente, e.peso_manual ?? null]),

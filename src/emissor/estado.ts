@@ -257,6 +257,7 @@ export function aplicarClone(estadoAtual: Estado, payload: ClonePayload, base: B
 const CAMPOS_JBS: (keyof InfoJbs)[] = [
   'pedido_jbs',
   'inst_filial',
+  'instrucao',
   'transportadora',
   'placa',
   'motorista',

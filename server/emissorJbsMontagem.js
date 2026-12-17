@@ -177,6 +177,7 @@ export function entregaDePedidoJbs(cadastro, pedido, carga = null) {
       produtos,
       pedido_jbs: numero,
       inst_filial: primeiraCarga.inst_filial ?? '',
+      instrucao: primeiraCarga.instrucao ?? '',
       transportadora: pedido.transportadora ?? '',
       placa: pedido.placa ?? '',
       motorista: pedido.motorista ?? '',
@@ -829,6 +830,7 @@ export function montarPedidoInstrucao(cadastro, pedidos, escolha) {
   for (const [pedido, carga] of daInstrucao) {
     const transporte = {
       inst_filial: instFilial,
+      instrucao: String(instrucao ?? '').trim(),
       transportadora: pedido.transportadora ?? '',
       placa: pedido.placa ?? '',
       motorista: pedido.motorista ?? '',
