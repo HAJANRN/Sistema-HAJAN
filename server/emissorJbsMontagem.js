@@ -259,6 +259,20 @@ export function statusPedidoHajan(instrucao, emitidos) {
   return { tipo: 'pendente', numeros: [] };
 }
 
+/** Produtos de várias entregas somados por código: Map(codigo -> { descricao, qtd }). */
+export function produtosSomados(entregas) {
+  const soma = new Map();
+  for (const entrega of entregas ?? []) {
+    for (const p of entrega?.produtos ?? []) {
+      const codigo = String(p?.codigo ?? '').trim();
+      if (!codigo) continue;
+      const atual = soma.get(codigo) ?? { descricao: String(p.descricao ?? '').trim(), qtd: 0 };
+      soma.set(codigo, { descricao: atual.descricao || String(p.descricao ?? '').trim(), qtd: atual.qtd + (Number(p.qtd) || 0) });
+    }
+  }
+  return soma;
+}
+
 /** Lê um payload de clone (deste sistema ou do Emissor Local) como pedido emitido. */
 export function emitidoDoPayload(numero, payload, categoriasFallback = []) {
   const entregas = Array.isArray(payload?.entregas) ? payload.entregas : [];
@@ -272,6 +286,7 @@ export function emitidoDoPayload(numero, payload, categoriasFallback = []) {
     instFiliais: new Set(entregas.map((e) => e?.inst_filial).filter(Boolean).map(String)),
     placas: new Set(entregas.flatMap((e) => placasDe(e?.placa))),
     transportadoras: new Set(entregas.map((e) => nome(e?.transportadora)).filter(Boolean)),
+    produtos: produtosSomados(entregas),
   };
 }
 
@@ -288,14 +303,41 @@ function juntarEmitidos(emitidos) {
         instFiliais: new Set(),
         placas: new Set(),
         transportadoras: new Set(),
+        embarque: '',
+        entrega: '',
+        produtos: new Map(),
       });
     }
     const item = juntos.get(chave);
+    // datas e produtos vêm só de algumas fontes: vale a primeira que os trouxer
+    item.embarque ||= e.embarque ?? '';
+    item.entrega ||= e.entrega ?? '';
+    if (item.produtos.size === 0 && e.produtos?.size) item.produtos = e.produtos;
     for (const campo of ['pedidosJbs', 'instFiliais', 'placas', 'transportadoras']) {
       for (const valor of e[campo] ?? []) item[campo].add(valor);
     }
   }
   return [...juntos.values()];
+}
+
+const MAX_DETALHES = 3;
+const TOLERANCIA_QTD = 0.001;
+const qtdBr = (n) => String(Math.round(n * 1000) / 1000).replace('.', ',');
+const rotuloProduto = (codigo, p) => [codigo, p?.descricao].filter(Boolean).join(' ');
+
+/** Produtos incluídos, retirados e com quantidade diferente (só compara se os dois lados têm produtos). */
+function mudancasDeProdutos(novos, antigos) {
+  if (!novos?.size || !antigos?.size) return '';
+  const detalhes = [];
+  for (const [codigo, p] of novos) {
+    const antes = antigos.get(codigo);
+    if (!antes) detalhes.push(`incluído ${rotuloProduto(codigo, p)}`);
+    else if (Math.abs(antes.qtd - p.qtd) > TOLERANCIA_QTD) detalhes.push(`quantidade de ${rotuloProduto(codigo, p)} de ${qtdBr(antes.qtd)} para ${qtdBr(p.qtd)}`);
+  }
+  for (const [codigo, p] of antigos) if (!novos.has(codigo)) detalhes.push(`retirado ${rotuloProduto(codigo, p)}`);
+  if (!detalhes.length) return '';
+  const resto = detalhes.length - MAX_DETALHES;
+  return `produtos (${detalhes.slice(0, MAX_DETALHES).join('; ')}${resto > 0 ? `; e mais ${resto}` : ''})`;
 }
 
 const semNenhumEmComum = (a, b) => a.length > 0 && b.size > 0 && !a.some((v) => b.has(v));
@@ -305,6 +347,12 @@ const listar = (itens) => [...itens].sort().join(', ');
  * Troca de carro ou de local de carregamento em relação a um pedido já feito para a mesma
  * Inst. Filial: um aviso por pedido que precisa ser atualizado.
  */
+/** Produtos da instrução nova: lista [{ codigo, descricao, qtd }] ou Map já somado. */
+function produtosDaFonte(fonte) {
+  if (fonte.produtos instanceof Map) return fonte.produtos;
+  return produtosSomados([{ produtos: fonte.produtos ?? [] }]);
+}
+
 export function mudancasDoPedido(fonte, emitidos) {
   const instFilial = String(fonte.instFilial ?? '');
   if (!instFilial) return [];
@@ -324,6 +372,13 @@ export function mudancasDoPedido(fonte, emitidos) {
     } else if (semNenhumEmComum(transportadoras, e.transportadoras)) {
       mudou.push(`transportadora de ${listar(e.transportadoras)} para ${listar(transportadoras)}`);
     }
+    const datasPedidas = [['embarque', 'data de embarque'], ['entrega', 'data de entrega']];
+    for (const [campo, rotulo] of datasPedidas) {
+      const nova = String(fonte[campo] ?? '').trim();
+      if (nova && e[campo] && nova !== e[campo]) mudou.push(`${rotulo} de ${e[campo]} para ${nova}`);
+    }
+    const produtos = mudancasDeProdutos(produtosDaFonte(fonte), e.produtos);
+    if (produtos) mudou.push(produtos);
     if (mudou.length) avisos.push(`Pedido nº ${e.numero}: mudou ${mudou.join(' e ')}. Atualize o pedido.`);
   }
   return avisos;

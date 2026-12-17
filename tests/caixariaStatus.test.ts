@@ -81,3 +81,76 @@ test('Inst. Filial gravada com ponto, como o sistema preenche, também conta', (
     assert.deepEqual(statusPedidoHajan(instrucao(instFilial), emitidos).numeros, ['9004']);
   }
 });
+
+const feitoCompleto = emitidoDoPayload('9002', {
+  unidade: 'AAA - TESTE',
+  data_embarque: '01/12/2026',
+  data_entrega: '05/12/2026',
+  entregas: [
+    {
+      pedido_jbs: '68000002',
+      inst_filial: '555555',
+      placa: 'aaa-1a11',
+      transportadora: 'Alfa Cargas',
+      produtos: [
+        { codigo: '100', descricao: 'DIANTEIRO', qtd: 10 },
+        { codigo: '200', descricao: 'TRASEIRO', qtd: 20 },
+      ],
+    },
+  ],
+});
+const igual = (over: Record<string, unknown> = {}) => ({
+  instFilial: '555555',
+  unidade: 'AAA',
+  pedidosJbs: ['68000002'],
+  placas: ['AAA1A11'],
+  transportadoras: ['ALFA CARGAS'],
+  embarque: '01/12/2026',
+  entrega: '05/12/2026',
+  produtos: [
+    { codigo: '100', descricao: 'DIANTEIRO', qtd: 10 },
+    { codigo: '200', descricao: 'TRASEIRO', qtd: 20 },
+  ],
+  ...over,
+});
+
+test('avisa mudança de data de embarque e de entrega', () => {
+  assert.deepEqual(mudancasDoPedido(igual(), [feitoCompleto]), []);
+  assert.deepEqual(mudancasDoPedido(igual({ entrega: '06/12/2026' }), [feitoCompleto]), [
+    'Pedido nº 9002: mudou data de entrega de 05/12/2026 para 06/12/2026. Atualize o pedido.',
+  ]);
+  assert.match(mudancasDoPedido(igual({ embarque: '02/12/2026', entrega: '06/12/2026' }), [feitoCompleto])[0], /data de embarque de 01\/12\/2026 para 02\/12\/2026 e data de entrega/);
+});
+
+test('avisa produto incluído, retirado e quantidade diferente', () => {
+  const [aviso] = mudancasDoPedido(
+    igual({ produtos: [{ codigo: '100', descricao: 'DIANTEIRO', qtd: 12 }, { codigo: '300', descricao: 'COSTELA', qtd: 5 }] }),
+    [feitoCompleto],
+  );
+  assert.match(aviso, /quantidade de 100 DIANTEIRO de 10 para 12/);
+  assert.match(aviso, /incluído 300 COSTELA/);
+  assert.match(aviso, /retirado 200 TRASEIRO/);
+});
+
+test('quantidade igual (mesmo somada em várias entregas) e produto repetido não avisam', () => {
+  const dividido = emitidoDoPayload('9003', {
+    unidade: 'AAA - TESTE',
+    entregas: [
+      { pedido_jbs: '68000003', inst_filial: '666666', produtos: [{ codigo: '100', descricao: 'DIANTEIRO', qtd: 4 }] },
+      { pedido_jbs: '68000004', inst_filial: '666666', produtos: [{ codigo: '100', descricao: 'DIANTEIRO', qtd: 6 }] },
+    ],
+  });
+  const fonte = { instFilial: '666666', unidade: 'AAA', pedidosJbs: ['68000003'], produtos: [{ codigo: '100', descricao: 'DIANTEIRO', qtd: 10 }] };
+  assert.deepEqual(mudancasDoPedido(fonte, [dividido]), []);
+});
+
+test('sem data ou sem produto de um dos lados, não compara', () => {
+  assert.deepEqual(mudancasDoPedido(igual({ embarque: '', entrega: '', produtos: [] }), [feitoCompleto]), []);
+  const semDados = emitidoDoPayload('9004', { unidade: 'AAA - TESTE', entregas: [{ pedido_jbs: '68000001', inst_filial: '111111', placa: 'aaa-1a11', transportadora: 'Alfa  Cargas' }] });
+  assert.deepEqual(mudancasDoPedido(novo({ embarque: '09/12/2026', produtos: [{ codigo: '1', descricao: 'X', qtd: 1 }] }), [semDados]), []);
+});
+
+test('junta datas e produtos das fontes do mesmo pedido', () => {
+  const semana = { numero: '9002', sigla: 'AAA', pedidosJbs: new Set(['68000002']), instFiliais: new Set(['555555']) };
+  assert.equal(mudancasDoPedido(igual({ entrega: '07/12/2026' }), [semana, feitoCompleto]).length, 1);
+});
