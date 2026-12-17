@@ -186,7 +186,7 @@ test('gera PDF com cliente, produtos, totais do pedido e rodapé numerado', asyn
   assert.doesNotMatch(text, /undefined|NaN/, 'campos ausentes viraram undefined/NaN');
 });
 
-test('a instrução da JBS e a Inst. Filial saem em cada entrega, e só quando existem', async () => {
+test('a instrução da JBS e a Inst. Filial saem sempre em cada entrega, com "—" quando faltam', async () => {
   const base = pedidoBase();
   const comInstrucao = { ...base, entregas: [{ ...base.entregas[0], instrucao: '26382453', inst_filial: '737477' }] };
   const clientes = new Map([[CLIENTE, { cnpj: '00.000.000/0001-00', cidade: 'Natal', uf: 'RN' }]]);
@@ -196,7 +196,8 @@ test('a instrução da JBS e a Inst. Filial saem em cada entrega, e só quando e
   const dentroDeJbs = { ...base, entregas: [{ ...base.entregas[0], jbs: { instrucao: '26382453', inst_filial: '737477' } }] };
   assert.ok((await extrair(await gerarPdf(dentroDeJbs, { clientes }))).text.includes('Instrução: 26382453 | Inst. Filial: 737477'));
   const semInstrucao = await extrair(await gerarPdf(base, { clientes }));
-  assert.doesNotMatch(semInstrucao.text, /Instrução:|Inst\. Filial:/);
+  // sem os números a linha continua saindo, com "—"
+  assert.ok(semInstrucao.text.includes('Instrução: — | Inst. Filial: —'));
 });
 
 test('faixa da operação tem 4mm, o cabeçalho fica abaixo dela e o rótulo é visível', async () => {

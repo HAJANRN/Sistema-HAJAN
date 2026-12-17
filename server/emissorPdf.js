@@ -215,13 +215,13 @@ function desenhar(doc, pedido, contexto) {
     // instrução da JBS que cobre esta entrega (vem do PDF da instrução)
     // ao salvar, os dados da JBS vêm em `jbs`; ao refazer pelo clone, vêm soltos na entrega
     const daJbs = { ...item, ...(item.jbs ?? {}) };
-    const instrucaoJbs = [
-      texto(daJbs.instrucao) && `Instrução: ${texto(daJbs.instrucao)}`,
-      texto(daJbs.inst_filial) && `Inst. Filial: ${texto(daJbs.inst_filial)}`,
-    ].filter(Boolean);
-    if (instrucaoJbs.length) {
-      doc.text(instrucaoJbs.join(' | '), MARGEM, doc.y + 1, { width: LARGURA_UTIL });
-    }
+    // sempre sai, com os dois campos: sem o número aparece "—" para ninguém achar que foi esquecido
+    doc.text(
+      `Instrução: ${texto(daJbs.instrucao) || '—'} | Inst. Filial: ${texto(daJbs.inst_filial) || '—'}`,
+      MARGEM,
+      doc.y + 1,
+      { width: LARGURA_UTIL },
+    );
 
     const localizacao = localDe(final?.cidade ? final : dados);
     if (localizacao) {

@@ -353,6 +353,12 @@ router.post('/pedidos', async (req, res) => {
       };
     });
 
+    // a instrução e a Inst. Filial sempre saem no PDF: sem elas, o pedido sai mesmo assim, mas com o aviso
+    entregas.forEach((entrega, indice) => {
+      const faltam = [!entrega.jbs?.instrucao && 'a instrução', !entrega.jbs?.inst_filial && 'a Inst. Filial'].filter(Boolean);
+      if (faltam.length) avisos.push(`entrega ${indice + 1} (${entrega.cliente}) está sem ${faltam.join(' e ')}: o PDF sai com "—"`);
+    });
+
     const resumo = resumoPedido({ entregas });
     const categoriaPedido = resumo.categorias;
     // A sequência pertence à categoria: um número igual em outra categoria é outro pedido.

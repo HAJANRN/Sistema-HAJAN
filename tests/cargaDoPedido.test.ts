@@ -61,7 +61,8 @@ const planilha = (numero: number, revisao = 'R0', rota = 'MRB') => {
 
 test('pedido gerado entra em Cargas com as entregas', async () => {
   const resposta = await gerar('55001');
-  assert.deepEqual(resposta.avisos, []);
+  // o pedido de teste não tem instrução da JBS: só esse aviso é esperado
+  assert.deepEqual(resposta.avisos.filter((aviso: string) => !/sem a instrução/.test(aviso)), []);
   assert.deepEqual(cargasDe(55001), ['pcs-55001-r0-mrb']);
   assert.deepEqual(entregas('pcs-55001-r0-mrb'), [{ seq: 1, name: 'LOJA UM', status: 'pendente', weight_kg: 100 }]);
 });
@@ -122,7 +123,8 @@ test('substituir o pedido no site atualiza o cartão da planilha, sem trocar o c
   marcarEntregue('pcs-55014-r1-mrb');
   sql("UPDATE orders SET total_kg = 999, pdf_file = 'antigo.pdf' WHERE number = 55014");
   const resposta = await substituir('55014');
-  assert.deepEqual(resposta.avisos, []);
+  // o pedido de teste não tem instrução da JBS: só esse aviso é esperado
+  assert.deepEqual(resposta.avisos.filter((aviso: string) => !/sem a instrução/.test(aviso)), []);
   assert.deepEqual(cargasDe(55014), ['pcs-55014-r1-mrb']);
   assert.deepEqual(entregas('pcs-55014-r1-mrb'), [{ seq: 1, name: 'LOJA UM', status: 'entregue', weight_kg: 100 }]);
   assert.deepEqual(consultar('SELECT revision, total_kg, pdf_file FROM orders WHERE number = 55014'), [
