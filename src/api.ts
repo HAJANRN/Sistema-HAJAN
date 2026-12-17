@@ -935,6 +935,7 @@ export const api = {
   anomaliaAvancar: (id: number) => request<Anomalia>(`/api/anomalias/${id}/avancar`, { method: 'POST' }),
   anomaliaCancelar: (id: number, motivo: string) =>
     request<Anomalia>(`/api/anomalias/${id}/cancelar`, { method: 'POST', body: JSON.stringify({ motivo }) }),
+  anomaliaProximaCe: () => request<{ ce: string }>('/api/anomalias/proxima-ce'),
   anomaliaPrazos: () => request<AnomaliaPrazos>('/api/anomalias/prazos'),
   anomaliaPrazosSalvar: (prazos: Partial<AnomaliaPrazos>) =>
     request<AnomaliaPrazos>('/api/anomalias/prazos', { method: 'PUT', body: JSON.stringify(prazos) }),

@@ -144,7 +144,7 @@ export function AnomaliasNfScreen() {
           </select>
         </label>
         <label>
-          <span>Cliente ou NF</span>
+          <span>Cliente, NF ou CE</span>
           <input type="search" value={texto} onChange={(event) => setTexto(event.target.value)} />
         </label>
       </div>
@@ -173,6 +173,7 @@ export function AnomaliasNfScreen() {
               <tr>
                 <th>Cliente</th>
                 <th>NF</th>
+                <th>CE</th>
                 <th>Tipo</th>
                 <th className="num">Valor faturado</th>
                 <th>Etapa</th>
@@ -196,6 +197,7 @@ export function AnomaliasNfScreen() {
                         </span>
                       )}
                     </td>
+                    <td>{a.ce || '—'}</td>
                     <td>{rotuloTipo(a.tipo)}</td>
                     <td className="num">{fmtMoney(a.valor_faturado)}</td>
                     <td>
