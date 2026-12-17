@@ -88,8 +88,7 @@ async function lerCaixa({ db, usuario, abrirCaixa, notificar, agora, remetentes,
         // o corpo só enriquece o cadastro: se não vier, o aviso sai do mesmo jeito e a próxima rodada tenta de novo
         mensagem.corpoHtml = await caixa.lerCorpo(mensagem).catch(() => null);
       }
-      const aviso = aoReceber?.(mensagem);
-      if (aviso) notificar(aviso);
+      for (const aviso of [].concat(aoReceber?.(mensagem) ?? [])) notificar(aviso);
     }
   } finally {
     await fecharSemFalhar(caixa);

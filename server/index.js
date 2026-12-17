@@ -75,7 +75,7 @@ import { criarArmazemNoBanco } from './tentativasLogin.js';
 import { bancoNotificacoes, garantirAvisoTrocaSenha, router as notificacoesRouter } from './notificacoesRoutes.js';
 import { bancoProrrogacoes, definirLeitor, router as prorrogacoesRouter } from './prorrogacoesRoutes.js';
 import { criarAoReceber } from './avisoAnomalias.js';
-import { listarAnomalias, registrarAnomaliaDeEmail } from './anomalias.js';
+import { listarAnomalias, registrarAnomaliaDeEmail, registrarOkDaJbs } from './anomalias.js';
 import { criarLeitorGmail, notificadorDoBanco } from './leitorGmail.js';
 import { abrirCaixaImap } from './gmailImap.js';
 import { router as chatRouter } from './chat.js';
@@ -923,7 +923,7 @@ function iniciarLeitorGmail() {
     notificar: notificadorDoBanco(bancoNotificacoes()),
     intervaloMs: GMAIL_INTERVALO_MS,
     remetentes: GMAIL_REMETENTES,
-    aoReceber: criarAoReceber({ propriaConta: GMAIL_USUARIO, equipe: GMAIL_EQUIPE, listarAnomalias: () => listarAnomalias({}), registrar: registrarAnomaliaDeEmail }),
+    aoReceber: criarAoReceber({ propriaConta: GMAIL_USUARIO, equipe: GMAIL_EQUIPE, listarAnomalias: () => listarAnomalias({}), registrar: registrarAnomaliaDeEmail, registrarOk: registrarOkDaJbs }),
   });
   definirLeitor(leitor);
   leitor.iniciar();

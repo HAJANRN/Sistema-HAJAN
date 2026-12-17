@@ -6,6 +6,7 @@ import { diferencaAprovado, ETAPAS, percentualQuebra, proximaEtapa, quebraTolera
 import { fmtMoney } from '../../utils';
 import { CancelarDialogo } from './CancelarDialogo';
 import { CeAnomalia } from './CeAnomalia';
+import { OkDaJbs } from './OkDaJbs';
 
 interface Props {
   /** null abre a ficha em branco para uma nova anomalia. */
@@ -206,6 +207,8 @@ export function FichaAnomalia({ id, onVoltar, onMudou }: Props) {
         <h2>{atual ? `Anomalia da NF ${atual.nf}` : 'Nova anomalia'}</h2>
         {atual && <span className={`anomalia-selo etapa-${atual.etapa}`}>{ROTULO_ETAPA[atual.etapa]}</span>}
       </div>
+
+      {atual && <OkDaJbs key={`${atual.id}-${atual.ok_jbs_em ?? ''}`} anomalia={atual} onSalva={ceGravada} />}
 
       {erro && (
         <p className="alert" role="alert">

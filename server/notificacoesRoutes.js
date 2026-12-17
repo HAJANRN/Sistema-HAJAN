@@ -1,7 +1,9 @@
 import express from 'express';
 import { papel, usuarioDaSessao } from './acesso.js';
 import { avisarFaturados } from './avisoFaturamento.js';
+import { listarAnomalias, lerPrazos } from './anomalias.js';
 import { avisarNotasSemPedido } from './avisoNotasSemPedido.js';
+import { avisarSemOk } from './avisoSemOk.js';
 import { gravar } from './emissorBanco.js';
 import { criarNotificacao, criarNotificacaoUmaVez, listarNotificacoes, marcarLidas, prepararNotificacoes } from './notificacoes.js';
 import { listOrders, notasDriveSemPedido } from './store.js';
@@ -45,6 +47,25 @@ function conferirFaturados() {
   }
 }
 
+let ultimaConferenciaSemOk = 0;
+
+function conferirAnomaliasSemOk() {
+  if (Date.now() - ultimaConferenciaSemOk < INTERVALO_FATURADOS) return;
+  ultimaConferenciaSemOk = Date.now();
+  try {
+    const db = bancoNotificacoes();
+    avisarSemOk({
+      anomalias: listarAnomalias({ etapa: 'aviso' }),
+      prazoHoras: lerPrazos().aviso,
+      agora: new Date(),
+      criarUmaVez: (chave, dados) => criarNotificacaoUmaVez(db, chave, dados),
+    });
+  } catch (erro) {
+    // o sino continua respondendo mesmo se a conferência falhar
+    console.error('aviso de anomalias sem ok:', erro);
+  }
+}
+
 function conferirNotasSemPedido() {
   if (Date.now() - ultimaConferenciaNotas < INTERVALO_FATURADOS) return;
   ultimaConferenciaNotas = Date.now();
@@ -62,6 +83,7 @@ router.get('/', (req, res) => {
     garantirAvisoTrocaSenha();
     conferirFaturados();
     conferirNotasSemPedido();
+    conferirAnomaliasSemOk();
     res.json(listarNotificacoes(bancoNotificacoes(), { papel: papel(req), leitor: leitorDe(req) }));
   } catch (erro) {
     console.error('notificações:', erro);

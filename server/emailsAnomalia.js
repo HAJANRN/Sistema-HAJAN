@@ -147,3 +147,15 @@ export function remetenteAutenticado(mensagem) {
     return false;
   });
 }
+
+/**
+ * E-mail da JBS que vale como "ok" para uma anomalia em Aviso: de remetente do domínio da JBS, autenticado pelo
+ * Gmail, que cita pelo menos uma NF no assunto (CE e RA não contam como nota). Quem confere se é posterior à
+ * anomalia e se ela está em Aviso é o cadastro. @returns {null | { nfs: string[] }}
+ */
+export function okDaJbs(mensagem, propriaConta = '') {
+  const endereco = enderecoDe(mensagem.de);
+  if (endereco === String(propriaConta).trim().toLowerCase() || !ehDaJbs(endereco) || !remetenteAutenticado(mensagem)) return null;
+  const nfs = [...new Set(String(mensagem.assunto ?? '').replace(CE, ' ').replace(RA, ' ').match(NOTA) ?? [])];
+  return nfs.length ? { nfs } : null;
+}
