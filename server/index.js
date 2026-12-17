@@ -71,6 +71,8 @@ import { router as anomaliasRouter } from './anomaliasRoutes.js';
 import { router as abatimentosRouter } from './abatimentosRoutes.js';
 import { criarRouterAbatimentosScript } from './abatimentosGmailRoutes.js';
 import { criarRouterConferencia } from './conferenciaFaturamentoRoutes.js';
+import { definirAposRelatorio } from './conferenciaFaturamento.js';
+import { clonesEmAndamento } from './cadastroNosPedidos.js';
 import { atualizarPedidoComMontado } from './atualizarPedidoJbs.js';
 import { router as usoDoDiscoRouter } from './usoDoDisco.js';
 import { armazemDeSessoes, bancoUsuarios, contaAtiva, router as usuariosRouter } from './usuariosRoutes.js';
@@ -79,6 +81,8 @@ import { bancoNotificacoes, garantirAvisoTrocaSenha, router as notificacoesRoute
 import { criarNotificacaoUmaVez } from './notificacoes.js';
 import { atualizarPedidosPelasInstrucoes } from './pedidoAtualizadoPelaJbs.js';
 import { agentesReais } from './pedidosRegerar.js';
+import { avisoDeTroca, reconciliar } from './trocasDeCarro.js';
+import { observadosDasInstrucoes, observadosDasNotas, observadosDoRelatorio } from './trocasObservadores.js';
 import { bancoProrrogacoes, definirLeitor, router as prorrogacoesRouter } from './prorrogacoesRoutes.js';
 import { criarAoReceber } from './avisoAnomalias.js';
 import { listarAnomalias, registrarAnomaliaDeEmail, registrarOkDaJbs } from './anomalias.js';
@@ -104,7 +108,7 @@ import {
   unificarPecas,
 } from './pesoPecas.js';
 import { iniciarNotasDrive } from './driveNotas.js';
-import { iniciarInstrucoesDrive } from './driveInstrucoes.js';
+import { iniciarInstrucoesDrive, recebidasPorInstrucao } from './driveInstrucoes.js';
 import { gravar as bancoDoEmissor } from './emissorBanco.js';
 import { pedidosEmitidos } from './emissorJbs.js';
 import { atualizarTransporte, instrucoesGuardadas } from './transporteInstrucao.js';
@@ -968,8 +972,28 @@ const server = app.listen(PORT, HOST, () => {
   } catch (erro) {
     console.error('previsão Google Maps:', erro.message);
   }
+  /** Cliente que mudou de carro: move sozinho nos pedidos de caixaria e avisa a logística. */
+  const reconciliarTrocas = async (observados) => {
+    try {
+      const feitos = await reconciliar(gravarEmissor(), observados, agentesReais(gravarEmissor()), {
+        avisar: (r) => {
+          const aviso = avisoDeTroca(r);
+          criarNotificacaoUmaVez(bancoNotificacoes(), `troca-carro-${r.situacao}-${r.pedidoJbs || aviso.mensagem}-${r.instFilial}`, {
+            ...aviso,
+            equipes: ['administracao', 'ti', 'logistica'],
+            rota: 'pedidos-emitidos',
+          });
+        },
+      });
+      if (feitos.some((r) => r.situacao === 'movida' || r.situacao === 'erro')) marcarAlterado();
+    } catch (erro) {
+      console.error('troca de carro não feita:', erro.message);
+    }
+  };
+  definirAposRelatorio((pedidos) => reconciliarTrocas(observadosDoRelatorio(pedidos)));
   iniciarNotasDrive({
     aposSincronizar: (resumo) => {
+      if (resumo?.xml) void reconciliarTrocas(observadosDasNotas(gravarEmissor(), clonesEmAndamento(gravarEmissor())));
       refreshAutoFields();
       // nota nova pode trazer sugestão para pedido sem instrução: a tela precisa baixar de novo
       if (resumo?.xml || resumo?.pdf) marcarAlterado();
@@ -999,6 +1023,7 @@ const server = app.listen(PORT, HOST, () => {
       } catch (erro) {
         console.error('pedidos não acompanharam a instrução da JBS:', erro.message);
       }
+      await reconciliarTrocas(observadosDasInstrucoes(instrucoesGuardadas(gravarEmissor()), recebidasPorInstrucao(gravarEmissor())));
       refreshAutoFields();
     },
   });

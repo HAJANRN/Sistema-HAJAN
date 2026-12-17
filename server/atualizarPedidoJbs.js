@@ -131,6 +131,49 @@ function atualizarSemana(db, clone) {
 }
 
 /**
+ * Grava um ou mais clones numa só transação (com backup antes), refaz a carga e o PDF de cada um e
+ * registra o histórico. `historico`: [{ numero, campo, de, para }]; cada linha leva o resultado do seu pedido.
+ * O que falhar na carga ou no PDF não desfaz a gravação: o pedido fica em `pedidos_jbs_pendentes`
+ * e a próxima sincronização refaz só essas duas etapas. Devolve { falhas: [{ numero, mensagem }] }.
+ */
+export async function gravarClonesAtualizados(db, clones, agir, historico = [], agora = new Date().toISOString()) {
+  prepararAtualizacoesJbs(db);
+  agir.backup?.();
+  db.exec('BEGIN IMMEDIATE');
+  try {
+    for (const clone of clones) {
+      db.prepare('UPDATE emissor_pedidos_clonagem SET payload = ? WHERE numero = ? AND categoria = ?').run(
+        JSON.stringify(clone),
+        String(clone.numero),
+        categoriaDoClone(clone),
+      );
+      atualizarSemana(db, clone);
+    }
+    db.exec('COMMIT');
+  } catch (causa) {
+    db.exec('ROLLBACK');
+    throw causa;
+  }
+  const falhas = [];
+  for (const clone of clones) {
+    try {
+      await agir.sincronizar(clone);
+      await agir.regerar(clone);
+    } catch (causa) {
+      // o pedido já foi gravado: o que falhou foi a carga ou o PDF
+      falhas.push({ numero: String(clone.numero), mensagem: causa.message });
+      db.prepare('INSERT OR IGNORE INTO pedidos_jbs_pendentes (numero, categoria) VALUES (?, ?)').run(String(clone.numero), categoriaDoClone(clone));
+    }
+  }
+  const registrar = db.prepare('INSERT INTO pedidos_atualizados_jbs (quando, numero, campo, de, para, resultado) VALUES (?, ?, ?, ?, ?, ?)');
+  for (const h of historico) {
+    const falha = falhas.find((f) => f.numero === String(h.numero));
+    registrar.run(agora, String(h.numero), h.campo, h.de ?? '', h.para ?? '', falha ? `erro: ${falha.mensagem}` : 'atualizado');
+  }
+  return { falhas };
+}
+
+/**
  * @param montado instrução montada pelo PDF (montarPedidoInstrucao)
  * @param agir { backup, sincronizar(clone), regerar(clone) }
  * @returns { numero, trocas, avisos }
@@ -154,29 +197,13 @@ export async function atualizarPedidoComMontado(db, numero, montado, agir, agora
   const { clone, trocas, avisos } = aplicarMontadoAoClone(original, montado, emOutros);
   if (!trocas.length) return { numero: String(numero), trocas, avisos };
 
-  const categoria = categoriaDoClone(original);
-  const registrar = db.prepare('INSERT INTO pedidos_atualizados_jbs (quando, numero, campo, de, para, resultado) VALUES (?, ?, ?, ?, ?, ?)');
-  agir.backup?.();
-  db.exec('BEGIN IMMEDIATE');
-  try {
-    db.prepare('UPDATE emissor_pedidos_clonagem SET payload = ? WHERE numero = ? AND categoria = ?').run(JSON.stringify(clone), String(numero), categoria);
-    atualizarSemana(db, clone);
-    db.exec('COMMIT');
-  } catch (causa) {
-    db.exec('ROLLBACK');
-    throw causa;
-  }
-  let resultado = 'atualizado';
-  try {
-    await agir.sincronizar(clone);
-    await agir.regerar(clone);
-  } catch (causa) {
-    // o pedido já foi gravado: o que falhou foi a carga ou o PDF
-    resultado = `erro: ${causa.message}`;
-    // a atualização automática refaz só a carga e o PDF na próxima sincronização
-    db.prepare('INSERT OR IGNORE INTO pedidos_jbs_pendentes (numero, categoria) VALUES (?, ?)').run(String(numero), categoria);
-    avisos.push(`O pedido foi atualizado, mas a carga ou o PDF não: ${causa.message}`);
-  }
-  for (const t of trocas) registrar.run(agora, String(numero), t.campo, t.de, t.para, resultado);
+  const { falhas } = await gravarClonesAtualizados(
+    db,
+    [clone],
+    agir,
+    trocas.map((t) => ({ numero: String(numero), campo: t.campo, de: t.de, para: t.para })),
+    agora,
+  );
+  for (const falha of falhas) avisos.push(`O pedido foi atualizado, mas a carga ou o PDF não: ${falha.mensagem}`);
   return { numero: String(numero), trocas, avisos };
 }
