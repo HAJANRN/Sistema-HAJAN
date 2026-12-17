@@ -99,13 +99,14 @@ test('sem carro para o destino, o cliente espera no carro antigo e a troca conti
   assert.equal(de_novo[0].situacao, 'aguardando');
 });
 
-test('cliente que sumiu de todas as instruções só gera aviso e fica onde está', async () => {
+test('cliente que sumiu de todas as instruções (provável faturado) não gera aviso e fica onde está', async () => {
   const db = bancoCom(carros());
   const agir = agirFalso();
   await refazerCarros(db, [montado('111', ['A', 'B']), montado('222', ['C'])], agir, { avisar: sem });
   const r = await refazerCarros(db, [montado('111', ['B']), montado('222', ['C'])], agir, { avisar: sem });
-  assert.deepEqual(r.map((x: { situacao: string }) => x.situacao), ['aviso']);
+  assert.deepEqual(r, []);
   assert.deepEqual(jbsDo(db, '3877'), ['A', 'B']);
+  assert.deepEqual(trocasRecentes(db), []);
 });
 
 test('o que o faturamento confirmou no carro não sai', async () => {
@@ -159,11 +160,12 @@ test('o registro guarda cliente e situação, e aviso igual não se repete', asy
   const db = bancoCom(carros());
   const agir = agirFalso();
   await refazerCarros(db, [montado('111', ['A', 'B']), montado('222', ['C'])], agir, { avisar: sem });
-  await refazerCarros(db, [montado('111', ['B']), montado('222', ['C'])], agir, { avisar: sem });
-  await refazerCarros(db, [montado('111', ['B']), montado('222', ['C'])], agir, { avisar: sem });
+  const lidas = [montado('111', ['B']), montado('222', ['C']), montado('999', ['A'])];
+  await refazerCarros(db, lidas, agir, { avisar: sem });
+  await refazerCarros(db, lidas, agir, { avisar: sem });
   const lista = trocasRecentes(db);
   assert.equal(lista.length, 1);
-  assert.deepEqual({ situacao: lista[0].situacao, pedidoJbs: lista[0].pedidoJbs, cliente: lista[0].cliente }, { situacao: 'aviso', pedidoJbs: 'A', cliente: 'CA' });
+  assert.deepEqual({ situacao: lista[0].situacao, pedidoJbs: lista[0].pedidoJbs, cliente: lista[0].cliente }, { situacao: 'aguardando', pedidoJbs: 'A', cliente: 'CA' });
 });
 
 test('avisoDeTroca escreve o aviso de cada situação', () => {
