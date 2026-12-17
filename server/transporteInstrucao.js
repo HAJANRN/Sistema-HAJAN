@@ -224,8 +224,39 @@ function instrucoesGuardadas(db, ler) {
   return [...porChave.values()];
 }
 
-/** Recalcula a tabela a partir dos PDFs guardados. Devolve true se alguma linha mudou. */
-export function atualizarTransporte(db, emitidos, ler = extrairPedidos) {
+const dadosDe = (texto) => {
+  try {
+    return JSON.parse(texto);
+  } catch {
+    return null;
+  }
+};
+const semComum = (a = [], b = []) => a.length > 0 && b.length > 0 && !a.some((v) => b.includes(v));
+
+/** O que mudou no carro de um pedido que já tinha transporte (texto para o aviso), ou ''. */
+export function descricaoDaTroca(antes, depois) {
+  if (!antes || !depois) return '';
+  const partes = [];
+  const placasA = antes.placas ?? [];
+  const placasD = depois.placas ?? [];
+  if (placasA.length && placasD.length && (placasD.some((p) => !placasA.includes(p)) || placasA.some((p) => !placasD.includes(p)))) {
+    partes.push(`placa ${placasA.join(', ')} → ${placasD.join(', ')}`);
+  }
+  if (semComum(antes.motoristas, depois.motoristas)) {
+    partes.push(`motorista ${antes.motoristas.join(', ')} → ${depois.motoristas.join(', ')}`);
+  }
+  if (semComum(antes.transportadoras, depois.transportadoras)) {
+    partes.push(`transportadora ${antes.transportadoras.join(', ')} → ${depois.transportadoras.join(', ')}`);
+  }
+  return partes.join('; ');
+}
+
+/**
+ * Recalcula a tabela a partir dos PDFs guardados. Devolve true se alguma linha mudou.
+ * `aoTrocar({ numero, categoria, sigla, descricao })` é chamado quando um pedido que já tinha carro
+ * recebe outro (PDF de instrução novo trocando placa, motorista ou transportadora).
+ */
+export function atualizarTransporte(db, emitidos, ler = extrairPedidos, aoTrocar = null) {
   preparar(db);
   const atual = db.prepare('SELECT dados FROM transporte_instrucao WHERE numero = ? AND categoria = ? AND sigla = ?');
   const gravar = db.prepare('INSERT OR REPLACE INTO transporte_instrucao (numero, categoria, sigla, dados) VALUES (?, ?, ?, ?)');
@@ -240,7 +271,12 @@ export function atualizarTransporte(db, emitidos, ler = extrairPedidos) {
   }));
   for (const linha of [...juntarTransporte(instrucoes, emitidos), ...porFilial]) {
     const dados = JSON.stringify(linha);
-    if (atual.get(linha.numero, linha.categoria ?? '', linha.sigla)?.dados === dados) continue;
+    const anterior = atual.get(linha.numero, linha.categoria ?? '', linha.sigla)?.dados;
+    if (anterior === dados) continue;
+    if (aoTrocar && linha.numero && anterior) {
+      const descricao = descricaoDaTroca(dadosDe(anterior), linha);
+      if (descricao) aoTrocar({ numero: linha.numero, categoria: linha.categoria ?? '', sigla: linha.sigla, descricao });
+    }
     gravar.run(linha.numero, linha.categoria ?? '', linha.sigla, dados);
     mudou = true;
   }

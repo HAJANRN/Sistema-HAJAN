@@ -789,14 +789,25 @@ async function completarMontado(montado) {
     embarque: montado.data_embarque,
     entrega: montado.data_entrega,
     placas: montado.entregas.map((e) => e.placa),
+    motoristas: montado.entregas.map((e) => e.motorista),
     transportadoras: montado.entregas.map((e) => e.transportadora),
     produtos: montado.entregas.flatMap((e) => e.produtos ?? []),
   };
   const emitidos = await emitidosParaSituacao();
   const status = { ...statusPedidoHajan(fonte, emitidos), mudancas: mudancasDoPedido(fonte, emitidos) };
-  const naLista = instrucoesSalvas().some(
+  const salva = instrucoesSalvas().find(
     (inst) => inst.instrucao === montado.instrucao && inst.instFilial === montado.instFilial,
   );
+  const naLista = Boolean(salva);
+  // a carteira (1ª etapa) lista os pedidos JBS da instrução; o PDF de instrução precisa trazer todos
+  const noPdf = new Set(fonte.pedidosJbs.map(String));
+  const foraDoPdf = (salva?.pedidosJbs ?? []).map(String).filter((n) => !noPdf.has(n));
+  if (foraDoPdf.length) {
+    montado.avisos = [
+      ...montado.avisos,
+      `A carteira tem na instrução ${montado.instrucao} o(s) pedido(s) JBS ${foraDoPdf.join(', ')}, que não está(ão) neste PDF: confira se falta entrega.`,
+    ];
+  }
   const serie = serieDoPedido(montado.categoria);
   const numero = (await proximosNumeros([serie])).get(serie) ?? '';
   return { encontrado: true, ...montado, numero, status, naLista };

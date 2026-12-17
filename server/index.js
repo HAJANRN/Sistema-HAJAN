@@ -73,6 +73,7 @@ import { criarRouterAbatimentosScript } from './abatimentosGmailRoutes.js';
 import { armazemDeSessoes, bancoUsuarios, contaAtiva, router as usuariosRouter } from './usuariosRoutes.js';
 import { criarArmazemNoBanco } from './tentativasLogin.js';
 import { bancoNotificacoes, garantirAvisoTrocaSenha, router as notificacoesRouter } from './notificacoesRoutes.js';
+import { criarNotificacaoUmaVez } from './notificacoes.js';
 import { bancoProrrogacoes, definirLeitor, router as prorrogacoesRouter } from './prorrogacoesRoutes.js';
 import { criarAoReceber } from './avisoAnomalias.js';
 import { listarAnomalias, registrarAnomaliaDeEmail, registrarOkDaJbs } from './anomalias.js';
@@ -962,7 +963,21 @@ const server = app.listen(PORT, HOST, () => {
   iniciarInstrucoesDrive({
     // pedidos de caixaria puxam o transporte das instruções recebidas
     aoSincronizar: async () => {
-      if (atualizarTransporte(bancoDoEmissor(), await pedidosEmitidos())) marcarAlterado();
+      const aoTrocar = ({ numero, categoria, descricao }) => {
+        // só dispara quando a linha realmente mudou; a hora na chave deixa avisar A→B, B→A, A→B
+        const chave = `transporte-mudou-${categoria}-${numero}-${Date.now()}`;
+        try {
+          criarNotificacaoUmaVez(bancoNotificacoes(), chave, {
+            titulo: `Pedido ${categoria} nº ${numero}: o carro mudou`,
+            mensagem: `${descricao}. Atualize o pedido.`,
+            equipes: ['administracao', 'ti', 'logistica'],
+            rota: 'pedidos-emitidos',
+          });
+        } catch (erro) {
+          console.error('aviso de troca de carro:', erro.message);
+        }
+      };
+      if (atualizarTransporte(bancoDoEmissor(), await pedidosEmitidos(), undefined, aoTrocar)) marcarAlterado();
       refreshAutoFields();
     },
   });
