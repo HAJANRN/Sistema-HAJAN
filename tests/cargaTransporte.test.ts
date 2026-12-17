@@ -143,3 +143,8 @@ test('unidade escrita sem espaços no traço também recebe', async () => {
   await gerar('9910012', { unidade: 'MRB-MATRIZ' });
   assert.equal(carga('9910012').plates, 'AAA1A11');
 });
+
+test('pedido só de PÇS também recebe o transporte da instrução', async () => {
+  await gerar('9910020', { categorias: ['PÇS'] });
+  assert.equal(carga('9910020', 'PCS').plates, 'AAA1A11');
+});
