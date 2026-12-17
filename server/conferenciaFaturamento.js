@@ -1,0 +1,252 @@
+/**
+ * Conferência do relatório de faturamento da JBS (chega pelo Gmail): compara cada pedido faturado com
+ * os pedidos HAJAN já gerados e guarda o que não bate. Só avisa; nunca altera pedido.
+ *
+ * Problemas: pedido faturado que o sistema não tem, Inst. Filial diferente, placa diferente e pedido
+ * espalhado por 3 ou mais Inst. Filiais (a placa pode ter ido para o pedido errado).
+ */
+import crypto from 'node:crypto';
+import XLSX from 'xlsx';
+import { criarNotificacaoUmaVez, prepararNotificacoes } from './notificacoes.js';
+
+const GUARDADOS = 5;
+const FILIAIS_PARA_MISTURA = 3;
+const erro = (mensagem, status = 400) => Object.assign(new Error(mensagem), { status });
+const semAcento = (t) => String(t ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').toUpperCase().replace(/\s+/g, ' ').trim();
+const soPlaca = (t) => String(t ?? '').replace(/[^A-Za-z0-9]/g, '').toUpperCase();
+const soDigitos = (t) => String(t ?? '').replace(/\D/g, '');
+
+const COLUNAS = {
+  pedido: ['PEDIDO'],
+  empresa: ['EMPRESA DE ENTREGA'],
+  instrucao: ['CODIGO INSTRUCAO'],
+  filial: ['CODIGO INSTRUCAO FILIAL'],
+  placa: ['PLACA DO VEICULO'],
+  cliente: ['NOME DO TERCEIRO'],
+};
+
+/** Lê a planilha e junta as linhas por pedido JBS. */
+export function lerRelatorio(buffer) {
+  let planilha;
+  try {
+    planilha = XLSX.read(buffer, { type: 'buffer' });
+  } catch {
+    throw erro('planilha ilegível');
+  }
+  const linhas = XLSX.utils.sheet_to_json(planilha.Sheets[planilha.SheetNames[0]], { header: 1, defval: '' });
+  const cabecalho = linhas.findIndex((l) => l.some((c) => semAcento(c) === 'PEDIDO') && l.some((c) => semAcento(c) === 'CODIGO INSTRUCAO FILIAL'));
+  if (cabecalho < 0) throw erro('não parece o relatório de faturamento (faltam as colunas Pedido e Código Instrução Filial)');
+  const nomes = linhas[cabecalho].map(semAcento);
+  const col = Object.fromEntries(Object.entries(COLUNAS).map(([k, apelidos]) => [k, nomes.findIndex((n) => apelidos.includes(n))]));
+  const porPedido = new Map();
+  for (const linha of linhas.slice(cabecalho + 1)) {
+    const pedido = soDigitos(linha[col.pedido]);
+    if (!pedido) continue;
+    const atual = porPedido.get(pedido) ?? { pedido, empresa: '', cliente: '', instrucoes: new Set(), filiais: new Set(), placas: new Set() };
+    atual.empresa ||= String(linha[col.empresa] ?? '').trim();
+    atual.cliente ||= String(linha[col.cliente] ?? '').trim();
+    for (const [campo, chave, limpar] of [['instrucoes', 'instrucao', soDigitos], ['filiais', 'filial', soDigitos], ['placas', 'placa', soPlaca]]) {
+      const valor = limpar(linha[col[chave]]);
+      if (valor) atual[campo].add(valor);
+    }
+    porPedido.set(pedido, atual);
+  }
+  return [...porPedido.values()];
+}
+
+/** Pedido JBS → entregas dele nos pedidos HAJAN gerados (todos, em andamento ou não). */
+export function pedidosDoSistema(db) {
+  const existe = db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'emissor_pedidos_clonagem'").get();
+  const mapa = new Map();
+  mapa.semPedidoJbs = 0;
+  if (!existe) return mapa;
+  // bancos antigos ainda não separam o pedido por categoria
+  const temCategoria = db.prepare('PRAGMA table_info(emissor_pedidos_clonagem)').all().some((c) => c.name === 'categoria');
+  const consulta = temCategoria ? 'SELECT numero, categoria, payload FROM emissor_pedidos_clonagem' : "SELECT numero, '' AS categoria, payload FROM emissor_pedidos_clonagem";
+  for (const { numero, categoria, payload } of db.prepare(consulta).all()) {
+    let clone;
+    try {
+      clone = JSON.parse(payload);
+    } catch {
+      continue;
+    }
+    for (const e of clone.entregas ?? []) {
+      const jbs = soDigitos(e.pedido_jbs);
+      if (!jbs) {
+        mapa.semPedidoJbs += 1;
+        continue;
+      }
+      const atual = mapa.get(jbs) ?? [];
+      atual.push({ numero: String(numero), categoria, instFilial: soDigitos(e.inst_filial), placa: soPlaca(e.placa) });
+      mapa.set(jbs, atual);
+    }
+  }
+  return mapa;
+}
+
+const lista = (valores) => [...valores].join(', ');
+const hajan = (entregas) => [...new Set(entregas.map((e) => `${e.numero} ${e.categoria}`))].join(' / ');
+
+/** Divergências do relatório contra o sistema: [{ chave, tipo, pedido, detalhe }]. */
+export function conferir(pedidos, sistema) {
+  const achados = [];
+  const novo = (tipo, p, detalhe) => achados.push({ chave: `${tipo}|${p.pedido}`, tipo, pedido: p.pedido, detalhe });
+  for (const p of pedidos) {
+    const doSistema = sistema.get(p.pedido);
+    if (!doSistema) {
+      const aviso = sistema.semPedidoJbs ? ` Há ${sistema.semPedidoJbs} entregas em pedidos HAJAN sem o número do pedido JBS: pode ser uma delas.` : '';
+      novo('sem_pedido', p, `Faturado (${p.empresa}, ${p.cliente}) e não há pedido HAJAN com ele${p.filiais.size ? ` · Inst. Filial ${lista(p.filiais)}` : ''}.${aviso}`);
+      continue;
+    }
+    const filiaisSistema = new Set(doSistema.map((e) => e.instFilial).filter(Boolean));
+    if (p.filiais.size && filiaisSistema.size && ![...p.filiais].some((f) => filiaisSistema.has(f))) {
+      novo('filial_diferente', p, `Inst. Filial ${lista(p.filiais)} no faturamento, ${lista(filiaisSistema)} no pedido ${hajan(doSistema)}.`);
+    }
+    const placasSistema = new Set(doSistema.map((e) => e.placa).filter(Boolean));
+    if (p.placas.size && placasSistema.size && ![...p.placas].every((placa) => placasSistema.has(placa))) {
+      novo('placa_diferente', p, `Placa ${lista(p.placas)} no faturamento, ${lista(placasSistema)} no pedido ${hajan(doSistema)}.`);
+    }
+    if (p.filiais.size >= FILIAIS_PARA_MISTURA && p.instrucoes.size > 1) {
+      novo('misturada', p, `Aparece em ${p.filiais.size} Inst. Filiais (${lista(p.filiais)}) e ${p.instrucoes.size} instruções (${lista(p.instrucoes)}): confira se a placa foi para o pedido certo.`);
+    }
+  }
+  return achados;
+}
+
+export function prepararConferencia(db) {
+  prepararNotificacoes(db);
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS conferencia_relatorios (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      hash TEXT NOT NULL UNIQUE,
+      nome TEXT NOT NULL DEFAULT '',
+      email_em TEXT NOT NULL,
+      recebido_em TEXT NOT NULL,
+      pedidos INTEGER NOT NULL,
+      xlsx BLOB NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS conferencia_faturamento (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      chave TEXT NOT NULL UNIQUE,
+      tipo TEXT NOT NULL,
+      pedido TEXT NOT NULL,
+      detalhe TEXT NOT NULL,
+      visto_em TEXT NOT NULL,
+      resolvida_em TEXT,
+      motivo TEXT
+    );
+  `);
+  return db;
+}
+
+const TITULO = { sem_pedido: 'faturado sem pedido no sistema', filial_diferente: 'Inst. Filial diferente', placa_diferente: 'placa diferente', misturada: 'instruções misturadas' };
+export const rotuloDoTipo = (tipo) => TITULO[tipo] ?? tipo;
+
+/** Grava o resultado: divergência nova abre, a que sumiu fecha sozinha, a dispensada à mão continua dispensada. */
+export function registrarResultado(db, achados, agora) {
+  const atuais = new Set(achados.map((a) => a.chave));
+  const novas = [];
+  db.exec('BEGIN IMMEDIATE');
+  try {
+    for (const a of achados) {
+      const antes = db.prepare('SELECT id, resolvida_em, motivo, detalhe FROM conferencia_faturamento WHERE chave = ?').get(a.chave);
+      if (!antes) {
+        db.prepare('INSERT INTO conferencia_faturamento (chave, tipo, pedido, detalhe, visto_em) VALUES (?, ?, ?, ?, ?)').run(a.chave, a.tipo, a.pedido, a.detalhe, agora);
+        novas.push(a);
+      } else if (antes.resolvida_em && (antes.motivo === 'auto' || antes.detalhe !== a.detalhe)) {
+        db.prepare('UPDATE conferencia_faturamento SET resolvida_em = NULL, motivo = NULL, detalhe = ?, visto_em = ? WHERE id = ?').run(a.detalhe, agora, antes.id);
+        novas.push(a);
+      } else {
+        db.prepare('UPDATE conferencia_faturamento SET detalhe = ?, visto_em = ? WHERE id = ?').run(a.detalhe, agora, antes.id);
+      }
+    }
+    for (const aberta of db.prepare('SELECT id, chave FROM conferencia_faturamento WHERE resolvida_em IS NULL').all()) {
+      if (!atuais.has(aberta.chave)) db.prepare("UPDATE conferencia_faturamento SET resolvida_em = ?, motivo = 'auto' WHERE id = ?").run(agora, aberta.id);
+    }
+    db.exec('COMMIT');
+  } catch (causa) {
+    db.exec('ROLLBACK');
+    throw causa;
+  }
+  return novas;
+}
+
+function avisar(db, novas, hash) {
+  if (!novas.length) return;
+  const porTipo = new Map();
+  for (const n of novas) porTipo.set(n.tipo, (porTipo.get(n.tipo) ?? 0) + 1);
+  const resumo = [...porTipo].map(([tipo, n]) => `${n} ${rotuloDoTipo(tipo)}`).join('\n');
+  const doQueHaDeNovo = crypto.createHash('sha1').update(novas.map((n) => n.chave).sort().join(',')).digest('hex').slice(0, 12);
+  criarNotificacaoUmaVez(db, `conferencia-faturamento|${hash}|${doQueHaDeNovo}`, {
+    titulo: `Faturamento: ${novas.length} ${novas.length === 1 ? 'divergência nova' : 'divergências novas'}`,
+    mensagem: resumo,
+    equipes: ['logistica'],
+    rota: 'anomalias',
+  });
+}
+
+const ultimoRelatorio = (db) => db.prepare('SELECT id, hash, nome, email_em, recebido_em, pedidos FROM conferencia_relatorios ORDER BY email_em DESC, id DESC LIMIT 1').get();
+
+function conferirAgora(db, pedidos, hash, agora) {
+  const achados = conferir(pedidos, pedidosDoSistema(db));
+  const novas = registrarResultado(db, achados, agora);
+  try {
+    avisar(db, novas, hash);
+  } catch (causa) {
+    console.error('aviso da conferência do faturamento:', causa.message);
+  }
+  return { divergencias: achados.length, novas: novas.length };
+}
+
+/** Relatório novo do e-mail. E-mail mais antigo que o último guardado, ou o mesmo arquivo, não faz nada. */
+export function receberRelatorio(db, buffer, dataDoEmail, nome = '', agora = new Date()) {
+  const lido = new Date(dataDoEmail ?? '');
+  if (Number.isNaN(lido.getTime())) throw erro('data do e-mail inválida');
+  const emEm = new Date(Math.min(lido.getTime(), agora.getTime())).toISOString();
+  const arquivo = Buffer.isBuffer(buffer) ? buffer : Buffer.alloc(0);
+  const lidos = lerRelatorio(arquivo); // recusa arquivo que não é o relatório antes de guardar
+  const hash = crypto.createHash('sha256').update(arquivo).digest('hex');
+  const guardado = ultimoRelatorio(db);
+  if (guardado && (guardado.hash === hash || emEm <= guardado.email_em)) return { ok: true, ignorada: true };
+  const { lastInsertRowid } = db
+    .prepare('INSERT INTO conferencia_relatorios (hash, nome, email_em, recebido_em, pedidos, xlsx) VALUES (?, ?, ?, ?, ?, ?)')
+    .run(hash, String(nome).slice(0, 200), emEm, agora.toISOString(), lidos.length, arquivo);
+  let resultado;
+  try {
+    resultado = conferirAgora(db, lidos, hash, agora.toISOString());
+  } catch (causa) {
+    // sem conferência, o relatório não pode ficar guardado: a nova tentativa do script o trataria como repetido
+    db.prepare('DELETE FROM conferencia_relatorios WHERE id = ?').run(lastInsertRowid);
+    throw causa;
+  }
+  db.prepare(`DELETE FROM conferencia_relatorios WHERE id NOT IN (SELECT id FROM conferencia_relatorios ORDER BY email_em DESC, id DESC LIMIT ${GUARDADOS})`).run();
+  return { ok: true, pedidos: lidos.length, ...resultado };
+}
+
+/** Confere de novo o último relatório guardado (o sistema pode ter ganhado pedidos desde então). */
+export function conferirDeNovo(db, agora = new Date()) {
+  const ultimo = ultimoRelatorio(db);
+  if (!ultimo) throw erro('ainda não chegou nenhum relatório de faturamento', 404);
+  const { xlsx } = db.prepare('SELECT xlsx FROM conferencia_relatorios WHERE id = ?').get(ultimo.id);
+  return conferirAgora(db, lerRelatorio(Buffer.from(xlsx)), ultimo.hash, agora.toISOString());
+}
+
+export function painelConferencia(db) {
+  const abertas = db.prepare('SELECT id, tipo, pedido, detalhe, visto_em AS vistoEm FROM conferencia_faturamento WHERE resolvida_em IS NULL ORDER BY tipo, pedido').all();
+  const ultimo = ultimoRelatorio(db);
+  return {
+    relatorio: ultimo ? { id: ultimo.id, nome: ultimo.nome, emailEm: ultimo.email_em, pedidos: ultimo.pedidos } : null,
+    divergencias: abertas.map((a) => ({ ...a, rotulo: rotuloDoTipo(a.tipo) })),
+  };
+}
+
+export function dispensar(db, id, agora = new Date()) {
+  const { changes } = db.prepare("UPDATE conferencia_faturamento SET resolvida_em = ?, motivo = 'manual' WHERE id = ? AND resolvida_em IS NULL").run(agora.toISOString(), id);
+  if (!changes) throw erro('divergência não encontrada', 404);
+}
+
+export const arquivoDoRelatorio = (db) => {
+  const ultimo = ultimoRelatorio(db);
+  if (!ultimo) return null;
+  return { nome: ultimo.nome || 'faturamento.xlsx', xlsx: Buffer.from(db.prepare('SELECT xlsx FROM conferencia_relatorios WHERE id = ?').get(ultimo.id).xlsx) };
+};

@@ -15,3 +15,15 @@ de AP´s, posição de títulos da HAJAN e RA que chegam na conta da equipe. Ele
 - O envio pela tela continua valendo. Um e-mail mais antigo que ele é ignorado.
 - Para desligar: execute `desinstalarAbatimentos`.
 - Se uma planilha não entrar, o motivo aparece em "Execuções", no Apps Script.
+
+## Relatório de faturamento (conferência)
+O mesmo script envia o anexo `FATURAMENTO HAJAN….xlsx` (rota `/api/abatimentos-gmail/faturamento`). O sistema
+compara cada pedido faturado com os pedidos HAJAN já gerados e mostra o que não bate em Anomalias →
+Conferência do faturamento, avisando a logística quando surgir divergência nova. Ele só avisa: não altera pedido.
+
+- Procura pelo nome do anexo, sem assunto fixo. Se o remetente não for `friboi.com.br`, preencha `dominio`
+  na linha `faturamento` de `ABAT_ARQUIVOS`.
+- Problemas que procura: faturado sem pedido no sistema, Inst. Filial diferente, placa diferente e pedido
+  espalhado por 3 ou mais Inst. Filiais com instruções diferentes.
+- O relatório mais recente fica guardado (os 5 últimos) e pode ser baixado na própria tela.
+- Depois de colar o script novo no Apps Script, rode `instalarAbatimentos` de novo (não precisa mudar o gatilho).

@@ -8,8 +8,9 @@ import { prepararCadastros } from './cadastros.js';
 import { guardar, importadaEm, prepararAbatimentos } from './abatimentos.js';
 import { lerPlanilha } from './abatimentosPlanilhas.js';
 import { tokenConfere } from './estoqueRoutes.js';
+import { prepararConferencia, receberRelatorio } from './conferenciaFaturamento.js';
 
-const TIPOS = ['ap', 'titulos', 'ra'];
+const TIPOS = ['ap', 'titulos', 'ra', 'faturamento'];
 const bancoPadrao = () => prepararAbatimentos(prepararCadastros(gravar()));
 
 function receber(db, tipo, arquivo, cabecalho) {
@@ -37,6 +38,11 @@ export function criarRouterAbatimentosScript({ token = process.env.FRIBOI_TOKEN_
     const { tipo } = req.params;
     if (!TIPOS.includes(tipo)) return res.status(404).json({ error: 'tipo de planilha desconhecido' });
     try {
+      if (tipo === 'faturamento') {
+        // o relatório de faturamento não vira abatimento: é conferido com os pedidos HAJAN
+        const nome = decodeURIComponent(req.get('x-nome-arquivo') ?? '');
+        return res.json(receberRelatorio(prepararConferencia(banco()), req.body, req.get('x-email-data'), nome));
+      }
       return res.json(receber(banco(), tipo, req.body, req.get('x-email-data')));
     } catch (erro) {
       if (erro.status) return res.status(erro.status).json({ error: erro.message });
