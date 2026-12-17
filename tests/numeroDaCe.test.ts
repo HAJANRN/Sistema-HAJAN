@@ -85,3 +85,49 @@ test('a lista de CEs lidas mostra a anomalia ligada, ou nenhuma quando a NF não
   const por = Object.fromEntries(lista.map((x: { ce: string; anomalias: unknown[] }) => [x.ce, x.anomalias.length]));
   assert.deepEqual(por, { '1109/26': 0, '1100/26': 1 });
 });
+
+const QUADRO = {
+  placa: 'RQE4C92', motorista: 'JOÃO ALEX ZARDO', transportadora: 'SANTOS E GARCIA TRANSPORTES',
+  itens: [
+    { produto: 'TRASEIRO SERROTE', quebra_kg: 3.8, faturado_kg: 679.2, percentual: 0.6 },
+    { produto: 'DIANTEIRO COM CUPIM', quebra_kg: 2.95, faturado_kg: 427.8, percentual: 0.7 },
+  ],
+  total: { quebra_kg: 6.8, faturado_kg: 1107, percentual: 0.6 },
+};
+const ENTRADA = { nfs: ['1000'], tipo: 'quebra_peso', assumido: false, ce: null, assunto: 'QUEBRA DE PESO 1000' };
+
+test('quadro do e-mail preenche quebra, produtos e transporte da anomalia criada', () => {
+  const db = banco([]);
+  db.prepare('INSERT INTO notas_drive (chave, numero, destinatario, atualizado_em) VALUES (?, ?, ?, ?)').run('CHQ', '1000', 'CLIENTE Q', 'x');
+  const [{ anomalia }] = a.registrarAnomaliaDeEmail({ ...ENTRADA, quadro: QUADRO }, db);
+  assert.equal(anomalia.peso_faltante, 6.8);
+  assert.deepEqual(anomalia.itens_ce.map((i: { produto: string; quebra_kg: number; faturado_kg: number }) => [i.produto, i.quebra_kg, i.faturado_kg]), [
+    ['TRASEIRO SERROTE', 3.8, 679.2],
+    ['DIANTEIRO COM CUPIM', 2.95, 427.8],
+  ]);
+  assert.equal(anomalia.motorista, 'JOÃO ALEX ZARDO');
+  assert.equal(anomalia.transportadora, 'SANTOS E GARCIA TRANSPORTES');
+  assert.match(anomalia.observacoes, /6,8 kg de 1\.107 kg \(0,6%\)/);
+});
+
+test('quadro só completa campos vazios e nunca sobrescreve o que já foi digitado', () => {
+  const db = banco(['']);
+  a.atualizarAnomalia(1, { peso_faltante: 9, motorista: 'FULANO', itens_ce: [{ produto: 'X', faturado_kg: 1, quebra_kg: 1, preco: 2 }] }, db);
+  const [{ anomalia }] = a.registrarAnomaliaDeEmail({ ...ENTRADA, quadro: QUADRO }, db);
+  assert.equal(anomalia.peso_faltante, 9);
+  assert.equal(anomalia.motorista, 'FULANO');
+  assert.equal(anomalia.itens_ce.length, 1);
+  assert.equal(anomalia.transportadora, 'SANTOS E GARCIA TRANSPORTES');
+});
+
+test('e-mail com duas NFs não aplica o quadro (a quebra seria de qual NF?)', () => {
+  const db = banco(['', '']);
+  const r = a.registrarAnomaliaDeEmail({ ...ENTRADA, nfs: ['1000', '1001'], quadro: QUADRO }, db);
+  assert.ok(r.every((x: { anomalia: { peso_faltante: number | null } }) => x.anomalia.peso_faltante === null));
+});
+
+test('sem total no quadro, a quebra é a soma dos itens', () => {
+  const db = banco(['']);
+  const [{ anomalia }] = a.registrarAnomaliaDeEmail({ ...ENTRADA, quadro: { ...QUADRO, total: null } }, db);
+  assert.equal(anomalia.peso_faltante, 6.75);
+});

@@ -182,3 +182,28 @@ test('aviso da JBS: endereço com dois "@" ou domínio parecido não é da JBS',
   assert.equal(classificarEmail(msg('QUEBRA DE PESO 321295', 'a@naofriboi.com.br'), CONTA), null);
   assert.ok(classificarEmail(msg('QUEBRA DE PESO 321295', 'Paulo <a@friboi.com.br>'), CONTA));
 });
+
+test('querCorpo: só e-mail de CE/anomalia autenticado, com uma NF e anomalia sem dados, e uma vez por e-mail', () => {
+  const registrado: unknown[] = [];
+  const anomalias: { nf: string; ce: string; peso_faltante: number | null; itens_ce: unknown[] }[] = [];
+  const aoReceber = criarAoReceber({
+    propriaConta: CONTA,
+    listarAnomalias: () => anomalias,
+    registrar: (dados: unknown) => {
+      registrado.push(dados);
+      return [];
+    },
+  });
+  const jbs = (assunto: string, autenticacao = AUTENTICADA) => msg(assunto, 'Paulo <a@friboi.com.br>', assunto, autenticacao);
+  assert.equal(aoReceber.querCorpo(jbs('QUEBRA DE PESO 321295')), true);
+  assert.equal(aoReceber.querCorpo(jbs('QUEBRA DE PESO 321295', '')), false);
+  assert.equal(aoReceber.querCorpo(jbs('QUEBRA DE PESO 321294/321295')), false);
+  assert.equal(aoReceber.querCorpo(msg('bom dia', 'Paulo <a@friboi.com.br>', 'bd', AUTENTICADA)), false);
+  anomalias.push({ nf: '321295', ce: '', peso_faltante: 6.8, itens_ce: [{}] });
+  assert.equal(aoReceber.querCorpo(jbs('QUEBRA DE PESO 321295')), false);
+  anomalias[0].peso_faltante = null;
+  assert.equal(aoReceber.querCorpo(jbs('QUEBRA DE PESO 321295')), true);
+  aoReceber({ ...jbs('QUEBRA DE PESO 321295'), corpoHtml: '<table><tr><td>*Placa Carreta/Cavalo</td><td>RQE4C92</td></tr></table>' });
+  assert.equal((registrado[0] as { quadro: { placa: string } }).quadro.placa, 'RQE4C92');
+  assert.equal(aoReceber.querCorpo(jbs('QUEBRA DE PESO 321295')), false);
+});

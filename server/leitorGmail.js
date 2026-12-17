@@ -84,6 +84,10 @@ async function lerCaixa({ db, usuario, abrirCaixa, notificar, agora, remetentes,
       if (controle.encerrada) return;
       const casadas = casarResposta(mensagem, abertas(db), usuario, remetentes);
       if (casadas.length) registrarResposta(db, notificar, mensagem, casadas);
+      if (caixa.lerCorpo && aoReceber?.querCorpo?.(mensagem)) {
+        // o corpo só enriquece o cadastro: se não vier, o aviso sai do mesmo jeito e a próxima rodada tenta de novo
+        mensagem.corpoHtml = await caixa.lerCorpo(mensagem).catch(() => null);
+      }
       const aviso = aoReceber?.(mensagem);
       if (aviso) notificar(aviso);
     }
