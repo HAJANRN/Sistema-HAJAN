@@ -2,8 +2,9 @@ import fs from 'node:fs';
 import { cidadesPorCodigo, comCidade } from './cidadeDoCliente.js';
 import { lerTransporte, transporteDoPedido } from './transporteInstrucao.js';
 import { sugerirInstrucoes } from './sugestaoInstrucao.js';
-import { anotarDestinoDasNotasFaturadas, casamentoDaNota, notasDasEntregas } from './notasDaEntrega.js';
+import { anotarDestinoDasNotasFaturadas, casamentoDaNota, comoNotaDoFaturamento, notasDasEntregas } from './notasDaEntrega.js';
 import { instrucoesPelasNotas, placasDaInstrucaoAnotada, placasPorInstrucao } from './instrucaoDasNotas.js';
+import { notasSemPedido } from './notasSemPedido.js';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { DB_FILE } from './config.js';
@@ -1245,6 +1246,62 @@ function transporteDasInstrucoes() {
 const resumoDoTransporte = (t, pedido, faturado) =>
   t ? { transportadora: t.transportadora, motorista: t.motorista, conferir: pedido.plates || faturado ? null : t.conferir } : null;
 
+const VINCULOS_DDL = `CREATE TABLE IF NOT EXISTS notas_vinculos_manuais (
+  casamento TEXT PRIMARY KEY,
+  numero INTEGER NOT NULL,
+  criado_em TEXT NOT NULL
+)`;
+
+/**
+ * Notas ligadas à mão a um pedido (revenda não tem como ser achada sozinha). Vão para a primeira
+ * entrega do pedido mais recente com esse número; o tipo (revenda, devolução) vem da natureza.
+ */
+function juntarVinculosManuais(todas, notas, entregas, ler) {
+  const vinculos = ler('SELECT casamento, numero FROM notas_vinculos_manuais');
+  if (!vinculos.length) return;
+  const porCasamento = new Map(notas.map((n) => [n.casamento, n]));
+  for (const { casamento, numero } of vinculos) {
+    const nota = porCasamento.get(casamento);
+    const [pedido] = ler('SELECT id FROM orders WHERE number = ? ORDER BY ship_date DESC, rowid DESC', numero);
+    const [entrega] = pedido ? (entregas.get(pedido.id) ?? []) : [];
+    if (!nota || !entrega) continue;
+    const porEntrega = todas.get(pedido.id) ?? new Map();
+    porEntrega.set(entrega.seq, [...(porEntrega.get(entrega.seq) ?? []), comoNotaDoFaturamento(nota)]);
+    todas.set(pedido.id, porEntrega);
+  }
+}
+
+/** Liga (ou troca) a nota ao pedido de número `numero`; só vale se o pedido existir. */
+export function vincularNota(casamento, numero) {
+  db.exec(VINCULOS_DDL);
+  const n = Number(numero);
+  if (!Number.isInteger(n) || n <= 0) throw Object.assign(new Error('informe o número do pedido'), { status: 400 });
+  if (!db.prepare('SELECT 1 FROM orders WHERE number = ? LIMIT 1').get(n)) {
+    throw Object.assign(new Error(`não existe pedido ${n}`), { status: 404 });
+  }
+  db.prepare(
+    `INSERT INTO notas_vinculos_manuais (casamento, numero, criado_em) VALUES (?, ?, ?)
+     ON CONFLICT(casamento) DO UPDATE SET numero = excluded.numero`,
+  ).run(String(casamento), n, new Date().toISOString());
+}
+
+/** Vínculos feitos à mão, com a nota quando ainda está no Drive. */
+export function listarVinculosManuais() {
+  db.exec(VINCULOS_DDL);
+  return db
+    .prepare(
+      `SELECT v.casamento, v.numero, n.destinatario, n.valor, n.natureza
+         FROM notas_vinculos_manuais v LEFT JOIN notas_drive n ON n.casamento = v.casamento
+        ORDER BY v.criado_em DESC LIMIT 200`,
+    )
+    .all();
+}
+
+export function desvincularNota(casamento) {
+  db.exec(VINCULOS_DDL);
+  db.prepare('DELETE FROM notas_vinculos_manuais WHERE casamento = ?').run(String(casamento));
+}
+
 /** Notas do Drive ligadas às entregas, para completar o faturamento e cobrir notas ainda não faturadas. */
 function notasDriveDasEntregas(pedidosAlvo) {
   if (!pedidosAlvo.length) return { todas: new Map(), naoFaturadas: new Map() };
@@ -1274,6 +1331,7 @@ function notasDriveDasEntregas(pedidosAlvo) {
     ...ler('SELECT * FROM cad_clientes_lojas'),
   ];
   const todas = notasDasEntregas(pedidos, notas, cadastro);
+  juntarVinculosManuais(todas, notas, entregas, ler);
   const faturadas = new Set();
   for (const billing of billingByOrderFromRows(ler('SELECT * FROM billing')).values()) {
     for (const invoice of billing.invoices ?? []) faturadas.add(casamentoDaNota(invoice.number, invoice.series));
@@ -1312,6 +1370,46 @@ function semInstrucao() {
     db.prepare("SELECT branch_instruction AS b FROM orders WHERE TRIM(COALESCE(branch_instruction, '')) <> ''").all().map((r) => r.b),
   );
   return sugerirInstrucoes(pedidos, nomes, notas, matchedNames, usadas);
+}
+
+const DIAS_NOTAS_SEM_PEDIDO = 60;
+
+/** Notas do Drive (não canceladas, últimos dias) que não pertencem a nenhum pedido. */
+export function notasDriveSemPedido(dias = DIAS_NOTAS_SEM_PEDIDO) {
+  const limite = Math.min(Math.max(Number(dias) || DIAS_NOTAS_SEM_PEDIDO, 1), 365);
+  let notas;
+  try {
+    notas = db
+      .prepare(
+        `SELECT chave, numero, serie, casamento, inst_filial, emissao, natureza, destinatario, cidade, uf, valor,
+                peso_liquido, atualizado_em
+           FROM notas_drive
+          WHERE COALESCE(situacao, '') <> 'cancelada' AND emissao >= date('now', ?)
+          ORDER BY emissao`,
+      )
+      .all(`-${limite} days`);
+  } catch (erro) {
+    if (/no such table/i.test(String(erro?.message))) return [];
+    throw erro;
+  }
+  const instrucoes = db
+    .prepare("SELECT branch_instruction FROM orders WHERE branch_instruction IS NOT NULL AND TRIM(branch_instruction) <> ''")
+    .all()
+    .map((o) => o.branch_instruction);
+  const faturadas = new Set();
+  for (const billing of billingByOrderFromRows(db.prepare('SELECT * FROM billing').all()).values()) {
+    const codigo = instructionTextOf(billing);
+    if (codigo) instrucoes.push(codigo);
+    for (const nf of billing.invoices ?? []) faturadas.add(casamentoDaNota(nf.number, nf.series));
+  }
+  // notas que o sistema já ligou a uma entrega (vendas e devoluções pelo peso) também têm pedido
+  const alvos = db.prepare("SELECT ship_date FROM orders WHERE ship_date >= date('now', ?)").all(`-${limite + 30} days`);
+  for (const porEntrega of notasDriveDasEntregas(alvos).todas.values()) {
+    for (const lista of porEntrega.values()) {
+      for (const nf of lista) faturadas.add(casamentoDaNota(nf.number, nf.series));
+    }
+  }
+  return notasSemPedido(notas, instrucoes, faturadas);
 }
 
 export function refreshAutoFields() {

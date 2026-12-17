@@ -6,6 +6,9 @@
  * - GET  /api/notas?nf=107096-1,...&inst=362688   notas que casam com o pedido
  * - GET  /api/notas/cargas?de=&ate=&q=  histórico de cargas montado das notas
  * - GET  /api/notas/transporte?inst=362688,...  placas, transportadoras e motoristas por Inst. Filial
+ * - PUT  /api/notas/vinculo  { casamento, numero }  liga a nota (ex.: revenda) ao pedido
+ * - GET  /api/notas/vinculos  vínculos feitos à mão
+ * - DELETE /api/notas/vinculo/:casamento  desfaz o vínculo
  * - GET  /api/notas/pdfs            { "107096-1": chave } das notas que têm DANFE
  * - GET  /api/notas/:chave/titulos  valores e vencimentos das duplicatas do XML
  * - GET  /api/notas/:chave/pdf|xml  abre o DANFE/XML (o servidor baixa do Drive e repassa)
@@ -21,6 +24,7 @@ import {
   situacaoNotasDrive,
   sincronizarAgora,
 } from './driveNotas.js';
+import { desvincularNota, listarVinculosManuais, notasDriveSemPedido, vincularNota } from './store.js';
 import { chaveValida, lerXmlNota } from './parsers/notaFiscal.js';
 
 export const router = express.Router();
@@ -73,6 +77,47 @@ router.get('/transporte', (req, res) => {
     console.error('transporte das cargas:', erro);
     res.status(500).json({ error: 'não consegui ler o transporte das notas' });
   }
+});
+
+router.get('/sem-pedido', (req, res) => {
+  try {
+    res.json(notasDriveSemPedido(req.query.dias));
+  } catch (erro) {
+    console.error('notas sem pedido:', erro);
+    res.status(500).json({ error: 'não consegui listar as notas sem pedido' });
+  }
+});
+
+const CASAMENTO = /^\d{1,9}(-\d{1,3})?$/;
+
+router.put('/vinculo', (req, res) => {
+  const casamentos = Array.isArray(req.body?.casamentos) ? req.body.casamentos.slice(0, 50) : [];
+  if (!casamentos.length || !casamentos.every((c) => CASAMENTO.test(String(c)))) {
+    return res.status(400).json({ error: 'notas inválidas' });
+  }
+  try {
+    for (const casamento of casamentos) vincularNota(casamento, req.body?.numero);
+    res.json({ ok: true });
+  } catch (erro) {
+    if (erro.status) return res.status(erro.status).json({ error: erro.message });
+    console.error('vincular nota:', erro);
+    res.status(500).json({ error: 'não consegui vincular a nota' });
+  }
+});
+
+router.get('/vinculos', (req, res) => {
+  try {
+    res.json(listarVinculosManuais());
+  } catch (erro) {
+    console.error('vínculos de notas:', erro);
+    res.status(500).json({ error: 'não consegui listar os vínculos' });
+  }
+});
+
+router.delete('/vinculo/:casamento', (req, res) => {
+  if (!CASAMENTO.test(req.params.casamento)) return res.status(400).json({ error: 'nota inválida' });
+  desvincularNota(req.params.casamento);
+  res.json({ ok: true });
 });
 
 router.get('/pdfs', (req, res) => {
