@@ -45,6 +45,17 @@ test('número de CE lido de e-mail entra no cálculo mesmo sem a NF estar nas no
   assert.equal(a.proximaNumeroCe(db, EM_2026), '1110/26');
 });
 
+test('número absurdo ou de resposta da JBS não entra na sequência', () => {
+  const db = banco(['1100/26']);
+  const base = { nfs: ['999999'], tipo: 'quebra_peso', assumido: true, assunto: 'x' };
+  a.registrarAnomaliaDeEmail({ ...base, ce: '99999/26' }, db);
+  a.registrarAnomaliaDeEmail({ ...base, ce: '1105/26', soCompletar: true }, db);
+  a.registrarAnomaliaDeEmail({ ...base, ce: '1200/25' }, db);
+  assert.equal(a.proximaNumeroCe(db, EM_2026), '1101/26');
+  a.registrarAnomaliaDeEmail({ ...base, ce: '1120/26' }, db);
+  assert.equal(a.proximaNumeroCe(db, EM_2026), '1121/26');
+});
+
 test('resposta da JBS completa o número da CE da anomalia existente, sem criar outra', () => {
   const db = banco(['']);
   const r = a.registrarAnomaliaDeEmail({ nfs: ['1000'], tipo: 'quebra_peso', assumido: true, ce: '1109/26', assunto: 'RES: CE n° 1109/26 NF 1000', soCompletar: true }, db);
