@@ -1,7 +1,8 @@
 import { useState } from 'react';
-import { FileUp } from 'lucide-react';
+import { ArrowRight, Building2, CalendarClock, FileUp, ListPlus, MapPin, Package, TriangleAlert, Truck, UserRound } from 'lucide-react';
+import type { LucideIcon } from 'lucide-react';
 import { formatarMoeda, formatarNumero } from '../../emissor/formato';
-import type { LinhaJbs, PedidoJbs, StatusJbs } from '../../emissor/tipos';
+import type { AlteracaoPedido, ItemAlteracao, LinhaJbs, PedidoJbs, StatusJbs, TipoAlteracao } from '../../emissor/tipos';
 
 const ROTULO_CONTAGEM: Record<StatusJbs['tipo'], string> = {
   gerado: 'com pedido',
@@ -51,18 +52,92 @@ export function FaixaStatus({ status, rotulo, extra }: { status: StatusJbs; rotu
     titulo = `Nenhum pedido HAJAN para esta ${rotulo} ainda`;
     detalhe = 'Pronto para carregar.';
   }
+  const detalhado = Boolean(status.alteracoes?.length);
   return (
-    <div className={`jbs-faixa ${status.tipo}`}>
-      <div>
-        <strong>{titulo}</strong>
-        <small>{extra ? `${detalhe} ${extra}` : detalhe}</small>
-        {status.mudancas?.map((mudanca) => (
-          <small key={mudanca} className="jbs-mudanca" role="alert">
-            {mudanca}
-          </small>
-        ))}
+    <>
+      <div className={`jbs-faixa ${status.tipo}`}>
+        <div>
+          <strong>{titulo}</strong>
+          <small>{extra ? `${detalhe} ${extra}` : detalhe}</small>
+          {!detalhado &&
+            status.mudancas?.map((mudanca) => (
+              <small key={mudanca} className="jbs-mudanca" role="alert">
+                {mudanca}
+              </small>
+            ))}
+        </div>
+        <SeloStatus status={status} />
       </div>
-      <SeloStatus status={status} />
+      {detalhado && <PainelAlteracoes alteracoes={status.alteracoes ?? []} />}
+    </>
+  );
+}
+
+const ICONE_ALTERACAO: Record<TipoAlteracao, LucideIcon> = {
+  local: MapPin,
+  carro: Truck,
+  motorista: UserRound,
+  transportadora: Building2,
+  entregas: ListPlus,
+  embarque: CalendarClock,
+  entrega: CalendarClock,
+  produtos: Package,
+};
+
+function LinhaAlteracao({ item }: { item: ItemAlteracao }) {
+  const Icone = ICONE_ALTERACAO[item.tipo];
+  return (
+    <li className={`jbs-alt-linha ${item.tipo}`}>
+      <span className="jbs-alt-icone" aria-hidden="true">
+        <Icone size={16} />
+      </span>
+      <div className="jbs-alt-corpo">
+        <span className="jbs-alt-rotulo">{item.rotulo}</span>
+        {item.antes !== undefined && item.depois !== undefined && (
+          <span className="jbs-alt-troca">
+            <s className="jbs-alt-antes" title="Como está no pedido feito">
+              {item.antes}
+            </s>
+            <ArrowRight size={14} aria-label="passou para" />
+            <strong className="jbs-alt-depois" title="Como veio no PDF novo">
+              {item.depois}
+            </strong>
+          </span>
+        )}
+        {item.lista && (
+          <ul className="jbs-alt-chips">
+            {item.lista.map((detalhe) => (
+              <li key={detalhe}>{detalhe}</li>
+            ))}
+          </ul>
+        )}
+      </div>
+    </li>
+  );
+}
+
+/** Um cartão por pedido já feito que não bate mais com a JBS: o que mudou, do jeito de antes → depois. */
+export function PainelAlteracoes({ alteracoes }: { alteracoes: AlteracaoPedido[] }) {
+  return (
+    <div className="jbs-alteracoes" role="alert">
+      {alteracoes.map(({ numero, itens }) => (
+        <section key={numero} className="jbs-alt-cartao" aria-label={`Mudanças no pedido ${numero}`}>
+          <header>
+            <TriangleAlert size={17} aria-hidden="true" />
+            <div>
+              <strong>Atualize o pedido nº {numero}</strong>
+              <small>
+                {itens.length === 1 ? 'A JBS mudou 1 coisa' : `A JBS mudou ${itens.length} coisas`} desde que ele foi feito
+              </small>
+            </div>
+          </header>
+          <ul>
+            {itens.map((item) => (
+              <LinhaAlteracao key={item.tipo} item={item} />
+            ))}
+          </ul>
+        </section>
+      ))}
     </div>
   );
 }

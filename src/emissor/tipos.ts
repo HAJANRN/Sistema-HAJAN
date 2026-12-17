@@ -139,6 +139,27 @@ export interface StatusJbs {
   numeros: string[];
   /** Pedidos já feitos cujo carro ou local de carregamento mudou no PDF novo. */
   mudancas?: string[];
+  /** As mesmas mudanças por pedido, separadas por assunto, para a tela mostrar antes → depois. */
+  alteracoes?: AlteracaoPedido[];
+}
+
+export type TipoAlteracao =
+  | 'local' | 'carro' | 'motorista' | 'transportadora' | 'entregas' | 'embarque' | 'entrega' | 'produtos';
+
+export interface ItemAlteracao {
+  tipo: TipoAlteracao;
+  rotulo: string;
+  /** Valor do pedido já feito e o valor novo (troca simples). */
+  antes?: string;
+  depois?: string;
+  /** Vários detalhes (entregas que faltam, produtos). */
+  lista?: string[];
+  texto: string;
+}
+
+export interface AlteracaoPedido {
+  numero: string;
+  itens: ItemAlteracao[];
 }
 
 export interface LinhaJbs {
