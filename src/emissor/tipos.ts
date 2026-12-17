@@ -144,7 +144,7 @@ export interface StatusJbs {
 }
 
 export type TipoAlteracao =
-  | 'local' | 'carro' | 'motorista' | 'transportadora' | 'entregas' | 'embarque' | 'entrega' | 'produtos';
+  | 'instfilial' | 'local' | 'carro' | 'motorista' | 'transportadora' | 'entregas' | 'embarque' | 'entrega' | 'produtos';
 
 export interface ItemAlteracao {
   tipo: TipoAlteracao;
@@ -155,6 +155,13 @@ export interface ItemAlteracao {
   /** Vários detalhes (entregas que faltam, produtos). */
   lista?: string[];
   texto: string;
+}
+
+/** O que o botão "Atualizar o pedido" mudou. */
+export interface ResultadoAtualizacaoPedido {
+  numero: string;
+  trocas: { campo: string; de: string; para: string }[];
+  avisos: string[];
 }
 
 export interface AlteracaoPedido {

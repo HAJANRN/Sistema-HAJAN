@@ -24,14 +24,24 @@ export const assinaturaDaInstrucao = (i) =>
  * Aplica a instrução ao clone. Devolve { clone, trocas: [{ campo, de, para }] }; sem troca, o mesmo clone.
  * Motorista e transportadora só trocam se a instrução traz um só; placa, se traz até duas.
  */
-export function aplicarInstrucaoAoClone(clone, instrucao) {
+/** Entregas do pedido que esta instrução cobre: pela Inst. Filial; se ela mudou de número, pelo pedido JBS. */
+export function entregasDaInstrucao(clone, instrucao) {
   const filial = apenasDigitos(instrucao.instFilial);
   const entregas = clone.entregas ?? [];
+  const pelaFilial = entregas.filter((e) => filial && apenasDigitos(e.inst_filial) === filial);
+  if (pelaFilial.length) return new Set(pelaFilial);
+  const numeros = new Set((instrucao.pedidosJbs ?? []).map(String));
+  return new Set(entregas.filter((e) => numeros.has(String(e.pedido_jbs ?? ''))));
+}
+
+export function aplicarInstrucaoAoClone(clone, instrucao) {
+  const entregas = clone.entregas ?? [];
+  const ligadas = entregasDaInstrucao(clone, instrucao);
   const filiaisDoPedido = new Set(entregas.map((e) => apenasDigitos(e.inst_filial)).filter(Boolean));
-  if (!filial || !filiaisDoPedido.has(filial)) return { clone, trocas: [] };
+  if (!ligadas.size) return { clone, trocas: [] };
   const trocas = [];
   const novasEntregas = entregas.map((entrega) => {
-    if (apenasDigitos(entrega.inst_filial) !== filial) return entrega;
+    if (!ligadas.has(entrega)) return entrega;
     const nova = { ...entrega };
     const placas = instrucao.placas ?? [];
     if (placas.length >= 1 && placas.length <= 2) {
@@ -132,8 +142,7 @@ export async function atualizarPedidosPelasInstrucoes(db, instrucoes, agir, avis
       if (antes === assinatura) continue;
       if (antes === undefined) {
         // primeira vez: só aprende o que a instrução traz (não mexe em pedido antigo)
-        const liga = (clone.entregas ?? []).some((e) => apenasDigitos(e.inst_filial) === filial);
-        if (liga) marcas.push([chaveVista, assinatura]);
+        if (entregasDaInstrucao(clone, instrucao).size) marcas.push([chaveVista, assinatura]);
         continue;
       }
       const feito = aplicarInstrucaoAoClone(clone, instrucao);

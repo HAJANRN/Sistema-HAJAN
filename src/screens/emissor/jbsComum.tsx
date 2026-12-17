@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ArrowRight, Building2, CalendarClock, FileUp, ListPlus, MapPin, Package, TriangleAlert, Truck, UserRound } from 'lucide-react';
+import { ArrowRight, Building2, CalendarClock, FileUp, Hash, ListPlus, MapPin, Package, RefreshCw, TriangleAlert, Truck, UserRound } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { formatarMoeda, formatarNumero } from '../../emissor/formato';
 import type { AlteracaoPedido, ItemAlteracao, LinhaJbs, PedidoJbs, StatusJbs, TipoAlteracao } from '../../emissor/tipos';
@@ -38,7 +38,18 @@ export function ContagemStatus({ statuses }: { statuses: StatusJbs[] }) {
 }
 
 /** Faixa no topo do grupo/instrução: já existe pedido HAJAN para ele? */
-export function FaixaStatus({ status, rotulo, extra }: { status: StatusJbs; rotulo: string; extra?: string }) {
+export function FaixaStatus({
+  status,
+  rotulo,
+  extra,
+  aoAtualizar,
+}: {
+  status: StatusJbs;
+  rotulo: string;
+  extra?: string;
+  /** Atualiza o pedido feito com o que a instrução trouxe; devolve o resumo do que mudou. */
+  aoAtualizar?: (numero: string) => Promise<string>;
+}) {
   const numeros = status.numeros.join(', ');
   let titulo: string;
   let detalhe: string;
@@ -68,12 +79,13 @@ export function FaixaStatus({ status, rotulo, extra }: { status: StatusJbs; rotu
         </div>
         <SeloStatus status={status} />
       </div>
-      {detalhado && <PainelAlteracoes alteracoes={status.alteracoes ?? []} />}
+      {detalhado && <PainelAlteracoes alteracoes={status.alteracoes ?? []} aoAtualizar={aoAtualizar} />}
     </>
   );
 }
 
 const ICONE_ALTERACAO: Record<TipoAlteracao, LucideIcon> = {
+  instfilial: Hash,
   local: MapPin,
   carro: Truck,
   motorista: UserRound,
@@ -95,9 +107,13 @@ function LinhaAlteracao({ item }: { item: ItemAlteracao }) {
         <span className="jbs-alt-rotulo">{item.rotulo}</span>
         {item.antes !== undefined && item.depois !== undefined && (
           <span className="jbs-alt-troca">
-            <s className="jbs-alt-antes" title="Como está no pedido feito">
-              {item.antes}
-            </s>
+            {item.antes ? (
+              <s className="jbs-alt-antes" title="Como está no pedido feito">
+                {item.antes}
+              </s>
+            ) : (
+              <span className="jbs-alt-vazio">não informado no pedido</span>
+            )}
             <ArrowRight size={14} aria-label="passou para" />
             <strong className="jbs-alt-depois" title="Como veio no PDF novo">
               {item.depois}
@@ -116,27 +132,67 @@ function LinhaAlteracao({ item }: { item: ItemAlteracao }) {
   );
 }
 
+function CartaoAlteracao({
+  alteracao: { numero, itens },
+  aoAtualizar,
+}: {
+  alteracao: AlteracaoPedido;
+  aoAtualizar?: (numero: string) => Promise<string>;
+}) {
+  const [ocupado, setOcupado] = useState(false);
+  const [resultado, setResultado] = useState<{ ok: boolean; texto: string } | null>(null);
+  const atualizar = async () => {
+    if (!aoAtualizar) return;
+    setOcupado(true);
+    setResultado(null);
+    try {
+      setResultado({ ok: true, texto: await aoAtualizar(numero) });
+    } catch (causa) {
+      setResultado({ ok: false, texto: causa instanceof Error ? causa.message : 'não consegui atualizar o pedido' });
+    } finally {
+      setOcupado(false);
+    }
+  };
+  return (
+    <section className="jbs-alt-cartao" aria-label={`Mudanças no pedido ${numero}`}>
+      <header>
+        <TriangleAlert size={17} aria-hidden="true" />
+        <div>
+          <strong>Atualize o pedido nº {numero}</strong>
+          <small>{itens.length === 1 ? 'A JBS mudou 1 coisa' : `A JBS mudou ${itens.length} coisas`} desde que ele foi feito</small>
+        </div>
+        {aoAtualizar && (
+          <button type="button" className="btn small" disabled={ocupado} onClick={() => void atualizar()}>
+            <RefreshCw size={14} aria-hidden="true" /> {ocupado ? 'Atualizando…' : 'Atualizar o pedido'}
+          </button>
+        )}
+      </header>
+      <ul>
+        {itens.map((item) => (
+          <LinhaAlteracao key={item.tipo} item={item} />
+        ))}
+      </ul>
+      {resultado && (
+        <p className={resultado.ok ? 'jbs-alt-resultado ok' : 'jbs-alt-resultado erro'} role={resultado.ok ? 'status' : 'alert'}>
+          {resultado.texto}
+        </p>
+      )}
+    </section>
+  );
+}
+
 /** Um cartão por pedido já feito que não bate mais com a JBS: o que mudou, do jeito de antes → depois. */
-export function PainelAlteracoes({ alteracoes }: { alteracoes: AlteracaoPedido[] }) {
+export function PainelAlteracoes({
+  alteracoes,
+  aoAtualizar,
+}: {
+  alteracoes: AlteracaoPedido[];
+  aoAtualizar?: (numero: string) => Promise<string>;
+}) {
   return (
     <div className="jbs-alteracoes" role="alert">
-      {alteracoes.map(({ numero, itens }) => (
-        <section key={numero} className="jbs-alt-cartao" aria-label={`Mudanças no pedido ${numero}`}>
-          <header>
-            <TriangleAlert size={17} aria-hidden="true" />
-            <div>
-              <strong>Atualize o pedido nº {numero}</strong>
-              <small>
-                {itens.length === 1 ? 'A JBS mudou 1 coisa' : `A JBS mudou ${itens.length} coisas`} desde que ele foi feito
-              </small>
-            </div>
-          </header>
-          <ul>
-            {itens.map((item) => (
-              <LinhaAlteracao key={item.tipo} item={item} />
-            ))}
-          </ul>
-        </section>
+      {alteracoes.map((alteracao) => (
+        <CartaoAlteracao key={alteracao.numero} alteracao={alteracao} aoAtualizar={aoAtualizar} />
       ))}
     </div>
   );

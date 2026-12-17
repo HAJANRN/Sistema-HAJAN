@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { api } from '../../api';
-import { instrucoesMarcadas, linhaDaInstrucao, textoDaSolicitacao } from '../../emissor/solicitacao';
+import { instrucoesMarcadas, linhaDaInstrucao, mudouDepoisDoPedido, textoDaSolicitacao } from '../../emissor/solicitacao';
 import type { InstrucaoRelatorioJbs } from '../../emissor/tipos';
 
 const CHAVE_ASSINATURA = 'hajan.assinatura-instrucoes';
@@ -9,6 +9,14 @@ function hojeIso(): string {
   const agora = new Date();
   const dois = (n: number) => String(n).padStart(2, '0');
   return `${agora.getFullYear()}-${dois(agora.getMonth() + 1)}-${dois(agora.getDate())}`;
+}
+
+/** O que mudou nos pedidos já feitos desta instrução (sem o "Pedido nº X: mudou" do começo). */
+function mudancas(instrucoes: InstrucaoRelatorioJbs[], chave: string): string[] {
+  return instrucoes
+    .filter((i) => linhaDaInstrucao(i) === chave && mudouDepoisDoPedido(i))
+    .flatMap((i) => i.status.mudancas ?? [])
+    .map((m) => m.replace(/\. Atualize o pedido\.$/, ''));
 }
 
 /** Monta o e-mail que pede os PDFs das instruções e o PDF de controle que vai anexado. */
@@ -68,7 +76,10 @@ export function SolicitarInstrucoes({
   return (
     <div className="jbs-solicitacao">
       <h4>Pedir as instruções por e-mail</h4>
-      <p className="hint">Vêm marcadas as Inst. Filiais que ainda não têm pedido.</p>
+      <p className="hint">
+        Vêm marcadas as Inst. Filiais que ainda não têm pedido e as que já têm, mas a JBS mudou (carro, instrução, datas,
+        produtos ou entregas).
+      </p>
       <div className="jbs-solicitacao-lista">
         {chaves.map((chave) => (
           <label key={chave}>
@@ -76,6 +87,11 @@ export function SolicitarInstrucoes({
             <span>
               {chave}
               {instrucoes.some((i) => i.pdfRecebido && linhaDaInstrucao(i) === chave) && ' · PDF já recebido'}
+              {mudancas(instrucoes, chave).map((texto) => (
+                <small key={texto} className="jbs-solicitacao-mudou">
+                  Mudou: {texto}
+                </small>
+              ))}
             </span>
           </label>
         ))}

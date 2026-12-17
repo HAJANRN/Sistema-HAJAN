@@ -46,9 +46,10 @@ test('troca de motorista é avisada', () => {
   assert.match(aviso, /motorista de JOÃO DA SILVA para PEDRO LIMA/);
 });
 
-test('motorista ou placa que o pedido não tem anotado não gera aviso', () => {
+test('motorista e transportadora que o pedido não tem anotados não geram aviso; a placa que chegou depois, sim', () => {
   const semTransporte = pedido('3878', [entrega({ placa: '', motorista: '', transportadora: '' }), entrega({ pedido_jbs: '2', placa: '' })]);
-  assert.deepEqual(mudancasDoPedido(fonte(), [semTransporte]), []);
+  assert.deepEqual(mudancasDoPedido(fonte({ placas: [] }), [semTransporte]), []);
+  assert.match(mudancasDoPedido(fonte(), [semTransporte])[0], /carro \(placa informada: AAA1A11\)/);
 });
 
 test('entrega da instrução que o pedido não tem: avisa qual falta', () => {
@@ -110,4 +111,17 @@ test('alterações vêm separadas por assunto, com antes e depois, e batem com o
     mudancasDoPedido(f, [feito])[0],
     `Pedido nº 3878: mudou ${alt.itens.map((i: { texto: string }) => i.texto).join(' e ')}. Atualize o pedido.`,
   );
+});
+
+test('instrução que mudou de número (mesmo pedido JBS) avisa a nova Inst. Filial e compara o carro certo', () => {
+  const dois = pedido('3878', [
+    entrega(),
+    entrega({ pedido_jbs: '2', inst_filial: '500002', placa: 'DDD-4D44', motorista: 'Outro', transportadora: 'Beta' }),
+  ]);
+  // o pedido JBS 1 passou da Inst. Filial 500001 para 500009, com a mesma placa: só a instrução mudou
+  const [aviso] = mudancasDoPedido(fonte({ instFilial: '500009', pedidosJbs: ['1'] }), [dois]);
+  assert.match(aviso, /Inst\. Filial de 500001 para 500009\. Atualize/);
+  const [alt] = alteracoesDoPedido(fonte({ instFilial: '500009', pedidosJbs: ['1'], placas: ['ZZZ9Z99'] }), [dois]);
+  assert.deepEqual(alt.itens.map((i: { tipo: string }) => i.tipo), ['instfilial', 'carro']);
+  assert.equal(alt.itens[1].antes, 'AAA1A11');
 });
