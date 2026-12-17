@@ -248,6 +248,12 @@ function conferirAgora(db, pedidos, hash, agora) {
 }
 
 /** Relatório novo do e-mail. E-mail mais antigo que o último guardado, ou o mesmo arquivo, não faz nada. */
+let aposRelatorio = null;
+/** Quem quiser agir sobre um relatório novo (ex.: trocas de carro); erros dele não atrapalham o recebimento. */
+export function definirAposRelatorio(funcao) {
+  aposRelatorio = funcao;
+}
+
 export function receberRelatorio(db, buffer, dataDoEmail, nome = '', agora = new Date()) {
   const lido = new Date(dataDoEmail ?? '');
   if (Number.isNaN(lido.getTime())) throw erro('data do e-mail inválida');
@@ -269,6 +275,11 @@ export function receberRelatorio(db, buffer, dataDoEmail, nome = '', agora = new
     throw causa;
   }
   db.prepare(`DELETE FROM conferencia_relatorios WHERE id NOT IN (SELECT id FROM conferencia_relatorios ORDER BY email_em DESC, id DESC LIMIT ${GUARDADOS})`).run();
+  if (aposRelatorio) {
+    Promise.resolve()
+      .then(() => aposRelatorio(lidos))
+      .catch((causa) => console.error('após o relatório de faturamento:', causa.message));
+  }
   return { ok: true, pedidos: lidos.length, ...resultado };
 }
 

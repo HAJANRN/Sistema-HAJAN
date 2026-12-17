@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
 
-const { planejarTrocas, reconciliar } = await import('../server/trocasDeCarro.js' as string);
+const { planejarTrocas, reconciliar, avisoDeTroca } = await import('../server/trocasDeCarro.js' as string);
 
 const produto = (categoria = 'CXS') => ({ codigo: '1', descricao: 'P', qtd: 10, unidade: 'kg', peso: 1, preco: 10, prazo: '28 dias', categoria });
 const entrega = (pedido_jbs: string | undefined, inst_filial: string, categoria = 'CXS') => ({
@@ -205,4 +205,14 @@ test('o relatório move na hora e confirma', async () => {
   assert.deepEqual(jbsDoPedido(db, '3881'), ['68644830', '68634226', '68645472']);
   const confirmada = db.prepare('SELECT inst_filial, fonte FROM entregas_confirmadas WHERE pedido_jbs = ?').get('68645472');
   assert.deepEqual({ ...confirmada }, { inst_filial: '737477', fonte: 'relatorio' });
+});
+
+test('avisoDeTroca escreve o aviso de cada situação', () => {
+  const base = { pedidoJbs: '68645472', instFilial: '737477', fonte: 'carteira', de: { numero: '3877', categoria: 'CXS' }, para: { numero: '3881', categoria: 'CXS' }, mensagem: '' };
+  const movida = avisoDeTroca({ ...base, situacao: 'movida' });
+  assert.equal(movida.titulo, 'Pedido JBS 68645472 mudou de carro');
+  assert.match(movida.mensagem, /Saiu do pedido 3877 e foi para o 3881 \(carteira\)\. Os dois PDFs foram refeitos\./);
+  assert.match(avisoDeTroca({ ...base, situacao: 'travada' }).mensagem, /já confirmado no faturamento no pedido 3877; a instrução nova foi ignorada/);
+  assert.match(avisoDeTroca({ ...base, situacao: 'aguardando', para: null }).mensagem, /Inst\. Filial 737477, que ainda não tem pedido/);
+  assert.match(avisoDeTroca({ ...base, situacao: 'erro', mensagem: 'PDF fora do ar' }).mensagem, /PDF fora do ar/);
 });

@@ -857,9 +857,20 @@ router.post('/jbs/instrucao', corpoPdf, async (req, res) => {
       pedidos = [];
     }
     const automatico = cadastrarProdutosAusentes(pedidos);
+    const avisos = avisosCadastroAutomatico(automatico);
+    // cliente que a carteira passou para outro carro sai do pedido antigo antes de o lote montar o novo
+    try {
+      const { agentesReais } = await import('./pedidosRegerar.js');
+      const { avisoDeTroca, reconciliar } = await import('./trocasDeCarro.js');
+      const { observadosDaCarteira } = await import('./trocasObservadores.js');
+      const db = gravar();
+      const trocas = await reconciliar(db, observadosDaCarteira(pedidos), agentesReais(db), { soltarSemDestino: true });
+      for (const troca of trocas) avisos.push(`${avisoDeTroca(troca).titulo}: ${avisoDeTroca(troca).mensagem}`);
+    } catch (causa) {
+      console.error('troca de carro pela carteira não feita:', causa);
+    }
     const montadas = montarTodasInstrucoes(automatico.cadastro, pedidos);
     const completas = [];
-    const avisos = avisosCadastroAutomatico(automatico);
     for (const montado of montadas) {
       const pendentes = automatico.pendentes.filter(
         (item) => item.instrucao === montado.instrucao && item.instFilial === montado.instFilial,

@@ -161,3 +161,27 @@ export async function reconciliar(db, observados, agir, { avisar = () => {}, sol
   for (const r of resultados) avisar(r);
   return resultados;
 }
+
+const NOME_DA_FONTE = { carteira: 'carteira', instrucao: 'instrução da JBS', relatorio: 'faturamento', nota: 'nota fiscal' };
+
+/** Texto da notificação de cada resultado de `reconciliar`. */
+export function avisoDeTroca(r) {
+  const origem = r.de?.numero;
+  const destino = r.para?.numero;
+  const fonte = NOME_DA_FONTE[r.fonte] ?? r.fonte;
+  const titulo = `Pedido JBS ${r.pedidoJbs} mudou de carro`;
+  if (r.situacao === 'movida') {
+    const para = destino ? `foi para o ${destino}` : 'vai para um carro novo';
+    return { titulo, mensagem: `Saiu do pedido ${origem} e ${para} (${fonte}). Os dois PDFs foram refeitos.` };
+  }
+  if (r.situacao === 'travada') {
+    return { titulo: `Pedido JBS ${r.pedidoJbs} não mudou de carro`, mensagem: `O pedido JBS ${r.pedidoJbs} já confirmado no faturamento no pedido ${origem}; a instrução nova foi ignorada.` };
+  }
+  if (r.situacao === 'aguardando') {
+    return { titulo, mensagem: `Vai para a Inst. Filial ${r.instFilial}, que ainda não tem pedido; muda quando o carro novo for gerado.` };
+  }
+  if (r.situacao === 'erro') {
+    return { titulo: `Troca de carro do pedido JBS ${r.pedidoJbs} incompleta`, mensagem: `A entrega foi movida, mas a carga ou o PDF não foram refeitos: ${r.mensagem}. A próxima sincronização tenta de novo.` };
+  }
+  return { titulo: 'Troca de carro não feita', mensagem: r.mensagem };
+}
