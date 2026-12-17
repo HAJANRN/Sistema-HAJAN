@@ -3,6 +3,7 @@ import { KeyRound, LogOut, Plus, X } from 'lucide-react';
 import { api, type Equipe, type UsuarioEquipe } from '../api';
 import { NOME_EQUIPE } from '../acessos';
 import { DICA_SENHA, SENHA_MIN } from '../senha';
+import { UsoDoDisco } from './UsoDoDisco';
 
 const EQUIPES = Object.entries(NOME_EQUIPE) as [Equipe, string][];
 const VAZIO = { usuario: '', nome: '', senha: '', papel: 'vendas' as Equipe };
@@ -225,6 +226,7 @@ export function UsuariosScreen() {
           </tbody>
         </table>
       </div>
+      <UsoDoDisco />
     </section>
   );
 }
