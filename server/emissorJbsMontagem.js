@@ -286,8 +286,28 @@ export function emitidoDoPayload(numero, payload, categoriasFallback = []) {
     instFiliais: new Set(entregas.map((e) => e?.inst_filial).filter(Boolean).map(String)),
     placas: new Set(entregas.flatMap((e) => placasDe(e?.placa))),
     transportadoras: new Set(entregas.map((e) => nome(e?.transportadora)).filter(Boolean)),
+    motoristas: new Set(entregas.map((e) => nome(e?.motorista)).filter(Boolean)),
+    porFilial: transportePorFilial(entregas),
     produtos: produtosSomados(entregas),
   };
+}
+
+/** Carro, motorista e transportadora de cada Inst. Filial do pedido (um pedido pode ter mais de um carro). */
+function transportePorFilial(entregas) {
+  const porFilial = new Map();
+  for (const e of entregas) {
+    const filial = String(e?.inst_filial ?? '').trim();
+    if (!filial) continue;
+    if (!porFilial.has(filial)) {
+      porFilial.set(filial, { pedidosJbs: new Set(), placas: new Set(), motoristas: new Set(), transportadoras: new Set() });
+    }
+    const item = porFilial.get(filial);
+    if (e?.pedido_jbs) item.pedidosJbs.add(String(e.pedido_jbs));
+    for (const placa of placasDe(e?.placa)) item.placas.add(placa);
+    if (nome(e?.motorista)) item.motoristas.add(nome(e.motorista));
+    if (nome(e?.transportadora)) item.transportadoras.add(nome(e.transportadora));
+  }
+  return porFilial;
 }
 
 /** Junta as fontes (clonagem, resumo semanal) do mesmo pedido, por número e unidade. */
@@ -303,6 +323,8 @@ function juntarEmitidos(emitidos) {
         instFiliais: new Set(),
         placas: new Set(),
         transportadoras: new Set(),
+        motoristas: new Set(),
+        porFilial: new Map(),
         embarque: '',
         entrega: '',
         produtos: new Map(),
@@ -313,8 +335,15 @@ function juntarEmitidos(emitidos) {
     item.embarque ||= e.embarque ?? '';
     item.entrega ||= e.entrega ?? '';
     if (item.produtos.size === 0 && e.produtos?.size) item.produtos = e.produtos;
-    for (const campo of ['pedidosJbs', 'instFiliais', 'placas', 'transportadoras']) {
+    for (const campo of ['pedidosJbs', 'instFiliais', 'placas', 'transportadoras', 'motoristas']) {
       for (const valor of e[campo] ?? []) item[campo].add(valor);
+    }
+    for (const [filial, dados] of e.porFilial ?? []) {
+      if (!item.porFilial.has(filial)) {
+        item.porFilial.set(filial, { pedidosJbs: new Set(), placas: new Set(), motoristas: new Set(), transportadoras: new Set() });
+      }
+      const destino = item.porFilial.get(filial);
+      for (const campo of Object.keys(destino)) for (const valor of dados[campo] ?? []) destino[campo].add(valor);
     }
   }
   return [...juntos.values()];
@@ -342,36 +371,70 @@ function mudancasDeProdutos(novos, antigos) {
 
 const semNenhumEmComum = (a, b) => a.length > 0 && b.size > 0 && !a.some((v) => b.has(v));
 const listar = (itens) => [...itens].sort().join(', ');
+/** Placa nova ou placa que saiu: o carro mudou, mesmo que uma das placas continue. */
+const placasDiferentes = (novas, antigas) =>
+  novas.length > 0 && antigas.size > 0 && (novas.some((v) => !antigas.has(v)) || [...antigas].some((v) => !novas.includes(v)));
 
-/**
- * Troca de carro ou de local de carregamento em relação a um pedido já feito para a mesma
- * Inst. Filial: um aviso por pedido que precisa ser atualizado.
- */
 /** Produtos da instrução nova: lista [{ codigo, descricao, qtd }] ou Map já somado. */
 function produtosDaFonte(fonte) {
   if (fonte.produtos instanceof Map) return fonte.produtos;
   return produtosSomados([{ produtos: fonte.produtos ?? [] }]);
 }
 
+/** O que já foi feito para esta Inst. Filial no pedido `e` (cai no pedido todo se as entregas não trazem a filial). */
+function transporteDaFilial(e, instFilial) {
+  const filial = e.porFilial?.get(instFilial);
+  const doPedido = { placas: e.placas, motoristas: e.motoristas ?? new Set(), transportadoras: e.transportadoras };
+  if (!filial) return doPedido;
+  return {
+    placas: filial.placas.size ? filial.placas : doPedido.placas,
+    motoristas: filial.motoristas.size ? filial.motoristas : doPedido.motoristas,
+    transportadoras: filial.transportadoras.size ? filial.transportadoras : doPedido.transportadoras,
+  };
+}
+
+/** Entregas (pedidos JBS) da instrução que o pedido feito não tem; diz em que outro pedido já estão. */
+function entregasQueFaltam(numerosJbs, e, todos) {
+  if (!e.pedidosJbs.size) return '';
+  const faltam = numerosJbs.filter((n) => !e.pedidosJbs.has(n));
+  if (!faltam.length) return '';
+  const partes = faltam.map((n) => {
+    const outros = todos.filter((o) => o !== e && o.pedidosJbs.has(n)).map((o) => o.numero);
+    return outros.length ? `pedido JBS ${n} (já está no pedido nº ${outros.join(', ')})` : `pedido JBS ${n}`;
+  });
+  return `entregas que faltam: ${partes.join('; ')}`;
+}
+
+/**
+ * Mudança em relação a um pedido já feito para a mesma Inst. Filial: entregas que faltam, local
+ * de carregamento, carro (placa), motorista, transportadora, datas e produtos. Um aviso por pedido.
+ */
 export function mudancasDoPedido(fonte, emitidos) {
   const instFilial = String(fonte.instFilial ?? '');
   if (!instFilial) return [];
-  const numerosJbs = (fonte.pedidosJbs ?? []).filter(Boolean).map(String);
+  const numerosJbs = unicos((fonte.pedidosJbs ?? []).filter(Boolean).map(String));
   const unidade = nome(fonte.unidade);
   const placas = unicos((fonte.placas ?? []).flatMap(placasDe));
+  const motoristas = unicos((fonte.motoristas ?? []).map(nome).filter(Boolean));
   const transportadoras = unicos((fonte.transportadoras ?? []).map(nome).filter(Boolean));
   const avisos = [];
-  for (const e of juntarEmitidos(emitidos)) {
+  const todos = juntarEmitidos(emitidos);
+  for (const e of todos) {
     if (!e.instFiliais.has(instFilial)) continue;
     // outra unidade com o mesmo nº de Inst. Filial é outro pedido, salvo se o pedido JBS ligar os dois
     if (e.sigla !== unidade && !numerosJbs.some((n) => e.pedidosJbs.has(n))) continue;
     const mudou = [];
     if (unidade && e.sigla && e.sigla !== unidade) mudou.push(`local de carregamento de ${e.sigla} para ${unidade}`);
-    if (semNenhumEmComum(placas, e.placas)) {
-      mudou.push(`carro (placa ${listar(e.placas)} → ${listar(placas)})`);
-    } else if (semNenhumEmComum(transportadoras, e.transportadoras)) {
-      mudou.push(`transportadora de ${listar(e.transportadoras)} para ${listar(transportadoras)}`);
+    const feito = transporteDaFilial(e, instFilial);
+    if (placasDiferentes(placas, feito.placas)) mudou.push(`carro (placa ${listar(feito.placas)} → ${listar(placas)})`);
+    if (semNenhumEmComum(motoristas, feito.motoristas)) {
+      mudou.push(`motorista de ${listar(feito.motoristas)} para ${listar(motoristas)}`);
     }
+    if (semNenhumEmComum(transportadoras, feito.transportadoras)) {
+      mudou.push(`transportadora de ${listar(feito.transportadoras)} para ${listar(transportadoras)}`);
+    }
+    const faltam = entregasQueFaltam(numerosJbs, e, todos);
+    if (faltam) mudou.push(faltam);
     const datasPedidas = [['embarque', 'data de embarque'], ['entrega', 'data de entrega']];
     for (const [campo, rotulo] of datasPedidas) {
       const nova = String(fonte[campo] ?? '').trim();
@@ -566,6 +629,7 @@ export function analisarRelatorio(cadastro, pedidos, emitidos) {
         embarque: grupo.data_embarque,
         entrega: grupo.data_entrega,
         placas: grupo.pedidos.map((p) => p.placa),
+        motoristas: grupo.pedidos.map((p) => p.motorista),
         transportadoras: grupo.pedidos.map((p) => p.transportadora),
       }),
     };
@@ -590,6 +654,7 @@ export function analisarRelatorio(cadastro, pedidos, emitidos) {
       status: situacao({
         ...inst,
         placas: pedidosDaInstrucao(pedidos, inst).map((p) => p.placa),
+        motoristas: pedidosDaInstrucao(pedidos, inst).map((p) => p.motorista),
         transportadoras: pedidosDaInstrucao(pedidos, inst).map((p) => p.transportadora),
       }),
     })),
@@ -699,6 +764,10 @@ export function montarPedidoInstrucao(cadastro, pedidos, escolha) {
       const deOutra = escolha && (pedido.cargas ?? []).some((c) => c.instrucao);
       if (!deOutra) avisos.push(`Pedido JBS ${pedido.numero} não é desta instrução e ficou de fora.`);
       continue;
+    }
+    const repetidas = (pedido.cargas ?? []).filter((c) => c.instrucao === instrucao && c.inst_filial === instFilial);
+    if (repetidas.length > 1) {
+      avisos.push(`Pedido JBS ${pedido.numero} tem ${repetidas.length} cargas nesta instrução; só a primeira entrou. Confira os itens.`);
     }
     daInstrucao.push([pedido, carga]);
   }
