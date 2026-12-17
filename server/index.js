@@ -82,6 +82,7 @@ import { criarNotificacaoUmaVez } from './notificacoes.js';
 import { atualizarPedidosPelasInstrucoes } from './pedidoAtualizadoPelaJbs.js';
 import { agentesReais } from './pedidosRegerar.js';
 import { avisoDeTroca, reconciliar } from './trocasDeCarro.js';
+import { criarRouterTrocas } from './trocasDeCarroRoutes.js';
 import { observadosDasInstrucoes, observadosDasNotas, observadosDoRelatorio } from './trocasObservadores.js';
 import { bancoProrrogacoes, definirLeitor, router as prorrogacoesRouter } from './prorrogacoesRoutes.js';
 import { criarAoReceber } from './avisoAnomalias.js';
@@ -455,6 +456,8 @@ app.use('/api/emissor', emissorImportarRouter);
 
 /** Importação de pedidos JBS (relatório e instruções em PDF) para o formulário do Novo pedido. */
 app.use('/api/emissor', emissorJbsRouter);
+let conferirTrocasAgora = async () => [];
+app.use('/api/emissor', criarRouterTrocas({ banco: () => gravarEmissor(), conferir: () => conferirTrocasAgora() }));
 
 /** Notas fiscais (XML e DANFE) da pasta do Google Drive, ligadas aos pedidos. */
 app.use('/api/notas', notasRouter);
@@ -986,10 +989,17 @@ const server = app.listen(PORT, HOST, () => {
         },
       });
       if (feitos.some((r) => r.situacao === 'movida' || r.situacao === 'erro')) marcarAlterado();
+      return feitos;
     } catch (erro) {
       console.error('troca de carro não feita:', erro.message);
+      return [];
     }
   };
+  conferirTrocasAgora = () =>
+    reconciliarTrocas([
+      ...observadosDasInstrucoes(instrucoesGuardadas(gravarEmissor()), recebidasPorInstrucao(gravarEmissor())),
+      ...observadosDasNotas(gravarEmissor(), clonesEmAndamento(gravarEmissor())),
+    ]);
   definirAposRelatorio((pedidos) => reconciliarTrocas(observadosDoRelatorio(pedidos)));
   iniciarNotasDrive({
     aposSincronizar: (resumo) => {

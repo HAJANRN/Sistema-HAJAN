@@ -16,6 +16,7 @@ const ABAS_CAIXARIA: [AbaCaixaria, string][] = [
   ['grupos', 'Grupos do relatório'],
   ['email', 'E-mail de instruções'],
   ['instrucoes', 'Instruções fechadas'],
+  ['trocas', 'Trocas de carro'],
   ['digitar', 'Digitar pedido'],
 ];
 

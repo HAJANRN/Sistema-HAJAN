@@ -796,6 +796,8 @@ export const api = {
     const previa = await requestPdf<{ encontrado: boolean; montadas: InstrucaoMontadaJbs[]; avisos: string[] }>('/api/emissor/jbs/instrucao', arquivo);
     return { ...previa, avisos: [...trocas.avisos, ...previa.avisos] };
   },
+  emissorTrocas: () => request<{ trocas: TrocaDeCarro[] }>('/api/emissor/trocas'),
+  emissorConferirTrocas: () => request<{ conferidas: number; trocas: TrocaDeCarro[] }>('/api/emissor/trocas/conferir', { method: 'POST' }),
   emissorJbsInstrucoes: () => request<ListaInstrucoesJbs>('/api/emissor/jbs/instrucoes'),
   emissorJbsSolicitacaoPdf: async (data: string, grupos: InstrucaoRelatorioJbs[]): Promise<void> => {
     const resposta = await fetch('/api/emissor/jbs/solicitacao', {
@@ -989,3 +991,17 @@ export const api = {
     request<Record<string, TransporteNotas>>(`/api/notas/transporte?inst=${encodeURIComponent(instFiliais.join(','))}`),
   pdfsDrive: () => request<{ configurado: boolean; pdfs: Record<string, string> }>('/api/notas/pdfs'),
 };
+
+/** Uma linha do registro de trocas de carro da caixaria. */
+export interface TrocaDeCarro {
+  id: number;
+  quando: string;
+  pedidoJbs: string;
+  cliente: string;
+  instFilial: string;
+  fonte: string;
+  situacao: 'movida' | 'aguardando' | 'travada' | 'erro' | 'aviso';
+  de: string;
+  para: string;
+  mensagem: string;
+}

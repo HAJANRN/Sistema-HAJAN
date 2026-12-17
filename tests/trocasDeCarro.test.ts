@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
 
-const { planejarTrocas, reconciliar, avisoDeTroca } = await import('../server/trocasDeCarro.js' as string);
+const { planejarTrocas, reconciliar, avisoDeTroca, trocasRecentes } = await import('../server/trocasDeCarro.js' as string);
 
 const produto = (categoria = 'CXS') => ({ codigo: '1', descricao: 'P', qtd: 10, unidade: 'kg', peso: 1, preco: 10, prazo: '28 dias', categoria });
 const entrega = (pedido_jbs: string | undefined, inst_filial: string, categoria = 'CXS') => ({
@@ -215,4 +215,20 @@ test('avisoDeTroca escreve o aviso de cada situação', () => {
   assert.match(avisoDeTroca({ ...base, situacao: 'travada' }).mensagem, /já confirmado no faturamento no pedido 3877; a instrução nova foi ignorada/);
   assert.match(avisoDeTroca({ ...base, situacao: 'aguardando', para: null }).mensagem, /Inst\. Filial 737477, que ainda não tem pedido/);
   assert.match(avisoDeTroca({ ...base, situacao: 'erro', mensagem: 'PDF fora do ar' }).mensagem, /PDF fora do ar/);
+});
+
+test('as trocas ficam registradas com o cliente e a situação, e aguardando não repete', async () => {
+  const db = bancoCom(dois());
+  const agir = agirFalso();
+  await reconciliar(db, [obs('68645472', '737292')], agir, { avisar: () => {} });
+  await reconciliar(db, [obs('68645472', '999999')], agir, { avisar: () => {} });
+  await reconciliar(db, [obs('68645472', '999999')], agir, { avisar: () => {} });
+  let lista = trocasRecentes(db);
+  assert.equal(lista.length, 1);
+  assert.deepEqual({ pedidoJbs: lista[0].pedidoJbs, cliente: lista[0].cliente, situacao: lista[0].situacao, de: lista[0].de }, { pedidoJbs: '68645472', cliente: 'C68645472', situacao: 'aguardando', de: '3877' });
+  await reconciliar(db, [obs('68645472', '737477', 'relatorio')], agir, { avisar: () => {} });
+  lista = trocasRecentes(db);
+  assert.equal(lista.length, 2);
+  assert.equal(lista[0].situacao, 'movida');
+  assert.equal(lista[0].para, '3881');
 });
