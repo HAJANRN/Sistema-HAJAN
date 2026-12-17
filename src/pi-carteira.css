@@ -13,7 +13,9 @@
 .pic-soltar span { max-width: 46ch; color: var(--muted); font-size: 13px; }
 .pic-soltar:hover, .pic-soltar.arrastando { border-color: var(--blue); background: var(--surface-2); }
 .pic-atual { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; color: var(--muted); font-size: 12.5px; border-radius: 8px; }
-.pic-atual span { min-width: 0; overflow-wrap: anywhere; }
+.pic-atual > span { min-width: 0; overflow-wrap: anywhere; display: grid; gap: 2px; }
+.pic-atual > span small { font-size: 12px; opacity: 0.85; }
+.pic-atual select { max-width: 100%; padding: 6px 10px; border: 1px solid var(--line-strong); border-radius: 8px; background: var(--surface); color: var(--ink); font-size: 12.5px; }
 .pic-atual label { cursor: pointer; }
 .pic-atual.arrastando { outline: 2px dashed var(--blue); }
 
