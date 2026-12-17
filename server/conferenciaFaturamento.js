@@ -54,11 +54,30 @@ export function lerRelatorio(buffer) {
   return [...porPedido.values()];
 }
 
+const PLACA = /[A-Za-z]{3}-?\d[A-Za-z0-9]\d{2}/g;
+const placasDoTexto = (texto) => new Set([...String(texto ?? '').matchAll(PLACA)].map((m) => soPlaca(m[0])));
+
+/** Inst. Filial → cargas da tela Cargas (tabela orders) que a têm anotada, com as placas de cada uma. */
+export function cargasDoSistema(db) {
+  const mapa = new Map();
+  const existe = db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'orders'").get();
+  if (!existe) return mapa;
+  for (const o of db.prepare("SELECT number, type, plates, branch_instruction FROM orders WHERE COALESCE(branch_instruction, '') <> ''").all()) {
+    const filial = soDigitos(o.branch_instruction);
+    if (!filial) continue;
+    const atual = mapa.get(filial) ?? [];
+    atual.push({ numero: String(o.number), categoria: String(o.type ?? ''), placas: placasDoTexto(o.plates) });
+    mapa.set(filial, atual);
+  }
+  return mapa;
+}
+
 /** Pedido JBS → entregas dele nos pedidos HAJAN gerados (todos, em andamento ou não). */
 export function pedidosDoSistema(db) {
   const existe = db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'emissor_pedidos_clonagem'").get();
   const mapa = new Map();
   mapa.semPedidoJbs = 0;
+  mapa.cargas = cargasDoSistema(db);
   if (!existe) return mapa;
   // bancos antigos ainda não separam o pedido por categoria
   const temCategoria = db.prepare('PRAGMA table_info(emissor_pedidos_clonagem)').all().some((c) => c.name === 'categoria');
@@ -95,15 +114,27 @@ export function conferir(pedidos, sistema) {
     const hajan = [...new Map(entregas.map((e) => [`${e.numero}|${e.categoria}`, { numero: e.numero, categoria: e.categoria }])).values()];
     achados.push({ chave: `${tipo}|${p.pedido}`, tipo, pedido: p.pedido, detalhe, hajan });
   };
+  const cargas = sistema.cargas ?? new Map();
   for (const p of pedidos) {
     const doSistema = sistema.get(p.pedido);
+    // cargas importadas (sem pedido gerado pelo Emissor) que têm a Inst. Filial do faturamento
+    const dasCargas = [...p.filiais].flatMap((f) => cargas.get(f) ?? []);
+    if (!doSistema && dasCargas.length) {
+      const placasCargas = new Set(dasCargas.flatMap((c) => [...c.placas]));
+      if (p.placas.size && placasCargas.size && ![...p.placas].every((placa) => placasCargas.has(placa))) {
+        novo('placa_diferente', p, `Placa ${lista(p.placas)} no faturamento, ${lista(placasCargas)} na carga ${dasCargas.map((c) => `${c.numero} ${c.categoria}`).join(' / ')} (Cargas).`, dasCargas);
+      }
+      continue;
+    }
     if (!doSistema) {
       const aviso = sistema.semPedidoJbs ? ` Há ${sistema.semPedidoJbs} entregas em pedidos HAJAN sem o número do pedido JBS: pode ser uma delas.` : '';
       novo('sem_pedido', p, `Faturado (${p.empresa}, ${p.cliente}) e não há pedido HAJAN com ele${p.filiais.size ? ` · Inst. Filial ${lista(p.filiais)}` : ''}.${aviso}`);
       continue;
     }
     const filiaisSistema = new Set(doSistema.map((e) => e.instFilial).filter(Boolean));
-    if (p.filiais.size && filiaisSistema.size && ![...p.filiais].some((f) => filiaisSistema.has(f))) {
+    // se o faturamento tem a Inst. Filial que a carga em Cargas já recebeu, o pedido gerado só ficou para trás
+    const filialNasCargas = [...p.filiais].some((f) => cargas.has(f));
+    if (p.filiais.size && filiaisSistema.size && !filialNasCargas && ![...p.filiais].some((f) => filiaisSistema.has(f))) {
       novo('filial_diferente', p, `Inst. Filial ${lista(p.filiais)} no faturamento, ${lista(filiaisSistema)} no pedido ${hajan(doSistema)}.`, doSistema);
     }
     const placasSistema = new Set(doSistema.map((e) => e.placa).filter(Boolean));
