@@ -5,6 +5,7 @@ import path from 'node:path';
 import express from 'express';
 import XLSX from 'xlsx';
 import { BACKUP_DIR } from './config.js';
+import { backupRecente, backupsParaApagar } from './retencaoBackups.js';
 import { gravar, responderSemBanco } from './emissorBanco.js';
 import { converterPecasSoEmKg, pesoPadraoDaPeca, unificarPecas } from './pesoPecas.js';
 import { reaplicarAjustes } from './cadastroPedido.js';
@@ -289,18 +290,16 @@ const TABELAS = {
 
 export function backupDoBanco(db) {
   fs.mkdirSync(BACKUP_DIR, { recursive: true });
+  // uma rajada de operações não gera uma cópia inteira do banco para cada uma
+  const recente = backupRecente(fs.readdirSync(BACKUP_DIR));
+  if (recente) return path.join(BACKUP_DIR, recente);
   // o timestamp com ms pode repetir em dois POSTs simultâneos e o VACUUM INTO recusa destino
   // existente; o sufixo aleatório desempata sem atrapalhar a ordem (o carimbo vem primeiro)
   const carimbo = new Date().toISOString().replace(/[:.]/g, '-');
   const sufixo = randomBytes(3).toString('hex');
   const destino = path.join(BACKUP_DIR, `hajan-${carimbo}-${sufixo}.db`);
   db.exec(`VACUUM INTO '${destino.replace(/'/g, "''")}'`);
-  const antigos = fs
-    .readdirSync(BACKUP_DIR)
-    .filter((nome) => /^hajan-.*\.db$/.test(nome))
-    .sort()
-    .reverse();
-  for (const nome of antigos.slice(10)) {
+  for (const nome of backupsParaApagar(fs.readdirSync(BACKUP_DIR))) {
     // best-effort: backup que não pode ser apagado (arquivo aberto na rede) não derruba a importação
     try {
       fs.unlinkSync(path.join(BACKUP_DIR, nome));
