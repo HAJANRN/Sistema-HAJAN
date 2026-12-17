@@ -275,3 +275,31 @@ test('inicioDaBusca ignora pendentes mais velhas que a janela e devolve null se 
   assert.equal(inicioDaBusca([velha], agora), null);
   assert.equal(inicioDaBusca([], agora), null);
 });
+
+test('baixa o corpo só dos e-mails que o cadastro pede e segue se o download falhar', async () => {
+  const pedidos: string[] = [];
+  const recebidas: { chave: string; corpoHtml?: string | null }[] = [];
+  const mensagens = [1, 2, 3].map((n) => ({ chave: `m${n}`, de: 'a@friboi.com.br', assunto: `QUEBRA DE PESO ${n}`, recebidaEm: new Date(), uid: n }));
+  const caixa = {
+    buscarDesde: async () => mensagens,
+    lerCorpo: async (m: { chave: string }) => {
+      pedidos.push(m.chave);
+      if (m.chave === 'm2') throw new Error('falhou');
+      return '<table></table>';
+    },
+    fechar: async () => {},
+  };
+  const aoReceber = Object.assign(
+    (m: { chave: string; corpoHtml?: string | null }) => {
+      recebidas.push({ chave: m.chave, corpoHtml: m.corpoHtml });
+      return null;
+    },
+    { querCorpo: (m: { chave: string }) => m.chave !== 'm3' },
+  );
+  const db = new DatabaseSync(':memory:');
+  prepararProrrogacoes(db);
+  const leitor = criarLeitorGmail({ db, usuario: 'u', abrirCaixa: async () => caixa, notificar: () => {}, intervaloMs: 1000, aoReceber });
+  await leitor.rodarUmaVez();
+  assert.deepEqual(pedidos, ['m1', 'm2']);
+  assert.deepEqual(recebidas, [{ chave: 'm1', corpoHtml: '<table></table>' }, { chave: 'm2', corpoHtml: null }, { chave: 'm3', corpoHtml: undefined }]);
+});

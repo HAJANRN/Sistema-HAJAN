@@ -234,8 +234,40 @@ function notaPeloNumero(numero, db) {
  * anomalia quando a NF tem uma única; com duas ou mais fica sem ligar (ambíguo).
  * @returns {Array<{ anomalia: object, criada: boolean }>} uma entrada por NF achada
  */
-export function registrarAnomaliaDeEmail({ nfs, tipo, assumido = false, ce = null, assunto = '', soCompletar = false }, db = banco()) {
+const arredondar = (n) => Math.round(n * 1000) / 1000;
+const kgBr = (n) => n.toLocaleString('pt-BR', { maximumFractionDigits: 3 });
+
+/** Campos que o quadro do e-mail preenche: só os vazios, nunca o que a equipe já digitou. */
+function camposDoQuadro(anomalia, quadro) {
+  const campos = {};
+  const itens = (quadro.itens ?? []).map((i) => ({ produto: i.produto, faturado_kg: i.faturado_kg, quebra_kg: i.quebra_kg, preco: null }));
+  const quebra = quadro.total?.quebra_kg ?? (itens.length ? arredondar(itens.reduce((soma, i) => soma + i.quebra_kg, 0)) : null);
+  if (anomalia.peso_faltante == null && quebra != null) campos.peso_faltante = quebra;
+  if (!anomalia.itens_ce?.length && itens.length) campos.itens_ce = itens;
+  for (const campo of ['placa', 'motorista', 'transportadora']) {
+    if (!anomalia[campo] && quadro[campo]) campos[campo] = quadro[campo];
+  }
+  return campos;
+}
+
+function completarComQuadro(anomalia, quadro, db) {
+  if (!quadro) return anomalia;
+  const campos = camposDoQuadro(anomalia, quadro);
+  if (Object.keys(campos).length === 0) return anomalia;
+  const faturado = quadro.total?.faturado_kg;
+  if (campos.peso_faltante != null && faturado) {
+    const pct = (campos.peso_faltante / faturado) * 100;
+    const linha = `Quadro do e-mail: quebra de ${kgBr(campos.peso_faltante)} kg de ${kgBr(faturado)} kg (${kgBr(Math.round(pct * 10) / 10)}%).`;
+    const observacoes = [anomalia.observacoes, linha].filter(Boolean).join('\n');
+    if (observacoes.length <= LIMITE_OBSERVACOES) campos.observacoes = observacoes;
+  }
+  return atualizarAnomalia(anomalia.id, campos, db);
+}
+
+export function registrarAnomaliaDeEmail({ nfs, tipo, assumido = false, ce = null, assunto = '', soCompletar = false, quadro = null }, db = banco()) {
   const resultado = [];
+  // com mais de uma NF o quadro não diz de qual é a quebra: não aplica
+  const dadosDoQuadro = (nfs ?? []).length === 1 ? quadro : null;
   // o número da CE lido do e-mail vale para a próxima sugestão mesmo que a NF não esteja nas notas
   // só CE criada pela equipe alimenta a sequência, e só se o número é plausível (perto do maior já usado)
   if (ce && !soCompletar && cePlausivel(ce, db)) {
@@ -255,6 +287,7 @@ export function registrarAnomaliaDeEmail({ nfs, tipo, assumido = false, ce = nul
       let anomalia = obterAnomalia(existente.id, db);
       if (ce && !anomalia.ce) anomalia = atualizarAnomalia(existente.id, { ce }, db);
       if (ce && anomalia.etapa === 'aviso') anomalia = avancarEtapa(existente.id, db);
+      anomalia = completarComQuadro(anomalia, dadosDoQuadro, db);
       resultado.push({ anomalia, criada: false });
       continue;
     }
@@ -263,6 +296,7 @@ export function registrarAnomaliaDeEmail({ nfs, tipo, assumido = false, ce = nul
       .join('\n');
     let anomalia = criarAnomalia({ tipo, chave_nf: nota.chave, ce: ce ?? '', observacoes }, db);
     if (ce) anomalia = avancarEtapa(anomalia.id, db);
+    anomalia = completarComQuadro(anomalia, dadosDoQuadro, db);
     resultado.push({ anomalia, criada: true });
   }
   return resultado;

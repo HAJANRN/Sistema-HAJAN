@@ -3,6 +3,7 @@
  * resposta da JBS...) e os que nascem dos e-mails lidos no Gmail. Todas as equipes recebem.
  */
 import { classificarEmail, remetenteAutenticado } from './emailsAnomalia.js';
+import { lerQuadroDoEmail } from './quadroDoEmail.js';
 
 const EQUIPES = ['administracao', 'ti', 'logistica', 'vendas'];
 const ROTA = 'anomalias';
@@ -82,6 +83,7 @@ function cadastrar(registrar, classe, mensagem) {
       ce: classe.ce,
       soCompletar: classe.tipo === 'ce_resposta',
       assunto: classe.assuntoBase,
+      quadro: mensagem.corpoHtml ? lerQuadroDoEmail(mensagem.corpoHtml) : null,
     })
       .filter((r) => r.criada)
       .map((r) => r.anomalia);
@@ -92,13 +94,28 @@ function cadastrar(registrar, classe, mensagem) {
 }
 
 export function criarAoReceber({ propriaConta, equipe = [], listarAnomalias, registrar }) {
-  return (mensagem) => {
-    const classe = classificarEmail(mensagem, propriaConta, equipe);
-    if (!classe) return null;
-    const criadas = cadastrar(registrar, classe, mensagem);
-    const achadas = listarAnomalias().filter(
+  const comCorpoLido = new Set();
+  const achadasDe = (classe) =>
+    listarAnomalias().filter(
       (a) => (classe.ce && a.ce && a.ce.replace(/\s/g, '') === classe.ce) || classe.nfs.includes(String(a.nf)),
     );
-    return avisoDoEmail(mensagem, classe, achadas, criadas);
+  const semDados = (a) => a.peso_faltante == null || !a.itens_ce?.length;
+
+  const aoReceber = (mensagem) => {
+    const classe = classificarEmail(mensagem, propriaConta, equipe);
+    if (!classe) return null;
+    if (mensagem.corpoHtml != null) comCorpoLido.add(mensagem.chave);
+    const criadas = cadastrar(registrar, classe, mensagem);
+    return avisoDoEmail(mensagem, classe, achadasDe(classe), criadas);
   };
+
+  /** Vale baixar o corpo? Só e-mail autenticado de uma única NF, cuja anomalia ainda não tem os dados do quadro. */
+  aoReceber.querCorpo = (mensagem) => {
+    if (!registrar || comCorpoLido.has(mensagem.chave)) return false;
+    const classe = classificarEmail(mensagem, propriaConta, equipe);
+    if (!classe || !CADASTRAM.has(classe.tipo) || classe.nfs.length !== 1 || !remetenteAutenticado(mensagem)) return false;
+    const achadas = achadasDe(classe).filter((a) => String(a.nf) === classe.nfs[0]);
+    return achadas.length === 0 || achadas.some(semDados);
+  };
+  return aoReceber;
 }
