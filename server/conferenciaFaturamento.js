@@ -90,7 +90,11 @@ const hajan = (entregas) => [...new Set(entregas.map((e) => `${e.numero} ${e.cat
 /** Divergências do relatório contra o sistema: [{ chave, tipo, pedido, detalhe }]. */
 export function conferir(pedidos, sistema) {
   const achados = [];
-  const novo = (tipo, p, detalhe) => achados.push({ chave: `${tipo}|${p.pedido}`, tipo, pedido: p.pedido, detalhe });
+  const novo = (tipo, p, detalhe, entregas = []) => {
+    // pedidos HAJAN (número + categoria) a que a divergência pertence, para aparecer na carga
+    const hajan = [...new Map(entregas.map((e) => [`${e.numero}|${e.categoria}`, { numero: e.numero, categoria: e.categoria }])).values()];
+    achados.push({ chave: `${tipo}|${p.pedido}`, tipo, pedido: p.pedido, detalhe, hajan });
+  };
   for (const p of pedidos) {
     const doSistema = sistema.get(p.pedido);
     if (!doSistema) {
@@ -100,14 +104,14 @@ export function conferir(pedidos, sistema) {
     }
     const filiaisSistema = new Set(doSistema.map((e) => e.instFilial).filter(Boolean));
     if (p.filiais.size && filiaisSistema.size && ![...p.filiais].some((f) => filiaisSistema.has(f))) {
-      novo('filial_diferente', p, `Inst. Filial ${lista(p.filiais)} no faturamento, ${lista(filiaisSistema)} no pedido ${hajan(doSistema)}.`);
+      novo('filial_diferente', p, `Inst. Filial ${lista(p.filiais)} no faturamento, ${lista(filiaisSistema)} no pedido ${hajan(doSistema)}.`, doSistema);
     }
     const placasSistema = new Set(doSistema.map((e) => e.placa).filter(Boolean));
     if (p.placas.size && placasSistema.size && ![...p.placas].every((placa) => placasSistema.has(placa))) {
-      novo('placa_diferente', p, `Placa ${lista(p.placas)} no faturamento, ${lista(placasSistema)} no pedido ${hajan(doSistema)}.`);
+      novo('placa_diferente', p, `Placa ${lista(p.placas)} no faturamento, ${lista(placasSistema)} no pedido ${hajan(doSistema)}.`, doSistema);
     }
     if (p.filiais.size >= FILIAIS_PARA_MISTURA && p.instrucoes.size > 1) {
-      novo('misturada', p, `Aparece em ${p.filiais.size} Inst. Filiais (${lista(p.filiais)}) e ${p.instrucoes.size} instruções (${lista(p.instrucoes)}): confira se a placa foi para o pedido certo.`);
+      novo('misturada', p, `Aparece em ${p.filiais.size} Inst. Filiais (${lista(p.filiais)}) e ${p.instrucoes.size} instruções (${lista(p.instrucoes)}): confira se a placa foi para o pedido certo.`, doSistema);
     }
   }
   return achados;
@@ -133,9 +137,13 @@ export function prepararConferencia(db) {
       detalhe TEXT NOT NULL,
       visto_em TEXT NOT NULL,
       resolvida_em TEXT,
-      motivo TEXT
+      motivo TEXT,
+      hajan TEXT NOT NULL DEFAULT '[]'
     );
   `);
+  if (!db.prepare('PRAGMA table_info(conferencia_faturamento)').all().some((c) => c.name === 'hajan')) {
+    db.exec("ALTER TABLE conferencia_faturamento ADD COLUMN hajan TEXT NOT NULL DEFAULT '[]'");
+  }
   return db;
 }
 
@@ -151,13 +159,13 @@ export function registrarResultado(db, achados, agora) {
     for (const a of achados) {
       const antes = db.prepare('SELECT id, resolvida_em, motivo, detalhe FROM conferencia_faturamento WHERE chave = ?').get(a.chave);
       if (!antes) {
-        db.prepare('INSERT INTO conferencia_faturamento (chave, tipo, pedido, detalhe, visto_em) VALUES (?, ?, ?, ?, ?)').run(a.chave, a.tipo, a.pedido, a.detalhe, agora);
+        db.prepare('INSERT INTO conferencia_faturamento (chave, tipo, pedido, detalhe, visto_em, hajan) VALUES (?, ?, ?, ?, ?, ?)').run(a.chave, a.tipo, a.pedido, a.detalhe, agora, JSON.stringify(a.hajan ?? []));
         novas.push(a);
       } else if (antes.resolvida_em && (antes.motivo === 'auto' || antes.detalhe !== a.detalhe)) {
-        db.prepare('UPDATE conferencia_faturamento SET resolvida_em = NULL, motivo = NULL, detalhe = ?, visto_em = ? WHERE id = ?').run(a.detalhe, agora, antes.id);
+        db.prepare('UPDATE conferencia_faturamento SET resolvida_em = NULL, motivo = NULL, detalhe = ?, visto_em = ?, hajan = ? WHERE id = ?').run(a.detalhe, agora, JSON.stringify(a.hajan ?? []), antes.id);
         novas.push(a);
       } else {
-        db.prepare('UPDATE conferencia_faturamento SET detalhe = ?, visto_em = ? WHERE id = ?').run(a.detalhe, agora, antes.id);
+        db.prepare('UPDATE conferencia_faturamento SET detalhe = ?, visto_em = ?, hajan = ? WHERE id = ?').run(a.detalhe, agora, JSON.stringify(a.hajan ?? []), antes.id);
       }
     }
     for (const aberta of db.prepare('SELECT id, chave FROM conferencia_faturamento WHERE resolvida_em IS NULL').all()) {
@@ -238,6 +246,26 @@ export function painelConferencia(db) {
     relatorio: ultimo ? { id: ultimo.id, nome: ultimo.nome, emailEm: ultimo.email_em, pedidos: ultimo.pedidos } : null,
     divergencias: abertas.map((a) => ({ ...a, rotulo: rotuloDoTipo(a.tipo) })),
   };
+}
+
+const normalizarCategoria = (c) => String(c ?? '').toUpperCase().replace('Ç', 'C');
+
+/** Divergências abertas por número de pedido HAJAN, para o cartão da carga. */
+export function divergenciasPorPedido(db) {
+  const porNumero = {};
+  for (const d of db.prepare('SELECT id, tipo, pedido, detalhe, hajan FROM conferencia_faturamento WHERE resolvida_em IS NULL ORDER BY id').all()) {
+    let destinos = [];
+    try {
+      destinos = JSON.parse(d.hajan);
+    } catch {
+      continue;
+    }
+    for (const { numero, categoria } of destinos) {
+      const lista = (porNumero[numero] ??= []);
+      lista.push({ id: d.id, tipo: d.tipo, rotulo: rotuloDoTipo(d.tipo), pedido: d.pedido, detalhe: d.detalhe, categorias: normalizarCategoria(categoria).split('-') });
+    }
+  }
+  return porNumero;
 }
 
 export function dispensar(db, id, agora = new Date()) {

@@ -4,7 +4,7 @@
  */
 import express from 'express';
 import { gravar } from './emissorBanco.js';
-import { arquivoDoRelatorio, conferirDeNovo, dispensar, painelConferencia, prepararConferencia } from './conferenciaFaturamento.js';
+import { arquivoDoRelatorio, conferirDeNovo, dispensar, divergenciasPorPedido, painelConferencia, prepararConferencia } from './conferenciaFaturamento.js';
 
 const TIPO_XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
 
@@ -20,6 +20,7 @@ export function criarRouterConferencia({ banco = () => prepararConferencia(grava
     }
   };
   router.get('/', rota('não consegui carregar a conferência', (req, res) => res.json(painelConferencia(banco()))));
+  router.get('/por-pedido', rota('não consegui carregar os avisos', (req, res) => res.json(divergenciasPorPedido(banco()))));
   router.post('/conferir', rota('não consegui conferir', (req, res) => res.json({ ...conferirDeNovo(banco()), ...painelConferencia(banco()) })));
   router.post('/:id/resolver', rota('não consegui dispensar', (req, res) => {
     if (!/^[1-9]\d{0,9}$/.test(req.params.id)) return res.status(400).json({ error: 'id inválido' });
