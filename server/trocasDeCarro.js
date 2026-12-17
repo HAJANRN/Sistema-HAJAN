@@ -3,6 +3,8 @@
  * JBS está agora (estado provisório); o relatório de faturamento e as notas do Drive confirmam (e travam).
  * `planejarTrocas` só decide; quem grava é `reconciliar` (mais abaixo).
  */
+import { clonesEmAndamento } from './cadastroNosPedidos.js';
+import { gravarClonesAtualizados } from './atualizarPedidoJbs.js';
 import { categoriaDoClone } from './emissorIdentidade.js';
 import { categoriaPermitidaCaixaria } from './emissorJbsMontagem.js';
 
@@ -83,4 +85,79 @@ export function planejarTrocas(clones, observados, estado) {
     plano.trocas.push({ ...troca, para: destino ? aCaminho(destino) : null });
   }
   return plano;
+}
+
+// ---------------------------------------------------------------------------
+// Aplicar
+// ---------------------------------------------------------------------------
+
+const CAMPOS_DO_CARRO = ['inst_filial', 'instrucao', 'transportadora', 'placa', 'motorista'];
+const chaveDe = (c) => `${categoriaDoClone(c)}|${c.numero}`;
+const mapaDe = (db, tabela) => new Map(db.prepare(`SELECT pedido_jbs, inst_filial FROM ${tabela}`).all().map((l) => [l.pedido_jbs, l.inst_filial]));
+
+/** A entrega entra no pedido novo com o carro (Inst. Filial, instrução, placa...) das entregas que já estavam lá. */
+function entregaNoDestino(entrega, destino, instFilial) {
+  const referencia = (destino.entregas ?? []).find((e) => digitos(e.inst_filial) === instFilial) ?? {};
+  const nova = { ...entrega, inst_filial: instFilial };
+  for (const campo of CAMPOS_DO_CARRO.slice(1)) if (referencia[campo]) nova[campo] = referencia[campo];
+  return nova;
+}
+
+/**
+ * Lê o que a carteira, as instruções, o relatório ou as notas dizem, move os clientes que mudaram de carro
+ * e grava (pedidos, Cargas, PDFs). `avisar(resultado)` é chamado uma vez por resultado. Devolve
+ * [{ situacao: 'movida'|'aguardando'|'travada'|'aviso'|'erro', pedidoJbs, instFilial, fonte, de, para, mensagem }].
+ * Com `soltarSemDestino` (lote da carteira), o cliente sem carro novo sai do antigo e o lote gera o carro novo.
+ */
+export async function reconciliar(db, observados, agir, { avisar = () => {}, soltarSemDestino = false, agora = new Date().toISOString() } = {}) {
+  prepararTrocas(db);
+  const clones = clonesEmAndamento(db).filter((c) => categoriaPermitidaCaixaria(categoriaDoClone(c)));
+  const plano = planejarTrocas(clones, observados, { vistas: mapaDe(db, 'entregas_vistas'), confirmadas: mapaDe(db, 'entregas_confirmadas') });
+  const resultados = [];
+  const trabalho = new Map(clones.map((c) => [chaveDe(c), structuredClone(c)]));
+  const mexidos = new Set();
+  const historico = [];
+  const noRegistro = (clone) => trabalho.get(chaveDe(clone));
+  const resultado = (situacao, troca, mensagem = '') => ({ situacao, pedidoJbs: troca.pedidoJbs, instFilial: troca.instFilial, fonte: troca.fonte, de: troca.de, para: troca.para, mensagem });
+
+  for (const troca of plano.trocas) {
+    const origem = trabalho.get(`${troca.de.categoria}|${troca.de.numero}`);
+    const destino = troca.para ? trabalho.get(`${troca.para.categoria}|${troca.para.numero}`) : null;
+    if (!troca.para && !soltarSemDestino) {
+      resultados.push(resultado('aguardando', troca));
+      continue;
+    }
+    const posicao = origem.entregas.findIndex((e) => String(e.pedido_jbs) === troca.pedidoJbs);
+    if (posicao < 0 || origem.entregas.length <= 1) {
+      resultados.push(resultado('aviso', troca, `O pedido JBS ${troca.pedidoJbs} não saiu do pedido ${origem.numero}: ele ficaria sem entregas.`));
+      continue;
+    }
+    const [entrega] = origem.entregas.splice(posicao, 1);
+    mexidos.add(chaveDe(origem));
+    historico.push({ numero: origem.numero, campo: 'entrega movida', de: `pedido JBS ${troca.pedidoJbs}`, para: destino ? `pedido ${destino.numero}` : 'carro novo' });
+    if (destino) {
+      destino.entregas.push(entregaNoDestino(entrega, destino, troca.instFilial));
+      mexidos.add(chaveDe(destino));
+      historico.push({ numero: destino.numero, campo: 'entrega movida', de: `pedido ${origem.numero}`, para: `pedido JBS ${troca.pedidoJbs}` });
+    }
+    resultados.push(resultado('movida', troca));
+  }
+  for (const troca of plano.travadas) resultados.push(resultado('travada', troca));
+  for (const texto of plano.avisos) resultados.push({ situacao: 'aviso', pedidoJbs: '', instFilial: '', fonte: '', de: null, para: null, mensagem: texto });
+
+  if (mexidos.size) {
+    const { falhas } = await gravarClonesAtualizados(db, [...mexidos].map((k) => trabalho.get(k)), agir, historico, agora);
+    for (const falha of falhas) {
+      for (const r of resultados) {
+        if (r.situacao === 'movida' && [r.de?.numero, r.para?.numero].includes(falha.numero)) Object.assign(r, { situacao: 'erro', mensagem: falha.mensagem });
+      }
+    }
+  }
+  const aguardando = new Set(resultados.filter((r) => r.situacao === 'aguardando').map((r) => r.pedidoJbs));
+  const vista = db.prepare('INSERT OR REPLACE INTO entregas_vistas (pedido_jbs, inst_filial, visto_em) VALUES (?, ?, ?)');
+  for (const o of plano.aprender) if (!aguardando.has(String(o.pedidoJbs))) vista.run(String(o.pedidoJbs), o.instFilial, agora);
+  const confirmada = db.prepare('INSERT OR REPLACE INTO entregas_confirmadas (pedido_jbs, inst_filial, fonte, quando) VALUES (?, ?, ?, ?)');
+  for (const o of plano.confirmar) confirmada.run(String(o.pedidoJbs), o.instFilial, o.fonte, agora);
+  for (const r of resultados) avisar(r);
+  return resultados;
 }
