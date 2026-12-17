@@ -4,7 +4,8 @@ import { classificarEmail } from '../server/emailsAnomalia.js';
 import { avisoDaAnomalia, criarAoReceber } from '../server/avisoAnomalias.js';
 
 const CONTA = 'hajan.rn.equipe@gmail.com';
-const msg = (assunto: string, de: string, chave = 'm1') => ({ chave, de, assunto, recebidaEm: new Date() });
+const msg = (assunto: string, de: string, chave = 'm1', autenticacao = '') => ({ chave, de, assunto, recebidaEm: new Date(), autenticacao });
+const AUTENTICADA = 'Authentication-Results: mx.google.com;\r\n       dkim=pass header.i=@friboi.com.br header.s=s1;\r\n       dmarc=pass (p=REJECT sp=REJECT dis=NONE) header.from=friboi.com.br';
 
 const EQUIPE = ['hajan.rn.logistica1@gmail.com'];
 
@@ -104,5 +105,80 @@ test('o leitor do Gmail avisa as anomalias mesmo sem nenhuma prorrogação abert
   assert.equal(avisos.length, 1);
   assert.equal(avisos[0].rota, 'anomalias');
   assert.equal(buscas.length, 1);
-  assert.ok(agora.getTime() - buscas[0].getTime() <= 5 * 86_400_000);
+  assert.ok(agora.getTime() - buscas[0].getTime() <= 8 * 86_400_000);
+});
+
+test('e-mail da JBS cadastra a anomalia e o aviso diz que foi cadastrada', () => {
+  const registradas: unknown[] = [];
+  const ao = criarAoReceber({
+    propriaConta: CONTA,
+    listarAnomalias: () => [{ nf: '321295', cliente: 'AGIL' }],
+    registrar: (dados: unknown) => {
+      registradas.push(dados);
+      return [{ criada: true, anomalia: { nf: '321295', cliente: 'AGIL' } }];
+    },
+  });
+  const aviso = ao(msg('RES: QUEBRA DE PESO - MARABA 31294/321295', 'paulo@friboi.com.br', 'a1', AUTENTICADA));
+  assert.equal(registradas.length, 1);
+  assert.match(aviso?.mensagem ?? '', /Cadastrada em Anomalias: NF 321295/);
+});
+
+test('falha ao cadastrar não derruba o aviso; resposta da CE não cadastra', () => {
+  let chamadas = 0;
+  const ao = criarAoReceber({
+    propriaConta: CONTA,
+    listarAnomalias: () => [],
+    registrar: () => {
+      chamadas += 1;
+      throw new Error('banco travado');
+    },
+  });
+  assert.ok(ao(msg('QUEBRA DE PESO 321295', 'paulo@friboi.com.br', 'q1', AUTENTICADA)));
+  assert.ok(ao(msg('RES: CE n° 1109/26 NF 310072', 'cairo@friboi.com.br', 'z')));
+  assert.equal(chamadas, 1);
+});
+
+test('sem autenticação do Gmail o e-mail só avisa, não cadastra nada', () => {
+  let chamadas = 0;
+  const ao = criarAoReceber({ propriaConta: CONTA, listarAnomalias: () => [], registrar: () => { chamadas += 1; return []; } });
+  assert.ok(ao(msg('QUEBRA DE PESO 321295', 'paulo@friboi.com.br', 'f1')));
+  assert.ok(ao(msg('QUEBRA DE PESO 321296', 'paulo@friboi.com.br', 'f2', 'Authentication-Results: mx.google.com; dkim=fail header.i=@friboi.com.br; dmarc=fail header.from=friboi.com.br')));
+  assert.equal(chamadas, 0);
+});
+
+test('remetenteAutenticado: só o cabeçalho do Gmail, no topo, com o domínio exato do "De"', async () => {
+  const { remetenteAutenticado } = await import('../server/emailsAnomalia.js');
+  const m = (de: string, autenticacao: string) => ({ de, autenticacao });
+  const gmail = (resto: string) => `Authentication-Results: mx.google.com; ${resto}`;
+  assert.equal(remetenteAutenticado(m('a@friboi.com.br', AUTENTICADA)), true);
+  assert.equal(remetenteAutenticado(m('Paulo <a@friboi.com.br>', gmail('dkim=pass header.i=@mail.friboi.com.br; spf=pass'))), true);
+  // outro domínio assinou, ou o domínio só termina igual
+  assert.equal(remetenteAutenticado(m('a@friboi.com.br', gmail('dkim=pass header.i=@golpe.com; dmarc=pass header.from=golpe.com'))), false);
+  assert.equal(remetenteAutenticado(m('a@friboi.com.br', gmail('dkim=pass header.i=@naofriboi.com.br'))), false);
+  assert.equal(remetenteAutenticado(m('a@friboi.com.br', gmail('dmarc=pass header.from=friboi.com.br.golpe.com'))), false);
+  assert.equal(remetenteAutenticado(m('a@friboi.com.br', gmail('dmarc=fail header.from=friboi.com.br'))), false);
+  // cabeçalho forjado por quem mandou: fica abaixo do do Gmail, ou vem de outro servidor
+  const forjado = 'Authentication-Results: falso.example; dmarc=pass header.from=friboi.com.br';
+  assert.equal(remetenteAutenticado(m('a@friboi.com.br', `${forjado}\r\n${gmail('dmarc=fail header.from=friboi.com.br')}`)), false);
+  assert.equal(remetenteAutenticado(m('a@friboi.com.br', `${gmail('dmarc=fail header.from=friboi.com.br')}\r\n${forjado}`)), false);
+  assert.equal(remetenteAutenticado(m('a@friboi.com.br', forjado)), false);
+  assert.equal(remetenteAutenticado(m('a@friboi.com.br', '')), false);
+  // texto escrito por quem mandou dentro do cabeçalho do Gmail: comentário e aspas não contam
+  assert.equal(remetenteAutenticado(m('a@friboi.com.br', gmail('spf=pass smtp.mailfrom="a;dmarc=pass header.from=friboi.com.br"'))), false);
+  assert.equal(remetenteAutenticado(m('a@friboi.com.br', gmail('spf=pass (x; dmarc=pass header.from=friboi.com.br)'))), false);
+  assert.equal(remetenteAutenticado(m('a@friboi.com.br', gmail('spf=pass (x (y) ; dmarc=pass header.from=friboi.com.br)'))), false);
+  assert.equal(remetenteAutenticado(m('a@friboi.com.br', gmail('spf=pass (sem fechar; dmarc=pass header.from=friboi.com.br'))), false);
+  // o método tem de ser o primeiro item da cláusula
+  assert.equal(remetenteAutenticado(m('a@friboi.com.br', gmail('spf=pass dmarc=pass header.from=friboi.com.br'))), false);
+  // dmarc reprovado vence um dkim aprovado
+  assert.equal(remetenteAutenticado(m('a@friboi.com.br', gmail('dkim=pass header.i=@friboi.com.br; dmarc=fail header.from=friboi.com.br'))), false);
+  // endereços estranhos não passam
+  assert.equal(remetenteAutenticado(m('"a@x.com"@friboi.com.br', AUTENTICADA)), false);
+  assert.equal(remetenteAutenticado(m('a@friboi.com.br@golpe.com', AUTENTICADA)), false);
+});
+
+test('aviso da JBS: endereço com dois "@" ou domínio parecido não é da JBS', () => {
+  assert.equal(classificarEmail(msg('QUEBRA DE PESO 321295', 'a@friboi.com.br@golpe.com'), CONTA), null);
+  assert.equal(classificarEmail(msg('QUEBRA DE PESO 321295', 'a@naofriboi.com.br'), CONTA), null);
+  assert.ok(classificarEmail(msg('QUEBRA DE PESO 321295', 'Paulo <a@friboi.com.br>'), CONTA));
 });

@@ -12,6 +12,8 @@ function paraMensagem(item) {
     de: remetente?.address ?? '',
     assunto: item.envelope?.subject ?? '',
     recebidaEm: new Date(item.internalDate),
+    // o Gmail escreve aqui se o remetente passou na checagem (DKIM/DMARC); vazio = não dá para confiar
+    autenticacao: item.headers ? item.headers.toString('utf8') : '',
   };
 }
 
@@ -34,7 +36,7 @@ export async function abrirCaixaImap({ usuario, senha }) {
       const trava = await cliente.getMailboxLock('INBOX', { readOnly: true });
       try {
         const mensagens = [];
-        for await (const item of cliente.fetch({ since: data }, { envelope: true, internalDate: true })) {
+        for await (const item of cliente.fetch({ since: data }, { envelope: true, internalDate: true, headers: ['authentication-results'] })) {
           mensagens.push(paraMensagem(item));
         }
         return mensagens;

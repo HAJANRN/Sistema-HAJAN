@@ -2,7 +2,7 @@
  * Textos dos avisos de anomalia: os que nascem das mudanças feitas na tela (anomalia criada, CE enviada,
  * resposta da JBS...) e os que nascem dos e-mails lidos no Gmail. Todas as equipes recebem.
  */
-import { classificarEmail } from './emailsAnomalia.js';
+import { classificarEmail, remetenteAutenticado } from './emailsAnomalia.js';
 
 const EQUIPES = ['administracao', 'ti', 'logistica', 'vendas'];
 const ROTA = 'anomalias';
@@ -42,11 +42,12 @@ const TITULO_DO_EMAIL = {
  * @param achadas anomalias do sistema que batem com a CE ou com as NFs do assunto
  * @returns aviso com `chave` (um por mensagem; o aviso da JBS, um por assunto) ou null se o e-mail não interessa
  */
-export function avisoDoEmail(mensagem, classe, achadas = []) {
+export function avisoDoEmail(mensagem, classe, achadas = [], criadas = []) {
   if (!classe) return null;
   const nfs = classe.nfs.length ? `NF ${classe.nfs.join(', ')}` : '';
+  const cadastrada = criadas.length ? `Cadastrada em Anomalias: ${criadas.map((a) => `NF ${a.nf}`).join(', ')}` : '';
   const doSistema = achadas.length
-    ? `Anomalia no sistema: ${achadas.map((a) => `NF ${a.nf} (${a.cliente})`).join('; ')}`
+    ? `${cadastrada ? `${cadastrada}\n` : ''}Anomalia no sistema: ${achadas.map((a) => `NF ${a.nf} (${a.cliente})`).join('; ')}`
     : classe.tipo === 'aviso_jbs'
       ? 'Ainda não cadastrada em Anomalias'
       : '';
@@ -67,13 +68,36 @@ export function avisoDoEmail(mensagem, classe, achadas = []) {
  * Função que o leitor do Gmail chama a cada mensagem nova.
  * `listarAnomalias()` devolve as anomalias abertas do sistema para ligar o e-mail a elas.
  */
-export function criarAoReceber({ propriaConta, equipe = [], listarAnomalias }) {
+const CADASTRAM = new Set(['aviso_jbs', 'ce_criada']);
+
+/** Cadastra a anomalia do e-mail; um erro aqui nunca impede o aviso. */
+function cadastrar(registrar, classe, mensagem) {
+  // cadastrar altera dados: exige remetente autenticado pelo Gmail (o "De" sozinho é forjável)
+  if (!registrar || !CADASTRAM.has(classe.tipo) || !remetenteAutenticado(mensagem)) return [];
+  try {
+    return registrar({
+      nfs: classe.nfs,
+      tipo: classe.tipoAnomalia,
+      assumido: classe.tipoAssumido,
+      ce: classe.tipo === 'ce_criada' ? classe.ce : null,
+      assunto: classe.assuntoBase,
+    })
+      .filter((r) => r.criada)
+      .map((r) => r.anomalia);
+  } catch (erro) {
+    console.error('anomalia do e-mail:', erro);
+    return [];
+  }
+}
+
+export function criarAoReceber({ propriaConta, equipe = [], listarAnomalias, registrar }) {
   return (mensagem) => {
     const classe = classificarEmail(mensagem, propriaConta, equipe);
     if (!classe) return null;
+    const criadas = cadastrar(registrar, classe, mensagem);
     const achadas = listarAnomalias().filter(
       (a) => (classe.ce && a.ce && a.ce.replace(/\s/g, '') === classe.ce) || classe.nfs.includes(String(a.nf)),
     );
-    return avisoDoEmail(mensagem, classe, achadas);
+    return avisoDoEmail(mensagem, classe, achadas, criadas);
   };
 }
