@@ -35,7 +35,7 @@ test('avisa uma vez quando aparece nota nova sem pedido', () => {
   avisarNotasSemPedido(db, [carga('900001')], criar, AGORA);
   assert.equal(avisos.length, 1);
   assert.match(avisos[0].titulo, /900001/);
-  assert.deepEqual(avisos[0].equipes, ['logistica', 'vendas']);
+  assert.deepEqual(avisos[0].equipes, ['administracao', 'ti', 'logistica', 'vendas']);
 });
 
 test('espera a carência antes de avisar e depois avisa', () => {
