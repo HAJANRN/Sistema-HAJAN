@@ -192,6 +192,9 @@ test('a instrução da JBS e a Inst. Filial saem em cada entrega, e só quando e
   const clientes = new Map([[CLIENTE, { cnpj: '00.000.000/0001-00', cidade: 'Natal', uf: 'RN' }]]);
   const { text } = await extrair(await gerarPdf(comInstrucao, { clientes }));
   assert.ok(text.includes('Instrução: 26382453 | Inst. Filial: 737477'), 'falta a linha da instrução');
+  // ao salvar pelo Emissor os dados da JBS chegam dentro de `jbs`
+  const dentroDeJbs = { ...base, entregas: [{ ...base.entregas[0], jbs: { instrucao: '26382453', inst_filial: '737477' } }] };
+  assert.ok((await extrair(await gerarPdf(dentroDeJbs, { clientes }))).text.includes('Instrução: 26382453 | Inst. Filial: 737477'));
   const semInstrucao = await extrair(await gerarPdf(base, { clientes }));
   assert.doesNotMatch(semInstrucao.text, /Instrução:|Inst\. Filial:/);
 });
