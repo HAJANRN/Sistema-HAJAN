@@ -5,7 +5,7 @@ import { avisoDaAnomalia, criarAoReceber } from '../server/avisoAnomalias.js';
 
 const CONTA = 'hajan.rn.equipe@gmail.com';
 const msg = (assunto: string, de: string, chave = 'm1', autenticacao = '') => ({ chave, de, assunto, recebidaEm: new Date(), autenticacao });
-const AUTENTICADA = 'Authentication-Results: mx.google.com; dkim=pass header.i=@friboi.com.br header.s=s1; dmarc=pass (p=REJECT) header.from=friboi.com.br';
+const AUTENTICADA = 'Authentication-Results: mx.google.com;\r\n       dkim=pass header.i=@friboi.com.br header.s=s1;\r\n       dmarc=pass (p=REJECT sp=REJECT dis=NONE) header.from=friboi.com.br';
 
 const EQUIPE = ['hajan.rn.logistica1@gmail.com'];
 
@@ -142,16 +142,34 @@ test('sem autenticação do Gmail o e-mail só avisa, não cadastra nada', () =>
   let chamadas = 0;
   const ao = criarAoReceber({ propriaConta: CONTA, listarAnomalias: () => [], registrar: () => { chamadas += 1; return []; } });
   assert.ok(ao(msg('QUEBRA DE PESO 321295', 'paulo@friboi.com.br', 'f1')));
-  assert.ok(ao(msg('QUEBRA DE PESO 321296', 'paulo@friboi.com.br', 'f2', 'mx.google.com; dkim=fail header.i=@friboi.com.br; dmarc=fail header.from=friboi.com.br')));
+  assert.ok(ao(msg('QUEBRA DE PESO 321296', 'paulo@friboi.com.br', 'f2', 'Authentication-Results: mx.google.com; dkim=fail header.i=@friboi.com.br; dmarc=fail header.from=friboi.com.br')));
   assert.equal(chamadas, 0);
 });
 
-test('remetenteAutenticado: DMARC do mesmo domínio ou DKIM do próprio domínio; outro domínio não vale', async () => {
+test('remetenteAutenticado: só o cabeçalho do Gmail, no topo, com o domínio exato do "De"', async () => {
   const { remetenteAutenticado } = await import('../server/emailsAnomalia.js');
   const m = (de: string, autenticacao: string) => ({ de, autenticacao });
+  const gmail = (resto: string) => `Authentication-Results: mx.google.com; ${resto}`;
   assert.equal(remetenteAutenticado(m('a@friboi.com.br', AUTENTICADA)), true);
-  assert.equal(remetenteAutenticado(m('a@friboi.com.br', 'mx; dkim=pass header.i=@mail.friboi.com.br; spf=pass')), true);
-  assert.equal(remetenteAutenticado(m('a@friboi.com.br', 'mx; dkim=pass header.i=@golpe.com; dmarc=pass header.from=golpe.com')), false);
-  assert.equal(remetenteAutenticado(m('a@friboi.com.br', 'mx; dkim=pass header.i=@naofriboi.com.br')), false);
+  assert.equal(remetenteAutenticado(m('Paulo <a@friboi.com.br>', gmail('dkim=pass header.i=@mail.friboi.com.br; spf=pass'))), true);
+  // outro domínio assinou, ou o domínio só termina igual
+  assert.equal(remetenteAutenticado(m('a@friboi.com.br', gmail('dkim=pass header.i=@golpe.com; dmarc=pass header.from=golpe.com'))), false);
+  assert.equal(remetenteAutenticado(m('a@friboi.com.br', gmail('dkim=pass header.i=@naofriboi.com.br'))), false);
+  assert.equal(remetenteAutenticado(m('a@friboi.com.br', gmail('dmarc=pass header.from=friboi.com.br.golpe.com'))), false);
+  assert.equal(remetenteAutenticado(m('a@friboi.com.br', gmail('dmarc=fail header.from=friboi.com.br'))), false);
+  // cabeçalho forjado por quem mandou: fica abaixo do do Gmail, ou vem de outro servidor
+  const forjado = 'Authentication-Results: falso.example; dmarc=pass header.from=friboi.com.br';
+  assert.equal(remetenteAutenticado(m('a@friboi.com.br', `${forjado}\r\n${gmail('dmarc=fail header.from=friboi.com.br')}`)), false);
+  assert.equal(remetenteAutenticado(m('a@friboi.com.br', `${gmail('dmarc=fail header.from=friboi.com.br')}\r\n${forjado}`)), false);
+  assert.equal(remetenteAutenticado(m('a@friboi.com.br', forjado)), false);
   assert.equal(remetenteAutenticado(m('a@friboi.com.br', '')), false);
+  // endereços estranhos não passam
+  assert.equal(remetenteAutenticado(m('"a@x.com"@friboi.com.br', AUTENTICADA)), false);
+  assert.equal(remetenteAutenticado(m('a@friboi.com.br@golpe.com', AUTENTICADA)), false);
+});
+
+test('aviso da JBS: endereço com dois "@" ou domínio parecido não é da JBS', () => {
+  assert.equal(classificarEmail(msg('QUEBRA DE PESO 321295', 'a@friboi.com.br@golpe.com'), CONTA), null);
+  assert.equal(classificarEmail(msg('QUEBRA DE PESO 321295', 'a@naofriboi.com.br'), CONTA), null);
+  assert.ok(classificarEmail(msg('QUEBRA DE PESO 321295', 'Paulo <a@friboi.com.br>'), CONTA));
 });

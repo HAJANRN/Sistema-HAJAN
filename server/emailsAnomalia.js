@@ -15,7 +15,10 @@ const tipoDaAnomalia = (assunto) => {
 };
 
 const enderecoDe = (de) => (/<([^>]+)>/.exec(String(de))?.[1] ?? String(de)).trim().toLowerCase();
-const ehDaJbs = (endereco) => DOMINIOS_DA_JBS.some((d) => endereco.endsWith(`@${d}`));
+const ENDERECO = /^[a-z0-9._%+'-]+@([a-z0-9-]+(?:\.[a-z0-9-]+)+)$/;
+/** Domínio do endereço, lido por uma regra só; endereço com aspas, mais de um "@" ou nome estranho dá null. */
+const dominioDe = (endereco) => ENDERECO.exec(endereco)?.[1] ?? null;
+const ehDaJbs = (endereco) => DOMINIOS_DA_JBS.includes(dominioDe(endereco) ?? '');
 /** A própria caixa ou uma conta da equipe (endereço inteiro ou "@dominio"); nunca por prefixo do nome. */
 const ehNosso = (endereco, propriaConta, equipe) =>
   [propriaConta, ...equipe].some((item) => {
@@ -61,15 +64,50 @@ export function classificarEmail(mensagem, propriaConta = '', equipe = []) {
   return null;
 }
 
+const SERVIDOR_DE_CONFIANCA = 'mx.google.com';
+
+/** Cabeçalhos "Authentication-Results" do bloco, na ordem em que aparecem (de cima para baixo), já sem quebras de linha. */
+function resultadosDeAutenticacao(bloco) {
+  return String(bloco ?? '')
+    .replace(/\r?\n[ \t]+/g, ' ')
+    .split(/\r?\n/)
+    .map((linha) => /^authentication-results:\s*(.*)$/i.exec(linha)?.[1])
+    .filter((valor) => valor !== undefined);
+}
+
+/** Propriedades "chave=valor" de uma cláusula, sem comentários entre parênteses. */
+const propriedades = (clausula) =>
+  Object.fromEntries(
+    clausula
+      .replace(/\([^)]*\)/g, ' ')
+      .trim()
+      .split(/\s+/)
+      .filter((parte) => parte.includes('='))
+      .map((parte) => [parte.slice(0, parte.indexOf('=')), parte.slice(parte.indexOf('=') + 1)]),
+  );
+
+const mesmoDominioOuSubdominio = (assinante, dominio) => assinante === dominio || assinante.endsWith(`.${dominio}`);
+
 /**
- * O remetente passou na autenticação do Gmail (DMARC, ou DKIM do próprio domínio do "De")? Sem o
- * cabeçalho `Authentication-Results` a mensagem não é confiável: pode avisar, mas não alterar dados.
+ * O remetente passou na autenticação do Gmail? Só vale o cabeçalho mais de cima, e só se foi escrito pelo
+ * próprio Gmail (mx.google.com): um golpista pode colocar um "Authentication-Results" falso, mas ele fica
+ * abaixo do do Gmail. Dentro dele, uma cláusula precisa dizer dmarc=pass com header.from igual ao domínio
+ * do "De", ou dkim=pass assinado por esse domínio (ou subdomínio). Sem o cabeçalho a mensagem não é
+ * confiável: pode avisar, mas não alterar dados.
  */
 export function remetenteAutenticado(mensagem) {
-  const resultado = String(mensagem.autenticacao ?? '').toLowerCase();
-  if (!resultado) return false;
-  const dominio = enderecoDe(mensagem.de).split('@')[1] ?? '';
-  if (!dominio) return false;
-  if (/dmarc=pass/.test(resultado)) return resultado.includes(`header.from=${dominio}`);
-  return new RegExp(`dkim=pass[^;]*header\\.(?:i|d)=@?(?:[\\w.-]*\\.)?${dominio.replace(/\./g, '\\.')}(?![\\w.-])`).test(resultado);
+  const dominio = dominioDe(enderecoDe(mensagem.de));
+  const [topo] = resultadosDeAutenticacao(mensagem.autenticacao);
+  if (!dominio || !topo) return false;
+  const [servidor, ...clausulas] = topo.split(';');
+  if (servidor.trim().toLowerCase().split(/\s+/)[0] !== SERVIDOR_DE_CONFIANCA) return false;
+  return clausulas.some((texto) => {
+    const p = propriedades(texto.toLowerCase());
+    if (p.dmarc === 'pass') return p['header.from'] === dominio;
+    if (p.dkim === 'pass') {
+      const assinante = String(p['header.d'] ?? p['header.i'] ?? '').replace(/^@/, '').replace(/^.*@/, '');
+      return Boolean(assinante) && mesmoDominioOuSubdominio(assinante, dominio);
+    }
+    return false;
+  });
 }
