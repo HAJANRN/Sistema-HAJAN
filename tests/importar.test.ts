@@ -224,29 +224,32 @@ test('falha no meio da transação desfaz o que já foi apagado', async () => {
   assert.ok(!codigosDepois.includes('999'), 'a linha nova da planilha não pode ficar');
 });
 
-test('retenção mantém só os 10 backups mais recentes', async () => {
+test('retenção mantém os 3 mais recentes e o último de cada dia, sem tocar nos nomes manuais', async () => {
   fs.rmSync(api.backups, { recursive: true, force: true });
   fs.mkdirSync(api.backups, { recursive: true });
-  const antigos = Array.from(
-    { length: 12 },
-    (_, indice) => `hajan-2020-01-01T00-00-${String(indice + 1).padStart(2, '0')}-000Z-000000.db`,
-  );
-  for (const nome of antigos) fs.writeFileSync(path.join(api.backups, nome), 'backup antigo');
+  const nome = (dia: string, hora: string) => `hajan-2020-01-${dia}T${hora}-00-000Z-000000.db`;
+  const antigos = [nome('01', '08-00'), nome('01', '09-00'), nome('01', '10-00'), nome('02', '08-00'), nome('02', '09-00')];
+  const manual = 'hajan-railway-antes-2020-01-01.db';
+  for (const arquivoAntigo of [...antigos, manual]) fs.writeFileSync(path.join(api.backups, arquivoAntigo), 'backup antigo');
 
   const resposta = await api.postArquivos('/api/emissor/importar', { unidades: unidades() });
   assert.equal(resposta.status, 200);
   const corpo = await resposta.json();
 
-  // "mantém os 10 mais recentes" conta o backup novo: 9 antigos sobrevivem, os 3 mais velhos saem
   const restantes = fs.readdirSync(api.backups).sort();
-  assert.equal(restantes.length, 10, 'no total são 10 snapshots, o novo incluído');
   assert.ok(fs.existsSync(corpo.backup), 'o backup novo precisa existir');
-  assert.ok(restantes.includes(path.basename(corpo.backup)), 'o backup novo fica no diretório');
-  assert.ok(!restantes.includes(antigos[0]), 'o backup mais antigo sai');
-  assert.ok(!restantes.includes(antigos[1]), 'o segundo mais antigo sai');
-  assert.ok(!restantes.includes(antigos[2]), 'o terceiro mais antigo sai');
-  assert.ok(restantes.includes(antigos[11]), 'o mais recente dos antigos fica');
-  assert.deepEqual(restantes, [...antigos.slice(3), path.basename(corpo.backup)].sort());
+  assert.ok(restantes.includes(manual), 'backup com nome manual nunca sai');
+  assert.ok(restantes.includes(path.basename(corpo.backup)), 'o backup novo fica');
+  assert.ok(restantes.includes(antigos[4]) && restantes.includes(antigos[2]), 'o último de cada dia fica');
+  assert.ok(restantes.includes(antigos[3]), 'os 3 mais recentes ficam (o novo, o 5º e o 4º)');
+  assert.ok(!restantes.includes(antigos[0]) && !restantes.includes(antigos[1]), 'o resto do dia 01 sai');
+});
+
+test('duas operações seguidas reaproveitam o backup recente em vez de copiar o banco de novo', async () => {
+  const antes = fs.readdirSync(api.backups).length;
+  const resposta = await api.postArquivos('/api/emissor/importar', { unidades: unidades() });
+  assert.equal(resposta.status, 200);
+  assert.equal(fs.readdirSync(api.backups).length, antes);
 });
 
 test('linhas sem código/nome/descrição/sigla voltam em ignoradas', async () => {
