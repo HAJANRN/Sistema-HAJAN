@@ -55,12 +55,15 @@ export function observadosDasNotas(db, clones) {
         AND emissao >= ? AND COALESCE(situacao, '') <> 'cancelada'
         AND inst_filial IS NOT NULL AND inst_filial <> ''`,
   );
+  // o mesmo cliente em duas entregas em andamento: a nota não diz de qual delas é
+  const vezes = new Map();
+  for (const clone of clones) for (const e of clone.entregas ?? []) vezes.set(e.cliente, (vezes.get(e.cliente) ?? 0) + 1);
   const observados = [];
   for (const clone of clones) {
     const desde = isoDeBr(clone.data_pedido);
     for (const entrega of clone.entregas ?? []) {
       const cnpj = cnpjs.get(entrega.cliente);
-      if (!entrega.pedido_jbs || !cnpj || !desde) continue;
+      if (!entrega.pedido_jbs || !cnpj || !desde || vezes.get(entrega.cliente) > 1) continue;
       const filiais = [...new Set(buscar.all(cnpj, desde).map((l) => digitos(l.inst_filial)))];
       if (filiais.length === 1) observados.push({ pedidoJbs: String(entrega.pedido_jbs), instFilial: filiais[0], fonte: 'nota' });
     }

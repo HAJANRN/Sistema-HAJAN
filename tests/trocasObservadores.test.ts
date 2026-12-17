@@ -65,3 +65,12 @@ test('notas: duas Inst. Filiais para o mesmo CNPJ, ou nota anterior ao pedido, n
 test('notas: banco sem a tabela devolve lista vazia', () => {
   assert.deepEqual(observadosDasNotas(new DatabaseSync(':memory:'), clones), []);
 });
+
+test('notas: cliente com duas entregas em andamento é ambíguo e não gera observação', () => {
+  const db = bancoDeNotas([['737477', '39267138000359', '2026-12-15T10:00:00']]);
+  const duplo = [
+    ...clones,
+    { numero: '3890', categoria: 'CXS', data_pedido: '14/12/2026', entregas: [{ cliente: 'D RODRIGUES TAVARES FILIAL (3959975)', pedido_jbs: '777', inst_filial: '999' }] },
+  ];
+  assert.deepEqual(observadosDasNotas(db, duplo), []);
+});
