@@ -71,6 +71,8 @@ export interface Anomalia {
   data_devolucao?: string;
   valor_devolucao?: number | null;
   itens_ce?: ItemCe[];
+  /** Momento em que a JBS deu o ok para a CE (ISO); vazio = ainda sem ok. */
+  ok_jbs_em?: string;
   /** Quebra (kg) que a JBS reconheceu na resposta. */
   peso_aceito?: number | null;
 }

@@ -2,8 +2,8 @@
  * Textos dos avisos de anomalia: os que nascem das mudanças feitas na tela (anomalia criada, CE enviada,
  * resposta da JBS...) e os que nascem dos e-mails lidos no Gmail. Todas as equipes recebem.
  */
-import { classificarEmail, remetenteAutenticado } from './emailsAnomalia.js';
-import { lerQuadroDoEmail } from './quadroDoEmail.js';
+import { classificarEmail, ehAprovacao, okDaJbs, remetenteAutenticado } from './emailsAnomalia.js';
+import { inicioDoTexto, lerQuadroDoEmail } from './quadroDoEmail.js';
 
 const EQUIPES = ['administracao', 'ti', 'logistica', 'vendas'];
 const ROTA = 'anomalias';
@@ -93,25 +93,62 @@ function cadastrar(registrar, classe, mensagem) {
   }
 }
 
-export function criarAoReceber({ propriaConta, equipe = [], listarAnomalias, registrar }) {
+/** Aviso de que a JBS deu o ok a uma anomalia (um por anomalia). */
+function avisoDoOk(anomalia) {
+  return {
+    titulo: `Ok da JBS recebido: NF ${anomalia.nf}`,
+    mensagem: linhas(anomalia.cliente, 'Já pode fazer a CE.'),
+    chave: `anomalia-ok-jbs-${anomalia.id}`,
+    equipes: EQUIPES,
+    rota: ROTA,
+  };
+}
+
+/**
+ * Marca o ok da JBS: resposta autenticada da JBS, citando a NF, cujo texto começa com uma aprovação ("ok").
+ * Sem o corpo do e-mail não dá para saber, então não marca. Um erro aqui nunca impede os outros avisos.
+ */
+function marcarOk(registrarOk, propriaConta, mensagem) {
+  const ok = registrarOk && mensagem.corpoHtml ? okDaJbs(mensagem, propriaConta) : null;
+  if (!ok || !ehAprovacao(inicioDoTexto(mensagem.corpoHtml))) return [];
+  try {
+    return registrarOk({ nfs: ok.nfs, em: mensagem.recebidaEm }).map(avisoDoOk);
+  } catch (erro) {
+    console.error('ok da JBS:', erro);
+    return [];
+  }
+}
+
+export function criarAoReceber({ propriaConta, equipe = [], listarAnomalias, registrar, registrarOk }) {
   const comCorpoLido = new Set();
   const achadasDe = (classe) =>
     listarAnomalias().filter(
       (a) => (classe.ce && a.ce && a.ce.replace(/\s/g, '') === classe.ce) || classe.nfs.includes(String(a.nf)),
     );
   const semDados = (a) => a.peso_faltante == null || !a.itens_ce?.length;
+  /** Resposta da JBS a uma anomalia ainda em Aviso sem ok: o corpo diz se é o "ok". */
+  const querCorpoParaOk = (mensagem) => {
+    const ok = registrarOk ? okDaJbs(mensagem, propriaConta) : null;
+    if (!ok) return false;
+    return listarAnomalias().some((a) => a.etapa === 'aviso' && !a.ok_jbs_em && ok.nfs.includes(String(a.nf)));
+  };
 
   const aoReceber = (mensagem) => {
+    const avisosDoOk = marcarOk(registrarOk, propriaConta, mensagem);
     const classe = classificarEmail(mensagem, propriaConta, equipe);
-    if (!classe) return null;
     if (mensagem.corpoHtml != null) comCorpoLido.add(mensagem.chave);
-    const criadas = cadastrar(registrar, classe, mensagem);
-    return avisoDoEmail(mensagem, classe, achadasDe(classe), criadas);
+    const criadas = classe ? cadastrar(registrar, classe, mensagem) : [];
+    const avisoDoEmailLido = classe ? avisoDoEmail(mensagem, classe, achadasDe(classe), criadas) : null;
+    const avisos = [avisoDoEmailLido, ...avisosDoOk].filter(Boolean);
+    if (avisos.length === 0) return null;
+    return avisos.length === 1 ? avisos[0] : avisos;
   };
 
   /** Vale baixar o corpo? Só e-mail autenticado de uma única NF, cuja anomalia ainda não tem os dados do quadro. */
   aoReceber.querCorpo = (mensagem) => {
-    if (!registrar || comCorpoLido.has(mensagem.chave)) return false;
+    if (comCorpoLido.has(mensagem.chave)) return false;
+    if (querCorpoParaOk(mensagem)) return true;
+    if (!registrar) return false;
     const classe = classificarEmail(mensagem, propriaConta, equipe);
     if (!classe || !CADASTRAM.has(classe.tipo) || classe.nfs.length !== 1 || !remetenteAutenticado(mensagem)) return false;
     const achadas = achadasDe(classe).filter((a) => String(a.nf) === classe.nfs[0]);

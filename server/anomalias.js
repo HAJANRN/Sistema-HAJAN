@@ -29,7 +29,7 @@ export function proximaEtapa(etapa) {
 
 /** Prazo padrão (horas) para sair de cada etapa; null = ainda não definido pela operação. */
 const PRAZOS_PADRAO = {
-  aviso: 24,
+  aviso: 44,
   ce_enviada: 24,
   ra_recebida: null,
   ap_recebida: null,
@@ -45,7 +45,7 @@ const LIMITE_OBSERVACOES = 2000;
 const TEXTOS = ['nf', 'cliente', 'planta', 'placa', 'motorista', 'rota', 'ce', 'ra', 'ap', 'pedido', 'transportadora', 'nf_devolucao'];
 const NUMEROS = ['peso_faturado', 'peso_faltante', 'valor_faturado', 'valor_pedido', 'valor_aprovado', 'valor_devolucao', 'peso_aceito'];
 const DATAS = ['vencimento_titulo', 'data_devolucao'];
-const EDITAVEIS = [...TEXTOS.filter((c) => c !== 'nf' && c !== 'cliente'), ...NUMEROS, ...DATAS, 'tipo', 'observacoes', 'itens_ce'];
+const EDITAVEIS = [...TEXTOS.filter((c) => c !== 'nf' && c !== 'cliente'), ...NUMEROS, ...DATAS, 'tipo', 'observacoes', 'itens_ce', 'ok_jbs_em'];
 const LIMITE_ITENS = 50;
 /** Colunas da CE acrescentadas depois da tabela original. */
 const COLUNAS_NOVAS = {
@@ -56,6 +56,7 @@ const COLUNAS_NOVAS = {
   valor_devolucao: 'REAL',
   itens_ce: "TEXT NOT NULL DEFAULT '[]'",
   peso_aceito: 'REAL',
+  ok_jbs_em: "TEXT NOT NULL DEFAULT ''",
 };
 
 export function prepararAnomalias(db) {
@@ -144,9 +145,19 @@ function validarCampo(campo, valor) {
   }
   if (DATAS.includes(campo)) return dataIso(valor, campo);
   if (campo === 'itens_ce') return JSON.stringify(validarItens(valor));
+  if (campo === 'ok_jbs_em') return momentoIso(valor);
   if (campo === 'observacoes') return texto(valor, LIMITE_OBSERVACOES);
   if (NUMEROS.includes(campo)) return numeroOuNulo(valor, campo);
   return texto(valor);
+}
+
+/** Momento do ok da JBS: vazio (sem ok) ou data/hora válida, gravada em ISO. */
+function momentoIso(valor) {
+  const t = texto(valor, 40);
+  if (!t) return '';
+  const data = new Date(t);
+  if (Number.isNaN(data.getTime())) throw erro('ok_jbs_em: data inválida');
+  return data.toISOString();
 }
 
 function validarItens(valor) {
@@ -314,6 +325,21 @@ export function registrarAnomaliaDeEmail({ nfs, tipo, assumido = false, ce = nul
   }
   if (ce) db.prepare('UPDATE anomalias_ces_vistas SET motivo = ? WHERE ce = ?').run(texto(motivos.join('; '), 300), ce);
   return resultado;
+}
+
+/**
+ * Marca o ok da JBS nas anomalias em "Aviso" das NFs citadas que ainda não têm ok. `em` é a data do e-mail do ok
+ * (pode ser anterior à criação da anomalia: o e-mail às vezes é lido depois). @returns anomalias marcadas agora
+ */
+export function registrarOkDaJbs({ nfs, em }, db = banco()) {
+  const quando = new Date(em);
+  if (Number.isNaN(quando.getTime())) return [];
+  const marcadas = [];
+  const candidatas = db.prepare("SELECT id FROM anomalias WHERE nf = ? AND etapa = 'aviso' AND ok_jbs_em = ''");
+  for (const numero of nfs ?? []) {
+    for (const { id } of candidatas.all(texto(numero))) marcadas.push(atualizarAnomalia(id, { ok_jbs_em: quando.toISOString() }, db));
+  }
+  return marcadas;
 }
 
 export function atualizarAnomalia(id, campos, db = banco()) {

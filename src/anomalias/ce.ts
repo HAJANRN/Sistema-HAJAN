@@ -21,6 +21,8 @@ export interface DadosCe {
   data_devolucao?: string;
   valor_devolucao?: number | null;
   itens_ce?: ItemCe[];
+  /** Momento do ok da JBS (ISO); vazio = o ok não chegou. */
+  ok_jbs_em?: string;
 }
 
 const VAZIO = '___';
@@ -32,6 +34,13 @@ const num = (n: number | null | undefined) => (typeof n === 'number' && Number.i
 const fmt = (n: number, casas: number) => n.toLocaleString('pt-BR', { minimumFractionDigits: casas, maximumFractionDigits: casas });
 const reais = (n: number | null | undefined) => `R$ ${fmt(num(n), 2)}`;
 const dataBr = (iso?: string) => (iso && /^\d{4}-\d{2}-\d{2}$/.test(iso) ? iso.split('-').reverse().join('/') : VAZIO);
+
+/** "17/12/2026 12:30", no horário de Brasília. */
+function dataHoraBr(agora: Date): string {
+  const d = new Date(agora.getTime() - FUSO_BRASIL_MS);
+  const dois = (n: number) => String(n).padStart(2, '0');
+  return `${dois(d.getUTCDate())}/${dois(d.getUTCMonth() + 1)}/${d.getUTCFullYear()} ${dois(d.getUTCHours())}:${dois(d.getUTCMinutes())}`;
+}
 
 function dataPorExtenso(agora: Date): string {
   const d = new Date(agora.getTime() - FUSO_BRASIL_MS);
@@ -74,6 +83,7 @@ export function montarCe(a: DadosCe, agora = new Date()): { assunto: string; cor
     '',
     `Segue NF Devolução nº ${ou(a.nf_devolucao)}, NF JBS nº ${ou(a.nf)} e Registro de Pesagem.`,
     '',
+    ...(a.ok_jbs_em?.trim() ? [] : [`Observação: o ok da JBS não chegou até ${dataHoraBr(agora)}.`, '']),
     'Favor verificar, aguardamos retorno.',
     '',
     'Atenciosamente,',

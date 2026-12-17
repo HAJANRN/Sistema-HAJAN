@@ -91,6 +91,7 @@ export function CeAnomalia({ anomalia, onSalva }: Props) {
     data_devolucao: f.data_devolucao,
     valor_devolucao: num(f.valor_devolucao),
     itens_ce: itens,
+    ok_jbs_em: anomalia.ok_jbs_em,
   });
 
   async function salvar() {

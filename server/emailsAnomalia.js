@@ -147,3 +147,28 @@ export function remetenteAutenticado(mensagem) {
     return false;
   });
 }
+
+const RESPOSTA = /^\s*(?:re|res)\s*:/i;
+const SAUDACAO = '(?:(?:ol[aá]|oi|prezados?|bom dia|boa tarde|boa noite|pessoal|time)[,!.\\s]*)*';
+const APROVACAO = new RegExp(`^${SAUDACAO}(?:ok|de acordo|autorizad[oa]|aprovad[oa]|liberad[oa]|pode(?:m)? (?:seguir|abrir|fazer|enviar|emitir))(?![\\p{L}\\d])`, 'iu');
+const RESSALVA = /\b(mas|por[eé]m|n[aã]o)\b/i;
+
+/** O começo da resposta é uma aprovação ("ok", "de acordo"...) sem ressalva? "Algum retorno?" não é. */
+export function ehAprovacao(inicioDoTexto) {
+  const t = String(inicioDoTexto ?? '').trim().slice(0, 80);
+  return APROVACAO.test(t) && !RESSALVA.test(t);
+}
+
+/**
+ * Resposta (RE/RES) de remetente da JBS, autenticado pelo Gmail, que cita pelo menos uma NF no assunto: pode ser
+ * o "ok" da JBS para a CE. Se é mesmo um ok, quem decide é o texto da resposta (ehAprovacao) e o cadastro, que
+ * só marca anomalia em Aviso. @returns {null | { nfs: string[] }}
+ */
+export function okDaJbs(mensagem, propriaConta = '') {
+  const endereco = enderecoDe(mensagem.de);
+  const assunto = String(mensagem.assunto ?? '');
+  if (!RESPOSTA.test(assunto)) return null;
+  if (endereco === String(propriaConta).trim().toLowerCase() || !ehDaJbs(endereco) || !remetenteAutenticado(mensagem)) return null;
+  const nfs = [...new Set(assunto.replace(CE, ' ').replace(RA, ' ').match(NOTA) ?? [])];
+  return nfs.length ? { nfs } : null;
+}

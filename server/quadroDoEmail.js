@@ -149,3 +149,32 @@ export function lerQuadroDoEmail(html) {
   if (Object.keys(dados).length === 0 && itens.length === 0 && !total) return null;
   return { ...dados, itens, total };
 }
+
+const MAX_INICIO = 300;
+
+/**
+ * Começo do texto visível do e-mail (até 300 caracteres), sem tags, script nem style: serve para ver se a
+ * resposta abre com "ok". Passada única, mesma regra de segurança do leitor do quadro.
+ */
+export function inicioDoTexto(html) {
+  const bruto = String(html ?? '').slice(0, MAX_HTML);
+  const minusculo = bruto.toLowerCase();
+  let texto = '';
+  let i = 0;
+  while (i < bruto.length && texto.length < MAX_INICIO) {
+    const abre = bruto.indexOf('<', i);
+    texto += `${bruto.slice(i, abre === -1 ? bruto.length : Math.min(abre, i + MAX_INICIO))} `;
+    if (abre === -1) break;
+    const fecha = bruto.indexOf('>', abre);
+    if (fecha === -1) break;
+    const tag = NOME_DA_TAG.exec(bruto.slice(abre + 1, Math.min(fecha, abre + 40)));
+    i = fecha + 1;
+    if (tag && !tag[1] && (tag[2].toLowerCase() === 'script' || tag[2].toLowerCase() === 'style')) {
+      const fim = minusculo.indexOf(`</${tag[2].toLowerCase()}`, i);
+      const depois = fim === -1 ? -1 : bruto.indexOf('>', fim);
+      if (depois === -1) break;
+      i = depois + 1;
+    }
+  }
+  return compactar(texto).slice(0, MAX_INICIO);
+}

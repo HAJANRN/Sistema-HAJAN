@@ -164,7 +164,7 @@ test('listar filtra por etapa, tipo e busca', () => {
 test('prazos: padrões, edição e validação', () => {
   const db = banco();
   const p = a.lerPrazos(db);
-  assert.equal(p.aviso, 24);
+  assert.equal(p.aviso, 44);
   assert.equal(p.ce_enviada, 24);
   assert.equal(p.ra_recebida, null);
   assert.equal(p.ap_recebida, null);
