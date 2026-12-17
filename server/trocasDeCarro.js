@@ -134,11 +134,8 @@ export async function refazerCarros(db, montados, agir, { avisar = () => {}, ago
         const pedido = String(e.pedido_jbs);
         if (digitos(e.inst_filial) !== filial || !entregaMovel(e) || confirmadas.has(`${pedido}|${filial}`)) return false;
         const destino = destinoDe(origem, pedido, filial);
-        if (!destino) {
-          resultados.push(resultado('aviso', { pedidoJbs: pedido, cliente: String(e.cliente ?? ''), instFilial: filial, de: { numero: String(origem.numero) }, mensagem: `O pedido JBS ${pedido} não está mais na instrução ${filial} e não aparece em outra: ficou no pedido ${origem.numero}. Confira se deve sair.` }));
-          naoAprender.add(`${chaveDe(origem)}|${filial}`);
-          return false;
-        }
+        // sumiu de todas as instruções: quase sempre foi faturado e saiu da carteira, então não é troca nem aviso
+        if (!destino) return false;
         if (!destino.clone) {
           resultados.push(resultado('aguardando', { pedidoJbs: pedido, cliente: String(e.cliente ?? ''), instFilial: destino.filial, de: { numero: String(origem.numero) } }));
           naoAprender.add(`${chaveDe(origem)}|${filial}`);
