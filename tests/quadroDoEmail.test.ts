@@ -75,3 +75,17 @@ test('HTML enorme é cortado e não trava', () => {
   lerQuadroDoEmail('<tr>'.repeat(200_000));
   assert.ok(Date.now() - t0 < 2000);
 });
+
+test('entradas patológicas (muitos "<" sem fechar) rodam em tempo linear', () => {
+  const casos = ['<script>'.repeat(50_000), '<'.repeat(400_000), '<td '.repeat(100_000), '<tr><td>'.repeat(40_000), '<style>' + '<td>x</td>'.repeat(40_000)];
+  for (const caso of casos) {
+    const t0 = Date.now();
+    lerQuadroDoEmail(caso);
+    assert.ok(Date.now() - t0 < 500, `lento: ${caso.slice(0, 12)}`);
+  }
+});
+
+test('script e style abertos e fechados somem; o quadro depois deles é lido', () => {
+  const html = '<script>var a="<td>*Placa</td>";</script><STYLE>td{}</STYLE><table><tr><td>*Placa Carreta/Cavalo</td><td>ABC1D23</td></tr></table>';
+  assert.equal(lerQuadroDoEmail(html).placa, 'ABC1D23');
+});
