@@ -3,6 +3,7 @@ import { api, type AnomaliaPrazos } from '../api';
 import { alertaTitulo, atrasada, diaBrasil, diasParada, ETAPAS, TIPOS, type Anomalia } from '../anomalias/regras';
 import { emAndamento, ROTULO_ETAPA, rotuloTipo } from '../anomalias/rotulos';
 import { fmtMoney } from '../utils';
+import { CesLidas } from './anomalias/CesLidas';
 import { FichaAnomalia } from './anomalias/FichaAnomalia';
 import { PainelAnomalias } from './anomalias/PainelAnomalias';
 import { PrazosAnomalias } from './anomalias/PrazosAnomalias';
@@ -217,6 +218,7 @@ export function AnomaliasNfScreen() {
           </table>
         </div>
       )}
+      <CesLidas aoAbrir={(id) => setAberta({ id })} />
       </>
       )}
     </section>
