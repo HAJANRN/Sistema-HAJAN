@@ -186,3 +186,15 @@ test('planilha reenviada não traz de volta pedido excluído nem o número antig
   await ingestFile(arquivo, 'xlsx', { force: true });
   assert.deepEqual(numeros(), []);
 });
+
+test('troca o cliente de uma entrega da carga, sem mexer no status', async () => {
+  criarCarga('pcs-77050-r0-tst', 77050);
+  const resposta = await enviar('PATCH', '/api/gestao/cargas/pcs-77050-r0-tst/entregas/1', { nome: '  Outra Loja Ltda ' });
+  assert.equal(resposta.status, 200);
+  assert.deepEqual(consultar('SELECT name, status FROM deliveries WHERE order_id = ?', 'pcs-77050-r0-tst').map((l) => ({ ...l })), [
+    { name: 'Outra Loja Ltda', status: 'entregue' },
+  ]);
+  assert.equal((await enviar('PATCH', '/api/gestao/cargas/pcs-77050-r0-tst/entregas/1', { nome: ' ' })).status, 400);
+  assert.equal((await enviar('PATCH', '/api/gestao/cargas/pcs-77050-r0-tst/entregas/9', { nome: 'X' })).status, 404);
+});
+

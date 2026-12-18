@@ -145,3 +145,14 @@ export function renumerarCarga(id, numeroNovo, db = banco()) {
   });
   return { id: novoId, numero };
 }
+
+/** Troca o cliente de uma entrega (venda para um, entrega em outro). Status e anexos ficam. */
+export function renomearEntrega(id, seq, nome, db = banco()) {
+  const novo = String(nome ?? '').trim();
+  if (!novo || novo.length > 200) throw erro('informe o nome do cliente (até 200 caracteres)');
+  const pedido = pedidoDe(db, id);
+  const { changes } = db.prepare('UPDATE deliveries SET name = ? WHERE order_id = ? AND seq = ?').run(novo, pedido.id, Number(seq));
+  if (!changes) throw erro('entrega não encontrada', 404);
+  return { id: pedido.id, seq: Number(seq), nome: novo };
+}
+
