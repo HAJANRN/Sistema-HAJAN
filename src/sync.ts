@@ -90,6 +90,8 @@ async function overlayPending() {
                 ? pedido.branchInstruction
                 : order.branchInstruction,
             history: pedido.history !== undefined ? pedido.history : order.history,
+            deliveryDate:
+              pedido.deliveryDate !== undefined ? pedido.deliveryDate : order.deliveryDate,
           }
         : {}),
       pendingSync: true,
@@ -148,6 +150,7 @@ async function runFlush(): Promise<FlushResult> {
             ? { branchInstruction: entry.branchInstruction }
             : {}),
           ...(entry.history !== undefined ? { history: entry.history } : {}),
+          ...(entry.deliveryDate !== undefined ? { deliveryDate: entry.deliveryDate } : {}),
         });
       } else {
         await api.setDeliveryStatus(entry.orderId, entry.seq, deliveryPatch(entry));

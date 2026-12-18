@@ -13,7 +13,7 @@ const cargas = await import('../server/gestaoCargas.js' as string);
 const doPedido = await import('../server/cargaDoPedido.js' as string);
 const banco = await import('../server/emissorBanco.js' as string);
 const { ingestFile } = await import('../server/importer.js' as string);
-const { forgetFile } = await import('../server/store.js' as string);
+const { forgetFile, listOrders, updateOrderFields } = await import('../server/store.js' as string);
 
 const hoje = new Date().toLocaleDateString('sv-SE');
 const produto = (categoria: string) => ({ codigo: `T-${categoria}`, descricao: 'TESTE', qtd: 100, unidade: 'kg', peso: 1, preco: 5, prazo: '7', categoria });
@@ -110,6 +110,29 @@ const comPlanilha = async (numero: string, revisao = 'R1') => {
   await ingestFile(arquivo, 'xlsx', { force: true });
   return arquivo;
 };
+
+test('ajuste manual da data-base sobrevive à reimportação da planilha', async () => {
+  const arquivo = await comPlanilha('55034');
+  const id = 'pcs-55034-r1-mrb';
+  const data = '2026-12-21';
+  assert.equal(updateOrderFields(id, { deliveryDate: data }, 'teste')?.deliveryDate, data);
+  assert.equal(listOrders({ from: data, to: data }).find((order: { id: string }) => order.id === id)?.deliveryDate, data);
+  assert.equal(
+    consultar('SELECT delivery_date_override FROM orders WHERE id = ?', id)[0]
+      .delivery_date_override,
+    data,
+  );
+
+  await ingestFile(arquivo, 'xlsx', { force: true });
+
+  assert.equal(
+    consultar('SELECT delivery_date_override FROM orders WHERE id = ?', id)[0]
+      .delivery_date_override,
+    data,
+  );
+  assert.equal(listOrders({ from: data, to: data }).find((order: { id: string }) => order.id === id)?.deliveryDate, data);
+});
+
 const nomes = (id: string) => entregas(id).map((e) => e.name);
 const substituir = (numero: string, over: Record<string, unknown> = {}) => gerar(numero, { substituir: true, ...over });
 const comQtd = (qtd: number) => ({ entregas: [{ cliente: 'LOJA UM (123)', operacao: 9, destino: '', produtos: [{ ...produto('PÇS'), qtd }] }] });

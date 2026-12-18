@@ -172,6 +172,7 @@ export interface OrderPatch {
   plates?: string | null;
   branchInstruction?: string | null;
   history?: string | null;
+  deliveryDate?: string | null;
 }
 
 export interface OutboxEntry {
@@ -182,6 +183,7 @@ export interface OutboxEntry {
   plates?: string | null;
   branchInstruction?: string | null;
   history?: string | null;
+  deliveryDate?: string | null;
   status?: DeliveryStatus;
   note?: string | null;
   observation?: string | null;

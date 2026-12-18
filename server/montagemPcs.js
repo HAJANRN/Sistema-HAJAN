@@ -195,7 +195,7 @@ function pesosPorPedido(db, pedidos, entregasPorPedido) {
 
 function lerPedidosPcs(db) {
   const pedidos = db
-    .prepare("SELECT id, number, route, ship_date, delivery_date, plates FROM orders WHERE type = 'PCS' ORDER BY ship_date DESC, id")
+    .prepare("SELECT id, number, route, ship_date, COALESCE(delivery_date_override, delivery_date) AS delivery_date, plates FROM orders WHERE type = 'PCS' ORDER BY ship_date DESC, id")
     .all();
   const entregas = db
     .prepare(
@@ -369,7 +369,7 @@ export function panorama(db = banco()) {
     .prepare("SELECT route AS rota, COUNT(*) AS pedidos, MAX(ship_date) AS ultimo FROM orders WHERE type = 'PCS' GROUP BY route ORDER BY pedidos DESC")
     .all();
   const pedidos = db
-    .prepare("SELECT id, number AS numero, route AS rota, ship_date AS embarque, delivery_date AS entrega, plates AS placa FROM orders WHERE type = 'PCS' ORDER BY ship_date DESC, id LIMIT 60")
+    .prepare("SELECT id, number AS numero, route AS rota, ship_date AS embarque, COALESCE(delivery_date_override, delivery_date) AS entrega, plates AS placa FROM orders WHERE type = 'PCS' ORDER BY ship_date DESC, id LIMIT 60")
     .all();
   return {
     limite_bitruck_kg: LIMITE_BITRUCK_KG,

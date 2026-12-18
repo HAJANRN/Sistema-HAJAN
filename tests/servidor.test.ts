@@ -116,6 +116,60 @@ test('o histórico do pedido registra quem alterou, não o login mestre', async 
   assert.match(history.split('\n').at(-1) ?? '', /· vera\.vendas · Placas/);
 });
 
+test('data-base pode ser alterada, filtrada e restaurada; rejeita datas impossíveis', async () => {
+  const pedido = await umPedido();
+  const { cookie } = await entrar('vera.vendas', 'Senha-Forte-123');
+  const data = '2099-12-31';
+  const original = (await (
+    await chamar('GET', `/api/orders/${pedido.id}`, undefined, cookie)
+  ).json()) as { deliveryDate: string | null };
+
+  try {
+    const atualizada = await chamar(
+      'PATCH',
+      `/api/orders/${pedido.id}`,
+      { deliveryDate: data },
+      cookie,
+    );
+    assert.equal(atualizada.status, 200);
+    assert.equal((await atualizada.json()).deliveryDate, data);
+
+    const listagem = (await (
+      await chamar('GET', `/api/orders?from=${data}&to=${data}`, undefined, cookie)
+    ).json()) as { orders: { id: string }[] };
+    assert.ok(listagem.orders.some((order) => order.id === pedido.id));
+
+    const invalida = await chamar(
+      'PATCH',
+      `/api/orders/${pedido.id}`,
+      { deliveryDate: '2026-02-31' },
+      cookie,
+    );
+    assert.equal(invalida.status, 400);
+    assert.equal(
+      (
+        (await (
+          await chamar('GET', `/api/orders/${pedido.id}`, undefined, cookie)
+        ).json()) as { deliveryDate: string }
+      ).deliveryDate,
+      data,
+    );
+    const { history } = (await chamar('GET', `/api/orders/${pedido.id}`, undefined, cookie).then(
+      (response) => response.json(),
+    )) as { history: string };
+    assert.match(history.split('\n').at(-1) ?? '', /· vera\.vendas · Data-base da entrega/);
+  } finally {
+    const restaurada = await chamar(
+      'PATCH',
+      `/api/orders/${pedido.id}`,
+      { deliveryDate: null },
+      cookie,
+    );
+    assert.equal(restaurada.status, 200);
+    assert.equal((await restaurada.json()).deliveryDate, original.deliveryDate);
+  }
+});
+
 test('senha errada de uma pessoa não bloqueia o login das outras', async () => {
   for (let i = 0; i < 5; i += 1) assert.equal((await entrar('lucas.log', 'errada')).status, 403);
 

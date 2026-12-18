@@ -644,11 +644,18 @@ app.get('/api/orders/:id', (req, res) => {
   res.json(withEstimates(order));
 });
 
-/** Placas e instrução filial: digitadas no acompanhamento, sem senha, como o status da entrega. */
+/** Placas, instrução filial e data-base: editáveis no acompanhamento, como o status da entrega. */
 app.patch('/api/orders/:id', (req, res) => {
-  const { plates, branchInstruction, history } = req.body ?? {};
+  const { plates, branchInstruction, history, deliveryDate } = req.body ?? {};
   const optionalText = (value, max) =>
     value === null || (typeof value === 'string' && value.length <= max);
+  const isoDate = /^\d{4}-\d{2}-\d{2}$/;
+  const optionalDate = (value) => {
+    if (value === null) return true;
+    if (typeof value !== 'string' || !isoDate.test(value)) return false;
+    const date = new Date(`${value}T00:00:00.000Z`);
+    return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value;
+  };
 
   if (plates !== undefined && !optionalText(plates, 80)) {
     return res.status(400).json({ error: 'placas inválidas (até 80 caracteres)' });
@@ -659,11 +666,23 @@ app.patch('/api/orders/:id', (req, res) => {
   if (history !== undefined && !optionalText(history, LIMITE_HISTORICO)) {
     return res.status(400).json({ error: 'histórico inválido (até 20000 caracteres)' });
   }
-  if (plates === undefined && branchInstruction === undefined && history === undefined) {
+  if (deliveryDate !== undefined && !optionalDate(deliveryDate)) {
+    return res.status(400).json({ error: 'data-base deve usar uma data válida no formato AAAA-MM-DD' });
+  }
+  if (
+    plates === undefined &&
+    branchInstruction === undefined &&
+    history === undefined &&
+    deliveryDate === undefined
+  ) {
     return res.status(400).json({ error: 'nenhuma alteração informada' });
   }
 
-  const updated = updateOrderFields(req.params.id, { plates, branchInstruction, history }, quemFez(req, res, papel(req)));
+  const updated = updateOrderFields(
+    req.params.id,
+    { plates, branchInstruction, history, deliveryDate },
+    quemFez(req, res, papel(req)),
+  );
   if (!updated) return res.status(404).json({ error: 'pedido não encontrado' });
   res.json(updated);
 });

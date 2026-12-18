@@ -53,6 +53,23 @@ test('mudanças de placas e instrução do pedido', () => {
   assert.deepEqual(mudancasPedido({ plates: 'AAA1B22', branch_instruction: 'X' }, { plates: 'AAA1B22' }), []);
 });
 
+test('mudança da data-base é registrada e limpar o ajuste restaura a data da planilha', () => {
+  const antes = {
+    delivery_date: '2026-12-15',
+    delivery_date_override: null,
+  };
+  assert.deepEqual(mudancasPedido(antes, { deliveryDate: '2026-12-21' }), [
+    'Data-base da entrega: 15/12/2026 → 21/12/2026',
+  ]);
+  assert.deepEqual(
+    mudancasPedido(
+      { ...antes, delivery_date_override: '2026-12-21' },
+      { deliveryDate: null },
+    ),
+    ['Data-base da entrega: 21/12/2026 → 15/12/2026'],
+  );
+});
+
 test('tela lê o histórico do mais novo para o mais antigo e marca o automático', async () => {
   const { lerHistorico } = await import('../src/screens/historicoTexto.ts');
   const texto = 'Anotação solta\n07/12/2026 14:20 · ana · Ligar para o comprador\n07/12/2026 14:30 · ana · Entrega 1 (X): pendente → entregue';

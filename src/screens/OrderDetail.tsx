@@ -483,11 +483,21 @@ function OrderFields({ order }: { order: Order }) {
   return (
     <div className="order-fields">
       <OrderTextField order={order} field="plates" label="Placas" maxLength={80} />
+      <label className="field order-field">
+        <span className="field-label">Data-base da entrega</span>
+        <DateInput
+          value={order.deliveryDate ?? ''}
+          label={`Data-base da entrega do pedido ${order.number}`}
+          className="order-input date-input"
+          onSave={(deliveryDate) => void patchOrderFields(order, { deliveryDate })}
+        />
+      </label>
       <OrderTextField
         order={order}
         field="branchInstruction"
         label="Instrução filial"
         maxLength={500}
+        wide
       />
     </div>
   );
@@ -499,6 +509,7 @@ function OrderTextField({
   field,
   label,
   maxLength,
+  wide = false,
   multiline = false,
   rows = 2,
 }: {
@@ -506,6 +517,7 @@ function OrderTextField({
   field: 'plates' | 'branchInstruction' | 'history';
   label: string;
   maxLength: number;
+  wide?: boolean;
   multiline?: boolean;
   rows?: number;
 }) {
@@ -542,7 +554,7 @@ function OrderTextField({
   };
 
   return (
-    <label className="field order-field">
+    <label className={`field order-field${wide ? ' order-field-wide' : ''}`}>
       <span className="field-label">{label}</span>
       {multiline ? (
         <textarea rows={rows} {...shared} />
@@ -565,10 +577,12 @@ function OrderTextField({
 function DateInput({
   value,
   label,
+  className = 'date-input',
   onSave,
 }: {
   value: string;
   label: string;
+  className?: string;
   onSave: (value: string | null) => void;
 }) {
   const [editando, setEditando] = useState(false);
@@ -582,7 +596,7 @@ function DateInput({
     <input
       ref={input}
       type="date"
-      className="date-input"
+      className={className}
       defaultValue={value}
       aria-label={label}
       onFocus={() => setEditando(true)}

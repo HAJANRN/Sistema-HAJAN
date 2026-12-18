@@ -880,14 +880,14 @@
 .order-fields { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; margin-top: 14px; }
 .order-fields .field.order-field { display: block; margin: 0; padding: 0 0 0 12px; border: 0; border-left: 2px solid var(--surface-3); border-radius: 0; background: none; box-shadow: none; }
 .order-fields .field.order-field:first-child { padding-left: 0; border-left: 0; }
-.order-fields .field.order-field:last-child { grid-column: span 3; }
+.order-fields .field.order-field-wide { grid-column: span 2; }
 .order-fields .field-label { display: block; font-size: 9.5px; letter-spacing: 0.12em; }
 .order-fields .order-input { display: block; width: 100%; min-height: 0; margin-top: 3px; padding: 1px 0 2px; border: 0; border-bottom: 1px dashed var(--line-strong); border-radius: 0; background: none; font-family: inherit; font-size: 14px; color: var(--ink); box-shadow: none; outline: none; transition: border-color 0.12s; }
 .order-fields .order-input:hover { border-bottom-color: var(--muted); }
 .order-fields .order-input:focus { border-bottom: 1px solid var(--ink); background: none; box-shadow: none; }
 .order-fields .order-input::placeholder { color: var(--muted); opacity: 0.5; }
 .order-fields .field.order-field:first-child .order-input { font-family: var(--font-data); letter-spacing: 0.04em; text-transform: uppercase; }
-@media (max-width: 720px) { .order-fields { grid-template-columns: 1fr; } .order-fields .field.order-field:last-child { grid-column: auto; padding-left: 0; border-left: 0; } }
+@media (max-width: 720px) { .order-fields { grid-template-columns: 1fr; } .order-fields .field.order-field-wide { grid-column: auto; } .order-fields .field.order-field { padding-left: 0; border-left: 0; } }
 
 .historico { margin-top: 22px; padding-top: 14px; border-top: 1px solid var(--line); }
 .historico-topo { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 6px; }
@@ -916,7 +916,7 @@
 .historico-btn { padding: 6px 14px; border: 0; border-radius: 6px; background: var(--ink); color: #fff; font-size: 12.5px; font-weight: 600; cursor: pointer; }
 .historico-btn.secundario { padding: 0; background: none; color: var(--muted); text-decoration: underline; text-underline-offset: 2px; }
 @media (max-width: 720px) { .historico-lista li { grid-template-columns: 70px 1fr; } .historico-lista li p { grid-column: 1 / -1; } }
-@media (min-width: 721px) and (max-width: 1040px) { .order-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); } .order-fields .field.order-field:last-child { grid-column: auto; } }
+@media (min-width: 721px) and (max-width: 1040px) { .order-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); } .order-fields .field.order-field-wide { grid-column: span 2; } }
 
 /* Cartão do pedido: transporte em uma ficha só */
 .transporte { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 14px; margin: 0; padding: 2px 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
