@@ -264,3 +264,22 @@ test('carga renumerada em Cargas não é recriada com o número antigo', async (
   assert.deepEqual(cargasDe(55006), []);
   assert.deepEqual(cargasDe(55007), ['pcs-55007-r0-mrb']);
 });
+
+test('pedido de caixaria nunca vira carga de PÇS', async () => {
+  const { cargasDoPedido: montar } = await import('../server/cargaDoPedido.js' as string);
+  const cargas = montar(
+    {
+      numero: '3845',
+      categoria: 'CXS',
+      unidade: 'LIF - Desossa - Lins',
+      data_entrega: '20/12/2026',
+      entregas: [
+        { cliente: 'ESC JBS - Kassius (0)', produtos: [] },
+        { cliente: 'LOJA UM', produtos: [{ codigo: 'sem-cadastro', qtd: 1, unidade: 'cx', peso: 20 }] },
+      ],
+    },
+    { categorias: new Map(), clientes: new Map() },
+  );
+  assert.deepEqual(cargas.map((c: { type: string; deliveries: unknown[] }) => [c.type, c.deliveries.length]), [['CXS', 2]]);
+});
+

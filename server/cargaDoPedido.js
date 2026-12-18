@@ -67,6 +67,10 @@ export function cargasDoPedido(clone, { categorias, clientes }) {
   if (!/^\d{1,10}$/.test(numero) || !entrega || !/^[A-Z]{2,5}$/.test(rota)) return [];
 
   const porTipo = new Map();
+  // pedido da aba Caixaria é só CXS, SPG ou CHQ: nada dele vira carga de PÇS
+  const doPedido = tiposDoPedido([clone.categoria]);
+  const caixaria = doPedido.length > 0 && !doPedido.includes('PCS');
+  const tipoPadrao = caixaria ? doPedido[0] : 'PCS';
   (clone.entregas ?? []).forEach((e, indice) => {
     const esc = ehEsc(e.cliente) || ehEsc(e.destino);
     const local = String(e.destino ?? '').trim() || String(e.cliente ?? '').trim();
@@ -75,10 +79,11 @@ export function cargasDoPedido(clone, { categorias, clientes }) {
     const produtos = (e.produtos ?? []).map((p) => produtoDoClone(p, categorias));
     const grupos = new Map();
     for (const produto of produtos) {
-      const tipo = TIPOS[produto.categoria.toUpperCase()] ?? 'PCS';
+      const doProduto = TIPOS[produto.categoria.toUpperCase()] ?? tipoPadrao;
+      const tipo = caixaria && doProduto === 'PCS' ? tipoPadrao : doProduto;
       grupos.set(tipo, [...(grupos.get(tipo) ?? []), produto]);
     }
-    if (esc && !grupos.size) grupos.set('PCS', []);
+    if (esc && !grupos.size) grupos.set(tipoPadrao, []);
     for (const [tipo, itens] of grupos) {
       const kg = itens.reduce((soma, i) => soma + (i.kg ?? 0), 0);
       const linha = {
