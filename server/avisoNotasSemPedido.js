@@ -45,7 +45,8 @@ function anotarEAvisar(db, cargas, criar, agora) {
         ...(carga.clientes.length > clientes.length ? [`+${carga.clientes.length - clientes.length} clientes`] : []),
       ].join('\n'),
       equipes: ['administracao', 'ti', 'logistica', 'vendas'],
-      rota: 'cargas',
+      // o clique abre o e-mail que pede a instrução fechada desta carga
+      rota: `cargas#sem-pedido:${chave}`,
     });
   }
 }

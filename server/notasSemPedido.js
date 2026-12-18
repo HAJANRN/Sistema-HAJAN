@@ -38,3 +38,13 @@ export function notasSemPedido(notas, instrucoesDosPedidos, casamentosFaturados)
     }))
     .sort((a, b) => String(b.data ?? '').localeCompare(String(a.data ?? '')));
 }
+
+/** Instrução e unidade de cada carga sem pedido (carteira da JBS; senão o número que veio na nota). */
+export function completarInstrucao(grupos, instrucoesDaCarteira) {
+  const porFilial = new Map(instrucoesDaCarteira.map((i) => [soDigitos(i.inst_filial), i]));
+  return grupos.map((g) => {
+    const salva = g.instFilial ? porFilial.get(g.instFilial) : undefined;
+    const daNota = g.notas.map((n) => soDigitos(n.instrucao)).find(Boolean) ?? '';
+    return { ...g, instrucao: g.instFilial ? String(salva?.instrucao || daNota) : '', unidade: String(salva?.unidade ?? '') };
+  });
+}
