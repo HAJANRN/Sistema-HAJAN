@@ -4,6 +4,7 @@ import { Bell, BellOff, CalendarClock, Check, ChevronRight, Info, ReceiptText, X
 import { api, type ListaNotificacoes, type Notificacao } from '../api';
 import type { Rota } from '../acessos';
 import { db } from '../db';
+import { avisarForaDaAba, notificacaoDoNavegador } from '../notificacoes/foraDaAba';
 import { avisosNovos, maiorId } from '../notificacoes/novas';
 import {
   acharPedido,
@@ -34,6 +35,9 @@ export function Notificacoes({ onAbrir }: Props) {
   const [popups, setPopups] = useState<AvisoJuntado[]>([]);
   const caixa = useRef<HTMLDivElement>(null);
   const ultimoVisto = useRef<number | null>(null);
+  const [permissao, setPermissao] = useState(() => notificacaoDoNavegador()?.permission);
+  // o clique na notificação chega depois: usa sempre o `abrir` atual
+  const abrirAtual = useRef<(aviso: AvisoJuntado) => void>(() => {});
 
   const carregar = useCallback(async () => {
     try {
@@ -41,6 +45,15 @@ export function Notificacoes({ onAbrir }: Props) {
       const chegaram = avisosNovos(juntarAvisos(lista.itens), ultimoVisto.current);
       ultimoVisto.current = maiorId(lista.itens.map((item) => item.id));
       if (chegaram.length) setPopups((atuais) => [...chegaram, ...atuais].slice(0, MAX_POPUPS));
+      for (const aviso of chegaram.slice(0, MAX_POPUPS)) {
+        const { titulo, detalhe, pedido } = resumirNotificacao(aviso);
+        avisarForaDaAba({
+          id: aviso.id,
+          titulo: pedido ? `${titulo} · ${TYPE_SOURCE[pedido.tipo]} ${pedido.numero}` : titulo,
+          corpo: detalhe,
+          abrir: () => abrirAtual.current(aviso),
+        });
+      }
       setDados(lista);
       setErro(null);
     } catch (cause) {
@@ -95,6 +108,12 @@ export function Notificacoes({ onAbrir }: Props) {
     onAbrir(rota as Rota, achado?.id);
   };
 
+  abrirAtual.current = (aviso) => void abrir(aviso.ids, aviso.lida, aviso.rota, resumirNotificacao(aviso));
+
+  const permitirForaDaAba = async () => {
+    setPermissao(await notificacaoDoNavegador()?.requestPermission());
+  };
+
   return (
     <div className="notif" ref={caixa}>
       <button
@@ -118,6 +137,17 @@ export function Notificacoes({ onAbrir }: Props) {
             )}
           </div>
           {erro && <p className="alert">{erro}</p>}
+          {permissao === 'default' && (
+            <button type="button" className="notif-fora" onClick={() => void permitirForaDaAba()}>
+              Avisar fora da aba
+            </button>
+          )}
+          {permissao === 'granted' && <p className="notif-fora-estado">Avisos fora da aba: ligados</p>}
+          {permissao === 'denied' && (
+            <p className="notif-fora-estado">
+              Avisos fora da aba bloqueados. Libere em “Notificações”, no cadeado ao lado do endereço.
+            </p>
+          )}
           {avisos.length === 0 ? (
             <p className="notif-vazio">
               <BellOff size={22} aria-hidden="true" />

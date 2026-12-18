@@ -981,6 +981,8 @@
 .notif-cabeca strong { font-size: 15px; }
 .notif-limpar { border: 0; background: none; padding: 0; font: inherit; font-size: 12px; font-weight: 600; color: var(--muted); cursor: pointer; }
 .notif-limpar:hover { color: var(--ink); }
+.notif-fora { margin: 0 16px 8px; padding: 8px 12px; border: 1px solid var(--line-strong); border-radius: 10px; background: none; font: inherit; font-size: 12px; font-weight: 600; color: var(--ink); cursor: pointer; }
+.notif-fora-estado { margin: 0 16px 8px; font-size: 12px; color: var(--muted); }
 .notif-lista { list-style: none; margin: 0; padding: 0 8px 8px; display: flex; flex-direction: column; gap: 2px; }
 .notif-item { --tom: var(--muted); --tom-soft: var(--surface-2); display: flex; align-items: center; gap: 12px; width: 100%; text-align: left; padding: 10px 8px; border: 0; border-radius: 12px; background: none; font: inherit; cursor: pointer; color: var(--muted); }
 .notif-item:hover { background: var(--surface-2); }
