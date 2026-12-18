@@ -77,7 +77,6 @@ export function LoteDeInstrucoes({ montadas, base, onGerados }: Props) {
         <button type="button" className="btn" onClick={() => setAberto(true)}>
           Gerar vários pedidos de uma vez ({linhas.filter((l) => l.podeGerar).length})
         </button>
-        <span className="hint">Abre um resumo para conferir antes de gravar.</span>
       </div>
     );
   }

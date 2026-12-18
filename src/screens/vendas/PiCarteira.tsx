@@ -90,7 +90,6 @@ function EnvioDoPdf({
       <div className={arrastando ? 'pic-atual arrastando' : 'pic-atual'} {...alvo}>
         <span>
           <b>{atual.nome}</b> · enviado em {quando(atual.enviadoEm)} · {plural(atual.pis, 'PI', 'PIs')}
-          <small>Fica guardado: qualquer pessoa da equipe baixa as PIs sem mandar o arquivo de novo.</small>
         </span>
         {arquivos.length > 1 && (
           <select
@@ -117,7 +116,7 @@ function EnvioDoPdf({
     <label className={arrastando ? 'card pic-soltar arrastando' : 'card pic-soltar'} {...alvo}>
       <FileUp size={30} aria-hidden />
       <b>Escolher o PDF dos pedidos</b>
-      <span>Toque aqui ou arraste o arquivo “PEDIDOS HAJAN” que a JBS manda. Ele fica guardado para a equipe baixar as PIs depois.</span>
+      <span>Toque aqui ou arraste o arquivo “PEDIDOS HAJAN” que a JBS manda.</span>
       {campo}
     </label>
   );

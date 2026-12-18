@@ -82,7 +82,6 @@ export function RegrasClientesPainel({ regras, nomes, onFechar, onMudou }: Props
         <header>
           <div>
             <h2 id="mpcs-regras-titulo">Regras de clientes</h2>
-            <p>Valem para toda a equipe. A montagem aplica sozinha.</p>
           </div>
           <button type="button" className="btn ghost small" onClick={onFechar} aria-label="Fechar">
             <X size={15} aria-hidden="true" />

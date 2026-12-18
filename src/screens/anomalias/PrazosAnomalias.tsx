@@ -77,7 +77,6 @@ export function PrazosAnomalias({ onSalvo }: { onSalvo: (p: AnomaliaPrazos) => v
   return (
     <form className="card anomalia-ficha anomalia-prazos" onSubmit={(event) => void salvar(event)}>
       <h3>Prazos por etapa</h3>
-      <p className="hint">Horas que a anomalia pode ficar em cada etapa. Deixe vazio para não ter prazo.</p>
       <div className="anomalia-grade">
         {ETAPAS_COM_PRAZO.map((e) => (
           <label key={e}>

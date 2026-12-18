@@ -80,10 +80,6 @@ export function FinanceiroReceberScreen() {
             </div>
           </div>
         </div>
-        <p className="panel-note">
-          Valores das notas de venda emitidas no ERP, pela data de emissão. Vencimentos e baixas
-          entram quando a base financeira for importada.
-        </p>
       </section>
 
       <section className="toolbar">

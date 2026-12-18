@@ -234,10 +234,7 @@ export function FichaAnomalia({ id, onVoltar, onMudou }: Props) {
                 // Editou o número depois de escolher uma nota: a chave antiga não vale mais.
                 setForm((f) => ({ ...f, nf: digitado, chave_nf: digitado === nfEscolhida ? f.chave_nf : '' }));
               }}
-              required autoComplete="off" aria-describedby="anomalia-nf-dica" readOnly={Boolean(atual)} />
-            <small id="anomalia-nf-dica" className="hint">
-              {atual ? 'Número da NF desta anomalia.' : 'Digite o número ou o cliente e escolha a nota na lista.'}
-            </small>
+              required autoComplete="off" readOnly={Boolean(atual)} />
             {sugestoes.length > 0 && (
               <ul className="anomalia-sugestoes" aria-label="Notas encontradas">
                 {sugestoes.map((nota) => (
@@ -320,10 +317,7 @@ export function FichaAnomalia({ id, onVoltar, onMudou }: Props) {
           </label>
           <label>
             <span>Vencimento do título</span>
-            <input type="date" {...campo('vencimento_titulo')} aria-describedby="anomalia-venc-dica" />
-            <small id="anomalia-venc-dica" className="hint">
-              Ver no JBoletos.
-            </small>
+            <input type="date" {...campo('vencimento_titulo')} />
           </label>
         </div>
       </fieldset>

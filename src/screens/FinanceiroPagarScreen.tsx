@@ -6,7 +6,6 @@ export function FinanceiroPagarScreen() {
           <div>
             <span className="eyebrow">Financeiro</span>
             <h2>Contas a pagar</h2>
-            <p className="panel-sub">Títulos de fornecedores, fretes e despesas da operação.</p>
           </div>
         </div>
       </section>

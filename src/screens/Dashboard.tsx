@@ -804,7 +804,6 @@ export function Dashboard({ date, onDateChange, onOpenOrder, onShowImport, offli
             <h3>{filtrando ? 'Nenhum pedido com este filtro' : 'Nenhum pedido importado'}</h3>
             {!filtrando && (
               <>
-                <p>As planilhas dos pedidos são lidas das pastas de CXS, PÇS, CHQ e SPG na rede.</p>
                 {offline ? (
                   <p>
                     Sem conexão com o servidor local. Exibindo apenas o que já foi importado neste
@@ -860,7 +859,6 @@ export function Dashboard({ date, onDateChange, onOpenOrder, onShowImport, offli
             <h3>{filtrando ? 'Nenhum pedido com este filtro' : 'Nenhum pedido nesta semana'}</h3>
             {!filtrando && !offline && (
               <>
-                <p>As planilhas dos pedidos são lidas das pastas de CXS, PÇS, CHQ e SPG na rede.</p>
                 <button type="button" className="btn" onClick={onShowImport}>
                   Ver importação
                 </button>
@@ -909,7 +907,6 @@ export function Dashboard({ date, onDateChange, onOpenOrder, onShowImport, offli
           <h3>{filtrando ? 'Nenhum pedido com este filtro' : 'Nenhum pedido para esta data'}</h3>
           {dayOrders?.length === 0 && !offline && (
             <>
-              <p>As planilhas dos pedidos são lidas das pastas de CXS, PÇS, CHQ e SPG na rede.</p>
               <button type="button" className="btn" onClick={onShowImport}>
                 Ver importação
               </button>

@@ -230,10 +230,6 @@ export function CadastrosScreen() {
           <div>
             <span className="eyebrow">Cadastros base</span>
             <h2>{abaAtual.rotulo}</h2>
-            <p className="panel-sub">
-              Clientes com suas lojas e CNPJs, produtos, unidades, transportadoras, motoristas, rotas e vendedores. A
-              carga inicial usa só o que já existe no Emissor e nos pedidos; o resto é preenchido aqui.
-            </p>
           </div>
           <div className="panel-head-side">
             <button type="button" className="btn ghost" onClick={importar} disabled={importando}>

@@ -343,7 +343,6 @@ export default function App() {
             <strong>
               Sistemas HAJAN <span>FRIBOI</span>
             </strong>
-            <small>Entregas · Pedidos · Financeiro</small>
           </div>
           <button
             type="button"

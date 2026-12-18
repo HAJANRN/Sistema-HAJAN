@@ -341,10 +341,7 @@ export function Instrucoes({
           <button type="button" className="btn ghost" disabled={procurando || drive.sincronizando} onClick={() => void procurarAgora()}>
             {procurando ? 'Procurando…' : 'Procurar agora'}
           </button>
-          <span className="hint">
-            PDFs que o Leandro responde no Gmail chegam sozinhos
-            {drive.ultima ? ` · última procura ${textoChegou(drive.ultima).replace('PDF chegou ', '')}` : ''}
-          </span>
+          {drive.ultima && <span className="hint">{`Última procura ${textoChegou(drive.ultima).replace('PDF chegou ', '')}`}</span>}
         </div>
       )}
       {drive?.erro && <p className="alert">Pasta do Drive: {drive.erro}</p>}
@@ -376,11 +373,6 @@ export function Instrucoes({
         </p>
       ))}
 
-      <p className="hint">
-        Monta o pedido pela Escala. Pedidos de outros representantes entram como ESC, só com o peso bruto. Produtos
-        ausentes são cadastrados automaticamente quando categoria e peso forem inferíveis; nos casos ambíguos, a
-        instrução não será montada e será exibido um aviso.
-      </p>
       <CampoPdf
         rotulo="Escolher PDF(s) de instrução fechada"
         multiplo

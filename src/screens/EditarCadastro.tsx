@@ -120,7 +120,6 @@ function PopUp({ tipo, codigo, onSalvo, onFechar }: Props & { onFechar: () => vo
         ) : (
           !erro && <p className="panel-sub">Carregando…</p>
         )}
-        <p className="panel-sub">Vale para este pedido e para os próximos.</p>
         {erro && <p className="alert">{erro}</p>}
         <div className="modal-foot">
           <span />

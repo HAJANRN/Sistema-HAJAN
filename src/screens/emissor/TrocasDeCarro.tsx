@@ -64,11 +64,6 @@ export function TrocasDeCarro({ ativa }: { ativa: boolean }) {
   return (
     <div className="jbs-trocas">
       <h4>Trocas de carro</h4>
-      <p className="hint">
-        Cada pedido é refeito pela instrução atual da sua Inst. Filial: entra o cliente que a instrução tem e o carro
-        não, e sai o que ela não traz mais (vai para o carro da instrução que o traz). O faturamento confirma e trava o
-        cliente no carro.
-      </p>
       <div className="jbs-trocas-barra">
         <button type="button" className="btn" onClick={() => void conferir()} disabled={ocupado}>
           {ocupado ? 'Conferindo…' : 'Conferir trocas agora'}
