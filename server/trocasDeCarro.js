@@ -180,7 +180,7 @@ export async function refazerCarros(db, montados, agir, { avisar = () => {}, ago
         para: { numero: String(atual.numero) },
       }));
     }
-    resultados.push(...feito.avisos.map((mensagem) => resultado('aviso', { mensagem, para: { numero: String(atual.numero) } })));
+    // os avisos do "Atualizar o pedido" (datas, "continua no pedido") não valem na rotina automática: só ruído
   }
   // saída sem entrada correspondente (o carro novo não pôde receber): conta como movida só de saída
   for (const s of saidas) {

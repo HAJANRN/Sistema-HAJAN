@@ -168,6 +168,17 @@ test('o registro guarda cliente e situação, e aviso igual não se repete', asy
   assert.deepEqual({ situacao: lista[0].situacao, pedidoJbs: lista[0].pedidoJbs, cliente: lista[0].cliente }, { situacao: 'aguardando', pedidoJbs: 'A', cliente: 'CA' });
 });
 
+test('os avisos antigos do "Atualizar o pedido" não viram linhas no painel', async () => {
+  const db = bancoCom(carros());
+  const agir = agirFalso();
+  await refazerCarros(db, [montado('111', ['A', 'B']), montado('222', ['C'])], agir, { avisar: sem });
+  const lida = { ...montado('111', ['B']), pedidosDaInstrucao: ['A', 'B', 'Q'] };
+  lida.entregas[0].placa = 'XYZ-1X11'; // muda algo, para o carro ser regravado
+  const r = await refazerCarros(db, [lida, montado('222', ['C'])], agir, { avisar: sem });
+  assert.deepEqual(r, []);
+  assert.deepEqual(trocasRecentes(db), []);
+});
+
 test('avisoDeTroca escreve o aviso de cada situação', () => {
   const base = { pedidoJbs: '68645472', instFilial: '737477', fonte: 'instrucao', de: { numero: '3877' }, para: { numero: '3881' }, mensagem: '' };
   assert.equal(avisoDeTroca({ ...base, situacao: 'movida' }).titulo, 'Pedido JBS 68645472 mudou de carro');
