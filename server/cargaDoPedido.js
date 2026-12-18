@@ -253,6 +253,16 @@ export function sincronizarCargas(db, clone, { somenteNovas = false, pedidoNovo 
   return [...daPlanilha].filter((tipo) => desejadas.some((c) => c.type === tipo));
 }
 
+/** O pedido aparece em Cargas, com um cartão de cada tipo que ele pede? */
+export function temCartaoDoPedido(db, clone) {
+  if (!temCargas(db)) return false;
+  const desejadas = cargasDoPedido(clone, cadastro(db));
+  return (
+    desejadas.length > 0 &&
+    desejadas.every((c) => db.prepare('SELECT 1 FROM orders WHERE number = ? AND type = ?').get(c.number, c.type))
+  );
+}
+
 /** Pedido excluído no Histórico: as cargas que nasceram dele saem junto. */
 export function removerCargasDoPedido(db, numero, categorias = []) {
   esquecerTransporte(db, numero, categorias);

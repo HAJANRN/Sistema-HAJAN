@@ -3,6 +3,7 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { Container, FileDown } from 'lucide-react';
 import { api, attachmentUrl } from '../api';
 import { AcoesDoPedido } from './AcoesDoPedido';
+import { SeloCorrigido } from './SeloCorrigido';
 import { db } from '../db';
 import { linkDanfe, usePdfsDrive } from './NotasDrive';
 import { OrderHistory } from './OrderHistory';
@@ -121,6 +122,8 @@ export function OrderDetail({ orderId, onBack, onVerCarreta }: Props) {
           {TYPE_LABEL[order.type]} · entrega {fmtFullDate(order.deliveryDate)} · embarque{' '}
           {fmtFullDate(order.shipDate)}
         </p>
+
+        <SeloCorrigido numero={String(order.number)} categoria={order.type} />
 
         <AcoesDoPedido
           numero={String(order.number)}

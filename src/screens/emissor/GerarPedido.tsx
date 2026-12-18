@@ -1,3 +1,4 @@
+import { ListaDoQueMudou } from '../SeloCorrigido';
 import { useState } from 'react';
 import { api, type EmissaoResultado } from '../../api';
 import { paraPayloadApi, pedidoDe } from '../../emissor/estado';
@@ -7,13 +8,15 @@ import { EmailCarro } from './EmailCarro';
 
 interface Props {
   estado: Estado;
+  /** Número aberto pelo "Corrigir pedido": gerar com ele substitui. */
+  corrigindo?: string | null;
   /** Relê a base e reinicia o formulário; devolve o motivo quando não conseguiu. */
   onNovo: (numeroEmitido: string) => Promise<string | null>;
   /** Pedido gravado (novo ou substituído). */
   onGerado?: () => void;
 }
 
-export function GerarPedido({ estado, onNovo, onGerado }: Props) {
+export function GerarPedido({ estado, corrigindo = null, onNovo, onGerado }: Props) {
   const [erro, setErro] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [resultado, setResultado] = useState<EmissaoResultado | null>(null);
@@ -33,7 +36,7 @@ export function GerarPedido({ estado, onNovo, onGerado }: Props) {
     const numero = estado.dados.numero.trim();
     const confirmar = () =>
       window.confirm(`O pedido ${numero} já foi gerado. Substituir pelo que está na tela agora? O PDF antigo sai do sistema (cópias já salvas no S: continuam lá).`);
-    let substituir = numero === emitido;
+    let substituir = numero === emitido || numero === corrigindo;
     if (substituir && !confirmar()) return;
     setBusy(true);
     setErro(null);
@@ -93,6 +96,14 @@ export function GerarPedido({ estado, onNovo, onGerado }: Props) {
               {resultado.arquivo}
             </a>
           </p>
+          {resultado.correcao && (
+            <div role="status">
+              <p>
+                <strong>✔ Pedido corrigido.</strong> {resultado.correcao.cartao && 'Cartão em Cargas atualizado.'}
+              </p>
+              <ListaDoQueMudou correcao={resultado.correcao} />
+            </div>
+          )}
           <p className="hint">
             {resultado.pedido.registradoNoHistorico
               ? 'Histórico atualizado — confira em Histórico de pedidos e em Cargas.'

@@ -29,9 +29,17 @@ interface Props {
   onMontagemAplicada?: () => void;
   /** Tela Caixaria: o mesmo formulário, com a importação dos pedidos JBS em cima. */
   caixaria?: boolean;
+  /** Pedido escolhido no Histórico para corrigir: abre preenchido e o App o descarta. */
+  correcao?: CorrecaoAlvo | null;
+  onCorrecaoAplicada?: () => void;
 }
 
-export function EmissorPedidoScreen({ montagem = null, onMontagemAplicada, caixaria = false }: Props = {}) {
+export interface CorrecaoAlvo {
+  numero: string;
+  tipo: string;
+}
+
+export function EmissorPedidoScreen({ montagem = null, onMontagemAplicada, caixaria = false, correcao = null, onCorrecaoAplicada }: Props = {}) {
   const [base, setBase] = useState<BaseEmissor | null>(null);
   const [chave, setChave] = useState(0);
   const [erro, setErro] = useState<string | null>(null);
@@ -104,7 +112,7 @@ export function EmissorPedidoScreen({ montagem = null, onMontagemAplicada, caixa
   }
 
   return (
-    <Formulario key={chave} base={base} onBase={setBase} onNovo={iniciarNovo} montagem={montagem} onMontagemAplicada={onMontagemAplicada} caixaria={caixaria} memoria={memoria} />
+    <Formulario key={chave} base={base} onBase={setBase} onNovo={iniciarNovo} montagem={montagem} onMontagemAplicada={onMontagemAplicada} caixaria={caixaria} memoria={memoria} correcao={correcao} onCorrecaoAplicada={onCorrecaoAplicada} />
   );
 }
 
@@ -122,7 +130,11 @@ function Formulario({
   onMontagemAplicada,
   caixaria,
   memoria,
+  correcao,
+  onCorrecaoAplicada,
 }: {
+  correcao: CorrecaoAlvo | null;
+  onCorrecaoAplicada?: () => void;
   memoria: MutableRefObject<MemoriaDoRelatorio>;
   caixaria: boolean;
   montagem: PedidoDaMontagem | null;
@@ -138,6 +150,34 @@ function Formulario({
   const [aba, setAba] = useState<AbaCaixaria>('grupos');
   const [carregado, setCarregado] = useState<string | null>(null);
   const [pedidosGerados, setPedidosGerados] = useState(0);
+  const [corrigindo, setCorrigindo] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!correcao) return;
+    let vivo = true;
+    const { numero, tipo } = correcao;
+    setCarregado(`Abrindo o pedido ${numero}…`);
+    api
+      .emissorClone(numero, tipo)
+      .then((r) => {
+        if (!vivo) return;
+        if (!r.encontrado || !r.payload) {
+          setCarregado(`Não encontrei os dados do pedido ${numero} (${tipo}) para corrigir.`);
+        } else {
+          dispatch({ tipo: 'aplicarCorrecao', payload: r.payload, base });
+          dispatch({ tipo: 'campo', campo: 'numero', valor: numero });
+          setCorrigindo(numero);
+          setCarregado(`Corrigindo o pedido ${numero} (${tipo}): mude o que estiver errado e gere com o mesmo número.`);
+        }
+        onCorrecaoAplicada?.();
+      })
+      .catch((causa) => {
+        if (vivo) setCarregado(causa instanceof Error ? causa.message : `Não consegui abrir o pedido ${numero}.`);
+      });
+    return () => {
+      vivo = false;
+    };
+  }, [correcao, base, onCorrecaoAplicada]);
   const digitando = !caixaria || aba === 'digitar';
 
   const cadastroAlterado = useCallback(
@@ -325,7 +365,7 @@ function Formulario({
           <PainelCredito estado={estado} base={base} />
         </div>
 
-        <GerarPedido estado={estado} onNovo={onNovo} onGerado={() => setPedidosGerados((n) => n + 1)} />
+        <GerarPedido estado={estado} corrigindo={corrigindo} onNovo={onNovo} onGerado={() => setPedidosGerados((n) => n + 1)} />
       </div>
     </section>
   );

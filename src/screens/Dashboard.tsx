@@ -1,3 +1,4 @@
+import { SeloCorrigido } from './SeloCorrigido';
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { TransporteCartao, ouDaInstrucao } from './TransporteCartao';
 import { useLiveQuery } from 'dexie-react-hooks';
@@ -1072,6 +1073,7 @@ function OrderCard({
         conferir={order.instrucaoTransporte?.conferir ?? null}
       />
       <SemInstrucao order={order} />
+      <SeloCorrigido numero={String(order.number)} categoria={order.type} />
       <AvisoFaturamento numero={String(order.number)} tipo={order.type} />
       {billing && (
         <p className="billing-line">

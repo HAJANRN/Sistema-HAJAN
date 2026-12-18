@@ -2,6 +2,7 @@
  * Pedidos emitidos pelo sistema (Histórico de pedidos): substituir, renumerar e excluir. Nada é
  * apagado do disco — PDF e clone que saem de circulação vão para a subpasta _excluidos.
  */
+import { excluirCorrecoes, renumerarCorrecoes } from './correcoesPedido.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import { normalizarClone } from './cloneAntigo.js';
@@ -238,6 +239,7 @@ export function excluirEmitido(entrada, categoriaOuDb = '', dbRecebido) {
     db.prepare(`DELETE FROM emissor_pedidos_semana WHERE numero = ? AND categoria IN (${placeholders})`)
       .run(numero, ...registro.categorias);
     db.prepare('DELETE FROM emissor_pedidos_clonagem WHERE numero = ? AND categoria = ?').run(numero, registro.categoria);
+    excluirCorrecoes(db, numero, registro.categoria);
   });
   removerCargasDoPedido(db, numero, registro.categorias);
   return { numero, avisos: [...retirarPdfs(registro), ...retirarClone(numero, registro.categoria)] };
@@ -317,6 +319,7 @@ export async function renumerarEmitido(entrada, entradaNova, categoriaOuDb = '',
       .run(novo, numero, ...registro.categorias);
     db.prepare('UPDATE emissor_pedidos_clonagem SET numero = ? WHERE numero = ? AND categoria = ?')
       .run(novo, numero, registro.categoria);
+    renumerarCorrecoes(db, numero, registro.categoria, novo);
     if (clone) {
       db.prepare('UPDATE emissor_pedidos_clonagem SET payload = ? WHERE numero = ? AND categoria = ?')
         .run(JSON.stringify(clone), novo, registro.categoria);
