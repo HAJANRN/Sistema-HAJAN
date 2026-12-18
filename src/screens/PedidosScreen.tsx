@@ -108,7 +108,13 @@ function BaixarPdf({ pedido }: { pedido: EmissorPedido }) {
   );
 }
 
-export function PedidosScreen({ onCorrigir }: { onCorrigir: (alvo: CorrecaoAlvo) => void }) {
+interface Props {
+  /** Só quem pode gerar pedido vê o botão. */
+  podeCorrigir: (tipo: string) => boolean;
+  onCorrigir: (alvo: CorrecaoAlvo) => void;
+}
+
+export function PedidosScreen({ podeCorrigir, onCorrigir }: Props) {
   const [periodo, setPeriodo] = useState<Periodo | null>('30d');
   const inicial = limitesDosPedidos('30d', todayISO());
   const [de, setDe] = useState(inicial.de);
@@ -385,13 +391,15 @@ export function PedidosScreen({ onCorrigir }: { onCorrigir: (alvo: CorrecaoAlvo)
                           <td colSpan={COLUNAS}>
                             <DestinosDoPedido pedido={pedido} />
                             <BaixarPdf pedido={pedido} />
-                            <button
-                              type="button"
-                              className="btn small"
-                              onClick={() => onCorrigir({ numero: pedido.numero, tipo: pedido.tipo })}
-                            >
-                              Corrigir pedido
-                            </button>
+                            {podeCorrigir(pedido.tipo) && (
+                              <button
+                                type="button"
+                                className="btn small"
+                                onClick={() => onCorrigir({ numero: pedido.numero, tipo: pedido.tipo })}
+                              >
+                                Corrigir pedido
+                              </button>
+                            )}
                             <AcoesDoPedido
                               numero={pedido.numero}
                               categoria={pedido.tipo}

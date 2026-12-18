@@ -17,6 +17,11 @@ function buscar() {
   return guardado.lista;
 }
 
+/** Depois de corrigir, o selo tem de aparecer na hora. */
+export function esquecerCorrecoes() {
+  guardado = null;
+}
+
 /** Correções de um pedido, da mais nova para a mais antiga. */
 export function useCorrecoes(numero: string, categoria: string) {
   const [lista, setLista] = useState<CorrecaoPedido[]>([]);

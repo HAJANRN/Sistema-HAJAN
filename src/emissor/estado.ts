@@ -307,6 +307,23 @@ export function aplicarJbs(
   return comDadosJbs(aplicarClone(estadoAtual, payload, base), pedido.entregas);
 }
 
+/**
+ * Na correção vale a categoria gravada no pedido: se o produto saiu do cadastro, herdar de lá
+ * mudaria a categoria e abriria outro pedido com o mesmo número.
+ */
+function comCategorias(carregado: Estado, payload: ClonePayload): Estado {
+  return {
+    ...carregado,
+    entregas: carregado.entregas.map((entrega, i) => ({
+      ...entrega,
+      produtos: entrega.produtos.map((produto, j) => {
+        const gravado = payload.entregas?.[i]?.produtos?.[j] as { categoria?: string } | undefined;
+        return gravado?.categoria ? { ...produto, categoria: gravado.categoria } : produto;
+      }),
+    })),
+  };
+}
+
 /** Devolve a cada entrega o que veio da JBS (instrução, Inst. Filial…), na mesma ordem. */
 function comDadosJbs(carregado: Estado, origens: object[]): Estado {
   return {
@@ -539,7 +556,10 @@ export function reduzir(estado: Estado, acao: Acao): Estado {
       return aplicarClone(estado, acao.payload, acao.base);
     // corrigir é o mesmo pedido: a instrução continua valendo (clonar para um novo não a copia)
     case 'aplicarCorrecao':
-      return comDadosJbs(aplicarClone(estado, acao.payload, acao.base), acao.payload.entregas ?? []);
+      return comCategorias(
+        comDadosJbs(aplicarClone(estado, acao.payload, acao.base), acao.payload.entregas ?? []),
+        acao.payload,
+      );
     case 'aplicarJbs':
       return aplicarJbs(estado, acao.pedido, acao.comNumero, acao.base);
     case 'aviso':

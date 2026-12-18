@@ -1,4 +1,4 @@
-import { ListaDoQueMudou } from '../SeloCorrigido';
+import { esquecerCorrecoes, ListaDoQueMudou } from '../SeloCorrigido';
 import { useState } from 'react';
 import { api, type EmissaoResultado } from '../../api';
 import { paraPayloadApi, pedidoDe } from '../../emissor/estado';
@@ -51,6 +51,7 @@ export function GerarPedido({ estado, corrigindo = null, onNovo, onGerado }: Pro
         substituir = true;
         resposta = await emitir();
       }
+      if (resposta.correcao) esquecerCorrecoes();
       setResultado(resposta);
       setEmitido(numero);
       onGerado?.();

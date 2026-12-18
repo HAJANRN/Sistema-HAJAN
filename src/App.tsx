@@ -241,6 +241,8 @@ export default function App() {
   // "Corrigir pedido" no Histórico: o formulário abre preenchido com este pedido
   const [correcao, setCorrecao] = useState<CorrecaoAlvo | null>(null);
   const limparCorrecao = useCallback(() => setCorrecao(null), []);
+  // caixaria se corrige na aba Caixaria; carne com osso, no Revisor de pedidos
+  const telaDaCorrecao = (tipo: string): Rota => (tipo === 'PÇS' ? 'novo-pedido' : 'caixaria');
 
   const navegar = (nova: Rota) => {
     if (rota === 'cargas' && openOrderId === null) painelRolado.current = window.scrollY;
@@ -526,9 +528,10 @@ export default function App() {
           {rota === 'logistica-dashboard' && <LogisticaDashboardScreen />}
           {rota === 'pedidos-emitidos' && (
             <PedidosScreen
+              podeCorrigir={(tipo) => podeAbrir(sessao.papel, telaDaCorrecao(tipo))}
               onCorrigir={(alvo) => {
                 setCorrecao(alvo);
-                navegar('novo-pedido');
+                navegar(telaDaCorrecao(alvo.tipo));
               }}
             />
           )}
@@ -554,7 +557,7 @@ export default function App() {
               onCorrecaoAplicada={limparCorrecao}
             />
           )}
-          {rota === 'caixaria' && <EmissorPedidoScreen caixaria />}
+          {rota === 'caixaria' && <EmissorPedidoScreen caixaria correcao={correcao} onCorrecaoAplicada={limparCorrecao} />}
           {rota === 'cadastros' && <CadastrosScreen />}
           {rota === 'vendas-jbs' && <VendasJbsScreen />}
           {rota === 'usuarios' && <UsuariosScreen />}

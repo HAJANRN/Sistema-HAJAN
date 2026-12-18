@@ -167,6 +167,7 @@ function Formulario({
           dispatch({ tipo: 'aplicarCorrecao', payload: r.payload, base });
           dispatch({ tipo: 'campo', campo: 'numero', valor: numero });
           setCorrigindo(numero);
+          setAba('digitar');
           setCarregado(`Corrigindo o pedido ${numero} (${tipo}): mude o que estiver errado e gere com o mesmo número.`);
         }
         onCorrecaoAplicada?.();
