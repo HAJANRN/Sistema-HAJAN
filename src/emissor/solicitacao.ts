@@ -46,3 +46,26 @@ export function textoDaSolicitacao(
   const fecho = ['Atenciosamente,', assinatura.trim()].filter(Boolean).join('\n');
   return [`${saudacao(hora)},`, `Prezado Leandro, por favor encaminhar ${pedido}`, '', ...linhas, '', fecho].join('\n');
 }
+
+export interface CargaParaPedir {
+  instFilial: string | null;
+  instrucao: string;
+  unidade: string;
+  notas: { numero: string }[];
+  clientes: string[];
+}
+
+/** E-mail que pede a instrução fechada de notas que chegaram sem pedido HAJAN. */
+export function textoDaCargaSemPedido(carga: CargaParaPedir, opcoes: { hora: number; assinatura: string }): string {
+  if (carga.instrucao && carga.instFilial) {
+    return textoDaSolicitacao([{ instrucao: carga.instrucao, unidade: carga.unidade, instFilial: carga.instFilial }], opcoes);
+  }
+  const clientes = carga.clientes.length ? ` (${carga.clientes.join(', ')})` : '';
+  const filial = carga.instFilial ? `, Inst. Filial ${carga.instFilial}` : '';
+  return [
+    `${saudacao(opcoes.hora)},`,
+    `Prezado Leandro, por favor encaminhar o arquivo PDF da instrução fechada das notas fiscais ${carga.notas.map((n) => n.numero).join(', ')}${clientes}${filial}.`,
+    '',
+    ['Atenciosamente,', opcoes.assinatura.trim()].filter(Boolean).join('\n'),
+  ].join('\n');
+}

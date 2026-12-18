@@ -44,3 +44,26 @@ test('nota sem Inst. Filial fica separada, uma por nota', () => {
   assert.equal(lista.length, 2);
   assert.equal(lista[0].instFilial, null);
 });
+
+const { completarInstrucao } = await import('../server/notasSemPedido.js' as string);
+const { textoDaCargaSemPedido } = await import('../src/emissor/solicitacao.ts' as string);
+
+test('carga sem pedido ganha a instrução e a unidade da carteira, ou a instrução da nota', () => {
+  const grupos = [
+    { instFilial: '737477', notas: [{ instrucao: '111' }], clientes: [] },
+    { instFilial: '500001', notas: [{ instrucao: '222' }], clientes: [] },
+    { instFilial: null, notas: [{}], clientes: [] },
+  ];
+  const r = completarInstrucao(grupos, [{ instrucao: '26382453', inst_filial: '737.477', unidade: 'MZL' }]);
+  assert.deepEqual(r.map((g: { instrucao: string; unidade: string }) => [g.instrucao, g.unidade]), [['26382453', 'MZL'], ['222', ''], ['', '']]);
+});
+
+test('e-mail de instrução fechada usa a instrução; sem ela, cita as notas', () => {
+  const com = textoDaCargaSemPedido({ instFilial: '737477', instrucao: '26382453', unidade: 'MZL', notas: [{ numero: '10' }], clientes: [] }, { hora: 9, assinatura: 'Ana' });
+  assert.match(com, /^Bom dia,/);
+  assert.match(com, /JBS - 26382453 \(MZL - 737477\)/);
+  assert.match(com, /Ana$/);
+  const sem = textoDaCargaSemPedido({ instFilial: null, instrucao: '', unidade: '', notas: [{ numero: '10' }, { numero: '11' }], clientes: ['CLIENTE X'] }, { hora: 15, assinatura: '' });
+  assert.match(sem, /instrução fechada das notas fiscais 10, 11 \(CLIENTE X\)/);
+  assert.match(sem, /^Boa tarde,/);
+});

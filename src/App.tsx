@@ -41,6 +41,7 @@ import { AnomaliasNfScreen } from './screens/AnomaliasNfScreen';
 import { AbatimentosScreen } from './screens/abatimentos/AbatimentosScreen';
 import { ConferenciaFaturamento } from './screens/conferencia/ConferenciaFaturamento';
 import { CargasHistoricoScreen } from './screens/CargasHistoricoScreen';
+import { NotasSemPedidoCards } from './cargas/NotasSemPedidoCards';
 import { CargasVisoes, type VisaoCargas } from './screens/cargas/CargasVisoes';
 import { UsuariosScreen } from './screens/UsuariosScreen';
 import { TrocarSenha } from './screens/TrocarSenha';
@@ -131,6 +132,7 @@ export default function App() {
     () => localStorage.getItem(MENU_RECOLHIDO_KEY) === '1',
   );
   const [openOrderId, setOpenOrderId] = useState<string | null>(null);
+  const [cargaSemPedido, setCargaSemPedido] = useState<string | null>(null);
   const [visaoAnomalia, setVisaoAnomalia] = useState<'nf' | 'entregas' | 'abatimentos' | 'faturamento'>('nf');
   const [visaoCargas, setVisaoCargas] = useState<'dia' | VisaoCargas | 'historico'>('dia');
   const [showImport, setShowImport] = useState(false);
@@ -444,9 +446,14 @@ export default function App() {
             <h1>{TITULOS[rota].titulo}</h1>
           </div>
           <Notificacoes
-            onAbrir={(nova, pedidoId) => {
+            onAbrir={(nova, pedidoId, semPedido) => {
               if (!podeAbrir(sessao.papel, nova)) return;
               navegar(nova);
+              if (semPedido) {
+                setOpenOrderId(null);
+                setVisaoCargas('lista');
+                setCargaSemPedido(semPedido);
+              }
               if (pedidoId) setOpenOrderId(pedidoId);
             }}
           />
@@ -474,6 +481,9 @@ export default function App() {
             </div>
           )}
           {rota === 'cargas' && openOrderId === null && visaoCargas === 'historico' && <CargasHistoricoScreen />}
+          {rota === 'cargas' && openOrderId === null && visaoCargas !== 'historico' && (
+            <NotasSemPedidoCards abrirChave={cargaSemPedido} aoFechar={() => setCargaSemPedido(null)} />
+          )}
           {(visaoCargas === 'lista' || visaoCargas === 'quadro' || visaoCargas === 'calendario') && (
             <div hidden={rota !== 'cargas' || openOrderId !== null}>
               <CargasVisoes visao={visaoCargas} date={date} onDateChange={setDate} onOpenOrder={abrirPedido} />

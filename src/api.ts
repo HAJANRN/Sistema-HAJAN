@@ -547,6 +547,8 @@ export interface VinculoManual {
 
 export interface CargaSemPedido {
   instFilial: string | null;
+  instrucao: string;
+  unidade: string;
   data: string | null;
   notas: NotaSemPedido[];
   kg: number;

@@ -4,7 +4,7 @@ import { lerTransporte, transporteDoPedido } from './transporteInstrucao.js';
 import { sugerirInstrucoes } from './sugestaoInstrucao.js';
 import { anotarDestinoDasNotasFaturadas, casamentoDaNota, comoNotaDoFaturamento, notasDasEntregas } from './notasDaEntrega.js';
 import { instrucoesPelasNotas, placasDaInstrucaoAnotada, placasPorInstrucao } from './instrucaoDasNotas.js';
-import { notasSemPedido } from './notasSemPedido.js';
+import { completarInstrucao, notasSemPedido } from './notasSemPedido.js';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { DB_FILE } from './config.js';
@@ -1385,7 +1385,7 @@ export function notasDriveSemPedido(dias = DIAS_NOTAS_SEM_PEDIDO) {
     notas = db
       .prepare(
         `SELECT chave, numero, serie, casamento, inst_filial, emissao, natureza, destinatario, cidade, uf, valor,
-                peso_liquido, atualizado_em
+                peso_liquido, atualizado_em, instrucao
            FROM notas_drive
           WHERE COALESCE(situacao, '') <> 'cancelada' AND emissao >= date('now', ?)
           ORDER BY emissao`,
@@ -1412,7 +1412,13 @@ export function notasDriveSemPedido(dias = DIAS_NOTAS_SEM_PEDIDO) {
       for (const nf of lista) faturadas.add(casamentoDaNota(nf.number, nf.series));
     }
   }
-  return notasSemPedido(notas, instrucoes, faturadas);
+  let daCarteira = [];
+  try {
+    daCarteira = db.prepare('SELECT instrucao, inst_filial, unidade FROM emissor_instrucoes_jbs ORDER BY atualizado_em').all();
+  } catch (erro) {
+    if (!/no such table/i.test(String(erro?.message))) throw erro;
+  }
+  return completarInstrucao(notasSemPedido(notas, instrucoes, faturadas), daCarteira);
 }
 
 export function refreshAutoFields() {

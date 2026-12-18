@@ -20,8 +20,11 @@ const MAX_POPUPS = 3;
 type AvisoJuntado = ReturnType<typeof juntarAvisos<Notificacao>>[number];
 
 interface Props {
-  onAbrir: (rota: Rota, pedidoId?: string) => void;
+  onAbrir: (rota: Rota, pedidoId?: string, semPedido?: string) => void;
 }
+
+const ROTA_SEM_PEDIDO = 'cargas#sem-pedido:';
+const classeSemPedido = (rota: string | null) => (rota?.startsWith(ROTA_SEM_PEDIDO) ? ' sem-pedido' : '');
 
 /** Sino do topo: contador de não lidas e a lista das notificações da equipe. */
 export function Notificacoes({ onAbrir }: Props) {
@@ -82,6 +85,10 @@ export function Notificacoes({ onAbrir }: Props) {
     setPopups((atuais) => atuais.filter((p) => !p.ids.some((id) => ids.includes(id))));
     if (!rota) return;
     setAberto(false);
+    if (rota.startsWith(ROTA_SEM_PEDIDO)) {
+      onAbrir('cargas', undefined, rota.slice(ROTA_SEM_PEDIDO.length));
+      return;
+    }
     const achado = pedido
       ? acharPedido(await db.orders.where('type').equals(pedido.tipo).toArray(), pedido, nomes)
       : undefined;
@@ -130,7 +137,7 @@ export function Notificacoes({ onAbrir }: Props) {
                   <li key={n.id} className="notif-linha">
                     <button
                       type="button"
-                      className={`notif-item${n.lida ? '' : ' nova'}${tipo ? ` ${TYPE_CLASS[tipo]}` : ''}`}
+                      className={`notif-item${n.lida ? '' : ' nova'}${tipo ? ` ${TYPE_CLASS[tipo]}` : ''}${classeSemPedido(n.rota)}`}
                       onClick={() => void abrir(n.ids, n.lida, n.rota, resumo)}
                     >
                       <span className="notif-icone">
@@ -182,7 +189,7 @@ export function Notificacoes({ onAbrir }: Props) {
                 : CalendarClock;
             const fechar = () => setPopups((atuais) => atuais.filter((p) => p.id !== aviso.id));
             return (
-              <div key={aviso.id} className={`notif-popup${tipo ? ` ${TYPE_CLASS[tipo]}` : ''}`}>
+              <div key={aviso.id} className={`notif-popup${tipo ? ` ${TYPE_CLASS[tipo]}` : ''}${classeSemPedido(aviso.rota)}`}>
                 <button
                   type="button"
                   className="notif-popup-corpo"

@@ -1319,3 +1319,14 @@ small.jbs-final { display: block; color: var(--muted); }
 .jbs-trocas-situacao.ok { color: #1c6b3a; }
 .jbs-trocas-situacao.aviso { color: #8a5309; }
 .jbs-trocas-situacao.erro { color: #a3201a; }
+
+.nsp { display: grid; gap: 10px; margin-bottom: 16px; }
+.nsp h2 { font-size: 15px; margin: 0; }
+.nsp-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 10px; }
+.nsp-card { display: grid; gap: 6px; align-content: start; padding: 12px; border: 1px solid #e3b25a; border-left: 4px solid #d98a0b; border-radius: 10px; background: var(--surface); }
+.nsp-card header { display: flex; justify-content: space-between; gap: 8px; }
+.nsp-card p { margin: 0; font-size: 13px; }
+.nsp-email { display: grid; gap: 8px; padding: 12px; border: 1px solid var(--line-strong); border-radius: 10px; background: var(--surface); }
+.nsp-email textarea, .nsp-email input { width: 100%; font: inherit; }
+.nsp-botoes { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.notif-item.sem-pedido, .notif-popup.sem-pedido { background: #fdf1dc; border-left: 4px solid #d98a0b; color: #4a2f00; }
