@@ -6,7 +6,7 @@ import { avisarNotasSemPedido } from './avisoNotasSemPedido.js';
 import { avisarSemOk } from './avisoSemOk.js';
 import { gravar } from './emissorBanco.js';
 import { criarNotificacao, criarNotificacaoUmaVez, listarNotificacoes, marcarLidas, prepararNotificacoes } from './notificacoes.js';
-import { listOrders, notasDriveSemPedido } from './store.js';
+import { listOrders, notasCaixariaSemPedido } from './store.js';
 
 export const router = express.Router();
 
@@ -71,7 +71,7 @@ function conferirNotasSemPedido() {
   ultimaConferenciaNotas = Date.now();
   try {
     const db = bancoNotificacoes();
-    avisarNotasSemPedido(db, notasDriveSemPedido(DIAS_NOTAS_AVISADAS), (dados) => criarNotificacao(db, dados));
+    avisarNotasSemPedido(db, notasCaixariaSemPedido(DIAS_NOTAS_AVISADAS), (dados) => criarNotificacao(db, dados));
   } catch (erro) {
     // o sino continua respondendo mesmo se a conferência falhar
     console.error('aviso de notas sem pedido:', erro);

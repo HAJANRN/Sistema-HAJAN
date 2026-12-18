@@ -545,10 +545,19 @@ export interface VinculoManual {
   natureza: string | null;
 }
 
+/** Cargas de caixaria sem pedido, juntas por instrução. */
+export interface CargaCaixariaSemPedido {
+  instrucao: string;
+  filiais: { instFilial: string; unidade: string }[];
+  data: string | null;
+  notas: NotaSemPedido[];
+  kg: number;
+  valor: number;
+  clientes: string[];
+}
+
 export interface CargaSemPedido {
   instFilial: string | null;
-  instrucao: string;
-  unidade: string;
   data: string | null;
   notas: NotaSemPedido[];
   kg: number;
@@ -984,6 +993,8 @@ export const api = {
     request<{ ok: true }>(`/api/notas/vinculo/${encodeURIComponent(casamento)}`, { method: 'DELETE' }),
   notasSemPedido: (dias: number, signal?: AbortSignal) =>
     request<CargaSemPedido[]>(`/api/notas/sem-pedido?dias=${dias}`, { signal }),
+  notasCaixariaSemPedido: (signal?: AbortSignal) =>
+    request<CargaCaixariaSemPedido[]>('/api/notas/sem-pedido/caixaria', { signal }),
   historicoCargas: (filtros: { de?: string; ate?: string; q?: string }, signal?: AbortSignal) => {
     const busca = new URLSearchParams();
     for (const [chave, valor] of Object.entries(filtros)) if (valor) busca.set(chave, valor);

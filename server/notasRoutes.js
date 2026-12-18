@@ -24,7 +24,9 @@ import {
   situacaoNotasDrive,
   sincronizarAgora,
 } from './driveNotas.js';
-import { desvincularNota, listarVinculosManuais, notasDriveSemPedido, vincularNota } from './store.js';
+import { papel } from './acesso.js';
+import { gereSistema } from './equipes.js';
+import { desvincularNota, listarVinculosManuais, notasCaixariaSemPedido, notasDriveSemPedido, vincularNota } from './store.js';
 import { chaveValida, lerXmlNota } from './parsers/notaFiscal.js';
 
 export const router = express.Router();
@@ -76,6 +78,16 @@ router.get('/transporte', (req, res) => {
   } catch (erro) {
     console.error('transporte das cargas:', erro);
     res.status(500).json({ error: 'não consegui ler o transporte das notas' });
+  }
+});
+
+router.get('/sem-pedido/caixaria', (req, res) => {
+  if (!gereSistema(papel(req))) return res.status(403).json({ error: 'somente Administração e TI' });
+  try {
+    return res.json(notasCaixariaSemPedido());
+  } catch (erro) {
+    console.error('notas sem pedido (caixaria):', erro);
+    return res.status(500).json({ error: 'não consegui listar as notas sem pedido' });
   }
 });
 

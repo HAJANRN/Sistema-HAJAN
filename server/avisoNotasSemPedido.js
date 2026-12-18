@@ -1,6 +1,6 @@
 /**
- * Avisa quando chega nota fiscal do Drive que não pertence a nenhum pedido interno. Cada carga
- * (Inst. Filial) ou nota solta avisa uma vez só. A nota só conta depois de um tempo no sistema:
+ * Avisa quando chega nota fiscal do Drive que não pertence a nenhum pedido interno. Só caixaria; avisa
+ * uma vez por instrução. A nota só conta depois de um tempo no sistema:
  * a ligação com o pedido (faturamento do ERP, instrução) pode levar alguns minutos.
  */
 const CARENCIA_MS = 2 * 60 * 60_000;
@@ -31,22 +31,21 @@ function anotarEAvisar(db, cargas, criar, agora) {
   const primeira = anotar.run(INICIO, em).changes > 0;
   for (const carga of cargas) {
     if (!maduras(carga, agora)) continue;
-    const chave = carga.instFilial ? `inst:${carga.instFilial}` : `nota:${carga.notas[0].chave}`;
-    if (anotar.run(chave, em).changes === 0 || primeira) continue;
+    // uma marca por Inst. Filial (as de antes continuam valendo); avisa uma vez por instrução
+    const novas = carga.filiais.filter((f) => anotar.run(`inst:${f.instFilial}`, em).changes > 0);
+    if (!novas.length || primeira) continue;
     const numeros = carga.notas.map((n) => n.numero).join(', ');
     const clientes = carga.clientes.slice(0, MAX_CLIENTES_NO_AVISO);
     criar({
-      titulo: carga.instFilial
-        ? `Notas sem pedido: Inst. Filial ${carga.instFilial}`
-        : `Nota ${numeros} sem pedido`,
+      titulo: `Notas sem pedido: instrução ${carga.instrucao}`,
       mensagem: [
         `NF ${numeros} · ${BRL(carga.valor)}`,
         ...clientes,
         ...(carga.clientes.length > clientes.length ? [`+${carga.clientes.length - clientes.length} clientes`] : []),
       ].join('\n'),
-      equipes: ['administracao', 'ti', 'logistica', 'vendas'],
-      // o clique abre o e-mail que pede a instrução fechada desta carga
-      rota: `cargas#sem-pedido:${chave}`,
+      equipes: ['administracao', 'ti'],
+      // o clique abre o e-mail que pede a instrução fechada
+      rota: `cargas#sem-pedido:${carga.instrucao}`,
     });
   }
 }
