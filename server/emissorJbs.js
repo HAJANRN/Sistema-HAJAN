@@ -442,7 +442,7 @@ export function emitidosDasCargas(db, dias = 90) {
   const corte = new Date(Date.now() - dias * DIA).toISOString().slice(0, 10);
   return db
     .prepare(
-      `SELECT number, ship_date, delivery_date, branch_instruction FROM orders
+      `SELECT number, ship_date, COALESCE(delivery_date_override, delivery_date) AS delivery_date, branch_instruction FROM orders
         WHERE type = 'CXS' AND ship_date >= ? AND COALESCE(branch_instruction, '') <> ''`,
     )
     .all(corte)

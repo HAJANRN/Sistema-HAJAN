@@ -615,7 +615,13 @@ export const api = {
   marcarDadosFaturamento: (id: string) =>
     request<Order>(`/api/orders/${encodeURIComponent(id)}/dados-faturamento`, { method: 'POST' }),
   patchOrder: (id: string, patch: OrderPatch) =>
-    request<{ id: string; plates: string | null; branchInstruction: string | null; history?: string | null }>(
+    request<{
+      id: string;
+      plates: string | null;
+      branchInstruction: string | null;
+      history?: string | null;
+      deliveryDate: string | null;
+    }>(
       `/api/orders/${id}`,
       { method: 'PATCH', body: JSON.stringify(patch) },
     ),

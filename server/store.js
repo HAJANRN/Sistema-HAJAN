@@ -28,6 +28,7 @@ const DELIVERY_COLUMNS = [
 
 /** Dados que o escritório digita no pedido; a planilha não os traz e não os apaga. */
 const ORDER_COLUMNS = [
+  ['delivery_date_override', 'TEXT'],
   ['plates', 'TEXT'],
   ['branch_instruction', 'TEXT'],
   // 1 = preenchido pelo ERP; 0 = editado à mão; NULL = nunca preenchido
@@ -73,6 +74,7 @@ export function initStore() {
       route TEXT NOT NULL,
       ship_date TEXT,
       delivery_date TEXT,
+      delivery_date_override TEXT,
       client TEXT,
       total_kg REAL,
       source_file TEXT,
@@ -1140,7 +1142,7 @@ function mapOrder(row, deliveries, attachments = [], billing = null, instrucaoTr
     revision: row.revision,
     route: row.route,
     shipDate: row.ship_date,
-    deliveryDate: row.delivery_date,
+    deliveryDate: row.delivery_date_override ?? row.delivery_date,
     client: row.client,
     totalKg: row.total_kg,
     sourceFile: row.source_file,
@@ -1536,16 +1538,18 @@ export function listOrders({ from, to } = {}) {
   const conditions = [];
   const params = [];
   if (from) {
-    conditions.push('delivery_date >= ?');
+    conditions.push('COALESCE(delivery_date_override, delivery_date) >= ?');
     params.push(from);
   }
   if (to) {
-    conditions.push('delivery_date <= ?');
+    conditions.push('COALESCE(delivery_date_override, delivery_date) <= ?');
     params.push(to);
   }
   const where = conditions.length ? `WHERE ${conditions.join(' AND ')}` : '';
   const orders = db
-    .prepare(`SELECT * FROM orders ${where} ORDER BY delivery_date ASC, type ASC, number ASC`)
+    .prepare(
+      `SELECT * FROM orders ${where} ORDER BY COALESCE(delivery_date_override, delivery_date) ASC, type ASC, number ASC`,
+    )
     .all(...params);
   if (!orders.length) return [];
   const ids = orders.map((o) => o.id);
@@ -1625,7 +1629,7 @@ export function deliveryLegs() {
     .prepare(
       `SELECT d.order_id, d.seq, d.city, d.uf
          FROM deliveries d JOIN orders o ON o.id = d.order_id
-        ORDER BY o.delivery_date ASC, d.order_id ASC, d.seq ASC`,
+        ORDER BY COALESCE(o.delivery_date_override, o.delivery_date) ASC, d.order_id ASC, d.seq ASC`,
     )
     .all();
 }
@@ -1634,7 +1638,8 @@ export function deliveryLegs() {
 export function getDeliveryForPath(orderId, seq) {
   const row = db
     .prepare(
-      `SELECT o.id, o.type, o.number, o.route, o.delivery_date AS deliveryDate,
+      `SELECT o.id, o.type, o.number, o.route,
+              COALESCE(o.delivery_date_override, o.delivery_date) AS deliveryDate,
               o.ship_date AS shipDate, d.seq, d.name, d.city, d.uf,
               d.scheduled_at AS scheduledAt
          FROM orders o JOIN deliveries d ON d.order_id = o.id
@@ -1744,13 +1749,17 @@ export function updateDelivery(orderId, seq, patch, autor = '') {
   return { ...mapDelivery(row), orderId, advanced };
 }
 
-/** Placas e instrução da filial: digitadas no app, mantidas quando a planilha é reimportada. */
+/** Campos ajustados no app, separados dos dados da planilha para sobreviver à reimportação. */
 export function updateOrderFields(orderId, patch, autor = '') {
   const clean = (value) => {
     const text = String(value ?? '').trim();
     return text || null;
   };
-  const antes = db.prepare('SELECT plates, branch_instruction, history FROM orders WHERE id = ?').get(orderId);
+  const antes = db
+    .prepare(
+      'SELECT plates, branch_instruction, history, delivery_date, delivery_date_override FROM orders WHERE id = ?',
+    )
+    .get(orderId);
   if (!antes) return null;
   const sets = [];
   const values = [];
@@ -1761,6 +1770,10 @@ export function updateOrderFields(orderId, patch, autor = '') {
   if (patch.branchInstruction !== undefined) {
     sets.push('branch_instruction = ?', 'branch_instruction_auto = 0');
     values.push(clean(patch.branchInstruction));
+  }
+  if (patch.deliveryDate !== undefined) {
+    sets.push('delivery_date_override = ?');
+    values.push(patch.deliveryDate);
   }
   if (patch.history !== undefined) {
     sets.push('history = ?');
@@ -1774,9 +1787,17 @@ export function updateOrderFields(orderId, patch, autor = '') {
   registrarHistorico(orderId, mudancasPedido(antes, patch), autor);
   bump();
   const row = db
-    .prepare('SELECT id, plates, branch_instruction, history FROM orders WHERE id = ?')
+    .prepare(
+      'SELECT id, plates, branch_instruction, history, delivery_date, delivery_date_override FROM orders WHERE id = ?',
+    )
     .get(orderId);
-  return { id: row.id, plates: row.plates, branchInstruction: row.branch_instruction, history: row.history ?? null };
+  return {
+    id: row.id,
+    plates: row.plates,
+    branchInstruction: row.branch_instruction,
+    history: row.history ?? null,
+    deliveryDate: row.delivery_date_override ?? row.delivery_date,
+  };
 }
 
 export function getFile(filePath) {
@@ -1847,7 +1868,11 @@ export function summary() {
     .all();
   const dates = db
     .prepare(
-      'SELECT delivery_date, COUNT(*) AS n FROM orders WHERE delivery_date IS NOT NULL GROUP BY delivery_date ORDER BY delivery_date DESC LIMIT 14',
+      `SELECT COALESCE(delivery_date_override, delivery_date) AS delivery_date, COUNT(*) AS n
+         FROM orders
+        WHERE COALESCE(delivery_date_override, delivery_date) IS NOT NULL
+        GROUP BY COALESCE(delivery_date_override, delivery_date)
+        ORDER BY delivery_date DESC LIMIT 14`,
     )
     .all();
   const files = db

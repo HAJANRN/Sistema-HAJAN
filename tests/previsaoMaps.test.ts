@@ -101,9 +101,9 @@ test('nada que vai ao Google identifica pedido, cliente ou nota', async () => {
 
 test('recalcularPendentes nunca lança, mesmo com a rede falhando', async () => {
   const { db, deps } = ambiente();
-  db.exec('CREATE TABLE orders (id TEXT, type TEXT, route TEXT, ship_date TEXT, delivery_date TEXT)');
+  db.exec('CREATE TABLE orders (id TEXT, type TEXT, route TEXT, ship_date TEXT, delivery_date TEXT, delivery_date_override TEXT)');
   db.exec('CREATE TABLE deliveries (order_id TEXT, seq INTEGER, city TEXT, uf TEXT)');
-  db.prepare("INSERT INTO orders VALUES ('o1','CXS','ATO','2026-12-08','2026-12-10')").run();
+  db.prepare("INSERT INTO orders (id, type, route, ship_date, delivery_date) VALUES ('o1','CXS','ATO','2026-12-08','2026-12-10')").run();
   db.prepare("INSERT INTO deliveries VALUES ('o1',1,'Natal','RN')").run();
   const quebrada = { ...deps, buscar: async () => { throw new Error('rede caiu'); } };
   const resumo = await maps.recalcularPendentes(quebrada, { janelaDias: 30, hoje: '2026-12-09' });
@@ -130,9 +130,9 @@ test('erro 400 de um carro não pára o serviço para os outros', async () => {
 
 test('duas sincronizações ao mesmo tempo não consultam o mesmo carro duas vezes', async () => {
   const { db, deps, corpos } = ambiente();
-  db.exec('CREATE TABLE orders (id TEXT, type TEXT, route TEXT, ship_date TEXT, delivery_date TEXT)');
+  db.exec('CREATE TABLE orders (id TEXT, type TEXT, route TEXT, ship_date TEXT, delivery_date TEXT, delivery_date_override TEXT)');
   db.exec('CREATE TABLE deliveries (order_id TEXT, seq INTEGER, city TEXT, uf TEXT)');
-  db.prepare("INSERT INTO orders VALUES ('o1','CXS','ATO','2026-12-02','2026-12-10')").run();
+  db.prepare("INSERT INTO orders (id, type, route, ship_date, delivery_date) VALUES ('o1','CXS','ATO','2026-12-02','2026-12-10')").run();
   db.prepare("INSERT INTO deliveries VALUES ('o1',1,'Natal','RN')").run();
   const lenta = { ...deps, buscar: async (url: string, init: { body: string }) => { await new Promise((ok) => setTimeout(ok, 30)); return deps.buscar(url, init); } };
   const [a, b] = await Promise.all([

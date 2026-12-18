@@ -13,8 +13,11 @@ const iso = (dias: number) => new Date(Date.now() - dias * DIA).toISOString().sl
 function cargas() {
   const db = new DatabaseSync(':memory:');
   db.exec(`CREATE TABLE orders (type TEXT, number TEXT, ship_date TEXT, delivery_date TEXT,
+    delivery_date_override TEXT,
     branch_instruction TEXT, branch_instruction_auto INTEGER)`);
-  const inserir = db.prepare('INSERT INTO orders VALUES (?, ?, ?, ?, ?, 1)');
+  const inserir = db.prepare(
+    'INSERT INTO orders (type, number, ship_date, delivery_date, branch_instruction, branch_instruction_auto) VALUES (?, ?, ?, ?, ?, 1)',
+  );
   inserir.run('CXS', '9001', iso(5), iso(2), '111111 / 222222');
   inserir.run('CXS', '9002', iso(200), iso(197), '333333');
   inserir.run('PÇS', '2001', iso(5), iso(2), '444444');
@@ -36,6 +39,15 @@ test('Inst. Filial anotada numa carga CXS recente conta como pedido feito', () =
   for (const fora of ['333333', '444444', '1']) {
     assert.equal(statusPedidoHajan(instrucao(fora), emitidos).tipo, 'pendente');
   }
+});
+
+test('data-base da carga considera a alteração manual', () => {
+  const db = cargas();
+  db.prepare("UPDATE orders SET delivery_date_override = '2099-12-31' WHERE number = '9001'").run();
+  assert.equal(
+    emitidosDasCargas(db).find((carga: { numero: string }) => carga.numero === '9001')?.entrega,
+    '31/12/2099',
+  );
 });
 
 const feito = emitidoDoPayload('9001', {
@@ -81,7 +93,7 @@ test('junta as fontes do mesmo pedido antes de comparar', () => {
 
 test('Inst. Filial gravada com ponto, como o sistema preenche, também conta', () => {
   const db = cargas();
-  db.prepare('INSERT INTO orders VALUES (?, ?, ?, ?, ?, 1)').run('CXS', '9004', iso(5), iso(2), '500.123 / 1.234.567');
+  db.prepare('INSERT INTO orders (type, number, ship_date, delivery_date, branch_instruction, branch_instruction_auto) VALUES (?, ?, ?, ?, ?, 1)').run('CXS', '9004', iso(5), iso(2), '500.123 / 1.234.567');
   const emitidos = emitidosDasCargas(db);
   for (const instFilial of ['500123', '1234567']) {
     assert.deepEqual(statusPedidoHajan(instrucao(instFilial), emitidos).numeros, ['9004']);

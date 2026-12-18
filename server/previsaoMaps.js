@@ -144,7 +144,11 @@ export async function calcularPedido(pedido, deps) {
 
 /** Pedido (com paradas) do banco, no formato de `calcularPedido`. */
 export function carregarPedido(db, id) {
-  const pedido = db.prepare('SELECT id, route, ship_date, delivery_date FROM orders WHERE id = ?').get(id);
+  const pedido = db
+    .prepare(
+      'SELECT id, route, ship_date, COALESCE(delivery_date_override, delivery_date) AS delivery_date FROM orders WHERE id = ?',
+    )
+    .get(id);
   if (!pedido) return null;
   const deliveries = db.prepare('SELECT seq, city, uf FROM deliveries WHERE order_id = ? ORDER BY seq').all(id).map((e) => ({ ...e }));
   return { id: pedido.id, route: pedido.route, shipDate: pedido.ship_date, deliveryDate: pedido.delivery_date, deliveries };
@@ -161,7 +165,9 @@ export async function recalcularPendentes(deps, { janelaDias = 14, hoje = hojeIS
     const limite = new Date(`${hoje}T12:00:00`);
     limite.setDate(limite.getDate() - janelaDias);
     const ids = deps.db
-      .prepare("SELECT id FROM orders WHERE type = 'CXS' AND delivery_date >= ? ORDER BY delivery_date")
+      .prepare(
+        "SELECT id FROM orders WHERE type = 'CXS' AND COALESCE(delivery_date_override, delivery_date) >= ? ORDER BY COALESCE(delivery_date_override, delivery_date)",
+      )
       .all(hojeISO(limite))
       .map((linha) => linha.id);
     for (const id of ids) {

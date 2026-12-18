@@ -8,14 +8,14 @@ const m = await import('../server/montagemPcs.js' as string);
 function banco() {
   const db = new DatabaseSync(':memory:');
   db.exec(`
-    CREATE TABLE orders (id TEXT PRIMARY KEY, type TEXT, number INTEGER, route TEXT, ship_date TEXT, delivery_date TEXT, plates TEXT);
+    CREATE TABLE orders (id TEXT PRIMARY KEY, type TEXT, number INTEGER, route TEXT, ship_date TEXT, delivery_date TEXT, delivery_date_override TEXT, plates TEXT);
     CREATE TABLE deliveries (order_id TEXT, seq INTEGER, name TEXT, city TEXT, uf TEXT);
     CREATE TABLE billing (order_id TEXT, source_file TEXT, data TEXT);
     CREATE TABLE emissor_clientes (codigo TEXT, nome_formatado TEXT);
   `);
   m.prepararMontagem(db);
   const pedido = (id: string, numero: number, rota: string, data: string, lojas: [string, string, string][]) => {
-    db.prepare("INSERT INTO orders VALUES (?, 'PCS', ?, ?, ?, ?, NULL)").run(id, numero, rota, data, data);
+    db.prepare("INSERT INTO orders (id, type, number, route, ship_date, delivery_date, plates) VALUES (?, 'PCS', ?, ?, ?, ?, NULL)").run(id, numero, rota, data, data);
     lojas.forEach(([nome, cidade, uf], i) => db.prepare('INSERT INTO deliveries VALUES (?, ?, ?, ?, ?)').run(id, i + 1, nome, cidade, uf));
   };
   const faturamento = (id: string, arquivo: string, notas: object[]) =>
@@ -110,7 +110,7 @@ test('pedido lançado: peso da nota por loja e rateio do que foi faturado para o
   assert.throws(() => m.pedidoComoMontagem('nao-existe', db), /não encontrado/);
 
   // faturamento só com devolução: pedido conta como não faturado e usa a média de cada loja
-  db.prepare("INSERT INTO orders VALUES ('p3', 'PCS', 12, 'TCM', '2026-11-15', '2026-11-15', NULL)").run();
+  db.prepare("INSERT INTO orders (id, type, number, route, ship_date, delivery_date, plates) VALUES ('p3', 'PCS', 12, 'TCM', '2026-11-15', '2026-11-15', NULL)").run();
   db.prepare("INSERT INTO deliveries VALUES ('p3', 1, 'REDE ALFA LOJA CENTRO', 'CIDADE UM', 'RN')").run();
   db.prepare('INSERT INTO billing VALUES (?, ?, ?)').run('p3', 'fat-c.xlsx', JSON.stringify({ invoices: [{ number: '9', kind: 'devolucao', kg: 10 }] }));
   const semNota = m.pedidoComoMontagem('p3', db);
@@ -251,8 +251,8 @@ test('produto de costume: categoria PÇS escrita de outro jeito (Pçs, Ç decomp
 test('próximo nº PÇS segue o acompanhamento de cargas e ignora número fora da faixa', () => {
   const db = banco();
   assert.equal(m.proximoNumeroPcs(db), null); // só pedidos 10 e 11: nenhum na faixa PÇS
-  db.prepare("INSERT INTO orders VALUES ('p9', 'PCS', 2650, 'TCM', '2026-12-01', '2026-12-02', NULL)").run();
-  db.prepare("INSERT INTO orders VALUES ('p10', 'PCS', 25601, 'ATO', '2026-12-01', '2026-12-02', NULL)").run();
+  db.prepare("INSERT INTO orders (id, type, number, route, ship_date, delivery_date, plates) VALUES ('p9', 'PCS', 2650, 'TCM', '2026-12-01', '2026-12-02', NULL)").run();
+  db.prepare("INSERT INTO orders (id, type, number, route, ship_date, delivery_date, plates) VALUES ('p10', 'PCS', 25601, 'ATO', '2026-12-01', '2026-12-02', NULL)").run();
   assert.equal(m.proximoNumeroPcs(db), '2651');
   db.exec('CREATE TABLE emissor_pedidos_semana (numero TEXT, categoria TEXT)');
   db.prepare("INSERT INTO emissor_pedidos_semana VALUES ('2651', 'PÇS'), ('3835', 'CXS')").run();

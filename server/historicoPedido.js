@@ -88,5 +88,10 @@ export function mudancasPedido(antes, patch) {
     frases.push(`Placas: "${mostrar(antes.plates)}" → "${mostrar(limpo(patch.plates))}"`);
   if (patch.branchInstruction !== undefined && limpo(patch.branchInstruction) !== (antes.branch_instruction ?? null))
     frases.push(`Instrução da filial: "${mostrar(antes.branch_instruction)}" → "${mostrar(limpo(patch.branchInstruction))}"`);
+  if (patch.deliveryDate !== undefined) {
+    const atual = antes.delivery_date_override ?? antes.delivery_date ?? null;
+    const nova = patch.deliveryDate ?? antes.delivery_date ?? null;
+    if (nova !== atual) frases.push(`Data-base da entrega: ${dataBr(atual)} → ${dataBr(nova)}`);
+  }
   return frases;
 }
