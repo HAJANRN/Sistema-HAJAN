@@ -31,7 +31,6 @@ export function PainelAnomalias() {
         <div className="card">
           <span className="hint">Valor parado (em aberto)</span>
           <strong>{fmtMoney(totalParado)}</strong>
-          <span className="hint">usa o valor faturado quando o valor pedido está vazio</span>
         </div>
         <div className="card">
           <span className="hint">Pedido no mês (AP recebida, com aprovado)</span>

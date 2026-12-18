@@ -56,7 +56,6 @@ export function CeAnomalia({ anomalia, onSalva }: Props) {
   const [f, setF] = useState<CeForm>(() => deAnomalia(anomalia));
   const [aviso, setAviso] = useState<string | null>(null);
   const [ocupado, setOcupado] = useState(false);
-  const [sugerida, setSugerida] = useState(false);
 
   // sem número de CE ainda: sugere o próximo do ano (a pessoa confere e pode trocar)
   useEffect(() => {
@@ -67,7 +66,6 @@ export function CeAnomalia({ anomalia, onSalva }: Props) {
       .then(({ ce }) => {
         if (!ativo) return;
         setF((v) => (v.ce.trim() ? v : { ...v, ce }));
-        setSugerida(true);
       })
       .catch(() => undefined);
     return () => {
@@ -110,7 +108,6 @@ export function CeAnomalia({ anomalia, onSalva }: Props) {
         itens_ce: itens,
       });
       onSalva(salva);
-      setSugerida(false);
       setAviso('Dados da CE gravados.');
     } catch (cause) {
       setAviso(cause instanceof Error ? cause.message : 'não consegui gravar a CE');
@@ -142,12 +139,10 @@ export function CeAnomalia({ anomalia, onSalva }: Props) {
           <input
             value={f.ce}
             onChange={(e) => {
-              setSugerida(false);
               mudar('ce', e.target.value);
             }}
             placeholder="ex.: 1077/26"
           />
-          {sugerida && <small className="hint">Próximo número do ano; confira antes de gravar.</small>}
         </label>
         <label>
           <span>Pedido Hajan</span>
@@ -218,7 +213,6 @@ export function CeAnomalia({ anomalia, onSalva }: Props) {
         <span>Texto do e-mail</span>
         <textarea readOnly value={email.corpo} rows={12} />
       </label>
-      <p className="hint">Anexe a NF de devolução, a NF JBS e o registro de pesagem.</p>
       <div className="emissor-acoes">
         <button type="button" className="btn ghost" onClick={() => void copiar(email.assunto, 'Assunto')}>
           Copiar assunto

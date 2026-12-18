@@ -35,9 +35,6 @@ function Cabecalho() {
         <span className="eyebrow">Acesso seguro</span>
       </div>
       <h1>Sistemas HAJAN</h1>
-      <p className="login-description">
-        Entre para acessar o acompanhamento de entregas e a emissão de pedidos.
-      </p>
     </>
   );
 }
@@ -201,11 +198,9 @@ function LoginSenha({ senhaDefinida, erroSessao, onAuthenticated, onRetry }: Omi
             {erro && <p className="login-error" role="alert">{erro}</p>}
           </form>
         )}
-        {!erroSessao && (
+        {!erroSessao && !senhaDefinida && (
           <p className="login-footnote">
-            {senhaDefinida
-              ? 'Use o usuário admin e a senha compartilhada do escritório.'
-              : 'Primeiro acesso: crie a senha do escritório. Ela será compartilhada com o Emissor.'}
+            {'Primeiro acesso: crie a senha do escritório. Ela será compartilhada com o Emissor.'}
           </p>
         )}
       </section>

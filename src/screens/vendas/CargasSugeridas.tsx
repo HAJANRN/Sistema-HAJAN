@@ -98,23 +98,10 @@ function Cartao({ carga }: { carga: CargaSugerida }) {
 /** Explicação para quem não é de tecnologia. Começa aberta e a pessoa pode recolher. */
 function ComoLer() {
   return (
-    <details className="sug-como" open>
-      <summary>Como ler esta tela</summary>
-      <p>
-        Um caminhão leva <b>pedidos nossos e de outros representantes</b>. Aqui aparece só a <b>nossa parte</b>: os
-        pedidos HAJAN que ainda esperam uma unidade (frigorífico) e têm carne no estoque.
-      </p>
-      <div className="sug-legenda">
+    <div className="sug-legenda">
         <span><i className="nossa" /> Pedidos nossos</span>
         <span><i className="outros" /> Espaço para outros representantes</span>
       </div>
-      <ol>
-        <li>Veja a data de embarque, começando pela mais próxima.</li>
-        <li>Cada quadro é uma carga sugerida: para onde vai, de onde sai e quem são os clientes.</li>
-        <li>Toque em "Copiar para pedir a carga" e cole no WhatsApp ou no e-mail.</li>
-      </ol>
-      <p>É só uma sugestão: nada é reservado nem alterado no sistema da JBS.</p>
-    </details>
   );
 }
 

@@ -537,7 +537,6 @@ export function ChatScreen() {
               <span className="chat-welcome-icon"><MessageCircle size={30} /></span>
               <span className="chat-eyebrow">SISTEMAS HAJAN</span>
               <h2>Converse com sua equipe</h2>
-              <p>Mensagens privadas, arquivos e atualizações em tempo real em um só lugar.</p>
               <button type="button" className="btn" onClick={() => setEscolhendoPessoa(true)}>
                 <Plus size={16} /> Iniciar conversa
               </button>

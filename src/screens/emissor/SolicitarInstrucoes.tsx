@@ -76,10 +76,6 @@ export function SolicitarInstrucoes({
   return (
     <div className="jbs-solicitacao">
       <h4>Pedir as instruções por e-mail</h4>
-      <p className="hint">
-        Vêm marcadas as Inst. Filiais que ainda não têm pedido e as que já têm, mas a JBS mudou (carro, instrução, datas,
-        produtos ou entregas).
-      </p>
       <div className="jbs-solicitacao-lista">
         {chaves.map((chave) => (
           <label key={chave}>

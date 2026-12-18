@@ -31,11 +31,6 @@ export function ImportarHistorico() {
   return (
     <details className="jbs-detalhes">
       <summary>Histórico do Emissor Local (importar)</summary>
-      <p className="hint">
-        Para o sistema saber o que já foi pedido, escolha o arquivo <strong>hajan_pedidos.db</strong>. Os
-        pedidos que só existem na pasta <strong>Pedidos Ped+\_clone_data</strong> também podem ir: escolha os
-        arquivos .json dela no segundo campo. Só acrescenta o que falta.
-      </p>
       {[
         { rotulo: 'Arquivo hajan_pedidos.db', tipo: '.db', varios: false },
         { rotulo: 'Arquivos .json da pasta _clone_data', tipo: '.json', varios: true },

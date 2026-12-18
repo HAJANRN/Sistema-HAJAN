@@ -974,7 +974,6 @@ export function MontagemPcsScreen({ pedidoInicial, onPedidoAberto, onGerarPedido
               {capacidade != null && total > capacidade && <p className="mpcs-excesso">Passou {fmtKg(total - capacidade)} da capacidade.</p>}
               <p className="mpcs-legenda">
                 <span>← Portas: 1ª entrega, carrega por último</span>
-                {carga.paradas.length > 1 && <span className="mpcs-legenda-dica">Arraste os blocos para mudar a ordem</span>}
                 <span>Cabine: última entrega, carrega primeiro →</span>
               </p>
             </div>
@@ -1331,7 +1330,7 @@ export function MontagemPcsScreen({ pedidoInicial, onPedidoAberto, onGerarPedido
                           <BotaoCadastro tipo="cliente" codigo={clientePorNome.get(cliente)!.codigo} onSalvo={(d) => void cadastroAlterado('cliente', d)} />
                         )}
                         {escritorio ? (
-                          <p className="mpcs-info">Escritório: vai no pedido com o peso digitado, sem produtos.</p>
+                          null
                         ) : (
                           <>
                             {produtos.length > 0 && (
@@ -1943,9 +1942,7 @@ function ProdutosDaCarga({ paradas, produtoPorRotulo, disponivel, clienteDa, reg
         <div className="mpcs-novo-produto">
           <div className="mpcs-novo-campos">
             {novo.casada ? (
-              <p className="mpcs-info">
-                <strong>{CASADAS[novo.casada].nome}</strong>: cada uma gera 2 dianteiros, 2 traseiros e 2 pontas de agulha.
-              </p>
+              null
             ) : (
               <label className="cad-campo largo">
                 <span>Produto</span>
@@ -2282,10 +2279,6 @@ function PerguntaOperacoes({ paradas, clienteDa, sugerido, clienteValido, salvan
 
         {etapa === 'pergunta' ? (
           <>
-            <p className="panel-sub">
-              Operação 3 é quando a nota de venda sai para um cliente (ex.: a central da rede) e a mercadoria é entregue em
-              outro (a loja, como remessa). Sem operação 3, cada loja é faturada nela mesma (operação 9).
-            </p>
             {sugestoes.length > 0 && (
               <ul className="mpcs-sugestao-op3">
                 {sugestoes.map((b) => (

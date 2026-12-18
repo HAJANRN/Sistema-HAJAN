@@ -91,7 +91,6 @@ export function AnomaliasNfScreen() {
       <div className="card vendas-topo">
         <div>
           <h2>Anomalias de notas fiscais</h2>
-          <p className="hint">Quebras, trocas e outros problemas por nota fiscal, até o boleto corrigido.</p>
         </div>
         <button type="button" className="btn" onClick={() => setAberta({ id: null })}>
           Nova anomalia

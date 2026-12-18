@@ -116,7 +116,7 @@ export function PainelDoDia({ dia, itensDoDia, pendentes, aba, onAba, onOpenOrde
       ) : (
         <>
           <p className="cargas-painel-resumo">
-            {pendentes.length === 0 ? 'Nenhum cliente precisa de data neste mês.' : 'Arraste um cliente para o dia em que ele vai receber.'}
+            {pendentes.length === 0 ? 'Nenhum cliente precisa de data neste mês.' : ''}
           </p>
           {gruposDePendentes.map(([diaDoPedido, itens]) => (
             <section key={diaDoPedido}>

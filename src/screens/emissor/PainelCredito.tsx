@@ -55,7 +55,6 @@ export function PainelCredito({ estado, base }: { estado: Estado; base: BaseEmis
           <LinhaCredito key={grupo.chave} grupo={grupo} carteira={carteira} />
         ))}
       </ul>
-      <p className="hint">O painel informa; a geração do pedido não é bloqueada pelo crédito.</p>
     </section>
   );
 }

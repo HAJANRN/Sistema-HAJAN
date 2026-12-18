@@ -90,7 +90,6 @@ export function GerarPedido({ estado, corrigindo = null, onNovo, onGerado }: Pro
       )}
       {resultado ? (
         <div className="emissor-resultado">
-          <p className="hint">Precisa corrigir? Altere os campos acima e clique em Substituir pedido.</p>
           <p>
             Pedido <strong>{emitido}</strong> gerado. Baixe o PDF:{' '}
             <a href={resultado.download} target="_blank" rel="noreferrer">
@@ -151,7 +150,6 @@ export function GerarPedido({ estado, corrigindo = null, onNovo, onGerado }: Pro
           <button type="button" className="btn" onClick={() => void gerar()} disabled={busy}>
             {busy ? 'Gerando…' : 'Gerar pedido e PDF'}
           </button>
-          <span className="hint">O servidor recalcula peso, valor e veículo antes de gravar.</span>
         </div>
       )}
     </section>

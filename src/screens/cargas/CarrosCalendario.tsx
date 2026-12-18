@@ -66,7 +66,6 @@ export function CarrosCalendario({ carros, mesInicial, onOpenOrder }: Props) {
       </div>
 
       <p className="cargas-legenda">
-        <span>Cada dia mostra os clientes que chegam nele. Arraste um cliente para outro dia para mudar a data; a barra mostra as entregas já concluídas.</span>
         <span className="cargas-legenda-item">
           <i className="cargas-marca agendar" /> precisa de data
         </span>

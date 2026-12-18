@@ -24,7 +24,6 @@ export function CesLidas({ aoAbrir }: { aoAbrir: (id: number) => void }) {
   return (
     <section className="card anomalia-bloco" aria-labelledby="ces-lidas-titulo">
       <h2 id="ces-lidas-titulo">CEs lidas dos e-mails</h2>
-      <p className="hint">Números de CE que o sistema leu no Gmail. Os sem anomalia precisam ser cadastrados à mão.</p>
       <div className="tabela-rolagem">
         <table className="anomalia-itens">
           <thead>

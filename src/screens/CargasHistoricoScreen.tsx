@@ -149,7 +149,6 @@ function NotasSemPedido() {
       <div className="cargas-filtros">
         <div className="cargas-filtro-titulo">
           <h2 id="notas-sem-pedido-titulo">Notas sem pedido{cargas ? ` (${cargas.length})` : ''}</h2>
-          <p>Notas dos últimos {DIAS_SEM_PEDIDO} dias cuja Inst. Filial não é de nenhum pedido e que não estão no faturamento.</p>
         </div>
       </div>
       {erro && (
@@ -238,7 +237,6 @@ export function CargasHistoricoScreen() {
       <div className="cargas-filtros">
         <div className="cargas-filtro-titulo">
           <h2 id="cargas-historico-titulo">Histórico de cargas</h2>
-          <p>Montado das notas fiscais do Drive: uma carga por Inst. Filial. Notas canceladas ficam de fora.</p>
         </div>
         <label className="cargas-filtro-data">
           <span>De</span>

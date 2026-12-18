@@ -27,10 +27,6 @@ export function GruposRelatorio(props: Props) {
 
   return (
     <div className="jbs-etapa">
-      <p className="hint">
-        Lê os pedidos de Operação 3 e 9 do relatório “Pedido Comercial” e agrupa por embarque, entrega, unidade e
-        Inst. Filial; a ordem das entregas segue a Escala. A automação gera somente CHQ, CXS e SPG.
-      </p>
       <CampoPdf
         rotulo="Escolher o relatório “Pedido Comercial” (PDF)"
         ocupado={ocupado}

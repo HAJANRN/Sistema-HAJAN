@@ -79,11 +79,7 @@ function SenhaPanel({ onClose }: Props) {
           {erro && <p className="attach-error">{erro}</p>}
         </form>
 
-        <p className="hint">
-          {sync.senhaDefinida
-            ? 'Marcar entregas e registrar anomalias não precisa de senha — só a importação, os ajustes e o servidor.'
-            : 'Nenhuma senha definida ainda. A primeira pessoa que criar aqui passa a ser o escritório; depois é só digitar.'}
-        </p>
+        {!sync.senhaDefinida && <p className="hint">{'Nenhuma senha definida ainda. A primeira pessoa que criar aqui passa a ser o escritório; depois é só digitar.'}</p>}
       </div>
     </div>
   );
@@ -297,11 +293,6 @@ function Painel({ onClose }: Props) {
                 <button type="button" className="btn small" onClick={() => void copyLink(lan)}>
                   {linkCopied ? 'copiado' : 'copiar'}
                 </button>
-                <p className="hint">
-                  É só digitar esse endereço no navegador do celular ou do computador. O programa
-                  continua lendo as planilhas a partir desta máquina, então ela precisa ficar
-                  ligada.
-                </p>
               </div>
             )}
 
@@ -334,11 +325,6 @@ function Painel({ onClose }: Props) {
                 </li>
               ))}
             </ul>
-            <p className="hint">
-              Os pedidos são gravados pelo escritório nas pastas da rede. Não altere os arquivos por
-              aqui: o app só lê. Para importar os pesos, salve o PDF do pedido em{' '}
-              <code>pedidos-pdf</code>.
-            </p>
             {status.billing && (
               <p className="hint billing-hint">
                 Faturamento do ERP:{' '}
@@ -393,16 +379,6 @@ function Painel({ onClose }: Props) {
                     {savingEta ? 'Salvando…' : etaSaved ? 'Salvo' : 'Salvar'}
                   </button>
                 </div>
-                <p className="hint">
-                  A previsão parte às 08:00 do 1º cliente na data ENTREGA e usa a distância
-                  rodoviária real entre as cidades ({status.road} trechos calculados; sem resposta
-                  da rota, estima linha reta × 1,25). Chegadas fora da janela de recebimento
-                  (08:00–18:00) passam para o dia seguinte às 08:00, sem pular sábado ou domingo: a
-                  data ENTREGA é a data da primeira entrega. Na caixaria, a data do agendamento
-                  ancora a previsão daquela entrega e das seguintes (clientes ESC não são
-                  agendados). Ao marcar entregue ou recusado, a próxima entrega pendente passa
-                  automaticamente para Em rota.
-                </p>
               </>
             )}
 
@@ -481,16 +457,10 @@ function Painel({ onClose }: Props) {
                 {reiniciando ? 'Reiniciando…' : 'Reiniciar o servidor'}
               </button>
             </div>
-            <p className="hint">
-              A senha vale por 12 horas neste navegador. Reiniciar leva alguns segundos e nada se
-              perde: as entregas já marcadas ficam no banco do servidor.
-            </p>
 
             <footer className="modal-foot">
               <span className="panel-sub">
-                {status.scanning
-                  ? 'Lendo arquivos…'
-                  : 'A leitura automática confere a rede a cada 15 segundos.'}
+                {status.scanning ? 'Lendo arquivos…' : ''}
               </span>
               <div>
                 <button

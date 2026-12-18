@@ -198,7 +198,6 @@ export function LinhaDoTempoProrrogacao({ order, versao, aoMudar }: { order: Ord
           })}
           {/* um só, sempre no mesmo lugar: a janela do e-mail continua aberta quando a linha nasce */}
           <BotaoDoEmail order={order} aoMudar={aoMudar} rotulo={linhas.length ? 'Nova prorrogação' : undefined} />
-          <p className="hint">Clique no círculo de uma etapa para marcar ou voltar.</p>
           {leitor && <p className="hint">{textoDoLeitor(leitor)}</p>}
         </>
       )}

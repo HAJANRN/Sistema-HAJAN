@@ -58,7 +58,6 @@ export function OrderHistory({ order }: { order: Order }) {
             autoFocus
             onChange={(event) => setRascunho(event.target.value)}
           />
-          <p className="historico-dica">Linhas novas ou alteradas recebem data, hora e o seu nome ao salvar.</p>
           <div className="historico-acoes">
             <button type="button" className="historico-btn secundario" onClick={() => setEditando(false)}>
               Cancelar

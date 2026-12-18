@@ -121,7 +121,6 @@ export function EstoqueDisponivel() {
         <details className="est-arquivos" ref={menuArquivos}>
           <summary className="btn ghost small">Atualizar arquivos</summary>
           <div className="est-arquivos-menu">
-            <p>Eles chegam sozinhos por e-mail. Envie aqui só se não chegarem.</p>
             <label className="btn ghost small">
               {enviando === 'planilha' ? 'Enviando…' : 'Enviar planilha de estoque'}
               <input type="file" accept=".xlsb" className="est-arquivo" disabled={enviando !== null} onChange={(e) => { void enviar('planilha', e.target.files?.[0]); e.target.value = ''; }} />

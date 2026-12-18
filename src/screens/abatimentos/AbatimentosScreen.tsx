@@ -64,7 +64,6 @@ export function AbatimentosScreen() {
     <section className="vendas-screen abat">
       <header className="abat-chamada">
         <h2>{podePedir ? `Você pode descontar ${dinheiro(podePedir)} dos boletos` : 'Nenhum desconto para pedir agora'}</h2>
-        <p>É o dinheiro de mercadoria devolvida que ainda não saiu do boleto do cliente.</p>
       </header>
       <Planilhas importadas={painel.importadas} onEnviada={carregar} />
 
