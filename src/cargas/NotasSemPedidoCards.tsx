@@ -1,50 +1,61 @@
-import { useEffect, useState } from 'react';
-import { api, type CargaSemPedido } from '../api';
-import { textoDaCargaSemPedido } from '../emissor/solicitacao';
+import { useEffect, useRef, useState } from 'react';
+import { api, type CargaCaixariaSemPedido } from '../api';
+import { textoDasCargasSemPedido } from '../emissor/solicitacao';
 
-const DIAS = 30;
 const CHAVE_ASSINATURA = 'hajan.assinatura-instrucoes'; // a mesma do e-mail de instruções da Caixaria
+const TODAS = '*';
 
-export const chaveDaCarga = (c: CargaSemPedido) => (c.instFilial ? `inst:${c.instFilial}` : `nota:${c.notas[0].chave}`);
+const dataBr = (iso: string | null) => (iso ? iso.split('-').reverse().join('/') : '');
 
-const dataBr = (iso: string | null) => (iso ? iso.split('-').reverse().join('/') : '—');
-const dinheiro = (v: number) => v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
-
-/** Notas que chegaram sem pedido HAJAN: um card por carga, com o e-mail que pede a instrução fechada. */
+/** Notas de caixaria sem pedido HAJAN, uma linha por instrução, com o e-mail que pede a instrução fechada. */
 export function NotasSemPedidoCards({ abrirChave, aoFechar }: { abrirChave: string | null; aoFechar: () => void }) {
-  const [cargas, setCargas] = useState<CargaSemPedido[]>([]);
-  const [aberta, setAberta] = useState<string | null>(null);
+  const [cargas, setCargas] = useState<CargaCaixariaSemPedido[]>([]);
+  const [pedindo, setPedindo] = useState<string | null>(null);
   const [assinatura, setAssinatura] = useState(() => localStorage.getItem(CHAVE_ASSINATURA) ?? '');
   const [aviso, setAviso] = useState('');
+  const painel = useRef<HTMLDetailsElement>(null);
 
   useEffect(() => {
     const controle = new AbortController();
     api
-      .notasSemPedido(DIAS, controle.signal)
+      .notasCaixariaSemPedido(controle.signal)
       .then(setCargas)
-      .catch(() => setCargas([])); // sem acesso ou fora do ar: a tela de Cargas segue sem os cards
+      .catch(() => setCargas([])); // fora do ar: a tela de Cargas segue sem o painel
     return () => controle.abort();
   }, [abrirChave]);
 
   useEffect(() => {
-    if (abrirChave) setAberta(abrirChave);
-  }, [abrirChave]);
+    if (!abrirChave || !cargas.length) return;
+    setPedindo(abrirChave);
+    if (painel.current) painel.current.open = true;
+  }, [abrirChave, cargas]);
 
-  const carga = cargas.find((c) => chaveDaCarga(c) === aberta);
-  const texto = carga ? textoDaCargaSemPedido(carga, { hora: new Date().getHours(), assinatura }) : '';
+  if (!cargas.length) return null;
+
+  const escolhidas = pedindo === TODAS ? cargas : cargas.filter((c) => c.instrucao === pedindo);
+  const texto = escolhidas.length ? textoDasCargasSemPedido(escolhidas, { hora: new Date().getHours(), assinatura }) : '';
+  const pedir = (chave: string) => {
+    setPedindo(chave);
+    setAviso('');
+  };
   const fechar = () => {
-    setAberta(null);
+    setPedindo(null);
     setAviso('');
     aoFechar();
   };
+  const copiar = () =>
+    navigator.clipboard.writeText(texto).then(
+      () => setAviso('Texto copiado.'),
+      () => setAviso('O navegador não deixou copiar: selecione o texto e copie.'),
+    );
 
-  if (!cargas.length) return null;
   return (
-    <section className="nsp" aria-label="Notas sem pedido">
-      <h2>Notas sem pedido ({cargas.length})</h2>
-      {carga && (
+    <details className="nsp" ref={painel}>
+      <summary>
+        Notas sem pedido <span>{cargas.length}</span>
+      </summary>
+      {texto && (
         <div className="nsp-email">
-          <strong>Pedir instrução fechada{carga.instFilial ? `: Inst. Filial ${carga.instFilial}` : ''}</strong>
           <label>
             Sua assinatura
             <input
@@ -55,52 +66,48 @@ export function NotasSemPedidoCards({ abrirChave, aoFechar }: { abrirChave: stri
               }}
             />
           </label>
-          <textarea readOnly rows={9} value={texto} />
+          <textarea readOnly rows={Math.min(14, texto.split('\n').length + 1)} value={texto} />
           <div className="nsp-botoes">
-            <button
-              type="button"
-              className="btn"
-              onClick={() =>
-                void navigator.clipboard.writeText(texto).then(
-                  () => setAviso('Texto copiado.'),
-                  () => setAviso('O navegador não deixou copiar: selecione o texto e copie.'),
-                )
-              }
-            >
+            <button type="button" className="btn small" onClick={() => void copiar()}>
               Copiar
             </button>
             <a
-              className="btn ghost"
+              className="btn small ghost"
               target="_blank"
               rel="noreferrer"
               href={`https://mail.google.com/mail/?view=cm&su=${encodeURIComponent('Instrução fechada')}&body=${encodeURIComponent(texto)}`}
             >
               Abrir no Gmail
             </a>
-            <button type="button" className="btn ghost" onClick={fechar}>
+            <button type="button" className="nsp-acao" onClick={fechar}>
               Fechar
             </button>
             {aviso && <span role="status">{aviso}</span>}
           </div>
         </div>
       )}
-      <div className="nsp-cards">
+      <ul className="nsp-lista">
         {cargas.map((c) => (
-          <article key={chaveDaCarga(c)} className="nsp-card">
-            <header>
-              <strong>{c.instFilial ? `Inst. Filial ${c.instFilial}` : 'Sem Inst. Filial'}</strong>
-              <span>{dataBr(c.data)}</span>
-            </header>
-            <p>{c.clientes.join(', ') || 'Cliente não informado'}</p>
-            <p>
-              NF {c.notas.map((n) => n.numero).join(', ')} · {Math.round(c.kg).toLocaleString('pt-BR')} kg · {dinheiro(c.valor)}
-            </p>
-            <button type="button" className="btn small" onClick={() => setAberta(chaveDaCarga(c))}>
-              Pedir instrução fechada
+          <li key={c.instrucao}>
+            <div>
+              <strong>Instrução {c.instrucao}</strong> {dataBr(c.data)}
+              <p title={c.clientes.join(', ')}>
+                {c.clientes.join(', ')}, NF {c.notas.map((n) => n.numero).join(', ')}
+              </p>
+            </div>
+            <button type="button" className="nsp-acao" onClick={() => pedir(c.instrucao)}>
+              Pedir instrução
             </button>
-          </article>
+          </li>
         ))}
-      </div>
-    </section>
+      </ul>
+      {cargas.length > 1 && (
+        <div className="nsp-rodape">
+          <button type="button" className="btn small" onClick={() => pedir(TODAS)}>
+            Pedir todas
+          </button>
+        </div>
+      )}
+    </details>
   );
 }

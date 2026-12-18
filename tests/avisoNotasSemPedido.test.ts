@@ -5,8 +5,9 @@ import { avisarNotasSemPedido } from '../server/avisoNotasSemPedido.js';
 
 const HORA = 60 * 60_000;
 const AGORA = Date.parse('2026-12-17T12:00:00Z');
-const carga = (inst: string | null, extra: Record<string, unknown> = {}) => ({
-  instFilial: inst,
+const carga = (inst: string, extra: Record<string, unknown> = {}) => ({
+  instrucao: `I${inst}`,
+  filiais: [{ instFilial: inst, unidade: 'MZL' }],
   data: '2026-12-17',
   kg: 10,
   valor: 100,
@@ -34,8 +35,8 @@ test('avisa uma vez quando aparece nota nova sem pedido', () => {
   avisarNotasSemPedido(db, [carga('900001')], criar, AGORA);
   avisarNotasSemPedido(db, [carga('900001')], criar, AGORA);
   assert.equal(avisos.length, 1);
-  assert.match(avisos[0].titulo, /900001/);
-  assert.deepEqual(avisos[0].equipes, ['administracao', 'ti', 'logistica', 'vendas']);
+  assert.match(avisos[0].titulo, /I900001/);
+  assert.deepEqual(avisos[0].equipes, ['administracao', 'ti']);
 });
 
 test('espera a carência antes de avisar e depois avisa', () => {
@@ -46,11 +47,4 @@ test('espera a carência antes de avisar e depois avisa', () => {
   assert.equal(avisos.length, 0);
   avisarNotasSemPedido(db, [recente], criar, AGORA + 2 * HORA);
   assert.equal(avisos.length, 1);
-});
-
-test('nota solta sem Inst. Filial avisa pelo número da nota', () => {
-  const { db, avisos, criar } = cenario();
-  avisarNotasSemPedido(db, [], criar, AGORA);
-  avisarNotasSemPedido(db, [carga(null)], criar, AGORA);
-  assert.match(avisos[0].titulo, /Nota 123 sem pedido/);
 });

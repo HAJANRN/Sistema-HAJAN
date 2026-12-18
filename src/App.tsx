@@ -49,7 +49,7 @@ import { deveAtualizarSessao, EVENTO_SESSAO } from './sessaoEvento';
 import { Notificacoes } from './screens/Notificacoes';
 import { RegistroScreen } from './screens/RegistroScreen';
 import { ChatScreen } from './screens/ChatScreen';
-import { NOME_EQUIPE, podeAbrir, primeiraTela, type Rota } from './acessos';
+import { NOME_EQUIPE, podeAbrir, primeiraTela, type Rota, gereSistema } from './acessos';
 import type { Papel } from './types';
 import { api } from './api';
 import { initSync, sair, subscribeSync, syncSnapshot } from './sync';
@@ -481,7 +481,7 @@ export default function App() {
             </div>
           )}
           {rota === 'cargas' && openOrderId === null && visaoCargas === 'historico' && <CargasHistoricoScreen />}
-          {rota === 'cargas' && openOrderId === null && visaoCargas !== 'historico' && (
+          {rota === 'cargas' && openOrderId === null && visaoCargas !== 'historico' && gereSistema(sessao.papel) && (
             <NotasSemPedidoCards abrirChave={cargaSemPedido} aoFechar={() => setCargaSemPedido(null)} />
           )}
           {(visaoCargas === 'lista' || visaoCargas === 'quadro' || visaoCargas === 'calendario') && (

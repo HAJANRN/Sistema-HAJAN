@@ -39,12 +39,30 @@ export function notasSemPedido(notas, instrucoesDosPedidos, casamentosFaturados)
     .sort((a, b) => String(b.data ?? '').localeCompare(String(a.data ?? '')));
 }
 
-/** Instrução e unidade de cada carga sem pedido (carteira da JBS; senão o número que veio na nota). */
-export function completarInstrucao(grupos, instrucoesDaCarteira) {
+/** O pedido de instrução vale a partir deste mês: o que é mais antigo não aparece. */
+export const INICIO_DO_PAINEL = '2026-12-01';
+
+/**
+ * Só as cargas de caixaria (Inst. Filial que a carteira da JBS lista), juntas por instrução.
+ * @returns [{ instrucao, filiais: [{ instFilial, unidade }], data, notas, kg, valor, clientes }]
+ */
+export function cargasDeCaixaria(grupos, instrucoesDaCarteira, desde = INICIO_DO_PAINEL) {
   const porFilial = new Map(instrucoesDaCarteira.map((i) => [soDigitos(i.inst_filial), i]));
-  return grupos.map((g) => {
+  const porInstrucao = new Map();
+  for (const g of grupos) {
     const salva = g.instFilial ? porFilial.get(g.instFilial) : undefined;
-    const daNota = g.notas.map((n) => soDigitos(n.instrucao)).find(Boolean) ?? '';
-    return { ...g, instrucao: g.instFilial ? String(salva?.instrucao || daNota) : '', unidade: String(salva?.unidade ?? '') };
-  });
+    if (!salva || !g.data || g.data < desde) continue;
+    const instrucao = String(salva.instrucao);
+    const atual = porInstrucao.get(instrucao) ?? { instrucao, filiais: [], data: null, notas: [], kg: 0, valor: 0, clientes: [] };
+    porInstrucao.set(instrucao, {
+      instrucao,
+      filiais: [...atual.filiais, { instFilial: g.instFilial, unidade: String(salva.unidade ?? '') }],
+      data: [atual.data, g.data].filter(Boolean).sort()[0] ?? null,
+      notas: [...atual.notas, ...g.notas],
+      kg: Math.round((atual.kg + g.kg) * 1000) / 1000,
+      valor: Math.round((atual.valor + g.valor) * 100) / 100,
+      clientes: [...new Set([...atual.clientes, ...g.clientes])],
+    });
+  }
+  return [...porInstrucao.values()];
 }

@@ -1320,13 +1320,16 @@ small.jbs-final { display: block; color: var(--muted); }
 .jbs-trocas-situacao.aviso { color: #8a5309; }
 .jbs-trocas-situacao.erro { color: #a3201a; }
 
-.nsp { display: grid; gap: 10px; margin-bottom: 16px; }
-.nsp h2 { font-size: 15px; margin: 0; }
-.nsp-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 10px; }
-.nsp-card { display: grid; gap: 6px; align-content: start; padding: 12px; border: 1px solid #e3b25a; border-left: 4px solid #d98a0b; border-radius: 10px; background: var(--surface); }
-.nsp-card header { display: flex; justify-content: space-between; gap: 8px; }
-.nsp-card p { margin: 0; font-size: 13px; }
-.nsp-email { display: grid; gap: 8px; padding: 12px; border: 1px solid var(--line-strong); border-radius: 10px; background: var(--surface); }
-.nsp-email textarea, .nsp-email input { width: 100%; font: inherit; }
+.nsp { margin-bottom: 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
+.nsp summary { cursor: pointer; padding: 11px 14px; font-size: 14px; font-weight: 600; }
+.nsp summary span { color: var(--muted); font-weight: 400; }
+.nsp-lista { list-style: none; margin: 0; padding: 0; }
+.nsp-lista li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 14px; border-top: 1px solid var(--line); }
+.nsp-lista div { min-width: 0; font-size: 13px; }
+.nsp-lista p { margin: 2px 0 0; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nsp-acao { flex: none; padding: 4px 0; border: 0; background: none; color: inherit; font: inherit; font-size: 13px; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.nsp-rodape { padding: 10px 14px; border-top: 1px solid var(--line); }
+.nsp-email { display: grid; gap: 8px; padding: 12px 14px; border-top: 1px solid var(--line); }
+.nsp-email textarea, .nsp-email input { width: 100%; font: inherit; font-size: 13px; }
 .nsp-botoes { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
-.notif-item.sem-pedido, .notif-popup.sem-pedido { background: #fdf1dc; border-left: 4px solid #d98a0b; color: #4a2f00; }
+.notif-item.sem-pedido, .notif-popup.sem-pedido { box-shadow: inset 3px 0 0 #d98a0b; }
