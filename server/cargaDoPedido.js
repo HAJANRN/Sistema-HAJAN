@@ -201,9 +201,10 @@ function avisar(carga) {
  * Deixa as cargas nascidas do pedido iguais a ele. Não recria a que foi excluída em Cargas; carga
  * vinda de planilha só muda com `assumirPlanilha`. Devolve os tipos que a planilha ainda comanda.
  * Com `somenteNovas`, só cria o que ainda não existe. Com `pedidoNovo` (número que não estava no
- * Histórico), uma exclusão antiga com o mesmo número não vale para ele.
+ * Histórico), uma exclusão antiga com o mesmo número não vale para ele. Com `gerado` (alguém gerou
+ * o pedido agora), a exclusão também não vale para as cargas de caixaria.
  */
-export function sincronizarCargas(db, clone, { somenteNovas = false, pedidoNovo = false, assumirPlanilha = false } = {}) {
+export function sincronizarCargas(db, clone, { somenteNovas = false, pedidoNovo = false, assumirPlanilha = false, gerado = false } = {}) {
   // Importado do Emissor Local: a carga dele vem da planilha, e o clone não guarda a categoria.
   if (!temCargas(db) || clone.importado) return [];
   const desejadas = cargasDoPedido(clone, cadastro(db));
@@ -226,6 +227,8 @@ export function sincronizarCargas(db, clone, { somenteNovas = false, pedidoNovo 
     const anterior = doSistema.find((c) => c.type === carga.type);
     if (anterior && somenteNovas) continue;
     if (pedidoNovo) esquecerExclusao(carga.id);
+    // quem gera um pedido de caixaria quer vê-lo em Cargas, mesmo que o cartão tenha sido excluído
+    if (gerado && carga.type !== 'PCS') esquecerExclusao(carga.id, undefined, { qualquerRevisao: true });
     const alvo = ajusteDoArquivo(carga);
     if (!alvo) continue;
     // o cartão da planilha excluído ou renumerado em Cargas não volta como cartão novo

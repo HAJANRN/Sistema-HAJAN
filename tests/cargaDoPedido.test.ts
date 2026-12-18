@@ -283,3 +283,13 @@ test('pedido de caixaria nunca vira carga de PÇS', async () => {
   assert.deepEqual(cargas.map((c: { type: string; deliveries: unknown[] }) => [c.type, c.deliveries.length]), [['CXS', 2]]);
 });
 
+test('gerar de novo um pedido de caixaria traz o cartão excluído; o servidor subir não traz', async () => {
+  const caixaria = { entregas: [{ cliente: 'LOJA UM (123)', operacao: 9, destino: '', produtos: [produto('CXS')] }] };
+  await gerar('55040', caixaria);
+  cargas.excluirCarga('cxs-55040-r0-mrb');
+  doPedido.trazerPedidosGerados(banco.gravar());
+  assert.deepEqual(cargasDe(55040), []);
+  await substituir('55040', caixaria);
+  assert.deepEqual(cargasDe(55040), ['cxs-55040-r0-mrb']);
+});
+

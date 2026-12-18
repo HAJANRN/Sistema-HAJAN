@@ -69,8 +69,9 @@ function esquecerPrevisao(db, id) {
 }
 
 /** Um pedido novo com o número de um que foi excluído não herda a exclusão. */
-export function esquecerExclusao(id, db = banco()) {
-  db.prepare('DELETE FROM pedidos_ajustes WHERE id_planilha = ? AND id_atual IS NULL').run(id);
+export function esquecerExclusao(id, db = banco(), { qualquerRevisao = false } = {}) {
+  const alvo = qualquerRevisao ? id.replace(/-r\d+-/, '-r%-') : id;
+  db.prepare('DELETE FROM pedidos_ajustes WHERE id_planilha LIKE ? AND id_atual IS NULL').run(alvo);
 }
 
 /**

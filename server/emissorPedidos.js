@@ -485,6 +485,7 @@ router.post('/pedidos', async (req, res) => {
     try {
       const daPlanilha = sincronizarCargas(db, payloadClone, {
         pedidoNovo: !anterior,
+        gerado: true,
         assumirPlanilha: Boolean(anterior),
       });
       if (anterior && daPlanilha.length) avisos.push('a carga deste pedido veio de uma planilha do S: e não foi alterada');
