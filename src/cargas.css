@@ -219,3 +219,8 @@ body:has(.cargas-tela) .topbar { background: var(--paper); backdrop-filter: none
   .cargas-tela .cargas-filtro-campo,
   .cargas-tela .cargas-filtro-campo select { flex: 1 1 100%; width: 100%; }
 }
+
+/* correção de pedido */
+.selo-corrigido { display: inline-block; margin: 4px 0; font-size: 12px; }
+.selo-corrigido summary { cursor: pointer; display: inline-block; padding: 2px 8px; border: 1px solid currentColor; border-radius: 999px; }
+.correcao-lista ul { margin: 6px 0; padding-left: 18px; }

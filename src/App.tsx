@@ -32,7 +32,7 @@ import { LogisticaDashboardScreen } from './screens/LogisticaDashboardScreen';
 import { FinanceiroPagarScreen } from './screens/FinanceiroPagarScreen';
 import { FinanceiroReceberScreen } from './screens/FinanceiroReceberScreen';
 import { FinanceiroDashboardScreen } from './screens/FinanceiroDashboardScreen';
-import { EmissorPedidoScreen } from './screens/EmissorPedidoScreen';
+import { EmissorPedidoScreen, type CorrecaoAlvo } from './screens/EmissorPedidoScreen';
 import type { PedidoDaMontagem } from './emissor/tipos';
 import { CadastrosScreen } from './screens/CadastrosScreen';
 import { MontagemPcsScreen } from './screens/MontagemPcsScreen';
@@ -238,6 +238,11 @@ export default function App() {
   const limparPedidoMontagem = useCallback(() => setPedidoMontagem(null), []);
   const [montagemParaPedido, setMontagemParaPedido] = useState<PedidoDaMontagem | null>(null);
   const limparMontagemParaPedido = useCallback(() => setMontagemParaPedido(null), []);
+  // "Corrigir pedido" no Histórico: o formulário abre preenchido com este pedido
+  const [correcao, setCorrecao] = useState<CorrecaoAlvo | null>(null);
+  const limparCorrecao = useCallback(() => setCorrecao(null), []);
+  // caixaria se corrige na aba Caixaria; carne com osso, no Revisor de pedidos
+  const telaDaCorrecao = (tipo: string): Rota => (tipo === 'PÇS' ? 'novo-pedido' : 'caixaria');
 
   const navegar = (nova: Rota) => {
     if (rota === 'cargas' && openOrderId === null) painelRolado.current = window.scrollY;
@@ -521,7 +526,15 @@ export default function App() {
             </>
           )}
           {rota === 'logistica-dashboard' && <LogisticaDashboardScreen />}
-          {rota === 'pedidos-emitidos' && <PedidosScreen />}
+          {rota === 'pedidos-emitidos' && (
+            <PedidosScreen
+              podeCorrigir={(tipo) => podeAbrir(sessao.papel, telaDaCorrecao(tipo))}
+              onCorrigir={(alvo) => {
+                setCorrecao(alvo);
+                navegar(telaDaCorrecao(alvo.tipo));
+              }}
+            />
+          )}
           {rota === 'contas-pagar' && <FinanceiroPagarScreen />}
           {rota === 'contas-receber' && <FinanceiroReceberScreen />}
           {rota === 'financeiro-dashboard' && <FinanceiroDashboardScreen />}
@@ -537,9 +550,14 @@ export default function App() {
             />
           )}
           {rota === 'novo-pedido' && (
-            <EmissorPedidoScreen montagem={montagemParaPedido} onMontagemAplicada={limparMontagemParaPedido} />
+            <EmissorPedidoScreen
+              montagem={montagemParaPedido}
+              onMontagemAplicada={limparMontagemParaPedido}
+              correcao={correcao}
+              onCorrecaoAplicada={limparCorrecao}
+            />
           )}
-          {rota === 'caixaria' && <EmissorPedidoScreen caixaria />}
+          {rota === 'caixaria' && <EmissorPedidoScreen caixaria correcao={correcao} onCorrecaoAplicada={limparCorrecao} />}
           {rota === 'cadastros' && <CadastrosScreen />}
           {rota === 'vendas-jbs' && <VendasJbsScreen />}
           {rota === 'usuarios' && <UsuariosScreen />}

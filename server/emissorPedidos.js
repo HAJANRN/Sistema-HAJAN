@@ -9,7 +9,8 @@ import { gerarPdf } from './emissorPdf.js';
 import { normalizarClone } from './cloneAntigo.js';
 import { versaoDaBase } from './versaoBase.js';
 import { categoriaDoClone, nomeArquivoClone } from './emissorIdentidade.js';
-import { sincronizarCargas } from './cargaDoPedido.js';
+import { sincronizarCargas, temCartaoDoPedido } from './cargaDoPedido.js';
+import { diferencaPedido, listarCorrecoes, registrarCorrecao } from './correcoesPedido.js';
 import { pedidosJaFeitos, proximosNumeros as calcularProximosNumeros } from './emissorJbs.js';
 import { gravarTransporteDoPedido } from './transporteInstrucao.js';
 import { refreshAutoFields } from './store.js';
@@ -132,6 +133,15 @@ function nomeSeguro(texto) {
   const nome = String(texto ?? '').trim();
   return /^[A-Za-z0-9._-]{1,40}$/.test(nome) ? nome : null;
 }
+
+router.get('/correcoes', (_req, res) => {
+  try {
+    res.json({ correcoes: listarCorrecoes(gravar()) });
+  } catch (erro) {
+    console.error('correções de pedido:', erro);
+    res.status(500).json({ error: 'não consegui ler as correções' });
+  }
+});
 
 router.get('/clones/:numero', (req, res) => {
   const numero = nomeSeguro(req.params.numero);
@@ -482,6 +492,7 @@ router.post('/pedidos', async (req, res) => {
     avisos.push(...retirarPdfs(anterior, arquivo));
 
     // o pedido gerado já aparece em Cargas, sem esperar a planilha
+    let cartaoAtualizado = false;
     try {
       const daPlanilha = sincronizarCargas(db, payloadClone, {
         pedidoNovo: !anterior,
@@ -489,6 +500,8 @@ router.post('/pedidos', async (req, res) => {
         assumirPlanilha: Boolean(anterior),
       });
       if (anterior && daPlanilha.length) avisos.push('a carga deste pedido veio de uma planilha do S: e não foi alterada');
+      // sem unidade, ou com o cartão excluído em Cargas, não há o que atualizar
+      cartaoAtualizado = !daPlanilha.length && temCartaoDoPedido(db, payloadClone);
     } catch (erro) {
       console.error(`carga do pedido ${numero}:`, erro);
       avisos.push('o pedido foi gerado, mas não entrou em Cargas');
@@ -502,8 +515,24 @@ router.post('/pedidos', async (req, res) => {
       avisos.push('o pedido foi gerado, mas a carga não recebeu placa e instrução');
     }
 
+    // gerou de novo com o mesmo número: guarda o que mudou, para a tela mostrar que a correção valeu
+    let correcao = null;
+    if (anterior) {
+      try {
+        const mudancas = anterior.clone
+          ? diferencaPedido(normalizarClone(anterior.clone), payloadClone)
+          : ['Não havia a versão anterior guardada para comparar'];
+        correcao = { mudancas, cartao: cartaoAtualizado };
+        registrarCorrecao(db, { numero, categoria: categoriaPedido, ...correcao }, agora);
+      } catch (erro) {
+        console.error(`correção do pedido ${numero}:`, erro);
+        avisos.push('o pedido foi corrigido, mas a lista do que mudou não foi guardada');
+      }
+    }
+
     res.json({
       ok: true,
+      correcao,
       pedido: {
         categorias: resumo.categorias,
         pesoTotal: resumo.pesoTotal,

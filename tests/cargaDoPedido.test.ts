@@ -293,3 +293,11 @@ test('gerar de novo um pedido de caixaria traz o cartão excluído; o servidor s
   assert.deepEqual(cargasDe(55040), ['cxs-55040-r0-mrb']);
 });
 
+
+test('a correção só diz que o cartão foi atualizado quando há cartão em Cargas', async () => {
+  await gerar('77001');
+  assert.equal((await gerar('77001', { substituir: true })).correcao.cartao, true);
+  // sem unidade não há rota, e o pedido não vira carga
+  await gerar('77002', { unidade: '' });
+  assert.equal((await gerar('77002', { unidade: '', substituir: true })).correcao.cartao, false);
+});

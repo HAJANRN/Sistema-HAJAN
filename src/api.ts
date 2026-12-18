@@ -212,6 +212,16 @@ export interface EmissaoResultado {
   salvoEm: string[];
   download: string;
   avisos: string[];
+  /** Preenchido quando o pedido substituiu um anterior. */
+  correcao?: Pick<CorrecaoPedido, 'mudancas' | 'cartao'> | null;
+}
+
+export interface CorrecaoPedido {
+  numero: string;
+  categoria: string;
+  corrigidoEm: string;
+  mudancas: string[];
+  cartao: boolean;
 }
 
 /** Nota fiscal guardada a partir da pasta do Google Drive (GET /api/notas). */
@@ -710,6 +720,7 @@ export const api = {
   emissorBase: (signal?: AbortSignal) => request<BaseEmissor>('/api/emissor/base', { signal }),
   emissorBaseVersao: () => request<{ versao: string }>('/api/emissor/base/versao'),
   emissorCarteira: () => request<Carteira>('/api/emissor/carteira'),
+  correcoesDePedidos: () => request<{ correcoes: CorrecaoPedido[] }>('/api/emissor/correcoes'),
   emissorClone: (numero: string, tipo: string) =>
     request<{
       encontrado: boolean;

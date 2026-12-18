@@ -23,6 +23,8 @@ import {
 
 const COLUNAS = 6;
 import { AcoesDoPedido } from './AcoesDoPedido';
+import { SeloCorrigido } from './SeloCorrigido';
+import type { CorrecaoAlvo } from './EmissorPedidoScreen';
 
 const plural = (total: number, singular: string, varios: string) => `${total} ${total === 1 ? singular : varios}`;
 
@@ -106,7 +108,13 @@ function BaixarPdf({ pedido }: { pedido: EmissorPedido }) {
   );
 }
 
-export function PedidosScreen() {
+interface Props {
+  /** Só quem pode gerar pedido vê o botão. */
+  podeCorrigir: (tipo: string) => boolean;
+  onCorrigir: (alvo: CorrecaoAlvo) => void;
+}
+
+export function PedidosScreen({ podeCorrigir, onCorrigir }: Props) {
   const [periodo, setPeriodo] = useState<Periodo | null>('30d');
   const inicial = limitesDosPedidos('30d', todayISO());
   const [de, setDe] = useState(inicial.de);
@@ -368,6 +376,7 @@ export function PedidosScreen() {
                             <span className="pedido-num">{pedido.numero}</span>
                           </button>{' '}
                           <TipoPill categoria={pedido.tipo} />
+                          <SeloCorrigido numero={pedido.numero} categoria={pedido.tipo} />
                         </td>
                         <td className="pedido-unidade">{pedido.unidade || '—'}</td>
                         <td className="pedido-data">{fmtDate(diaDaEmissao(pedido.criadoEm)) || '—'}</td>
@@ -382,6 +391,15 @@ export function PedidosScreen() {
                           <td colSpan={COLUNAS}>
                             <DestinosDoPedido pedido={pedido} />
                             <BaixarPdf pedido={pedido} />
+                            {podeCorrigir(pedido.tipo) && (
+                              <button
+                                type="button"
+                                className="btn small"
+                                onClick={() => onCorrigir({ numero: pedido.numero, tipo: pedido.tipo })}
+                              >
+                                Corrigir pedido
+                              </button>
+                            )}
                             <AcoesDoPedido
                               numero={pedido.numero}
                               categoria={pedido.tipo}
