@@ -19,7 +19,7 @@ export function montarHtml(id, { pasta = path.join(AQUI, 'capitulos'), soDe } = 
     .map((cap) => {
       const arquivo = path.join(pasta, `${cap}.html`);
       if (!fs.existsSync(arquivo)) throw new Error(`falta o capítulo "${cap}" (${arquivo})`);
-      const html = fs.readFileSync(arquivo, 'utf8').replaceAll('FOTOS/', `${pathToFileURL(path.join(SAIDA, 'fotos'))}/`);
+      const html = fs.readFileSync(arquivo, 'utf8').replaceAll('{MANUAL}', id).replaceAll('FOTOS/', `${pathToFileURL(path.join(SAIDA, 'fotos'))}/`);
       return { cap, titulo: /<h2>(.*?)<\/h2>/.exec(html)?.[1] ?? cap, html };
     });
   const sumario = capitulos.map((c) => `<li><a href="#${c.cap}">${c.titulo}</a></li>`).join('');
