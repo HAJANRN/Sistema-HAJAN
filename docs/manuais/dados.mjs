@@ -1,3 +1,4 @@
+import * as XLSX from 'xlsx';
 // Dados inventados para as fotos. Nada aqui é de cliente, produto ou pessoa real.
 import { DatabaseSync } from 'node:sqlite';
 
@@ -15,6 +16,7 @@ const PRODUTOS = [
 
 export async function popularDemo(demo) {
   const db = new DatabaseSync(demo.banco);
+  db.exec('PRAGMA busy_timeout = 5000'); // o servidor ainda pode estar gravando ao subir
   try {
     const cliente = db.prepare(
       "INSERT INTO emissor_clientes (codigo, nome_formatado, cnpj, prazo_padrao, cidade, uf, status_cliente, codigo_centralizador) VALUES (?, ?, '', '21 dias', ?, ?, 'ATIVO', ?)",
@@ -65,6 +67,20 @@ export async function popularDemo(demo) {
     if (!resposta.ok) throw new Error(`${rota}: ${resposta.status} ${await resposta.text()}`);
     return resposta.json();
   };
+  // planilha de estoque inventada, enviada como pelo botão "Enviar planilha de estoque"
+  const livro = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(livro, XLSX.utils.aoa_to_sheet([
+    ['Data da Disponibilidade', new Date().toLocaleDateString('pt-BR')],
+    ['Empresa', 'EXE'],
+    ['Produto Código', 'Descrição Produto', 'Disponibilidade', 'Estoque Pronto', 'Carteira Alocada'],
+    ...PRODUTOS.map(([codigo, nome], i) => [Number(codigo), nome, 12000 - i * 3500, 15000 - i * 3500, 3000]),
+    ['Total Geral', 1],
+  ]), 'DISPONIBILIDADE GERAL');
+  const envio = await fetch(`${demo.url}/api/estoque/manual`, {
+    method: 'POST', headers: { cookie }, body: XLSX.write(livro, { type: 'buffer', bookType: 'xlsb' }),
+  });
+  if (!envio.ok) throw new Error(`estoque: ${envio.status} ${await envio.text()}`);
+
   // Cadastros base preenchido a partir das tabelas do emissor, como o botão "Buscar novos no Emissor"
   await json('/api/cadastros/importar', await demo.entrar('administracao'), {});
 

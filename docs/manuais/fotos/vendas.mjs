@@ -2,7 +2,7 @@ export default [
   {
     nome: 'vendas-abas', equipe: 'logistica', rota: 'vendas-jbs', altura: 768, recorte: 'main.content',
     preparar: (page) => page.locator('main.content').getByText('Atualizar arquivos').click(),
-    pronto: 'text=Enviar tabela de preços',
+    pronto: 'text=CORTE DIANTEIRO EXEMPLO >> nth=0',
     marcar: ['main.content >> text=Estoque >> nth=0', 'main.content >> text=Vendas registradas', 'main.content >> text=Sugestões de carga', 'main.content >> text=PIs da carteira', 'main.content >> text=Atualizar arquivos', 'button:has-text("Nova venda")'],
   },
   {
