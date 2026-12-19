@@ -80,6 +80,7 @@ export async function iniciarDemo() {
     FRIBOI_CARTEIRA_DIR: pasta('carteira'),
     FRIBOI_XLSX_DIRS: pasta('planilhas'),
     FRIBOI_FATURAMENTO_DIRS: pasta('faturamento'),
+    FRIBOI_CREDITO_JSON: path.join(dir, 'credito.json'), // sem isto leria o crédito real do projeto
   };
   let saida = '';
   const servidor = spawn(process.execPath, [path.join(RAIZ, 'server', 'index.js')], { env: ambiente });
