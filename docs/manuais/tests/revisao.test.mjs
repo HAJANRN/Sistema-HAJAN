@@ -36,3 +36,9 @@ test('a demonstração tem estoque: a foto de Vendas não é de lista vazia', as
     await demo.parar();
   }
 });
+
+test('cargas manda preencher o motivo quando a entrega é recusada', () => {
+  const texto = capitulo('cargas');
+  assert.match(texto, /Motivo da anomalia<\/b>: escolha o motivo/);
+  assert.doesNotMatch(texto, /se o sistema pedir/);
+});
