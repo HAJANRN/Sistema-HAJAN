@@ -55,4 +55,23 @@ export async function popularDemo(demo) {
   await emitir('101', -1, [['MERCADO EXEMPLO ALFA', 'CAMPINAS - SP', 120], ['MERCADO EXEMPLO BETA', 'SOROCABA - SP', 80]]);
   await emitir('102', -1, [['ATACADO EXEMPLO GAMA', 'SANTOS - SP', 200]]);
   await emitir('103', 0, [['MERCADO EXEMPLO BETA', 'SOROCABA - SP', 150]]);
+
+  const json = async (rota, cookieDe, corpo) => {
+    const resposta = await fetch(demo.url + rota, {
+      method: corpo ? 'POST' : 'GET',
+      headers: { 'content-type': 'application/json', cookie: cookieDe },
+      body: corpo ? JSON.stringify(corpo) : undefined,
+    });
+    if (!resposta.ok) throw new Error(`${rota}: ${resposta.status} ${await resposta.text()}`);
+    return resposta.json();
+  };
+  // Cadastros base preenchido a partir das tabelas do emissor, como o botão "Buscar novos no Emissor"
+  await json('/api/cadastros/importar', await demo.entrar('administracao'), {});
+
+  const vera = await demo.entrar('vendas');
+  const { pessoas } = await json('/api/chat/pessoas', vera);
+  const leo = pessoas.find((p) => p.nome === demo.contas.logistica.nome);
+  const { id } = await json('/api/chat/conversas', vera, { pessoaId: leo.id });
+  await json(`/api/chat/conversas/${id}/mensagens`, vera, { texto: 'Bom dia! O pedido 101 já saiu?' });
+  await json(`/api/chat/conversas/${id}/mensagens`, cookie, { texto: 'Saiu cedo, está em rota para Campinas.' });
 }

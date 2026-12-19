@@ -50,7 +50,10 @@ async function fotografar(capitulos) {
             const [nome, valor] = (await demo.entrar(foto.equipe)).split(/=(.*)/s);
             await contexto.addCookies([{ name: nome, value: valor, url: demo.url }]);
           }
+          if (foto.rota) await contexto.addInitScript((rota) => localStorage.setItem('hajan-rota', rota), foto.rota);
           const page = await contexto.newPage();
+          // altura da janela perto da altura da tela: sem rolagem, o cabeçalho fixo não cobre a foto
+          if (foto.altura) await page.setViewportSize({ width: 1366, height: foto.altura });
           page.setDefaultTimeout(10_000);
           await page.goto(demo.url);
           await foto.preparar?.(page, demo);
