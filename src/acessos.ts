@@ -25,18 +25,14 @@ export const NOME_EQUIPE: Record<Exclude<Papel, 'operacao'>, string> = {
   vendas: 'Vendas',
 };
 
-const LOGISTICA: Rota[] = ['chat', 'cargas', 'anomalias', 'logistica-dashboard', 'novo-pedido', 'caixaria', 'montagem-pcs', 'pedidos-emitidos'];
-
-const TELAS: Record<'logistica' | 'vendas', ReadonlySet<Rota>> = {
-  logistica: new Set(LOGISTICA),
-  vendas: new Set<Rota>([...LOGISTICA, 'vendas-jbs']),
-};
+/** Logística e Vendas abrem as mesmas telas. */
+const OPERACAO: ReadonlySet<Rota> = new Set<Rota>(['chat', 'cargas', 'anomalias', 'logistica-dashboard', 'novo-pedido', 'caixaria', 'montagem-pcs', 'vendas-jbs', 'pedidos-emitidos']);
 
 export const gereSistema = (papel: Papel) => papel === 'administracao' || papel === 'ti';
 
 export function podeAbrir(papel: Papel, rota: Rota): boolean {
   if (gereSistema(papel)) return true;
-  if (papel === 'logistica' || papel === 'vendas') return TELAS[papel].has(rota);
+  if (papel === 'logistica' || papel === 'vendas') return OPERACAO.has(rota);
   return false;
 }
 
