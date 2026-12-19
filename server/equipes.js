@@ -1,7 +1,6 @@
 /**
  * Equipes que entram no sistema e o que cada uma pode chamar na API. Administração e TI usam
- * tudo; logística e vendas trabalham com pedidos, cargas e anomalias (vendas também com a tela
- * de Vendas). O que não está listado aqui fica só para Administração e TI.
+ * tudo; logística e vendas trabalham com pedidos, cargas, anomalias e a tela de Vendas. O que não está listado aqui fica só para Administração e TI.
  */
 export const EQUIPES = ['administracao', 'ti', 'logistica', 'vendas'];
 export const ehEquipe = (papel) => EQUIPES.includes(papel);
@@ -35,9 +34,9 @@ export function podeAcessarApi(papel, metodo, caminhoBruto) {
   if (caminho === null) return false;
   const leitura = LEITURA.has(String(metodo).toUpperCase());
   if (SO_GESTAO.some((base) => dentro(caminho, base))) return false;
-  // O estoque e as sugestões de carga ficam na guia Vendas: quem vende consulta e, se o e-mail falhar,
-  // envia o arquivo à mão.
-  if (['/vendas-jbs', '/estoque', '/pedidos-mtz', '/pi-carteira'].some((base) => dentro(caminho, base))) return papel === 'vendas';
+  // O estoque e as sugestões de carga ficam na guia Vendas: quem abre a guia consulta e, se o e-mail
+  // falhar, envia o arquivo à mão.
+  if (['/vendas-jbs', '/estoque', '/pedidos-mtz', '/pi-carteira'].some((base) => dentro(caminho, base))) return true;
   // Cadastros: todos consultam; criar, alterar e excluir é só de Administração e TI, porque o que
   // muda no Cadastros base vale em todo o sistema (pedidos, cargas e PDFs).
   if (dentro(caminho, '/cadastros')) return leitura;

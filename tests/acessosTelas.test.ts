@@ -11,8 +11,9 @@ test('vendas abre pedidos, vendas e logística; não abre financeiro, cadastros 
   }
 });
 
-test('logística não abre a tela de Vendas', () => {
-  assert.equal(podeAbrir('logistica', 'vendas-jbs'), false);
+test('logística abre a tela de Vendas e não abre cadastros', () => {
+  assert.equal(podeAbrir('logistica', 'vendas-jbs'), true);
+  assert.equal(podeAbrir('logistica', 'cadastros'), false);
   assert.equal(podeAbrir('logistica', 'cargas'), true);
 });
 
@@ -23,6 +24,6 @@ test('administração e TI abrem tudo, inclusive usuários', () => {
 
 test('sem login nada abre; tela guardada proibida cai na primeira permitida', () => {
   assert.equal(podeAbrir('operacao', 'cargas'), false);
-  assert.equal(primeiraTela('logistica', 'vendas-jbs'), 'cargas');
+  assert.equal(primeiraTela('logistica', 'cadastros'), 'cargas');
   assert.equal(primeiraTela('vendas', 'vendas-jbs'), 'vendas-jbs');
 });
