@@ -28,7 +28,7 @@ ENV NODE_ENV=production \
     FRIBOI_FATURAMENTO_DIRS=/data/import/faturamento \
     FRIBOI_CARTEIRA_DIR=/data/import/carteira \
     FRIBOI_CREDITO_JSON=/data/import/decisao_credito.json \
-    FRIBOI_BACKUP_DIR=/data/backups
+    FRIBOI_BACKUP_DIR=/tmp/hajan-backups
 
 EXPOSE 10000
 
