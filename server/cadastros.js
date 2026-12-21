@@ -558,8 +558,8 @@ const serveAoPedido = (campo, valor) => {
 };
 
 /**
- * Leva ao pedido o que mudou no cadastro. Só quando o código aponta para um único registro dos dois
- * lados: "0" é compartilhado por SEM DESTINO e pelos ESC, e gravar por ele mudaria todos.
+ * Leva ao pedido o que mudou no cadastro. Só quando o código aponta para um único registro no pedido
+ * e para uma única linha ativa no Cadastros: "0" é compartilhado por SEM DESTINO e pelos ESC, e gravar por ele mudaria todos.
  */
 function levarAoPedido(db, nome, antes, depois) {
   const destino = DO_PEDIDO[nome];
@@ -572,8 +572,11 @@ function levarAoPedido(db, nome, antes, depois) {
   const codigo = String(depois.codigo ?? '').trim();
   if (!Object.keys(mudancas).length || !codigo || codigo === '0') return;
   if (!tabelaExiste(db, destino.tabela)) return;
-  const quantos = (tabela) => db.prepare(`SELECT COUNT(*) AS n FROM ${tabela} WHERE codigo = ?`).get(codigo).n;
-  if (quantos(destino.tabela) !== 1 || quantos(entidade(nome).tabela) !== 1) return;
+  if (!depois.ativo) return; // linha inativa não fala pelo pedido
+  const quantos = (tabela, soAtivos = '') =>
+    db.prepare(`SELECT COUNT(*) AS n FROM ${tabela} WHERE codigo = ?${soAtivos}`).get(codigo).n;
+  // cópias inativas do código não impedem: vale a única linha ativa
+  if (quantos(destino.tabela) !== 1 || quantos(entidade(nome).tabela, ' AND ativo = 1') !== 1) return;
   salvarCadastroDoPedido(db, destino.tipo, codigo, mudancas);
 }
 

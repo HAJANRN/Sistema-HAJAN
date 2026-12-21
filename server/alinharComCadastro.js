@@ -16,10 +16,10 @@ const usavel = (codigo) => codigo !== '' && codigo !== '0';
 const existe = (db, tabela) =>
   Boolean(db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?").get(tabela));
 
-/** Quantas linhas de `tabela` têm cada código. */
-function repeticoes(db, tabela) {
+/** Quantas linhas de `tabela` têm cada código (no Cadastros, só as ativas: cópias inativas não contam). */
+function repeticoes(db, tabela, soAtivas = false) {
   const mapa = new Map();
-  for (const { codigo, n } of db.prepare(`SELECT codigo, COUNT(*) AS n FROM ${tabela} GROUP BY codigo`).all()) {
+  for (const { codigo, n } of db.prepare(`SELECT codigo, COUNT(*) AS n FROM ${tabela} ${soAtivas ? 'WHERE ativo = 1 ' : ''}GROUP BY codigo`).all()) {
     mapa.set(texto(codigo), n);
   }
   return mapa;
@@ -29,7 +29,7 @@ function diferencasDeClientes(db) {
   if (!existe(db, 'cad_clientes_lojas') || !existe(db, 'emissor_clientes')) return [];
   const doPedido = new Map(db.prepare('SELECT * FROM emissor_clientes').all().map((c) => [texto(c.codigo), c]));
   const noPedido = repeticoes(db, 'emissor_clientes');
-  const noCadastro = repeticoes(db, 'cad_clientes_lojas');
+  const noCadastro = repeticoes(db, 'cad_clientes_lojas', true);
   const campos = ['prazo_padrao', 'cnpj', 'cidade', 'uf', 'observacao'];
   const achadas = [];
   for (const loja of db.prepare('SELECT * FROM cad_clientes_lojas WHERE ativo = 1').all()) {
@@ -51,7 +51,7 @@ function diferencasDeProdutos(db) {
   if (!existe(db, 'cad_produtos') || !existe(db, 'emissor_produtos')) return [];
   const doPedido = new Map(db.prepare('SELECT * FROM emissor_produtos').all().map((p) => [texto(p.codigo), p]));
   const noPedido = repeticoes(db, 'emissor_produtos');
-  const noCadastro = repeticoes(db, 'cad_produtos');
+  const noCadastro = repeticoes(db, 'cad_produtos', true);
   const achadas = [];
   for (const produto of db.prepare('SELECT * FROM cad_produtos WHERE ativo = 1').all()) {
     const codigo = texto(produto.codigo);

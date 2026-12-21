@@ -227,8 +227,9 @@ export function sincronizarCargas(db, clone, { somenteNovas = false, pedidoNovo 
     const anterior = doSistema.find((c) => c.type === carga.type);
     if (anterior && somenteNovas) continue;
     if (pedidoNovo) esquecerExclusao(carga.id);
-    // quem gera um pedido de caixaria quer vê-lo em Cargas, mesmo que o cartão tenha sido excluído
-    if (gerado && carga.type !== 'PCS') esquecerExclusao(carga.id, undefined, { qualquerRevisao: true });
+    // quem gera o pedido quer vê-lo em Cargas, mesmo que o cartão tenha sido excluído antes. Em PÇS só
+    // vale a exclusão do próprio cartão (R0): a de um cartão de planilha (r1...) continua valendo.
+    if (gerado) esquecerExclusao(carga.id, undefined, { qualquerRevisao: carga.type !== 'PCS' });
     const alvo = ajusteDoArquivo(carga);
     if (!alvo) continue;
     // o cartão da planilha excluído ou renumerado em Cargas não volta como cartão novo
@@ -307,15 +308,29 @@ export function entregarParaPlanilha(db, pedido) {
   }
 }
 
-/** Pedidos gerados antes desta regra (ou numa queda) entram em Cargas quando o servidor sobe. */
+/** A última geração do pedido veio depois de o cartão ser excluído em Cargas? Então vale a geração. */
+function geradoDepoisDaExclusao(db, clone, geradoEm) {
+  return cargasDoPedido(clone, cadastro(db)).some((carga) =>
+    db
+      .prepare('SELECT 1 FROM pedidos_ajustes WHERE id_planilha LIKE ? AND id_atual IS NULL AND alterado_em < ?')
+      .get(carga.type === 'PCS' ? carga.id : carga.id.replace(/-r\d+-/, '-r%-'), geradoEm),
+  );
+}
+
+/**
+ * Pedidos gerados antes desta regra (ou numa queda) entram em Cargas quando o servidor sobe. Cartão
+ * excluído em Cargas só volta se o pedido foi gerado de novo depois da exclusão.
+ */
 export function trazerPedidosGerados(db, hoje = hojeISO()) {
   const limite = new Date(`${hoje}T12:00:00Z`);
   limite.setUTCDate(limite.getUTCDate() - DIAS_PARA_TRAZER);
   const desde = limite.toISOString().slice(0, 10);
-  for (const linha of db.prepare('SELECT numero, payload FROM emissor_pedidos_clonagem ORDER BY criado_em, numero').all()) {
+  for (const linha of db.prepare('SELECT numero, payload, criado_em FROM emissor_pedidos_clonagem ORDER BY criado_em, numero').all()) {
     try {
       const clone = JSON.parse(linha.payload);
-      if ((isoDe(clone.data_entrega) ?? '') >= desde) sincronizarCargas(db, clone, { somenteNovas: true });
+      if ((isoDe(clone.data_entrega) ?? '') >= desde) {
+        sincronizarCargas(db, clone, { somenteNovas: true, gerado: geradoDepoisDaExclusao(db, clone, linha.criado_em) });
+      }
     } catch (erro) {
       console.error(`pedido ${linha.numero} não entrou em Cargas:`, erro.message);
     }
