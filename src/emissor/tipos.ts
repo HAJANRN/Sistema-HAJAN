@@ -33,6 +33,9 @@ export interface BaseEmissor {
   /** Muda a cada alteração de cadastro; a tela aberta compara para saber se deve reler. */
   versao?: string;
   clientes: ClienteBase[];
+  /** Títulos HAJAN em aberto (R$) por grupo, da última posição de títulos importada. */
+  titulosEmAberto?: Record<string, number>;
+  posicaoTitulos?: string | null;
   produtos: ProdutoBase[];
   unidades: UnidadeBase[];
   /** Maior número do histórico + 1 (sugestão para o formulário). */

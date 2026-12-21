@@ -3,6 +3,7 @@ import { api, type Carteira } from '../../api';
 import { valorEntrega } from '../../emissor/calculo';
 import type { Estado } from '../../emissor/estado';
 import { formatarMoeda, normalizarBusca } from '../../emissor/formato';
+import { textoDosTitulos } from '../../emissor/titulosNoLimite';
 import type { BaseEmissor, ClienteBase } from '../../emissor/tipos';
 
 interface Grupo {
@@ -52,14 +53,14 @@ export function PainelCredito({ estado, base }: { estado: Estado; base: BaseEmis
       {!carteira && !falhou && <p className="panel-sub">Consultando a carteira…</p>}
       <ul>
         {[...grupos.values()].map((grupo) => (
-          <LinhaCredito key={grupo.chave} grupo={grupo} carteira={carteira} />
+          <LinhaCredito key={grupo.chave} grupo={grupo} carteira={carteira} base={base} />
         ))}
       </ul>
     </section>
   );
 }
 
-function LinhaCredito({ grupo, carteira }: { grupo: Grupo; carteira: Carteira | null }) {
+function LinhaCredito({ grupo, carteira, base }: { grupo: Grupo; carteira: Carteira | null; base: BaseEmissor }) {
   const registro = carteira?.disponivel ? carteira.registros[grupo.chave] : undefined;
   const media = carteira?.disponivel ? carteira.media[grupo.chave] : undefined;
   const statusOriginal = registro?.status || grupo.cliente?.statusCliente || '';
@@ -93,6 +94,9 @@ function LinhaCredito({ grupo, carteira }: { grupo: Grupo; carteira: Carteira | 
     mensagens.push({ texto: 'Pedido acima do saldo disponível', nivel: 'aviso' });
   }
 
+  const titulos = textoDosTitulos(base.titulosEmAberto?.[grupo.chave], base.posicaoTitulos, grupo.cliente?.limite ?? 0);
+  if (titulos?.acima) mensagens.push({ texto: 'Títulos HAJAN em aberto acima do limite', nivel: 'aviso' });
+
   const saldo = registro ? registro.saldoCredito : grupo.cliente?.disponivel ?? 0;
   const nivel = mensagens.some((m) => m.nivel === 'erro')
     ? 'erro'
@@ -106,6 +110,7 @@ function LinhaCredito({ grupo, carteira }: { grupo: Grupo; carteira: Carteira | 
         <strong>{grupo.nome}</strong>
         <small>
           saldo R$ {formatarMoeda(saldo)} · pedido R$ {formatarMoeda(grupo.valor)}
+          {titulos && ` · ${titulos.texto}`}
         </small>
       </div>
       {mensagens.map((mensagem) => (
