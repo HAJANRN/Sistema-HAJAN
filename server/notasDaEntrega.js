@@ -176,6 +176,22 @@ const ehDevolucao = (nota) => /devolu/i.test(nota.natureza ?? '');
 const ehRevenda = (nota) => /merc.*(adq|terceiros)/i.test(nota.natureza ?? '') && !/ordem/i.test(nota.natureza ?? '');
 const tipoDaNota = (nota) => (ehDevolucao(nota) ? 'devolucao' : ehRevenda(nota) ? 'revenda' : 'venda');
 
+/** Itens gravados na nota do Drive (JSON [{codigo, quantidade}]) no formato do faturamento ({code, kg}). */
+function itensDoBanco(valor) {
+  let lista = valor;
+  if (typeof valor === 'string') {
+    try {
+      lista = JSON.parse(valor);
+    } catch {
+      return [];
+    }
+  }
+  if (!Array.isArray(lista)) return [];
+  return lista
+    .map((item) => ({ code: String(item?.codigo ?? '').trim(), kg: Number(item?.quantidade) }))
+    .filter((item) => item.code && item.kg > 0);
+}
+
 export const comoNotaDoFaturamento = (nota) => ({
   number: String(nota.numero),
   series: nota.serie == null ? null : String(nota.serie),
@@ -185,6 +201,7 @@ export const comoNotaDoFaturamento = (nota) => ({
   kg: nota.peso_liquido ?? null,
   value: nota.valor ?? 0,
   kind: tipoDaNota(nota),
+  items: itensDoBanco(nota.itens),
 });
 
 const FOLGA_DE_PESO = 0.05;
