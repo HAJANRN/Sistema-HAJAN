@@ -64,3 +64,8 @@ export function estadoDasEntradas(db, regras, agora = new Date()) {
     };
   });
 }
+
+/** Data do e-mail mais recente deste tipo que já entrou (ou que já estava no sistema); null se nenhum. */
+export function ultimaDataQueEntrou(db, tipo) {
+  return db.prepare("SELECT MAX(data_email) AS em FROM entradas_email WHERE tipo = ? AND resultado IN ('ok', 'ignorado')").get(tipo)?.em ?? null;
+}

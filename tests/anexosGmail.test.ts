@@ -16,7 +16,7 @@ const mensagem = (extra: Record<string, unknown> = {}) => ({
   autenticacao: AUTENTICADA, anexos: [{ parte: '2', nome: 'TABELA 21 a 25.12.xlsx', tamanho: 4000 }], ...extra,
 });
 
-function montar(opcoes: { mensagens?: unknown[]; falhaDaBusca?: Error; entregar?: (tipo: string) => unknown; usuario?: string | null } = {}) {
+function montar(opcoes: { mensagens?: unknown[]; falhaDaBusca?: Error; falhaDoDownload?: Error; entregar?: (tipo: string) => unknown; usuario?: string | null } = {}) {
   const db = prepararEntradas(new DatabaseSync(':memory:'));
   const avisos: { titulo: string; mensagem: string; chave: string; equipes: string[] }[] = [];
   const contagem = { aberturas: 0, fechadas: 0, baixados: [] as string[], entregues: [] as string[] };
@@ -29,6 +29,7 @@ function montar(opcoes: { mensagens?: unknown[]; falhaDaBusca?: Error; entregar?
       },
       baixarAnexo: async (m: { uid: number }, parte: string) => {
         contagem.baixados.push(`${m.uid}:${parte}`);
+        if (opcoes.falhaDoDownload) throw opcoes.falhaDoDownload;
         return Buffer.from('conteudo');
       },
       fechar: async () => { contagem.fechadas += 1; },
@@ -107,4 +108,26 @@ test('sem credenciais do Gmail fica desligado e não abre a caixa', async () => 
   await buscador.rodarUmaVez();
   assert.equal(buscador.estado().ligado, false);
   assert.equal(contagem.aberturas, 0);
+});
+
+test('falha de rede ao baixar não gasta tentativa nem avisa que o arquivo foi recusado', async () => {
+  const { db, contagem, avisos, buscador } = montar({ mensagens: [mensagem()], falhaDoDownload: new Error('Connection not available') });
+  for (let i = 0; i < 5; i += 1) await buscador.rodarUmaVez();
+  assert.deepEqual(contagem.entregues, []);
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM entradas_email').get().n, 0);
+  assert.equal(avisos.filter((a) => a.titulo.includes('recusad')).length, 0);
+  assert.match(buscador.estado().ultimoErro ?? '', /Connection not available/);
+});
+
+test('e-mail mais antigo que o último que entrou é ignorado e não sobrescreve', async () => {
+  const nova = mensagem({ chave: 'nova', recebidaEm: new Date('2026-12-21T10:00:00Z') });
+  const velha = mensagem({ chave: 'velha', uid: 2, recebidaEm: new Date('2026-12-18T10:00:00Z') });
+  const caixa = { mensagens: [nova] as unknown[] };
+  const { db, contagem, buscador } = montar({ get mensagens() { return caixa.mensagens; } } as never);
+  await buscador.rodarUmaVez();
+  caixa.mensagens = [velha]; // o e-mail novo saiu da caixa de entrada
+  await buscador.rodarUmaVez();
+  assert.deepEqual(contagem.entregues, ['precos']);
+  const linhas = db.prepare('SELECT chave, resultado FROM entradas_email ORDER BY id').all().map((l: { chave: string; resultado: string }) => [l.chave.split('|')[0], l.resultado]);
+  assert.deepEqual(linhas, [['nova', 'ok'], ['velha', 'ignorado']]);
 });

@@ -6,7 +6,7 @@
  */
 import { REGRAS, TAMANHO_MAXIMO, escolherAnexos } from './anexosRegras.js';
 import { entregarAnexo } from './anexosEntrega.js';
-import { TENTATIVAS_MAXIMAS, estadoDasEntradas, jaTratada, limitarErro, registrarTentativa } from './entradasEmail.js';
+import { TENTATIVAS_MAXIMAS, estadoDasEntradas, jaTratada, limitarErro, registrarTentativa, ultimaDataQueEntrou } from './entradasEmail.js';
 import { textoDoErro } from './leitorGmail.js';
 
 const MS_POR_DIA = 24 * 60 * 60 * 1000;
@@ -41,23 +41,43 @@ export function criarBuscadorDeAnexos({
   const aviso = (titulo, mensagem, chave) =>
     notificar({ titulo, mensagem, chave, equipes: EQUIPES_DO_AVISO, rota: 'usuarios' });
 
-  async function tratar(caixa, candidato) {
-    const quando = agora();
+  /** O arquivo em si deu problema (recusado ao entrar, grande demais): conta tentativa e, na última, avisa. */
+  function recusar(candidato, erro) {
+    const texto = limitarErro(textoDoErro(erro, senha));
     const entrada = { tipo: candidato.tipo, chave: candidato.chave, dataEmail: candidato.dataEmail };
+    const { tentativas } = registrarTentativa(db, { ...entrada, resultado: 'erro', erro: texto }, agora());
+    if (tentativas >= TENTATIVAS_MAXIMAS) {
+      aviso(
+        `${NOMES_DOS_TIPOS[candidato.tipo]}: o arquivo do e-mail foi recusado`,
+        `${candidato.nome}\n${texto}`,
+        `anexo-erro-${candidato.tipo}-${candidato.chave}`,
+      );
+    }
+  }
+
+  async function tratar(caixa, candidato, controle) {
+    const entrada = { tipo: candidato.tipo, chave: candidato.chave, dataEmail: candidato.dataEmail };
+    // o e-mail novo saiu da caixa e sobrou um antigo: o que já entrou é mais novo e fica
+    const maisNovo = ultimaDataQueEntrou(db, candidato.tipo);
+    if (maisNovo && candidato.dataEmail.getTime() < new Date(maisNovo).getTime()) {
+      registrarTentativa(db, { ...entrada, resultado: 'ignorado', erro: null }, agora());
+      return;
+    }
+    let arquivo;
     try {
-      const arquivo = await caixa.baixarAnexo({ uid: candidato.uid }, candidato.parte, TAMANHO_MAXIMO);
-      const { resultado } = entregar(candidato.tipo, arquivo, { dataEmail: candidato.dataEmail, nome: candidato.nome });
-      registrarTentativa(db, { ...entrada, resultado, erro: null }, quando);
+      arquivo = await caixa.baixarAnexo({ uid: candidato.uid }, candidato.parte, TAMANHO_MAXIMO);
     } catch (erro) {
-      const texto = limitarErro(textoDoErro(erro, senha));
-      const { tentativas } = registrarTentativa(db, { ...entrada, resultado: 'erro', erro: texto }, quando);
-      if (tentativas >= TENTATIVAS_MAXIMAS) {
-        aviso(
-          `${NOMES_DOS_TIPOS[candidato.tipo]}: o arquivo do e-mail foi recusado`,
-          `${candidato.nome}\n${texto}`,
-          `anexo-erro-${candidato.tipo}-${candidato.chave}`,
-        );
-      }
+      // falha de conexão não é culpa do arquivo: sobe, a rodada falha e a próxima tenta de novo sem gastar tentativa
+      if (erro?.message !== 'anexo maior que o limite') throw erro;
+      recusar(candidato, erro);
+      return;
+    }
+    if (controle.cancelada) return;
+    try {
+      const { resultado } = entregar(candidato.tipo, arquivo, { dataEmail: candidato.dataEmail, nome: candidato.nome });
+      registrarTentativa(db, { ...entrada, resultado, erro: null }, agora());
+    } catch (erro) {
+      recusar(candidato, erro);
     }
   }
 
@@ -82,7 +102,8 @@ export function criarBuscadorDeAnexos({
         (c) => agora().getTime() - c.dataEmail.getTime() <= janela.get(c.tipo) * MS_POR_DIA,
       );
       for (const candidato of candidatos) {
-        if (!jaTratada(db, candidato.tipo, candidato.chave)) await tratar(caixa, candidato);
+        if (controle.cancelada) break;
+        if (!jaTratada(db, candidato.tipo, candidato.chave)) await tratar(caixa, candidato, controle);
       }
     } finally {
       await Promise.resolve(caixa.fechar()).catch(() => {});
@@ -93,11 +114,12 @@ export function criarBuscadorDeAnexos({
   async function rodarUmaVez() {
     if (!ligado || emAndamento) return;
     emAndamento = true;
-    const controle = { caixa: null };
+    const controle = { caixa: null, cancelada: false };
     let cronometro;
     try {
       const estouro = new Promise((_, rejeitar) => {
         cronometro = setTimeout(() => {
+          controle.cancelada = true;
           Promise.resolve(controle.caixa?.fechar?.()).catch(() => {});
           rejeitar(new Error('busca de anexos do Gmail excedeu o tempo'));
         }, limiteDaRodadaMs);
