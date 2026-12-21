@@ -37,6 +37,9 @@ test('o lote não gera o segundo pedido de uma instrução que já tem pedido', 
   const segundo = await api.post('/api/emissor/pedidos', corpo('9101', { semDuplicar: true }));
   assert.equal(segundo.status, 409);
   assert.match((await segundo.json()).error, /já tem o pedido nº 9100/);
-  // pelo formulário continua podendo, como antes ("Gerar mesmo assim")
-  assert.equal((await api.post('/api/emissor/pedidos', corpo('9101'))).status, 200);
+  // pelo formulário agora também pede confirmação; confirmada ("Emitir mesmo assim"), sai
+  const semConfirmar = await api.post('/api/emissor/pedidos', corpo('9101'));
+  assert.equal(semConfirmar.status, 409);
+  assert.equal((await semConfirmar.json()).duplicado, true);
+  assert.equal((await api.post('/api/emissor/pedidos', corpo('9101', { emitirMesmoAssim: true }))).status, 200);
 });

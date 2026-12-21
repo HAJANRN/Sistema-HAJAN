@@ -32,3 +32,41 @@ test('pedido de caixaria sem esse produto emite', async () => {
   }];
   assert.equal((await api.post('/api/emissor/pedidos', corpo('9301', { entregas }))).status, 200);
 });
+
+const mesma = { pedido_jbs: '81239999', inst_filial: '587999' };
+const outra = { pedido_jbs: '81238888', inst_filial: '587888' };
+const post = (numero: string, over: Record<string, unknown> = {}, jbs = mesma) => api.post('/api/emissor/pedidos', corpo(numero, over, jbs));
+
+test('a segunda emissão da mesma instrução volta 409 duplicado com os números', async () => {
+  assert.equal((await post('9400')).status, 200);
+  const segunda = await post('9401');
+  assert.equal(segunda.status, 409);
+  const dados = await segunda.json();
+  assert.equal(dados.duplicado, true);
+  assert.deepEqual(dados.numeros, ['9400']);
+  assert.match(dados.error, /já tem o pedido nº 9400/);
+});
+
+test('com emitirMesmoAssim o segundo sai', async () => {
+  assert.equal((await post('9401', { emitirMesmoAssim: true })).status, 200);
+});
+
+test('corrigir o pedido não é duplicado, mesmo com a instrução em dois pedidos', async () => {
+  assert.equal((await post('9400', { substituir: true })).status, 200);
+});
+
+test('mesmo número sem substituir continua dando "já existe o pedido"', async () => {
+  const unica = { pedido_jbs: '81237777', inst_filial: '587777' };
+  assert.equal((await post('9430', {}, unica)).status, 200);
+  const resposta = await post('9430', {}, unica);
+  assert.equal(resposta.status, 409);
+  const dados = await resposta.json();
+  assert.equal(dados.existe, true);
+  assert.equal(dados.duplicado, undefined);
+});
+
+test('o lote ignora emitirMesmoAssim', async () => {
+  const resposta = await post('9420', { semDuplicar: true, emitirMesmoAssim: true });
+  assert.equal(resposta.status, 409);
+  assert.equal((await resposta.json()).duplicado, true);
+});

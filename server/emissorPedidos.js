@@ -276,10 +276,15 @@ router.post('/pedidos', async (req, res) => {
     if (entregasBrutas.length === 0) throw erro400('inclua pelo menos uma entrega');
 
     const db = gravar();
-    // lote: a situação mostrada na tela pode ser antiga; a instrução não ganha um segundo pedido
-    if (bruto.semDuplicar === true) {
-      const feitos = await pedidosJaFeitos(entregasBrutas);
-      if (feitos.length) return res.status(409).json({ error: `a instrução já tem o pedido nº ${feitos.join(', ')}` });
+    // a situação mostrada na tela pode ser antiga: a instrução não ganha um segundo pedido sem o operador
+    // confirmar (`emitirMesmoAssim`); o lote (`semDuplicar`) não tem confirmação. O próprio número fica
+    // de fora: reemitir o mesmo número é tratado mais abaixo ("já existe o pedido"). Corrigir um pedido
+    // (`substituir`) já foi confirmado pelo operador e a instrução pode ter dois pedidos legítimos.
+    if (bruto.semDuplicar === true || (bruto.emitirMesmoAssim !== true && bruto.substituir !== true)) {
+      const feitos = (await pedidosJaFeitos(entregasBrutas)).filter((feito) => feito !== numero);
+      if (feitos.length) {
+        return res.status(409).json({ error: `a instrução já tem o pedido nº ${feitos.join(', ')}`, duplicado: true, numeros: feitos });
+      }
     }
     const catalogo = new Map(
       db
@@ -331,7 +336,10 @@ router.post('/pedidos', async (req, res) => {
           throw erro400(`entrega ${indice + 1}: produto com código ou quantidade inválida`);
         }
         const unidade = String(produto.unidade ?? doCatalogo?.unidade ?? 'kg');
+        const categoriaInformada = String(produto.categoria ?? '').trim() || String(doCatalogo?.categoria ?? '').trim();
         return {
+          // sem categoria cai em PÇS (pedido só de PÇS); o marcador deixa recusar isso em pedido de caixaria
+          semCategoria: !categoriaInformada,
           codigo,
           descricao: String(produto.descricao ?? doCatalogo?.descricao ?? '').trim(),
           qtd,

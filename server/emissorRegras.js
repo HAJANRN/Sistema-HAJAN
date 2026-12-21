@@ -34,9 +34,10 @@ function produtoDeCategoria(produto) {
 const CATEGORIAS_CAIXARIA = ['CXS', 'CHQ', 'SPG'];
 
 /**
- * Produtos que deixariam um pedido de caixaria virar também PÇS: sem categoria ou PÇS, ao lado de
- * algum produto de CXS, CHQ ou SPG. Só olha entregas com produtos (ESC não tem). Pedido sem nenhum
- * produto de caixaria devolve lista vazia.
+ * Produtos sem categoria num pedido de caixaria: sem a regra eles cairiam em PÇS em silêncio e o
+ * pedido ganharia um cartão PÇS com o mesmo número. PÇS escolhido de propósito (no formulário ou no
+ * cadastro) não entra aqui. `semCategoria` marca o produto que já caiu no padrão PÇS ao ser montado.
+ * Só olha entregas com produtos (ESC não tem); sem produto de caixaria no pedido devolve lista vazia.
  */
 export function produtosForaDeCaixaria(entregas) {
   const lista = [];
@@ -44,8 +45,11 @@ export function produtosForaDeCaixaria(entregas) {
   (entregas ?? []).forEach((entrega, indice) => {
     if (ehEsc(entrega.cliente) || ehEsc(entrega.destino)) return;
     for (const produto of entrega.produtos ?? []) {
-      if (CATEGORIAS_CAIXARIA.includes(produtoDeCategoria(produto))) temCaixaria = true;
-      else lista.push({ entrega: indice + 1, codigo: String(produto.codigo ?? ''), descricao: String(produto.descricao ?? '') });
+      const categoria = produtoDeCategoria(produto);
+      if (CATEGORIAS_CAIXARIA.includes(categoria)) temCaixaria = true;
+      if (produto.semCategoria === true || !categoria) {
+        lista.push({ entrega: indice + 1, codigo: String(produto.codigo ?? ''), descricao: String(produto.descricao ?? '') });
+      }
     }
   });
   return temCaixaria ? lista : [];
