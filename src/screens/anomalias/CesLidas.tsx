@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { api } from '../../api';
+import { api, type VarreduraCes } from '../../api';
+import { usePodeGerir } from '../EditarCadastro';
 
 type CeLida = Awaited<ReturnType<typeof api.anomaliaCesLidas>>[number];
 
@@ -8,6 +9,9 @@ const dataBr = (iso: string) => new Date(iso).toLocaleDateString('pt-BR');
 /** CEs que o sistema leu nos e-mails; "sem anomalia" = a NF do assunto não está nas notas do Drive. */
 export function CesLidas({ aoAbrir }: { aoAbrir: (id: number) => void }) {
   const [lista, setLista] = useState<CeLida[] | null>(null);
+  const podeGerir = usePodeGerir();
+  const [varredura, setVarredura] = useState<VarreduraCes | null>(null);
+  const [falhou, setFalhou] = useState('');
 
   useEffect(() => {
     let ativo = true;
@@ -20,10 +24,43 @@ export function CesLidas({ aoAbrir }: { aoAbrir: (id: number) => void }) {
     };
   }, []);
 
-  if (!lista?.length) return null;
+  // enquanto a varredura roda, a tela confere o andamento e recarrega a lista no fim
+  useEffect(() => {
+    if (!varredura?.rodando) return undefined;
+    const timer = setInterval(() => {
+      api
+        .anomaliaVarreduraCes()
+        .then((v) => {
+          setVarredura(v);
+          if (!v.rodando) void api.anomaliaCesLidas().then(setLista);
+        })
+        .catch(() => setFalhou('Não consegui conferir a varredura.'));
+    }, 4000);
+    return () => clearInterval(timer);
+  }, [varredura?.rodando]);
+
+  const iniciar = () => {
+    setFalhou('');
+    api.anomaliaIniciarVarreduraCes().then(setVarredura).catch((erro: Error) => setFalhou(erro.message));
+  };
+
+  if (!lista?.length && !podeGerir) return null;
   return (
     <section className="card anomalia-bloco" aria-labelledby="ces-lidas-titulo">
       <h2 id="ces-lidas-titulo">CEs lidas dos e-mails</h2>
+      {podeGerir && (
+        <p>
+          <button type="button" className="btn small" disabled={varredura?.rodando} onClick={iniciar}>
+            {varredura?.rodando ? 'Lendo os e-mails…' : 'Ler CEs dos últimos 60 dias'}
+          </button>{' '}
+          {varredura && !varredura.rodando && varredura.terminouEm && !varredura.erro && (
+            <span role="status">
+              {varredura.lidas} e-mails lidos · {varredura.avancadas} anomalias avançadas pelo RA e pelo AP
+            </span>
+          )}
+          {(varredura?.erro || falhou) && <span role="alert">{varredura?.erro || falhou}</span>}
+        </p>
+      )}
       <div className="tabela-rolagem">
         <table className="anomalia-itens">
           <thead>
@@ -35,7 +72,7 @@ export function CesLidas({ aoAbrir }: { aoAbrir: (id: number) => void }) {
             </tr>
           </thead>
           <tbody>
-            {lista.map((v) => (
+            {(lista ?? []).map((v) => (
               <tr key={v.ce}>
                 <td>{v.ce}</td>
                 <td>{dataBr(v.vistoEm)}</td>

@@ -117,6 +117,11 @@ function banco() {
 
 const erro = (mensagem, status = 400) => Object.assign(new Error(mensagem), { status });
 const agora = () => new Date().toISOString();
+/** Data do e-mail (ISO) quando válida; senão o momento da leitura. */
+const momentoOuAgora = (em) => {
+  const data = em ? new Date(em) : null;
+  return data && !Number.isNaN(data.getTime()) ? data.toISOString() : agora();
+};
 const texto = (valor, limite = LIMITE_TEXTO) => String(valor ?? '').trim().slice(0, limite);
 
 const NUMERO_DECIMAL = /^-?\d+(?:[.,]\d+)?$/;
@@ -194,7 +199,7 @@ function notaDaChave(chave, db) {
   return db.prepare('SELECT * FROM notas_drive WHERE chave = ?').get(chave) ?? null;
 }
 
-export function criarAnomalia(entrada, db = banco()) {
+export function criarAnomalia(entrada, db = banco(), em = null) {
   const tipo = entrada?.tipo;
   if (!tipoValido(tipo)) throw erro('tipo de anomalia inválido');
   const chaveNf = texto(entrada?.chave_nf, 60);
@@ -217,7 +222,7 @@ export function criarAnomalia(entrada, db = banco()) {
   if (!dados.nf) throw erro('a NF escolhida não tem número');
   if (!dados.cliente) throw erro('a NF escolhida não tem cliente');
 
-  const quando = agora();
+  const quando = momentoOuAgora(em);
   const { lastInsertRowid } = db
     .prepare(
       `INSERT INTO anomalias (nf, chave_nf, cliente, planta, placa, motorista, rota, tipo,
@@ -255,7 +260,7 @@ const arredondar = (n) => Math.round(n * 1000) / 1000;
 const kgBr = (n) => n.toLocaleString('pt-BR', { maximumFractionDigits: 3 });
 
 /** Cadastra (ou completa) a anomalia de uma NF do e-mail; `motivo` explica por que não saiu anomalia. */
-function registrarNf({ numero, tipo, assumido, ce, assunto, soCompletar, dadosDoQuadro }, db) {
+function registrarNf({ numero, tipo, assumido, ce, assunto, soCompletar, dadosDoQuadro, em = null }, db) {
   const nota = notaPeloNumero(numero, db);
   if (!nota) return { motivo: `NF ${numero} não está nas notas do Drive` };
   // tipo só suposto nunca cai numa anomalia "outro" (nasce de Cargas, sem CE de quebra)
@@ -268,15 +273,15 @@ function registrarNf({ numero, tipo, assumido, ce, assunto, soCompletar, dadosDo
   if (existente) {
     let anomalia = obterAnomalia(existente.id, db);
     if (ce && !anomalia.ce) anomalia = atualizarAnomalia(existente.id, { ce }, db);
-    if (ce && anomalia.etapa === 'aviso') anomalia = avancarEtapa(existente.id, db);
+    if (ce && anomalia.etapa === 'aviso') anomalia = avancarEtapa(existente.id, db, em);
     anomalia = completarComQuadro(anomalia, dadosDoQuadro, db);
     return { resultado: { anomalia, criada: false } };
   }
   const observacoes = [`Cadastrada do e-mail: ${texto(assunto, 300)}`, assumido ? 'Tipo assumido (quebra de peso): confira.' : '']
     .filter(Boolean)
     .join('\n');
-  let anomalia = criarAnomalia({ tipo, chave_nf: nota.chave, ce: ce ?? '', observacoes }, db);
-  if (ce) anomalia = avancarEtapa(anomalia.id, db);
+  let anomalia = criarAnomalia({ tipo, chave_nf: nota.chave, ce: ce ?? '', observacoes }, db, em);
+  if (ce) anomalia = avancarEtapa(anomalia.id, db, em);
   anomalia = completarComQuadro(anomalia, dadosDoQuadro, db);
   return { resultado: { anomalia, criada: true } };
 }
@@ -357,7 +362,7 @@ function completarComQuadro(anomalia, quadro, db) {
   return atualizarAnomalia(anomalia.id, campos, db);
 }
 
-export function registrarAnomaliaDeEmail({ nfs, tipo, assumido = false, ce = null, assunto = '', soCompletar = false, quadro = null }, db = banco()) {
+export function registrarAnomaliaDeEmail({ nfs, tipo, assumido = false, ce = null, assunto = '', soCompletar = false, quadro = null, em = null }, db = banco()) {
   const resultado = [];
   // com mais de uma NF o quadro não diz de qual é a quebra: não aplica
   const dadosDoQuadro = (nfs ?? []).length === 1 ? quadro : null;
@@ -369,7 +374,7 @@ export function registrarAnomaliaDeEmail({ nfs, tipo, assumido = false, ce = nul
   const motivos = [];
   for (const numero of nfs ?? []) {
     try {
-      const feito = registrarNf({ numero, tipo, assumido, ce, assunto, soCompletar, dadosDoQuadro }, db);
+      const feito = registrarNf({ numero, tipo, assumido, ce, assunto, soCompletar, dadosDoQuadro, em }, db);
       if (feito.motivo) motivos.push(feito.motivo);
       if (feito.resultado) resultado.push(feito.resultado);
     } catch (erroDaNf) {
@@ -411,13 +416,71 @@ export function atualizarAnomalia(id, campos, db = banco()) {
   return obterAnomalia(id, db);
 }
 
-export function avancarEtapa(id, db = banco()) {
+export function avancarEtapa(id, db = banco(), em = null) {
   const atual = obterAnomalia(id, db);
   const proxima = proximaEtapa(atual.etapa);
   if (!proxima) throw erro(`não é possível avançar a partir de "${atual.etapa}"`);
-  const datas = { ...atual.datas, [proxima]: agora() };
+  // uma etapa nunca fica com data anterior à da etapa que veio antes
+  const anterior = Object.values(atual.datas).filter(Boolean).sort().at(-1) ?? '';
+  const quando = momentoOuAgora(em);
+  const datas = { ...atual.datas, [proxima]: quando < anterior ? anterior : quando };
   db.prepare('UPDATE anomalias SET etapa = ?, datas = ? WHERE id = ?').run(proxima, JSON.stringify(datas), id);
   return obterAnomalia(id, db);
+}
+
+/**
+ * Anda as anomalias pelas planilhas de RA e de APs da JBS: a NF de origem acha a anomalia; o RA leva de "CE enviada" a
+ * "RA recebida"; o AP leva até "AP recebida" (data do lançamento). Nunca volta etapa nem mexe em Aviso (sem CE).
+ * @param {{ ra?: object[], ap?: object[] }} planilhas linhas já lidas (abat_linhas)
+ * @returns {{ avancadas: number }} quantas anomalias mudaram de etapa
+ */
+export function aplicarRaEAp({ ra = [], ap = [] }, db = banco()) {
+  let avancadas = 0;
+  const abertas = db.prepare("SELECT id FROM anomalias WHERE nf = ? AND etapa IN ('ce_enviada', 'ra_recebida')");
+  const ate = (id, alvo, em) => {
+    let mudou = false;
+    while (ETAPAS.indexOf(obterAnomalia(id, db).etapa) < ETAPAS.indexOf(alvo)) {
+      avancarEtapa(id, db, em);
+      mudou = true;
+    }
+    return mudou;
+  };
+  const lancamentoDaNf = new Map(ap.filter((l) => l.lancamento).map((l) => [texto(l.nf), new Date(`${l.lancamento}T12:00:00Z`).toISOString()]));
+  for (const linha of ra) {
+    const codigo = texto(linha.ra, 30);
+    if (!codigo) continue;
+    for (const { id } of abertas.all(texto(linha.nfOrigem))) {
+      const antes = obterAnomalia(id, db);
+      if (!antes.ra) atualizarAnomalia(id, { ra: codigo }, db);
+      // sem data do RA na planilha: se o AP da mesma NF já existe, o RA veio antes dele
+      if (ate(id, 'ra_recebida', lancamentoDaNf.get(texto(linha.nfOrigem)) ?? null)) avancadas += 1;
+    }
+  }
+  for (const linha of ap) {
+    for (const { id } of abertas.all(texto(linha.nf))) {
+      const antes = obterAnomalia(id, db);
+      const campos = {};
+      if (!antes.ap && linha.titulo) campos.ap = texto(linha.titulo, 60);
+      if (!antes.nf_devolucao && linha.nfd) campos.nf_devolucao = texto(linha.nfd, 30);
+      if (Object.keys(campos).length) atualizarAnomalia(id, campos, db);
+      const em = linha.lancamento ? new Date(`${linha.lancamento}T12:00:00Z`).toISOString() : null;
+      if (ate(id, 'ap_recebida', em)) avancadas += 1;
+    }
+  }
+  return { avancadas };
+}
+
+/** `aplicarRaEAp` com as planilhas de RA e de APs que a importação de abatimentos guardou (sem elas, nada muda). */
+export function aplicarRaEApDoBanco(db = banco()) {
+  const linhas = (tipo) => {
+    try {
+      return db.prepare('SELECT dados FROM abat_linhas WHERE tipo = ?').all(tipo).map((l) => JSON.parse(l.dados));
+    } catch (causa) {
+      if (/no such table/i.test(String(causa?.message))) return [];
+      throw causa;
+    }
+  };
+  return aplicarRaEAp({ ra: linhas('ra'), ap: linhas('ap') }, db);
 }
 
 export function cancelarAnomalia(id, motivo, db = banco()) {

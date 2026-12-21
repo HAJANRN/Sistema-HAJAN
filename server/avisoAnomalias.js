@@ -82,6 +82,7 @@ function cadastrar(registrar, classe, mensagem) {
       assumido: classe.tipoAssumido,
       ce: classe.ce,
       soCompletar: classe.tipo === 'ce_resposta',
+      em: mensagem.recebidaEm,
       assunto: classe.assuntoBase,
       quadro: mensagem.corpoHtml ? lerQuadroDoEmail(mensagem.corpoHtml) : null,
     })

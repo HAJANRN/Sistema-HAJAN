@@ -68,7 +68,7 @@ import { criarRouterEstoqueScript, criarRouterPrecosScript, router as estoqueRou
 import { criarRouterPedidosScript, router as pedidosMtzRouter } from './pedidosMtzRoutes.js';
 import { router as vendasJbsRouter } from './vendasJbsRoutes.js';
 import { router as piCarteiraRouter } from './piCarteiraRoutes.js';
-import { router as anomaliasRouter } from './anomaliasRoutes.js';
+import { definirVarredor, router as anomaliasRouter } from './anomaliasRoutes.js';
 import { router as abatimentosRouter } from './abatimentosRoutes.js';
 import { criarRouterAbatimentosScript } from './abatimentosGmailRoutes.js';
 import { criarRouterConferencia } from './conferenciaFaturamentoRoutes.js';
@@ -90,7 +90,7 @@ import { criarRouterTrocas } from './trocasDeCarroRoutes.js';
 import { observadosDasNotas, observadosDoRelatorio } from './trocasObservadores.js';
 import { bancoProrrogacoes, definirLeitor, router as prorrogacoesRouter } from './prorrogacoesRoutes.js';
 import { criarAoReceber } from './avisoAnomalias.js';
-import { listarAnomalias, registrarAnomaliaDeEmail, registrarOkDaJbs } from './anomalias.js';
+import { aplicarRaEApDoBanco, listarAnomalias, registrarAnomaliaDeEmail, registrarOkDaJbs } from './anomalias.js';
 import { criarLeitorGmail, notificadorDoBanco } from './leitorGmail.js';
 import { criarBuscadorDeAnexos } from './anexosGmail.js';
 import { criarRouterEntradasEmail } from './entradasEmailRoutes.js';
@@ -1004,6 +1004,10 @@ function iniciarLeitorGmail() {
     aoReceber: criarAoReceber({ propriaConta: GMAIL_USUARIO, equipe: GMAIL_EQUIPE, listarAnomalias: () => listarAnomalias({}), registrar: registrarAnomaliaDeEmail, registrarOk: registrarOkDaJbs }),
   });
   definirLeitor(leitor);
+  definirVarredor(async (dias) => {
+    const { lidas } = await leitor.varrerAnomalias({ dias });
+    return { lidas, avancadas: aplicarRaEApDoBanco().avancadas };
+  });
   leitor.iniciar();
 }
 

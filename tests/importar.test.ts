@@ -224,7 +224,7 @@ test('falha no meio da transação desfaz o que já foi apagado', async () => {
   assert.ok(!codigosDepois.includes('999'), 'a linha nova da planilha não pode ficar');
 });
 
-test('retenção mantém os 3 mais recentes e o último de cada dia, sem tocar nos nomes manuais', async () => {
+test('retenção guarda só o backup mais novo, sem tocar nos nomes manuais', async () => {
   fs.rmSync(api.backups, { recursive: true, force: true });
   fs.mkdirSync(api.backups, { recursive: true });
   const nome = (dia: string, hora: string) => `hajan-2020-01-${dia}T${hora}-00-000Z-000000.db`;
@@ -240,9 +240,7 @@ test('retenção mantém os 3 mais recentes e o último de cada dia, sem tocar n
   assert.ok(fs.existsSync(corpo.backup), 'o backup novo precisa existir');
   assert.ok(restantes.includes(manual), 'backup com nome manual nunca sai');
   assert.ok(restantes.includes(path.basename(corpo.backup)), 'o backup novo fica');
-  assert.ok(restantes.includes(antigos[4]) && restantes.includes(antigos[2]), 'o último de cada dia fica');
-  assert.ok(restantes.includes(antigos[3]), 'os 3 mais recentes ficam (o novo, o 5º e o 4º)');
-  assert.ok(!restantes.includes(antigos[0]) && !restantes.includes(antigos[1]), 'o resto do dia 01 sai');
+  assert.ok(antigos.every((antigo) => !restantes.includes(antigo)), 'os antigos saem: só a cópia nova fica');
 });
 
 test('duas operações seguidas reaproveitam o backup recente em vez de copiar o banco de novo', async () => {
