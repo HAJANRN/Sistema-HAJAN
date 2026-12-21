@@ -27,6 +27,9 @@ import {
   proximaNumeroCe,
   salvarPrazos,
 } from './anomalias.js';
+import { papel } from './acesso.js';
+import { gereSistema } from './equipes.js';
+import { estadoDaVarredura, iniciarVarredura } from './varreduraDeCes.js';
 import { avisoDaAnomalia } from './avisoAnomalias.js';
 import { arquivosDaAnomalia } from './anomaliaDaEntregaApoio.js';
 import { getOrder } from './store.js';
@@ -67,6 +70,25 @@ const responder = (contexto, fn) => (req, res) => {
 };
 
 router.get('/', responder('listar', (req) => listarAnomalias(req.query ?? {})));
+let varredor = null;
+/** Liga a varredura das CEs ao leitor do Gmail (chamado ao iniciar o servidor). */
+export const definirVarredor = (executar) => {
+  varredor = executar;
+};
+const soGestao = (req) => {
+  if (!gereSistema(papel(req))) throw Object.assign(new Error('somente Administração e TI'), { status: 403 });
+};
+router.get('/varredura-ces', responder('varredura', (req) => (soGestao(req), estadoDaVarredura())));
+router.post('/varredura-ces', (req, res) => {
+  try {
+    soGestao(req);
+    if (!varredor) throw Object.assign(new Error('leitor do Gmail desligado'), { status: 409 });
+    iniciarVarredura(varredor, 60);
+    res.status(202).json(estadoDaVarredura());
+  } catch (erro) {
+    falhar(res, erro, 'varredura');
+  }
+});
 router.get('/prazos', responder('prazos', () => lerPrazos()));
 router.put('/prazos', responder('salvar prazos', (req) => salvarPrazos(req.body ?? {})));
 router.get('/ces-lidas', responder('CEs lidas', () => listarCesLidas()));

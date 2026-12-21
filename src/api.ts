@@ -558,6 +558,17 @@ export interface VinculoManual {
 }
 
 /** Cargas de caixaria sem pedido, juntas por instrução. */
+/** Estado da varredura única das CEs dos últimos dias (Administração e TI). */
+export interface VarreduraCes {
+  rodando: boolean;
+  iniciadaEm: string | null;
+  terminouEm: string | null;
+  dias: number | null;
+  lidas: number | null;
+  avancadas: number | null;
+  erro: string | null;
+}
+
 export interface CargaCaixariaSemPedido {
   instrucao: string;
   filiais: { instFilial: string; unidade: string }[];
@@ -1004,6 +1015,8 @@ export const api = {
     request<{ ce: string; assunto: string; vistoEm: string; motivo: string; anomalias: { id: number; nf: string; cliente: string }[] }[]>(
       '/api/anomalias/ces-lidas',
     ),
+  anomaliaVarreduraCes: () => request<VarreduraCes>('/api/anomalias/varredura-ces'),
+  anomaliaIniciarVarreduraCes: () => request<VarreduraCes>('/api/anomalias/varredura-ces', { method: 'POST' }),
   anomaliaProximaCe: () => request<{ ce: string }>('/api/anomalias/proxima-ce'),
   anomaliaPrazos: () => request<AnomaliaPrazos>('/api/anomalias/prazos'),
   anomaliaPrazosSalvar: (prazos: Partial<AnomaliaPrazos>) =>

@@ -169,5 +169,26 @@ export function criarLeitorGmail({ db, usuario, abrirCaixa, notificar, agora = (
     timer = null;
   }
 
-  return { rodarUmaVez, iniciar, parar, estado: () => ({ ligado, ultimaVerificacao, ultimoErro }) };
+  /**
+   * Varredura única: relê as mensagens dos últimos `dias` dias, da mais antiga para a mais nova, só para cadastrar
+   * anomalias (CEs, avisos da JBS). Não notifica ninguém: os avisos que o leitor devolveria são descartados.
+   * @returns {Promise<{ lidas: number }>}
+   */
+  async function varrerAnomalias({ dias }) {
+    if (!ligado || !aoReceber) throw new Error('leitor do Gmail desligado');
+    const desde = new Date(agora().getTime() - Math.max(1, Math.min(Number(dias) || 60, 120)) * MS_POR_DIA);
+    const caixa = await abrirCaixa();
+    try {
+      const mensagens = [...(await caixa.buscarDesde(desde))].sort((a, b) => new Date(a.recebidaEm) - new Date(b.recebidaEm));
+      for (const mensagem of mensagens) {
+        if (caixa.lerCorpo && aoReceber.querCorpo?.(mensagem)) mensagem.corpoHtml = await caixa.lerCorpo(mensagem).catch(() => null);
+        aoReceber(mensagem);
+      }
+      return { lidas: mensagens.length };
+    } finally {
+      await fecharSemFalhar(caixa);
+    }
+  }
+
+  return { rodarUmaVez, iniciar, parar, varrerAnomalias, estado: () => ({ ligado, ultimaVerificacao, ultimoErro }) };
 }
