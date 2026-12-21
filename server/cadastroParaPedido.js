@@ -7,7 +7,8 @@
  * Regras:
  * - só entra no pedido o que o usuário criou ou mexeu no Cadastros (uma linha importada que a
  *   planilha deixou de trazer continua fora);
- * - código vazio, "0" ou repetido não é conciliado: "0" é de vários clientes (SEM DESTINO e os ESC);
+ * - código vazio ou "0" não é conciliado ("0" é de vários clientes: SEM DESTINO e os ESC); código com
+ *   duas linhas ativas também não;
  * - não abre transação: quem chama decide (a importação já tem a sua).
  */
 
@@ -29,21 +30,26 @@ function contagens(db, tabela, coluna) {
 }
 
 /**
- * Cria no pedido o que está ativo e ainda não está, e tira o que foi inativado.
- * `chave` é a coluna que identifica o registro nas duas tabelas.
+ * Cria no pedido o que está ativo e ainda não está, e tira o que foi inativado. Vale a situação do
+ * código, não a de cada linha: uma linha ativa entre cópias inativas põe o produto no pedido, e só
+ * sai do pedido o código que ficou sem nenhuma linha ativa. Duas ativas com o mesmo código é
+ * ambíguo: não mexe. `chave` é a coluna que identifica o registro nas duas tabelas.
  */
 function conciliar(db, { cadastro, pedido, chave, linhas, criar, valida }) {
   if (!existe(db, cadastro) || !existe(db, pedido)) return;
-  const noCadastro = contagens(db, cadastro, chave);
   const noPedido = contagens(db, pedido, chave);
+  const porCodigo = new Map();
   for (const linha of linhas) {
     const valor = texto(linha[chave]);
-    if (!valida(valor) || noCadastro.get(valor) !== 1) continue;
+    if (valida(valor)) porCodigo.set(valor, [...(porCodigo.get(valor) ?? []), linha]);
+  }
+  for (const [valor, grupo] of porCodigo) {
+    const ativas = grupo.filter((linha) => linha.ativo);
     const presentes = noPedido.get(valor) ?? 0;
-    if (!linha.ativo) {
+    if (ativas.length === 0) {
       if (presentes === 1) db.prepare(`DELETE FROM ${pedido} WHERE ${chave} = ?`).run(valor);
-    } else if (presentes === 0 && mexido(linha)) {
-      criar(linha);
+    } else if (ativas.length === 1 && presentes === 0 && mexido(ativas[0])) {
+      criar(ativas[0]);
     }
   }
 }
@@ -141,3 +147,15 @@ export function conciliarCadastros(db) {
   conciliarUnidades(db);
 }
 
+
+/** Ao ligar o servidor: o que escapou das outras rotas (cadastro feito com o servidor desligado, por exemplo) se corrige sozinho. */
+export function conciliarAoLigar(db) {
+  db.exec('BEGIN');
+  try {
+    conciliarCadastros(db);
+    db.exec('COMMIT');
+  } catch (erro) {
+    db.exec('ROLLBACK');
+    throw erro;
+  }
+}

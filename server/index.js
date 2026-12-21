@@ -81,7 +81,6 @@ import { bancoNotificacoes, garantirAvisoTrocaSenha, router as notificacoesRoute
 import { criarNotificacaoUmaVez } from './notificacoes.js';
 import { atualizarPedidosPelasInstrucoes } from './pedidoAtualizadoPelaJbs.js';
 import { agentesReais } from './pedidosRegerar.js';
-import { aplicarCodigoNovoDaPontaDeAgulha } from './produtoRenumerado.js';
 import { avisoDeTroca, confirmarEntregas, refazerCarros } from './trocasDeCarro.js';
 import { montadosGuardados } from './montadosGuardados.js';
 import { criarRouterTrocas } from './trocasDeCarroRoutes.js';
@@ -101,6 +100,8 @@ import { ehEquipe, podeAcessarApi } from './equipes.js';
 import { criarRouterSincronia } from './sincronia.js';
 import { iniciarCadastros } from './cadastros.js';
 import { alinharUmaVez } from './alinharComCadastro.js';
+import { conciliarAoLigar } from './cadastroParaPedido.js';
+import { reativarAgulhaBoiInativada } from './reparoPontaDeAgulha.js';
 import { gravar as gravarEmissor } from './emissorBanco.js';
 import {
   aplicarPesosNasMontagens,
@@ -1075,15 +1076,16 @@ const server = app.listen(PORT, HOST, () => {
   }
   iniciarCadastros();
   try {
+    if (reativarAgulhaBoiInativada(gravarEmissor())) console.log('P. Agulha Boi (371842) reativado no Cadastros');
+    conciliarAoLigar(gravarEmissor());
+  } catch (erro) {
+    console.warn('Cadastros não conciliados com o pedido ao ligar:', erro.message);
+  }
+  try {
     const feito = alinharUmaVez(gravarEmissor(), undefined, undefined, () => backupDoBanco(gravarEmissor()));
     if (feito) console.log(`Pedido alinhado ao Cadastros base: ${feito.trocas.length} troca(s)`, feito.erros);
   } catch (erro) {
     console.warn('Pedido não alinhado ao Cadastros base:', erro.message);
-  }
-  try {
-    if (aplicarCodigoNovoDaPontaDeAgulha(gravarEmissor())) console.log('Ponta de agulha sem fralda: código 367630 trocado por 371842');
-  } catch (erro) {
-    console.warn('Código da ponta de agulha não trocado:', erro.message);
   }
   try {
     const pesos = aplicarPesosPadrao(gravarEmissor());
