@@ -5,6 +5,7 @@ import { CLONES_DIR, DB_FILE, PDF_LOCAL_DIR } from './config.js';
 import { gravar, ler, responderSemBanco } from './emissorBanco.js';
 import { lerDestinatarios, prepararEmailCarro, salvarDestinatarios } from './emailCarroDestinatarios.js';
 import { carteira } from './emissorCarteira.js';
+import { cartoesParecidos, mensagemCartoesParecidos } from './cartoesParecidos.js';
 import { gerarPdf } from './emissorPdf.js';
 import { normalizarClone } from './cloneAntigo.js';
 import { versaoDaBase } from './versaoBase.js';
@@ -395,6 +396,11 @@ router.post('/pedidos', async (req, res) => {
       return res.status(409).json({ error: `já existe o pedido ${numero} na categoria ${categoriaPedido}`, existe: true });
     }
     const sigla = siglaDaUnidade(bruto.unidade);
+    // a mesma carga já pode existir como cartão sem instrução (planilha ou digitação): pergunta antes de emitir outra
+    if (/CXS/.test([].concat(categoriaPedido).join(',')) && (bruto.semDuplicar === true || (bruto.emitirMesmoAssim !== true && bruto.substituir !== true))) {
+      const parecidos = cartoesParecidos(db, { sigla, embarque: bruto.dataEmbarque, numero });
+      if (parecidos.length) return res.status(409).json({ error: mensagemCartoesParecidos(parecidos), parecidos: true, cartoes: parecidos });
+    }
     const pedidoPdf = {
       numero,
       sigla,
