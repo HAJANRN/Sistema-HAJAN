@@ -145,3 +145,54 @@ test('e-mail com tipo só suposto não cai na anomalia "outro" criada por Cargas
   assert.equal(r[0].criada, true);
   assert.equal(db.prepare("SELECT etapa FROM anomalias WHERE tipo = 'outro'").get().etapa, 'aviso');
 });
+
+function pedidoCompleto(notas: unknown[]) {
+  const entrega = {
+    seq: 1, name: 'CLIENTE UM', city: 'NATAL', uf: 'RN', reason: 'falta_peso', observation: 'faltou 2 caixas', note: null,
+    products: [
+      { code: '100', name: 'ACEM', kg: 50, boxes: 5 },
+      { code: '200', name: 'PALETA', kg: 30, boxes: 3 },
+    ],
+    notasDrive: notas,
+  };
+  return {
+    id: 'cxs-4000-r0-x', type: 'CXS', number: '4000', route: 'ROTA NATAL', plates: 'ABC1D23',
+    instrucaoTransporte: { transportadora: 'TRANSP SOL', motorista: 'JOAO' },
+    deliveries: [entrega],
+  } as never;
+}
+
+test('a anomalia nasce com o máximo de dados do pedido, da entrega e da nota', () => {
+  const db = banco();
+  const pedido = pedidoCompleto([{ ...nota('1001'), items: [{ code: '100', kg: 48 }] }]);
+  const { criadas } = d.anomaliaDaEntrega(pedido, entregaDe(pedido), db);
+  const x = criadas[0];
+  assert.equal(x.rota, 'ROTA NATAL');
+  assert.equal(x.pedido, 'CXS 4000');
+  assert.equal(x.placa, 'ABC1D23');
+  assert.equal(x.transportadora, 'TRANSP SOL');
+  assert.equal(x.motorista, 'JOAO');
+  assert.deepEqual(x.itens_ce, [{ produto: '100 ACEM', faturado_kg: 48, quebra_kg: null, preco: null }]);
+  assert.match(x.observacoes, /Cliente: CLIENTE UM · NATAL\/RN/);
+  assert.match(x.observacoes, /faltou 2 caixas/);
+});
+
+test('sem itens na nota, a anomalia leva todos os produtos da entrega', () => {
+  const db = banco();
+  const pedido = pedidoCompleto([nota('1001')]);
+  const { criadas } = d.anomaliaDaEntrega(pedido, entregaDe(pedido), db);
+  assert.deepEqual(criadas[0].itens_ce.map((i: { produto: string; faturado_kg: number }) => [i.produto, i.faturado_kg]), [['100 ACEM', 50], ['200 PALETA', 30]]);
+});
+
+test('ao reaproveitar, completa só o que está vazio e nunca sobrescreve o que a equipe digitou', () => {
+  const db = banco();
+  const feita = a.criarAnomalia({ tipo: 'quebra_peso', chave_nf: 'CH-1001', motorista: 'DIGITADO', observacoes: 'minha obs' }, db);
+  const pedido = pedidoCompleto([nota('1001')]);
+  const r = d.anomaliaDaEntrega(pedido, entregaDe(pedido), db);
+  const x = r.reaproveitadas[0];
+  assert.equal(x.id, feita.id);
+  assert.equal(x.motorista, 'DIGITADO');
+  assert.equal(x.transportadora, 'TRANSP SOL');
+  assert.equal(x.rota, 'ROTA NATAL');
+  assert.equal(x.observacoes, 'minha obs');
+});

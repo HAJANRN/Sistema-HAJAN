@@ -286,7 +286,7 @@ function registrarNf({ numero, tipo, assumido, ce, assunto, soCompletar, dadosDo
  * (só passa a apontar para a entrega); cancelada ou encerrada nunca é recriada nem alterada.
  * @returns {Array<{ anomalia: object, criada: boolean } | { motivo: string }>} uma entrada por NF
  */
-export function registrarAnomaliaDaEntrega({ nfs, tipo, pedidoId, entregaSeq, observacao = '' }, db = banco()) {
+function acharOuCriarDaEntrega({ nfs, tipo, pedidoId, entregaSeq, observacao = '' }, db) {
   return (nfs ?? []).map((numero) => {
     const nota = notaPeloNumero(numero, db);
     if (!nota) return { motivo: `NF ${numero} não está nas notas do Drive` };
@@ -308,6 +308,25 @@ export function registrarAnomaliaDaEntrega({ nfs, tipo, pedidoId, entregaSeq, ob
     const criada = criarAnomalia({ tipo, chave_nf: nota.chave, observacoes: observacao }, db);
     db.prepare('UPDATE anomalias SET pedido_id = ?, entrega_seq = ? WHERE id = ?').run(pedidoId, entregaSeq, criada.id);
     return { anomalia: obterAnomalia(criada.id, db), criada: true };
+  });
+}
+
+const semValor = (v) => v === null || v === undefined || v === '' || (Array.isArray(v) && v.length === 0);
+
+/**
+ * Como `acharOuCriarDaEntrega`, e depois completa a anomalia com o máximo de dados: `camposPorNf(numero)` traz
+ * rota, pedido, placa, motorista, itens... e a transportadora da nota vale quando ninguém informou outra.
+ * Só preenche campo vazio: o que a equipe digitou nunca é sobrescrito.
+ */
+export function registrarAnomaliaDaEntrega({ camposPorNf = () => ({}), ...entrada }, db = banco()) {
+  return acharOuCriarDaEntrega(entrada, db).map((feito) => {
+    if (!feito.anomalia) return feito;
+    const nota = notaPeloNumero(feito.anomalia.nf, db);
+    const extras = { ...camposPorNf(feito.anomalia.nf) };
+    if (semValor(extras.transportadora) && nota?.transportadora) extras.transportadora = nota.transportadora;
+    if (semValor(extras.placa) && nota?.placa_veiculo) extras.placa = nota.placa_veiculo;
+    const faltam = Object.fromEntries(Object.entries(extras).filter(([campo, valor]) => !semValor(valor) && semValor(feito.anomalia[campo])));
+    return Object.keys(faltam).length ? { ...feito, anomalia: atualizarAnomalia(feito.anomalia.id, faltam, db) } : feito;
   });
 }
 

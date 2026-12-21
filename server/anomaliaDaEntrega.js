@@ -26,17 +26,32 @@ const observacaoDe = (pedido, entrega, quantas) =>
   [
     `Criada da entrega do pedido ${pedido.type} ${pedido.number} (${REFUSAL_LABELS[entrega.reason] ?? 'sem motivo'})`,
     quantas > 1 ? `Entrega com ${quantas} notas: cancele a que não se aplica.` : '',
+    `Cliente: ${[entrega.name, [entrega.city, entrega.uf].filter(Boolean).join('/')].filter(Boolean).join(' · ')}`,
     entrega.observation ? String(entrega.observation).trim() : '',
   ]
     .filter(Boolean)
     .join('\n');
+
+/** Itens da anomalia: os produtos da entrega que a nota traz (peso da nota); sem itens na nota, todos os da entrega. */
+function itensDaEntrega(entrega, nota) {
+  const produtos = entrega.products ?? [];
+  const pesoDaNota = new Map((nota.items ?? []).map((i) => [String(i.code).trim(), i.kg]));
+  const daNota = pesoDaNota.size ? produtos.filter((p) => pesoDaNota.has(String(p.code).trim())) : [];
+  return (daNota.length ? daNota : produtos).map((p) => ({
+    produto: [p.code, p.name].filter(Boolean).join(' '),
+    faturado_kg: pesoDaNota.get(String(p.code).trim()) ?? p.kg ?? null,
+    quebra_kg: null,
+    preco: null,
+  }));
+}
 
 /**
  * @param pedido pedido como vem de `getOrder`; @param entrega a entrega com `reason`.
  * @returns {{ criadas: object[], reaproveitadas: object[], motivos: string[] }}
  */
 export function anomaliaDaEntrega(pedido, entrega, db) {
-  const numeros = [...new Set(invoicesForDelivery(pedido, entrega).filter((n) => invoiceKindOf(n) === 'venda').map((n) => String(n.number)))];
+  const notasDeVenda = invoicesForDelivery(pedido, entrega).filter((n) => invoiceKindOf(n) === 'venda');
+  const numeros = [...new Set(notasDeVenda.map((n) => String(n.number)))];
   if (numeros.length === 0) return { criadas: [], reaproveitadas: [], motivos: ['entrega sem nota de venda'] };
   const feitas = registrarAnomaliaDaEntrega(
     {
@@ -45,6 +60,14 @@ export function anomaliaDaEntrega(pedido, entrega, db) {
       pedidoId: pedido.id,
       entregaSeq: entrega.seq,
       observacao: observacaoDe(pedido, entrega, numeros.length),
+      camposPorNf: (numero) => ({
+        rota: pedido.route,
+        pedido: `${pedido.type} ${pedido.number}`,
+        placa: pedido.billing?.plates?.[0] ?? pedido.plates,
+        transportadora: pedido.instrucaoTransporte?.transportadora,
+        motorista: pedido.instrucaoTransporte?.motorista,
+        itens_ce: itensDaEntrega(entrega, notasDeVenda.find((n) => Number(n.number) === Number(numero)) ?? {}),
+      }),
     },
     db,
   );
