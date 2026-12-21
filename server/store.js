@@ -24,7 +24,6 @@ const DELIVERY_COLUMNS = [
   ['products', 'TEXT'],
   ['observation', 'TEXT'],
   ['lombador', 'INTEGER'],
-  ['list_note', 'TEXT'],
 ];
 
 /** Dados que o escritório digita no pedido; a planilha não os traz e não os apaga. */
@@ -32,6 +31,8 @@ const ORDER_COLUMNS = [
   ['delivery_date_override', 'TEXT'],
   ['plates', 'TEXT'],
   ['branch_instruction', 'TEXT'],
+  // anotação da equipe sobre o pedido, mostrada na visão Lista de Cargas
+  ['list_note', 'TEXT'],
   // 1 = preenchido pelo ERP; 0 = editado à mão; NULL = nunca preenchido
   ['plates_auto', 'INTEGER'],
   ['branch_instruction_auto', 'INTEGER'],
@@ -102,7 +103,6 @@ export function initStore() {
       resale INTEGER,
       resale_date TEXT,
       lombador INTEGER,
-      list_note TEXT,
       PRIMARY KEY (order_id, seq)
     );
 
@@ -1095,7 +1095,6 @@ function mapDelivery(d) {
     resale: d.resale == null ? null : Boolean(d.resale),
     resaleDate: d.resale_date,
     lombador: d.lombador == null ? null : Boolean(d.lombador),
-    listNote: d.list_note ?? null,
   };
 }
 
@@ -1152,6 +1151,7 @@ function mapOrder(row, deliveries, attachments = [], billing = null, instrucaoTr
     pdfFile: row.pdf_file,
     plates: row.plates ?? null,
     branchInstruction: row.branch_instruction ?? null,
+    listNote: row.list_note ?? null,
     history: row.history ?? null,
     billing: billing ?? null,
     instrucaoTransporte,
@@ -1695,7 +1695,6 @@ export function updateDelivery(orderId, seq, patch, autor = '') {
       patch.resale,
       patch.resaleDate,
       patch.lombador,
-      patch.listNote,
     ].some((value) => value !== undefined)
   )
     return null;
@@ -1719,7 +1718,6 @@ export function updateDelivery(orderId, seq, patch, autor = '') {
   if (patch.resaleDate !== undefined) set('resale_date', patch.resaleDate);
   if (patch.lombador !== undefined)
     set('lombador', patch.lombador == null ? null : patch.lombador ? 1 : 0);
-  if (patch.listNote !== undefined) set('list_note', String(patch.listNote ?? '').trim() || null);
   if (!sets.length) return null;
 
   const result = db
@@ -1762,7 +1760,7 @@ export function updateOrderFields(orderId, patch, autor = '') {
   };
   const antes = db
     .prepare(
-      'SELECT plates, branch_instruction, history, delivery_date, delivery_date_override FROM orders WHERE id = ?',
+      'SELECT plates, branch_instruction, list_note, history, delivery_date, delivery_date_override FROM orders WHERE id = ?',
     )
     .get(orderId);
   if (!antes) return null;
@@ -1775,6 +1773,10 @@ export function updateOrderFields(orderId, patch, autor = '') {
   if (patch.branchInstruction !== undefined) {
     sets.push('branch_instruction = ?', 'branch_instruction_auto = 0');
     values.push(clean(patch.branchInstruction));
+  }
+  if (patch.listNote !== undefined) {
+    sets.push('list_note = ?');
+    values.push(clean(patch.listNote));
   }
   if (patch.deliveryDate !== undefined) {
     sets.push('delivery_date_override = ?');
@@ -1793,13 +1795,14 @@ export function updateOrderFields(orderId, patch, autor = '') {
   bump();
   const row = db
     .prepare(
-      'SELECT id, plates, branch_instruction, history, delivery_date, delivery_date_override FROM orders WHERE id = ?',
+      'SELECT id, plates, branch_instruction, list_note, history, delivery_date, delivery_date_override FROM orders WHERE id = ?',
     )
     .get(orderId);
   return {
     id: row.id,
     plates: row.plates,
     branchInstruction: row.branch_instruction,
+    listNote: row.list_note ?? null,
     history: row.history ?? null,
     deliveryDate: row.delivery_date_override ?? row.delivery_date,
   };

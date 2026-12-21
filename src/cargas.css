@@ -225,21 +225,20 @@ body:has(.cargas-tela) .topbar { background: var(--paper); backdrop-filter: none
 .selo-corrigido summary { cursor: pointer; display: inline-block; padding: 2px 8px; border: 1px solid currentColor; border-radius: 999px; }
 .correcao-lista ul { margin: 6px 0; padding-left: 18px; }
 
-/* Anotação por entrega: só na visão Lista */
-.cargas-tabela .cargas-anotacao-seta { width: 34px; padding-right: 0; }
-.cargas-seta { position: relative; display: inline-grid; place-items: center; width: 26px; height: 26px; border: 0; border-radius: 8px; background: transparent; color: var(--muted); cursor: pointer; transition: background 0.15s, color 0.15s; }
-.cargas-seta:hover { background: var(--surface-3); color: var(--text, #1c2520); }
-.cargas-seta svg { transition: transform 0.18s ease; }
-.cargas-seta.aberta svg { transform: rotate(90deg); }
-.cargas-ponto { position: absolute; top: 3px; right: 3px; width: 7px; height: 7px; border-radius: 50%; background: #d9822b; box-shadow: 0 0 0 2px var(--surface); }
-.cargas-tabela tbody tr.cargas-anotacoes-linha { cursor: auto; background: var(--surface-2); }
-.cargas-tabela tbody tr.cargas-anotacoes-linha:hover { background: var(--surface-2); }
-.cargas-anotacoes { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 10px; padding: 4px 4px 6px 34px; }
-.cargas-anotacao { display: grid; gap: 6px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); box-shadow: 0 1px 2px rgba(20, 30, 25, 0.05); transition: border-color 0.15s, box-shadow 0.15s; }
-.cargas-anotacao:focus-within { border-color: #d9822b; box-shadow: 0 0 0 3px rgba(217, 130, 43, 0.16); }
-.cargas-anotacao.preenchida { border-left: 3px solid #d9822b; }
-.cargas-anotacao-titulo { font-size: 12px; font-weight: 600; color: var(--muted); }
-.cargas-anotacao-titulo small { font-weight: 400; }
-.cargas-anotacao textarea { width: 100%; resize: vertical; min-height: 44px; padding: 6px 8px; border: 0; border-radius: 8px; background: var(--surface-2); font: inherit; font-size: 12.5px; color: inherit; }
-.cargas-anotacao textarea:focus { outline: none; background: #fff; }
-@media (prefers-reduced-motion: reduce) { .cargas-seta svg, .cargas-anotacao { transition: none; } }
+/* Anotação do pedido: coluna da visão Lista, sempre visível */
+.cargas-tabela .coluna-anotacao { width: 280px; min-width: 220px; }
+.nota-pedido { position: relative; display: block; width: 100%; max-width: 320px; padding: 6px 10px; border: 1px solid transparent; border-radius: 10px; background: transparent; color: inherit; font: inherit; font-size: 12.5px; text-align: left; cursor: text; transition: background 0.15s, border-color 0.15s, box-shadow 0.15s; }
+.nota-pedido.preenchida { background: #fff6e5; border-color: #f0dcb6; color: #4a3716; }
+.nota-pedido.preenchida:hover { border-color: #d9822b; box-shadow: 0 1px 4px rgba(217, 130, 43, 0.2); }
+.nota-pedido.vazia { border: 1px dashed var(--line-strong); }
+.nota-pedido.vazia:hover { border-color: #d9822b; background: #fff6e5; }
+.nota-pedido-vazia { display: inline-flex; align-items: center; gap: 4px; color: var(--muted); font-size: 12px; }
+.nota-pedido-texto { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.35; }
+.nota-pedido-ok { position: absolute; top: 6px; right: 6px; color: #1f7a4d; animation: nota-pedido-ok 1.6s ease forwards; }
+.nota-pedido:focus-visible, .nota-pedido textarea:focus-visible { outline: 2px solid #d9822b; outline-offset: 1px; }
+.nota-pedido.editando { display: grid; gap: 4px; padding: 0; border: 0; cursor: auto; }
+.nota-pedido.editando textarea { width: 100%; min-height: 54px; max-height: 180px; resize: none; padding: 8px 10px; border: 1px solid #d9822b; border-radius: 10px; background: #fff; box-shadow: 0 0 0 3px rgba(217, 130, 43, 0.16); font: inherit; font-size: 12.5px; line-height: 1.35; color: inherit; }
+.nota-pedido-rodape { display: flex; justify-content: flex-end; gap: 8px; font-size: 11px; color: var(--muted); }
+.nota-pedido-contador { margin-right: auto; font-variant-numeric: tabular-nums; color: #b25f12; }
+@keyframes nota-pedido-ok { 0%, 70% { opacity: 1; } 100% { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .nota-pedido { transition: none; } .nota-pedido-ok { animation: none; } }

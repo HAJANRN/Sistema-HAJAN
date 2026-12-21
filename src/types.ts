@@ -73,8 +73,6 @@ export interface Delivery {
   resaleDate: string | null;
   /** Pedidos com osso: o cliente já tem lombador? */
   lombador: boolean | null;
-  /** Anotação da equipe, só na visão Lista de Cargas. */
-  listNote?: string | null;
   attachments?: Attachment[];
 }
 
@@ -87,7 +85,6 @@ export interface DeliveryPatch {
   resale?: boolean | null;
   resaleDate?: string | null;
   lombador?: boolean | null;
-  listNote?: string | null;
 }
 
 export type InvoiceKind = 'venda' | 'devolucao' | 'revenda';
@@ -155,6 +152,8 @@ export interface Order {
   pdfFile: string | null;
   plates: string | null;
   branchInstruction: string | null;
+  /** Anotação da equipe sobre o pedido, mostrada na visão Lista de Cargas. */
+  listNote?: string | null;
   /** Histórico do pedido: texto da equipe e linhas automáticas com data e autor. */
   history?: string | null;
   billing?: OrderBilling | null;
@@ -174,6 +173,7 @@ export interface Order {
 export interface OrderPatch {
   plates?: string | null;
   branchInstruction?: string | null;
+  listNote?: string | null;
   history?: string | null;
   deliveryDate?: string | null;
 }
@@ -185,6 +185,7 @@ export interface OutboxEntry {
   kind?: 'pedido';
   plates?: string | null;
   branchInstruction?: string | null;
+  listNote?: string | null;
   history?: string | null;
   deliveryDate?: string | null;
   status?: DeliveryStatus;
@@ -195,7 +196,6 @@ export interface OutboxEntry {
   resale?: boolean | null;
   resaleDate?: string | null;
   lombador?: boolean | null;
-  listNote?: string | null;
   queuedAt: string;
 }
 
