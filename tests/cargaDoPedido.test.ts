@@ -325,3 +325,25 @@ test('a correção só diz que o cartão foi atualizado quando há cartão em Ca
   await gerar('77002', { unidade: '' });
   assert.equal((await gerar('77002', { unidade: '', substituir: true })).correcao.cartao, false);
 });
+
+test('gerar de novo um pedido de PÇS traz o cartão que tinha sido excluído em Cargas', async () => {
+  await gerar('55050');
+  cargas.excluirCarga('pcs-55050-r0-mrb');
+  assert.deepEqual(cargasDe(55050), []);
+  await gerar('55050', { substituir: true });
+  assert.deepEqual(cargasDe(55050), ['pcs-55050-r0-mrb']);
+});
+
+test('ao subir o servidor, volta o cartão excluído antes da última geração, e não o excluído depois', async () => {
+  await gerar('55051');
+  await gerar('55052');
+  cargas.excluirCarga('pcs-55051-r0-mrb');
+  cargas.excluirCarga('pcs-55052-r0-mrb');
+  const db = new DatabaseSync(api.db);
+  // 55051 foi gerado de novo depois da exclusão (por um caminho que não recriou o cartão); 55052 não
+  db.prepare("UPDATE emissor_pedidos_clonagem SET criado_em = ? WHERE numero = '55051'").run(new Date(Date.now() + 60_000).toISOString());
+  db.close();
+  doPedido.trazerPedidosGerados(banco.gravar());
+  assert.deepEqual(cargasDe(55051), ['pcs-55051-r0-mrb']);
+  assert.deepEqual(cargasDe(55052), []);
+});
