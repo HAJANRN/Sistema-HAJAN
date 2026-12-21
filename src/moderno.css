@@ -1335,3 +1335,14 @@ small.jbs-final { display: block; color: var(--muted); }
 .nsp-email textarea, .nsp-email input { width: 100%; font: inherit; font-size: 13px; }
 .nsp-botoes { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .notif-item.sem-pedido, .notif-popup.sem-pedido { box-shadow: inset 3px 0 0 #d98a0b; }
+
+.entradas-email > header { align-items: center; }
+.entradas-email > header > div { flex: 1; }
+.entradas-email table { width: 100%; font-size: 12.5px; border-collapse: collapse; }
+.entradas-email th { text-align: left; font-weight: 600; color: var(--muted); padding: 4px 6px; }
+.entradas-email td { padding: 6px; border-top: 1px solid var(--line); vertical-align: top; }
+.entradas-email small { display: block; margin-top: 2px; color: #9b2c1f; }
+.entrada-selo { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+.entrada-selo.ok { color: #145c33; background: var(--ok-soft); }
+.entrada-selo.atraso { color: #8a5309; background: var(--warn-soft); }
+.entrada-selo.erro { color: #9b2c1f; background: #fdecea; }
