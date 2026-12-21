@@ -70,7 +70,7 @@ test('etapas em ordem', () => {
     'boleto_enviado',
     'encerrada',
   ]);
-  assert.equal(TIPOS.length, 7);
+  assert.equal(TIPOS.length, 8);
 });
 
 test('atraso respeita prazo e ignora prazo nulo', () => {

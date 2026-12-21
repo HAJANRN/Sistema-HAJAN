@@ -993,6 +993,8 @@ export const api = {
     request<Anomalia>('/api/anomalias', { method: 'POST', body: JSON.stringify(dados) }),
   anomaliaSalvar: (id: number, dados: AnomaliaEnvio) =>
     request<Anomalia>(`/api/anomalias/${id}`, { method: 'PUT', body: JSON.stringify(dados) }),
+  anomaliaArquivos: (id: number) =>
+    request<{ pedidoId: string; entregaSeq: number | null; arquivos: Attachment[] }>(`/api/anomalias/${id}/arquivos`),
   anomaliaAvancar: (id: number) => request<Anomalia>(`/api/anomalias/${id}/avancar`, { method: 'POST' }),
   anomaliaCancelar: (id: number, motivo: string) =>
     request<Anomalia>(`/api/anomalias/${id}/cancelar`, { method: 'POST', body: JSON.stringify({ motivo }) }),

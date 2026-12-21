@@ -890,6 +890,10 @@ function AttachmentField({ order, delivery }: { order: Order; delivery: Delivery
       if (result.pending)
         partes.push(`${result.pending} ainda na fila (pasta de relatórios fora do ar)`);
       if (result.folder) partes.push(result.folder);
+      const nf = result.anomaliasNf;
+      if (nf?.criadas.length) partes.push(`anomalia de NF criada: ${nf.criadas.map((a) => a.nf).join(', ')}`);
+      else if (nf?.reaproveitadas.length) partes.push(`já em Anomalias de NF: ${nf.reaproveitadas.map((a) => a.nf).join(', ')}`);
+      if (nf?.motivos.length) partes.push(nf.motivos.join('; '));
       setSaveMsg(partes.join(' · '));
     } catch (error) {
       setFeedback(error instanceof Error ? error.message : 'não foi possível salvar a anomalia');

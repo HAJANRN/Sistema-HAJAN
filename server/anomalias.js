@@ -17,6 +17,7 @@ export const TIPOS = [
   { valor: 'qualidade', rotulo: 'Qualidade' },
   { valor: 'validade', rotulo: 'Validade' },
   { valor: 'prorrogacao', rotulo: 'Prorrogação' },
+  { valor: 'outro', rotulo: 'Outros' },
 ];
 
 /** Etapas que encerram a anomalia: o e-mail nunca mexe nelas. */
@@ -57,6 +58,9 @@ const COLUNAS_NOVAS = {
   itens_ce: "TEXT NOT NULL DEFAULT '[]'",
   peso_aceito: 'REAL',
   ok_jbs_em: "TEXT NOT NULL DEFAULT ''",
+  /** Entrega de Cargas de onde a anomalia nasceu (os arquivos da ficha vêm dela). */
+  pedido_id: "TEXT NOT NULL DEFAULT ''",
+  entrega_seq: 'INTEGER',
 };
 
 export function prepararAnomalias(db) {
@@ -254,7 +258,8 @@ const kgBr = (n) => n.toLocaleString('pt-BR', { maximumFractionDigits: 3 });
 function registrarNf({ numero, tipo, assumido, ce, assunto, soCompletar, dadosDoQuadro }, db) {
   const nota = notaPeloNumero(numero, db);
   if (!nota) return { motivo: `NF ${numero} não está nas notas do Drive` };
-  const daNf = db.prepare('SELECT id, tipo, etapa FROM anomalias WHERE nf = ? ORDER BY id DESC').all(texto(nota.numero));
+  // tipo só suposto nunca cai numa anomalia "outro" (nasce de Cargas, sem CE de quebra)
+  const daNf = db.prepare('SELECT id, tipo, etapa FROM anomalias WHERE nf = ? ORDER BY id DESC').all(texto(nota.numero)).filter((x) => !assumido || x.tipo !== 'outro');
   if (assumido && daNf.length > 1) return { motivo: `NF ${numero} tem mais de uma anomalia; ligue à mão` };
   const existente = assumido ? daNf[0] : daNf.filter((x) => x.tipo === tipo)[0];
   if (existente && TERMINAIS.includes(existente.etapa)) return { motivo: `NF ${numero}: anomalia já ${existente.etapa}` };
@@ -274,6 +279,55 @@ function registrarNf({ numero, tipo, assumido, ce, assunto, soCompletar, dadosDo
   if (ce) anomalia = avancarEtapa(anomalia.id, db);
   anomalia = completarComQuadro(anomalia, dadosDoQuadro, db);
   return { resultado: { anomalia, criada: true } };
+}
+
+/**
+ * Anomalia de NF a partir de uma entrega de Cargas. Reaproveita a anomalia aberta da mesma NF e tipo
+ * (só passa a apontar para a entrega); cancelada ou encerrada nunca é recriada nem alterada.
+ * @returns {Array<{ anomalia: object, criada: boolean } | { motivo: string }>} uma entrada por NF
+ */
+function acharOuCriarDaEntrega({ nfs, tipo, pedidoId, entregaSeq, observacao = '' }, db) {
+  return (nfs ?? []).map((numero) => {
+    const nota = notaPeloNumero(numero, db);
+    if (!nota) return { motivo: `NF ${numero} não está nas notas do Drive` };
+    // motivo corrigido e salvo de novo: a anomalia aberta desta mesma entrega é a mesma, só muda o tipo se ainda está em Aviso
+    const daEntrega = db
+      .prepare("SELECT id, etapa, tipo FROM anomalias WHERE nf = ? AND pedido_id = ? AND entrega_seq = ? AND etapa NOT IN ('encerrada', 'cancelada') ORDER BY id DESC LIMIT 1")
+      .get(texto(nota.numero), pedidoId, entregaSeq);
+    if (daEntrega) {
+      if (daEntrega.etapa === 'aviso' && daEntrega.tipo !== tipo) db.prepare('UPDATE anomalias SET tipo = ? WHERE id = ?').run(tipo, daEntrega.id);
+      return { anomalia: obterAnomalia(daEntrega.id, db), criada: false };
+    }
+    const daNf = db.prepare('SELECT id, etapa, pedido_id FROM anomalias WHERE nf = ? AND tipo = ? ORDER BY id DESC').all(texto(nota.numero), tipo);
+    const aberta = daNf.find((x) => !TERMINAIS.includes(x.etapa));
+    if (!aberta && daNf.length > 0) return { motivo: `NF ${numero}: anomalia já ${daNf[0].etapa}` };
+    if (aberta) {
+      if (!aberta.pedido_id) db.prepare('UPDATE anomalias SET pedido_id = ?, entrega_seq = ? WHERE id = ?').run(pedidoId, entregaSeq, aberta.id);
+      return { anomalia: obterAnomalia(aberta.id, db), criada: false };
+    }
+    const criada = criarAnomalia({ tipo, chave_nf: nota.chave, observacoes: observacao }, db);
+    db.prepare('UPDATE anomalias SET pedido_id = ?, entrega_seq = ? WHERE id = ?').run(pedidoId, entregaSeq, criada.id);
+    return { anomalia: obterAnomalia(criada.id, db), criada: true };
+  });
+}
+
+const semValor = (v) => v === null || v === undefined || v === '' || (Array.isArray(v) && v.length === 0);
+
+/**
+ * Como `acharOuCriarDaEntrega`, e depois completa a anomalia com o máximo de dados: `camposPorNf(numero)` traz
+ * rota, pedido, placa, motorista, itens... e a transportadora da nota vale quando ninguém informou outra.
+ * Só preenche campo vazio: o que a equipe digitou nunca é sobrescrito.
+ */
+export function registrarAnomaliaDaEntrega({ camposPorNf = () => ({}), ...entrada }, db = banco()) {
+  return acharOuCriarDaEntrega(entrada, db).map((feito) => {
+    if (!feito.anomalia) return feito;
+    const nota = notaPeloNumero(feito.anomalia.nf, db);
+    const extras = { ...camposPorNf(feito.anomalia.nf) };
+    if (semValor(extras.transportadora) && nota?.transportadora) extras.transportadora = nota.transportadora;
+    if (semValor(extras.placa) && nota?.placa_veiculo) extras.placa = nota.placa_veiculo;
+    const faltam = Object.fromEntries(Object.entries(extras).filter(([campo, valor]) => !semValor(valor) && semValor(feito.anomalia[campo])));
+    return Object.keys(faltam).length ? { ...feito, anomalia: atualizarAnomalia(feito.anomalia.id, faltam, db) } : feito;
+  });
 }
 
 /** Campos que o quadro do e-mail preenche: só os vazios, nunca o que a equipe já digitou. */
