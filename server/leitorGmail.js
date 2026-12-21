@@ -119,7 +119,7 @@ const LIMITE_ERRO = 300;
 const RECUSA_DE_LOGIN = 'Gmail recusou o usuário ou a senha de app';
 
 /** Texto do erro para mostrar: sem a senha (nem a versão sem espaços), curto e sem o que o servidor devolveu no login. */
-function textoDoErro(erro, senha) {
+export function textoDoErro(erro, senha) {
   if (erro?.authenticationFailed) return RECUSA_DE_LOGIN;
   let texto = String(erro?.message ?? erro);
   for (const segredo of new Set([senha, String(senha).replace(/\s+/g, '')])) {
