@@ -697,7 +697,7 @@ app.patch('/api/orders/:id/deliveries/:seq', async (req, res) => {
   const seq = Number(req.params.seq);
   if (!Number.isInteger(seq)) return res.status(400).json({ error: 'seq inválido' });
 
-  const { status, note, observation, scheduledAt, reason, resale, resaleDate, lombador } =
+  const { status, note, observation, scheduledAt, reason, resale, resaleDate, lombador, listNote } =
     req.body ?? {};
   const iso = /^\d{4}-\d{2}-\d{2}$/;
   const optionalDate = (value) => value === null || (typeof value === 'string' && iso.test(value));
@@ -710,6 +710,9 @@ app.patch('/api/orders/:id/deliveries/:seq', async (req, res) => {
   }
   if (observation != null && (typeof observation !== 'string' || observation.length > 500)) {
     return res.status(400).json({ error: 'observação da entrega inválida' });
+  }
+  if (listNote != null && (typeof listNote !== 'string' || listNote.length > 300)) {
+    return res.status(400).json({ error: 'anotação inválida (até 300 caracteres)' });
   }
   if (scheduledAt !== undefined && !optionalDate(scheduledAt)) {
     return res.status(400).json({ error: 'data do agendamento deve usar AAAA-MM-DD' });
@@ -727,7 +730,7 @@ app.patch('/api/orders/:id/deliveries/:seq', async (req, res) => {
     return res.status(400).json({ error: 'lombador deve ser sim ou não' });
   }
   if (
-    [status, note, observation, scheduledAt, reason, resale, resaleDate, lombador].every(
+    [status, note, observation, scheduledAt, reason, resale, resaleDate, lombador, listNote].every(
       (value) => value === undefined,
     )
   ) {
@@ -743,6 +746,7 @@ app.patch('/api/orders/:id/deliveries/:seq', async (req, res) => {
     resale,
     resaleDate,
     lombador,
+    listNote,
   }, quemFez(req, res, papel(req)));
   if (!updated) return res.status(404).json({ error: 'entrega não encontrada' });
 

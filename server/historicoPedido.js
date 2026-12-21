@@ -76,6 +76,7 @@ export function mudancasEntrega(antes, depois, seq, cliente) {
   if (mudou('scheduled_at')) add(`agendamento ${dataBr(antes.scheduled_at)} → ${dataBr(depois.scheduled_at)}`);
   if (mudou('resale')) add(`revenda ${simNao(antes.resale)} → ${simNao(depois.resale)}`);
   if (mudou('resale_date')) add(`data da revenda ${dataBr(antes.resale_date)} → ${dataBr(depois.resale_date)}`);
+  if (mudou('list_note')) add(depois.list_note ? `anotação da lista "${mostrar(depois.list_note)}"` : 'anotação da lista removida');
   if (mudou('lombador')) add(`lombador ${simNao(antes.lombador)} → ${simNao(depois.lombador)}`);
   return frases;
 }

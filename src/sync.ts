@@ -113,6 +113,7 @@ const deliveryPatch = (entry: OutboxEntry): DeliveryPatch => {
   if (entry.resale !== undefined) patch.resale = entry.resale;
   if (entry.resaleDate !== undefined) patch.resaleDate = entry.resaleDate;
   if (entry.lombador !== undefined) patch.lombador = entry.lombador;
+  if (entry.listNote !== undefined) patch.listNote = entry.listNote;
   return patch;
 };
 

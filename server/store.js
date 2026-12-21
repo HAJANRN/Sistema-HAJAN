@@ -24,6 +24,7 @@ const DELIVERY_COLUMNS = [
   ['products', 'TEXT'],
   ['observation', 'TEXT'],
   ['lombador', 'INTEGER'],
+  ['list_note', 'TEXT'],
 ];
 
 /** Dados que o escritório digita no pedido; a planilha não os traz e não os apaga. */
@@ -101,6 +102,7 @@ export function initStore() {
       resale INTEGER,
       resale_date TEXT,
       lombador INTEGER,
+      list_note TEXT,
       PRIMARY KEY (order_id, seq)
     );
 
@@ -1093,6 +1095,7 @@ function mapDelivery(d) {
     resale: d.resale == null ? null : Boolean(d.resale),
     resaleDate: d.resale_date,
     lombador: d.lombador == null ? null : Boolean(d.lombador),
+    listNote: d.list_note ?? null,
   };
 }
 
@@ -1692,6 +1695,7 @@ export function updateDelivery(orderId, seq, patch, autor = '') {
       patch.resale,
       patch.resaleDate,
       patch.lombador,
+      patch.listNote,
     ].some((value) => value !== undefined)
   )
     return null;
@@ -1715,6 +1719,7 @@ export function updateDelivery(orderId, seq, patch, autor = '') {
   if (patch.resaleDate !== undefined) set('resale_date', patch.resaleDate);
   if (patch.lombador !== undefined)
     set('lombador', patch.lombador == null ? null : patch.lombador ? 1 : 0);
+  if (patch.listNote !== undefined) set('list_note', String(patch.listNote ?? '').trim() || null);
   if (!sets.length) return null;
 
   const result = db
