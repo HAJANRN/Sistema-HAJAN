@@ -19,6 +19,17 @@ function parteHtmlDe(no) {
 
 const LIMITE_DO_CORPO = 600_000;
 
+/** Anexos de uma mensagem: partes com nome de arquivo e disposição "attachment" (imagem embutida não conta). */
+export function anexosDe(no, achados = []) {
+  if (!no) return achados;
+  const nome = no.dispositionParameters?.filename ?? no.parameters?.name;
+  if (String(no.disposition).toLowerCase() === 'attachment' && nome) {
+    achados.push({ parte: no.part ?? '1', nome: String(nome), tamanho: Number(no.size) || 0 });
+  }
+  for (const filho of no.childNodes ?? []) anexosDe(filho, achados);
+  return achados;
+}
+
 async function textoDoStream(stream, charset) {
   const pedacos = [];
   for await (const pedaco of stream) pedacos.push(pedaco);
@@ -39,6 +50,7 @@ function paraMensagem(item) {
     recebidaEm: new Date(item.internalDate),
     uid: item.uid,
     parteHtml: parteHtmlDe(item.bodyStructure),
+    anexos: anexosDe(item.bodyStructure),
     // o Gmail escreve aqui se o remetente passou na checagem (DKIM/DMARC); vazio = não dá para confiar
     autenticacao: item.headers ? item.headers.toString('utf8') : '',
   };
@@ -67,6 +79,24 @@ export async function abrirCaixaImap({ usuario, senha }) {
           mensagens.push(paraMensagem(item));
         }
         return mensagens;
+      } finally {
+        trava.release();
+      }
+    },
+    /** Só as mensagens que têm anexo (a busca é a mesma de `buscarDesde`: nada é baixado nem marcado). */
+    async anexosDesde(data) {
+      return (await this.buscarDesde(data)).filter((mensagem) => mensagem.anexos.length > 0);
+    },
+    /** Baixa um anexo sem marcar a mensagem como lida; recusa o que passar de `maxBytes`. */
+    async baixarAnexo(mensagem, parte, maxBytes) {
+      const trava = await cliente.getMailboxLock('INBOX', { readOnly: true });
+      try {
+        const { content } = await cliente.download(String(mensagem.uid), parte, { uid: true, maxBytes: maxBytes + 1 });
+        const pedacos = [];
+        for await (const pedaco of content) pedacos.push(pedaco);
+        const bytes = Buffer.concat(pedacos);
+        if (bytes.length > maxBytes) throw new Error('anexo maior que o limite');
+        return bytes;
       } finally {
         trava.release();
       }
