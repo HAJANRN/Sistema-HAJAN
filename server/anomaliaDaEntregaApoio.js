@@ -8,7 +8,9 @@ export function arquivosDaAnomalia(anomalia, obterPedido) {
   const vazio = { pedidoId, entregaSeq, arquivos: [] };
   if (!pedidoId || entregaSeq === null) return vazio;
   const entrega = obterPedido(pedidoId)?.deliveries?.find((e) => e.seq === entregaSeq);
-  return { pedidoId, entregaSeq, arquivos: entrega?.attachments ?? [] };
+  // sem o caminho do S: (a ficha só abre o arquivo pelo id)
+  const arquivos = (entrega?.attachments ?? []).map(({ path: _caminho, ...resto }) => resto);
+  return { pedidoId, entregaSeq, arquivos };
 }
 
 /** Um aviso do sino por anomalia criada; erro no aviso nunca interrompe nem desfaz a anomalia. */

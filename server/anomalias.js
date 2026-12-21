@@ -258,7 +258,8 @@ const kgBr = (n) => n.toLocaleString('pt-BR', { maximumFractionDigits: 3 });
 function registrarNf({ numero, tipo, assumido, ce, assunto, soCompletar, dadosDoQuadro }, db) {
   const nota = notaPeloNumero(numero, db);
   if (!nota) return { motivo: `NF ${numero} não está nas notas do Drive` };
-  const daNf = db.prepare('SELECT id, tipo, etapa FROM anomalias WHERE nf = ? ORDER BY id DESC').all(texto(nota.numero));
+  // tipo só suposto nunca cai numa anomalia "outro" (nasce de Cargas, sem CE de quebra)
+  const daNf = db.prepare('SELECT id, tipo, etapa FROM anomalias WHERE nf = ? ORDER BY id DESC').all(texto(nota.numero)).filter((x) => !assumido || x.tipo !== 'outro');
   if (assumido && daNf.length > 1) return { motivo: `NF ${numero} tem mais de uma anomalia; ligue à mão` };
   const existente = assumido ? daNf[0] : daNf.filter((x) => x.tipo === tipo)[0];
   if (existente && TERMINAIS.includes(existente.etapa)) return { motivo: `NF ${numero}: anomalia já ${existente.etapa}` };
@@ -289,6 +290,14 @@ export function registrarAnomaliaDaEntrega({ nfs, tipo, pedidoId, entregaSeq, ob
   return (nfs ?? []).map((numero) => {
     const nota = notaPeloNumero(numero, db);
     if (!nota) return { motivo: `NF ${numero} não está nas notas do Drive` };
+    // motivo corrigido e salvo de novo: a anomalia aberta desta mesma entrega é a mesma, só muda o tipo se ainda está em Aviso
+    const daEntrega = db
+      .prepare("SELECT id, etapa, tipo FROM anomalias WHERE nf = ? AND pedido_id = ? AND entrega_seq = ? AND etapa NOT IN ('encerrada', 'cancelada') ORDER BY id DESC LIMIT 1")
+      .get(texto(nota.numero), pedidoId, entregaSeq);
+    if (daEntrega) {
+      if (daEntrega.etapa === 'aviso' && daEntrega.tipo !== tipo) db.prepare('UPDATE anomalias SET tipo = ? WHERE id = ?').run(tipo, daEntrega.id);
+      return { anomalia: obterAnomalia(daEntrega.id, db), criada: false };
+    }
     const daNf = db.prepare('SELECT id, etapa, pedido_id FROM anomalias WHERE nf = ? AND tipo = ? ORDER BY id DESC').all(texto(nota.numero), tipo);
     const aberta = daNf.find((x) => !TERMINAIS.includes(x.etapa));
     if (!aberta && daNf.length > 0) return { motivo: `NF ${numero}: anomalia já ${daNf[0].etapa}` };

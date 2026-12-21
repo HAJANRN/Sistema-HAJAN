@@ -52,3 +52,10 @@ test('resumo curto para a resposta de salvar', () => {
     motivos: ['NF 9 não está nas notas do Drive'],
   });
 });
+
+test('a ficha não recebe o caminho do arquivo no S:', () => {
+  const comCaminho = { ...pedido, deliveries: [{ seq: 1, attachments: [{ ...anexo('a', 1), path: 'S:/x/y.jpg', bytes: 5, mime: 'image/jpeg', status: 'no_s', createdAt: 't' }] }] };
+  const [item] = apoio.arquivosDaAnomalia({ pedido_id: 'p1', entrega_seq: 1 }, () => comCaminho).arquivos;
+  assert.equal('path' in item, false);
+  assert.equal(item.id, 'a');
+});

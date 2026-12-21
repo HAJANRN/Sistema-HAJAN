@@ -111,3 +111,37 @@ test('anomalia de NF criada à mão é reaproveitada e passa a ter a ligação c
   assert.equal(r.reaproveitadas[0].pedido_id, 'cxs-4000-r0-x');
   assert.equal(r.reaproveitadas[0].entrega_seq, 1);
 });
+
+test('trocar o motivo e salvar de novo reaproveita a anomalia aberta da entrega, sem criar outra', () => {
+  const db = banco();
+  const pedido = pedidoCom([nota('1001')], 'falta_peso');
+  const { criadas } = d.anomaliaDaEntrega(pedido, entregaDe(pedido), db);
+  const corrigido = pedidoCom([nota('1001')], 'qualidade');
+  const r = d.anomaliaDaEntrega(corrigido, entregaDe(corrigido), db);
+  assert.equal(r.criadas.length, 0);
+  assert.equal(r.reaproveitadas.length, 1);
+  assert.equal(r.reaproveitadas[0].id, criadas[0].id);
+  assert.equal(r.reaproveitadas[0].tipo, 'qualidade');
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM anomalias').get().n, 1);
+});
+
+test('trocar o motivo não mexe no tipo de anomalia que já andou de etapa', () => {
+  const db = banco();
+  const pedido = pedidoCom([nota('1001')], 'falta_peso');
+  const { criadas } = d.anomaliaDaEntrega(pedido, entregaDe(pedido), db);
+  a.avancarEtapa(criadas[0].id, db);
+  const corrigido = pedidoCom([nota('1001')], 'qualidade');
+  const r = d.anomaliaDaEntrega(corrigido, entregaDe(corrigido), db);
+  assert.equal(r.reaproveitadas[0].tipo, 'quebra_peso');
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM anomalias').get().n, 1);
+});
+
+test('e-mail com tipo só suposto não cai na anomalia "outro" criada por Cargas', () => {
+  const db = banco();
+  const pedido = pedidoCom([nota('1001')], 'erro_faturamento');
+  d.anomaliaDaEntrega(pedido, entregaDe(pedido), db);
+  const r = a.registrarAnomaliaDeEmail({ nfs: ['1001'], tipo: 'quebra_peso', assumido: true, ce: '10/26', assunto: 'CE 10/26 NF 1001' }, db);
+  assert.equal(r[0].anomalia.tipo, 'quebra_peso');
+  assert.equal(r[0].criada, true);
+  assert.equal(db.prepare("SELECT etapa FROM anomalias WHERE tipo = 'outro'").get().etapa, 'aviso');
+});
