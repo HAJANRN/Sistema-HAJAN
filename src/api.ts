@@ -270,6 +270,8 @@ export type PedidoEnvio = Omit<PedidoForm, 'entregas'> & {
   substituir?: boolean;
   /** Lote: recusar se a instrução já tiver pedido. */
   semDuplicar?: boolean;
+  /** Confirmado pelo operador: emitir mesmo com a instrução já tendo pedido. */
+  emitirMesmoAssim?: boolean;
   entregas: Array<
     Omit<EntregaForm, 'id' | 'produtos'> & {
       produtos: Array<Omit<ProdutoForm, 'id' | 'categoria'> & { categoria?: string }>;

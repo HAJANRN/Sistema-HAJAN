@@ -16,6 +16,9 @@ interface Props {
   onGerado?: () => void;
 }
 
+/** Começo da mensagem do servidor quando a instrução já tem pedido (`server/emissorPedidos.js`). */
+const AVISO_INSTRUCAO_JA_TEM_PEDIDO = 'a instrução já tem o pedido nº';
+
 export function GerarPedido({ estado, corrigindo = null, onNovo, onGerado }: Props) {
   const [erro, setErro] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -37,19 +40,33 @@ export function GerarPedido({ estado, corrigindo = null, onNovo, onGerado }: Pro
     const confirmar = () =>
       window.confirm(`O pedido ${numero} já foi gerado. Substituir pelo que está na tela agora? O PDF antigo sai do sistema (cópias já salvas no S: continuam lá).`);
     let substituir = numero === emitido || numero === corrigindo;
+    let emitirMesmoAssim = false;
     if (substituir && !confirmar()) return;
     setBusy(true);
     setErro(null);
-    const emitir = () => api.emitirPedido({ ...paraPayloadApi(pedidoDe(estado)), ...(substituir ? { substituir } : {}) });
+    const emitir = () =>
+      api.emitirPedido({
+        ...paraPayloadApi(pedidoDe(estado)),
+        ...(substituir ? { substituir } : {}),
+        ...(emitirMesmoAssim ? { emitirMesmoAssim } : {}),
+      });
     try {
       let resposta: EmissaoResultado;
       try {
         resposta = await emitir();
       } catch (cause) {
-        // número usado por um pedido anterior (clonado, ou gerado em outra máquina)
-        if (substituir || !(cause instanceof Error) || !cause.message.startsWith('já existe o pedido') || !confirmar()) throw cause;
-        substituir = true;
-        resposta = await emitir();
+        const mensagem = cause instanceof Error ? cause.message : '';
+        if (mensagem.startsWith(AVISO_INSTRUCAO_JA_TEM_PEDIDO)) {
+          // a instrução já tem pedido (a tela pode estar desatualizada): só emite outro se o operador confirmar
+          if (!window.confirm(`${mensagem}. Emitir outro mesmo assim?`)) return;
+          emitirMesmoAssim = true;
+          resposta = await emitir();
+        } else {
+          // número usado por um pedido anterior (clonado, ou gerado em outra máquina)
+          if (substituir || !mensagem.startsWith('já existe o pedido') || !confirmar()) throw cause;
+          substituir = true;
+          resposta = await emitir();
+        }
       }
       if (resposta.correcao) esquecerCorrecoes();
       setResultado(resposta);
