@@ -1,6 +1,15 @@
+import { db } from '../db';
+import { outrosComAInstrucao, perguntaInstrucaoRepetida } from '../instrucaoRepetida';
 import { faltaInstrucao } from '../semInstrucao';
 import { patchOrderFields } from '../sync';
 import type { Order } from '../types';
+
+/** Confirma a sugestão; se a Inst. Filial já está em outro pedido, pergunta antes de salvar. */
+async function confirmarInstrucao(order: Order, instFilial: string) {
+  const outros = outrosComAInstrucao(await db.orders.toArray(), order.id, instFilial);
+  if (outros.length && !window.confirm(perguntaInstrucaoRepetida(instFilial, outros))) return;
+  await patchOrderFields(order, { branchInstruction: instFilial });
+}
 
 const diaMes = (iso: string) => iso.slice(0, 10).split('-').reverse().slice(0, 2).join('/');
 
@@ -28,7 +37,7 @@ export function SemInstrucao({ order }: { order: Order }) {
               <button
                 type="button"
                 className="btn ghost small"
-                onClick={() => void patchOrderFields(order, { branchInstruction: s.instFilial })}
+                onClick={() => void confirmarInstrucao(order, s.instFilial)}
               >
                 Confirmar
               </button>
