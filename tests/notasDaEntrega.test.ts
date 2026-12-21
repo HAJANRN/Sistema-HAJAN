@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { anotarDestinoDasNotasFaturadas, notasDasEntregas } from '../server/notasDaEntrega.js';
+import { anotarDestinoDasNotasFaturadas, comoNotaDoFaturamento, notasDasEntregas } from '../server/notasDaEntrega.js';
+import { invoicesForProduct } from '../src/types.ts';
 
 const cadastro = [
   { codigo: '111', nome: 'REDE ALFA CENTRO (111)', cnpj: '11.111.111/0001-01' },
@@ -410,4 +411,25 @@ test('nota de mercadoria de terceiros é revenda, e venda a ordem não', () => {
   const p = pedido('1', [entrega(1, 'LOJA BETA', '222')]);
   const mapa = notasDasEntregas([p], [nota(60, cadastro[2].cnpj, { natureza: REVENDA })], cadastro);
   assert.equal(mapa.get('1')?.get(1)?.[0].kind, 'revenda');
+});
+
+test('a nota do Drive leva os itens no formato do faturamento', () => {
+  const itens = '[{"codigo":"151","quantidade":2535.64}]';
+  const convertida = comoNotaDoFaturamento(nota(1, '11111111000101', { itens }));
+  assert.deepEqual(convertida.items, [{ code: '151', kg: 2535.64 }]);
+});
+
+test('itens ausentes, nulos ou JSON inválido viram lista vazia', () => {
+  for (const itens of [undefined, null, '{quebrado', '[{"codigo":"","quantidade":3},{"codigo":"7","quantidade":0}]']) {
+    assert.deepEqual(comoNotaDoFaturamento(nota(1, '11111111000101', { itens })).items, []);
+  }
+});
+
+test('duas notas com o mesmo produto: as duas aparecem no produto', () => {
+  const itens = '[{"codigo":"151","quantidade":1400}]';
+  const n1 = comoNotaDoFaturamento(nota(530898, '11111111000101', { itens }));
+  const n2 = comoNotaDoFaturamento(nota(530899, '11111111000101', { itens }));
+  const produto = (code: string) => ({ code, name: 'x', kg: 2800, boxes: null });
+  assert.deepEqual(invoicesForProduct([n1, n2], produto('151')).map((n) => n.number), ['530898', '530899']);
+  assert.deepEqual(invoicesForProduct([n1, n2], produto('999')), []);
 });

@@ -4,6 +4,7 @@ import { test } from 'node:test';
 import { DatabaseSync } from 'node:sqlite';
 import {
   criarCliente,
+  itensDaNota,
   lerCredenciais,
   montarJwt,
   notasDoPedido,
@@ -157,6 +158,39 @@ test('placa nas informações complementares', () => {
   assert.equal(placaDasObservacoes('LACRE SIF 1, PLACA BAG9E61'), 'BAG9E61');
   assert.equal(placaDasObservacoes('placa: abc-1234 motorista'), 'ABC1234');
   assert.equal(placaDasObservacoes('sem placa informada'), null);
+});
+
+test('itensDaNota agrupa códigos repetidos, tira espaços e ignora vazio ou quantidade 0', () => {
+  const json = itensDaNota([
+    { codigo: ' 151 ', quantidade: 1000 },
+    { codigo: '151', quantidade: 535.64 },
+    { codigo: '', quantidade: 5 },
+    { codigo: '9', quantidade: 0 },
+  ]);
+  assert.deepEqual(JSON.parse(json), [{ codigo: '151', quantidade: 1535.64 }]);
+});
+
+test('itensDaNota devolve "[]" para lista ausente', () => {
+  assert.equal(itensDaNota(undefined), '[]');
+});
+
+test('sincronizar grava os itens da nota', async () => {
+  const db = prepararTabelas(new DatabaseSync(':memory:'));
+  const drive = driveFalso();
+  await sincronizarNotas(drive.cliente, drive.raiz, { db });
+  const linha = db.prepare("SELECT itens FROM notas_drive WHERE numero = '107096'").get() as { itens: string };
+  assert.deepEqual(JSON.parse(linha.itens), [{ codigo: '1', quantidade: 10 }]);
+});
+
+test('tabela antiga ganha a coluna itens e a próxima sincronização relê tudo', () => {
+  const db = new DatabaseSync(':memory:');
+  db.exec('CREATE TABLE notas_drive (chave TEXT PRIMARY KEY, numero TEXT, casamento TEXT, inst_filial TEXT, atualizado_em TEXT NOT NULL)');
+  db.exec('CREATE TABLE notas_drive_meta (chave TEXT PRIMARY KEY, valor TEXT)');
+  db.exec("INSERT INTO notas_drive_meta VALUES ('drive_notas_desde', '2026-12-01T00:00:00Z')");
+  prepararTabelas(db);
+  const colunas = db.prepare('PRAGMA table_info(notas_drive)').all().map((c) => (c as { name: string }).name);
+  assert.ok(colunas.includes('itens'));
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM notas_drive_meta').get()?.n, 0);
 });
 
 test('credenciais e JWT da conta de serviço', () => {
