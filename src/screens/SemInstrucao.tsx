@@ -6,7 +6,8 @@ import type { Order } from '../types';
 
 /** Confirma a sugestão; se a Inst. Filial já está em outro pedido, pergunta antes de salvar. */
 async function confirmarInstrucao(order: Order, instFilial: string) {
-  const outros = outrosComAInstrucao(await db.orders.toArray(), order.id, instFilial);
+  const pedidos = await db.orders.toArray().catch(() => [] as Order[]); // sem a conferência a instrução ainda é salva
+  const outros = outrosComAInstrucao(pedidos, order.id, instFilial);
   if (outros.length && !window.confirm(perguntaInstrucaoRepetida(instFilial, outros))) return;
   await patchOrderFields(order, { branchInstruction: instFilial });
 }

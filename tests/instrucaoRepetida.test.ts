@@ -34,3 +34,9 @@ test('a pergunta cita número, rota e dia/mês', () => {
   assert.match(texto, /984\.917.*3873.*CGR.*11\/12/);
   assert.match(texto, /Salvar mesmo assim\?/);
 });
+
+test('outra revisão do mesmo número não conta como outro pedido', () => {
+  const r0 = pedido('cxs-3740-r0-sta', 3740, 'STA', '2026-11-10', '339.365');
+  const r1 = pedido('cxs-3740-r1-sta', 3740, 'STA', '2026-11-10', '339365');
+  assert.deepEqual(outrosComAInstrucao([r0, r1], 'cxs-3740-r1-sta', '339365'), []);
+});

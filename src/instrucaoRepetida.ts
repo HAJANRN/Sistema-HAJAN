@@ -17,9 +17,12 @@ export function outrosComAInstrucao(
   texto: string,
 ): PedidoComAMesmaInstrucao[] {
   const alvo = soDigitos(texto);
+  const numeroAtual = pedidos.find((pedido) => pedido.id === atualId)?.number;
   if (alvo.length < MIN_DIGITOS) return [];
   return pedidos
     .filter((pedido) => pedido.id !== atualId && soDigitos(pedido.branchInstruction) === alvo)
+    // outra revisão do mesmo pedido (R0/R1) repete a instrução de propósito
+    .filter((pedido) => pedido.number !== numeroAtual)
     .map(({ number, route, shipDate }) => ({ number, route, shipDate }));
 }
 
