@@ -81,3 +81,9 @@ test('tela lê o histórico do mais novo para o mais antigo e marca o automátic
   assert.equal(solta.data, null);
   assert.deepEqual(lerHistorico(null), []);
 });
+
+test('anotação da lista vira frase, e removida também', () => {
+  const antes = { status: 'pendente', list_note: null };
+  assert.deepEqual(mudancasEntrega(antes, { ...antes, list_note: 'doca 2' }, 3, 'LOJA'), ['Entrega 3 (LOJA): anotação da lista "doca 2"']);
+  assert.deepEqual(mudancasEntrega({ ...antes, list_note: 'doca 2' }, antes, 3, 'LOJA'), ['Entrega 3 (LOJA): anotação da lista removida']);
+});
