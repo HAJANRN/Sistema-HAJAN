@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
 import { after, test } from 'node:test';
-import { montarApi } from './helpers.ts';
+import { montarApi, tirarCartoesSemInstrucao } from './helpers.ts';
 import { montarPdf, paginaPedido, pedidoNosso } from './jbsPdf.ts';
 
 const api = await montarApi();
@@ -26,6 +26,7 @@ test('o próximo número da instrução fechada não repete um que já está em 
 });
 
 test('o lote não gera o segundo pedido de uma instrução que já tem pedido', async () => {
+  tirarCartoesSemInstrucao(api.db); // o cartão de planilha do teste anterior dispararia o aviso de cartão parecido
   const hoje = new Date().toLocaleDateString('sv-SE');
   const corpo = (numero: string, over: Record<string, unknown> = {}) => ({
     numero, atencao: 'x', local: 'Natal', unidade: 'MRB - MARABÁ', dataEmissao: hoje, dataEmbarque: hoje, dataEntrega: hoje,

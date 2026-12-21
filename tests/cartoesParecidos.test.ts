@@ -9,6 +9,7 @@ function banco({ comAuxiliares = true } = {}) {
   if (comAuxiliares) {
     db.exec('CREATE TABLE emissor_instrucoes_jbs (inst_filial TEXT, unidade TEXT)');
     db.exec('CREATE TABLE notas_drive (inst_filial TEXT)');
+    db.exec('CREATE TABLE emissor_pedidos_clonagem (numero TEXT, categoria TEXT)');
     db.exec("INSERT INTO emissor_instrucoes_jbs VALUES ('984917', 'CGR'), ('556475', 'NVR')");
   }
   return db;
@@ -60,5 +61,19 @@ test('não acha outra unidade, fora dos 7 dias, o próprio número nem cartão q
 test('sem as tabelas auxiliares nada quebra e a instrução digitada conta como desconhecida', () => {
   const db = banco({ comAuxiliares: false });
   cartao(db, 3871, 'NVR', '2026-12-11', '984917');
+  assert.equal(busca(db).length, 1);
+});
+
+test('cartão emitido pelo site (tem clone) não é "parecido": a checagem de instrução já cobre', () => {
+  const db = banco();
+  cartao(db, 3871, 'NVR', '2026-12-11', null);
+  db.exec("INSERT INTO emissor_pedidos_clonagem VALUES ('3871', 'CXS')");
+  assert.deepEqual(busca(db), []);
+});
+
+test('clone de outra categoria não esconde o cartão', () => {
+  const db = banco();
+  cartao(db, 3871, 'NVR', '2026-12-11', null);
+  db.exec("INSERT INTO emissor_pedidos_clonagem VALUES ('3871', 'PÇS')");
   assert.equal(busca(db).length, 1);
 });

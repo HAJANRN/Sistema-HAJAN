@@ -4,7 +4,7 @@ import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { after, test } from 'node:test';
 import XLSX from 'xlsx';
-import { montarApi } from './helpers.ts';
+import { montarApi, tirarCartoesSemInstrucao } from './helpers.ts';
 
 const api = await montarApi();
 after(() => api.fechar());
@@ -307,6 +307,7 @@ test('pedido de caixaria nunca vira carga de PÇS', async () => {
 });
 
 test('gerar de novo um pedido de caixaria traz o cartão excluído; o servidor subir não traz', async () => {
+  tirarCartoesSemInstrucao(api.db); // cartões de testes anteriores sem instrução disparariam o aviso de cartão parecido
   const caixaria = { entregas: [{ cliente: 'LOJA UM (123)', operacao: 9, destino: '', produtos: [produto('CXS')] }] };
   await gerar('55040', caixaria);
   cargas.excluirCarga('cxs-55040-r0-mrb');

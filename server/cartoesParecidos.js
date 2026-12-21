@@ -2,7 +2,7 @@
  * Cartões de caixaria da mesma unidade, de embarque próximo, que ainda não têm instrução ligada:
  * ao emitir um pedido novo eles podem ser a mesma carga (emitida antes por planilha ou à mão).
  * "Sem instrução ligada" = Inst. Filial vazia, desconhecida (nem em instruções salvas nem em notas)
- * ou de outra unidade. Só os dígitos contam: "984.917" e "984917" são a mesma instrução.
+ * ou de outra unidade; cartões emitidos pelo site (com clone) ficam de fora. Só os dígitos contam: "984.917" e "984917" são a mesma instrução.
  */
 const JANELA_DIAS = 7;
 const MS_POR_DIA = 86_400_000;
@@ -40,6 +40,11 @@ export function cartoesParecidos(db, { sigla, embarque, numero }) {
       .filter(Boolean),
   );
 
+  // cartão emitido pelo site tem clone (pedido JBS e Inst. Filial gravados): o aviso de "instrução já tem pedido" cobre
+  const comClone = new Set(
+    lerTabela(db, 'SELECT numero, categoria FROM emissor_pedidos_clonagem').map((linha) => `${linha.numero}|${linha.categoria}`),
+  );
+
   const ligada = (instrucao) => {
     const chave = soDigitos(instrucao);
     if (chave.length < MIN_DIGITOS) return false;
@@ -55,6 +60,7 @@ export function cartoesParecidos(db, { sigla, embarque, numero }) {
     .all(unidade)
     .filter((cartao) => String(cartao.number) !== String(numero))
     .filter((cartao) => Math.abs(Date.parse(paraIso(cartao.ship_date)) - alvo) <= JANELA_DIAS * MS_POR_DIA)
+    .filter((cartao) => !comClone.has(`${cartao.number}|CXS`))
     .filter((cartao) => !ligada(cartao.branch_instruction))
     .map((cartao) => ({
       numero: String(cartao.number),
