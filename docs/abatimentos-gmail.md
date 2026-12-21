@@ -1,5 +1,7 @@
 # Abatimentos direto do e-mail
 
+> **Atualização (2026-12-21):** o próprio servidor busca no Gmail, a cada 10 minutos, as planilhas de AP´s, posição de títulos, RA e o relatório de faturamento (usa a mesma conta e a mesma senha de app do aviso de prorrogação). Não precisa instalar este script. O estado aparece em **Usuários → Arquivos do e-mail** (botão "Verificar agora"). O script continua aqui só como alternativa.
+
 O script `scripts/apps-script/abatimentos-gmail.gs` manda ao sistema, a cada 10 minutos, as planilhas
 de AP´s, posição de títulos da HAJAN e RA que chegam na conta da equipe. Ele só lê o Gmail.
 

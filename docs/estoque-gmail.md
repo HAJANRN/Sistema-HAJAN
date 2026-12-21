@@ -55,6 +55,8 @@ Se o e-mail atrasar, use **Enviar PDF** em Vendas → Sugestões de carga.
 
 ## Tabela de preços da semana
 
+> **Atualização (2026-12-21):** o próprio servidor busca no Gmail, a cada 10 minutos, a tabela de preços (anexo `TABELA*.xlsx`; para aceitar só um endereço, defina `FRIBOI_GMAIL_PRECOS_REMETENTE`). Não precisa instalar o script de preços. O estoque e o PDF dos pedidos continuam com os scripts. O estado aparece em **Usuários → Arquivos do e-mail**.
+
 A tela **Montar mensagem** (guia Vendas) preenche o preço de cada produto com o **Preço Comercial** da
 tabela da semana (`TABELA 03 a 07.11.xlsx`, aba `NE`). Ela chega por e-mail e entra sozinha, como o estoque.
 
