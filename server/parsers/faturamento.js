@@ -20,6 +20,7 @@ const HEADERS = {
   pedido: ['pedido'],
   nomeInstrucao: ['nome instrucao'],
   instrucao: ['codigo instrucao filial'],
+  codigoInstrucao: ['codigo instrucao'],
   situacao: ['situacao do pedido'],
   entregaSituacao: ['situacao da entrega'],
   peso: ['peso embarcado'],
@@ -163,6 +164,7 @@ function finalize(group) {
     shipDates: [...group.shipDates].sort(),
     instruction: group.instruction || null,
     instructionCode: group.instructionCode || null,
+    instructionNumber: group.instructionNumber || null,
   };
 }
 
@@ -227,6 +229,8 @@ export function parseFaturamentoFile(file, { knownNumbers = new Set(), knownRout
         company: empresa,
         instruction: agText,
         instructionCode: instruction || ag || null,
+        // "Código Instrução" (a instrução da JBS que reúne as filiais); a filial é o instructionCode
+        instructionNumber: columns.codigoInstrucao >= 0 ? String(row[columns.codigoInstrucao] ?? '').trim() : '',
         status: null,
         deliveryStatus: null,
         billedAt: null,

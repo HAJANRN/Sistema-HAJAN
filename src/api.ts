@@ -566,6 +566,8 @@ export interface CargaCaixariaSemPedido {
   kg: number;
   valor: number;
   clientes: string[];
+  /** Veio só do relatório de faturamento: a instrução fechada ainda não chegou. */
+  semInstrucaoFechada?: boolean;
 }
 
 export interface CargaSemPedido {
@@ -1017,6 +1019,12 @@ export const api = {
     request<CargaSemPedido[]>(`/api/notas/sem-pedido?dias=${dias}`, { signal }),
   notasCaixariaSemPedido: (signal?: AbortSignal) =>
     request<CargaCaixariaSemPedido[]>('/api/notas/sem-pedido/caixaria', { signal }),
+  clientesIgnorados: (signal?: AbortSignal) =>
+    request<string[]>('/api/notas/sem-pedido/clientes-ignorados', { signal }),
+  ignorarCliente: (nome: string) =>
+    request<string[]>('/api/notas/sem-pedido/clientes-ignorados', { method: 'POST', body: JSON.stringify({ nome }) }),
+  reativarCliente: (nome: string) =>
+    request<string[]>(`/api/notas/sem-pedido/clientes-ignorados?nome=${encodeURIComponent(nome)}`, { method: 'DELETE' }),
   historicoCargas: (filtros: { de?: string; ate?: string; q?: string }, signal?: AbortSignal) => {
     const busca = new URLSearchParams();
     for (const [chave, valor] of Object.entries(filtros)) if (valor) busca.set(chave, valor);

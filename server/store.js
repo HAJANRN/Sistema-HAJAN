@@ -5,6 +5,14 @@ import { sugerirInstrucoes } from './sugestaoInstrucao.js';
 import { anotarDestinoDasNotasFaturadas, casamentoDaNota, comoNotaDoFaturamento, notasDasEntregas } from './notasDaEntrega.js';
 import { instrucoesPelasNotas, placasDaInstrucaoAnotada, placasPorInstrucao } from './instrucaoDasNotas.js';
 import { cargasDeCaixaria, notasSemPedido } from './notasSemPedido.js';
+import {
+  cargasDoRelatorio,
+  clientesIgnorados,
+  guardarInstrucoesDoRelatorio,
+  ignorarCliente,
+  reativarCliente,
+  unirCargas,
+} from './instrucoesDoRelatorio.js';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { DB_FILE } from './config.js';
@@ -1428,7 +1436,51 @@ export function notasCaixariaSemPedido(dias = 365) {
   } catch (erro) {
     if (!/no such table/i.test(String(erro?.message))) throw erro;
   }
-  return cargasDeCaixaria(notasDriveSemPedido(dias), daCarteira);
+  const daCarteiraGrupos = cargasDeCaixaria(notasDriveSemPedido(dias), daCarteira);
+  return unirCargas(daCarteiraGrupos, cargasDoRelatorioSemPedido(daCarteira, dias));
+}
+
+/** Guarda as instrucoes filial do relatorio de faturamento (as que ainda podem virar notas sem pedido). */
+export function guardarInstrucoesDoFaturamento(grupos) {
+  guardarInstrucoesDoRelatorio(db, grupos);
+}
+
+export const clientesCortadosDasNotas = () => clientesIgnorados(db);
+export const cortarClienteDasNotas = (nome) => ignorarCliente(db, nome);
+export const reativarClienteDasNotas = (nome) => reativarCliente(db, nome);
+
+function notasDriveRecentes(dias) {
+  try {
+    return db
+      .prepare(
+        `SELECT chave, numero, inst_filial, emissao, destinatario, valor, peso_liquido, atualizado_em
+           FROM notas_drive
+          WHERE COALESCE(situacao, '') <> 'cancelada' AND emissao >= date('now', ?)`,
+      )
+      .all(`-${Math.min(Math.max(Number(dias) || 1, 1), 365)} days`);
+  } catch (erro) {
+    if (/no such table/i.test(String(erro?.message))) return [];
+    throw erro;
+  }
+}
+
+function cargasDoRelatorioSemPedido(daCarteira, dias) {
+  const instrucoes = db
+    .prepare("SELECT branch_instruction FROM orders WHERE branch_instruction IS NOT NULL AND TRIM(branch_instruction) <> ''")
+    .all()
+    .map((o) => o.branch_instruction);
+  const numerosFaturados = new Set();
+  for (const billing of billingByOrderFromRows(db.prepare('SELECT * FROM billing').all()).values()) {
+    const codigo = instructionTextOf(billing);
+    if (codigo) instrucoes.push(codigo);
+    for (const nf of billing.invoices ?? []) numerosFaturados.add(String(nf.number));
+  }
+  return cargasDoRelatorio(db, {
+    instrucoesDePedidos: instrucoes,
+    filiaisDaCarteira: daCarteira.map((i) => i.inst_filial),
+    notasDoDrive: notasDriveRecentes(dias),
+    numerosFaturados,
+  });
 }
 
 export function refreshAutoFields() {

@@ -1330,6 +1330,10 @@ small.jbs-final { display: block; color: var(--muted); }
 .nsp-lista div { min-width: 0; font-size: 13px; }
 .nsp-lista p { margin: 2px 0 0; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .nsp-acao { flex: none; padding: 4px 0; border: 0; background: none; color: inherit; font: inherit; font-size: 13px; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.nsp-selo { margin-left: 8px; padding: 1px 8px; border-radius: 999px; background: color-mix(in srgb, var(--warn, #d9a400) 18%, transparent); font-size: 12px; font-weight: 600; }
+.nsp-acoes { display: flex; flex-wrap: wrap; gap: 4px 12px; justify-content: flex-end; }
+.nsp-ignorar { color: var(--muted); }
+.nsp-cortados { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 13px; color: var(--muted); }
 .nsp-rodape { padding: 10px 14px; border-top: 1px solid var(--line); }
 .nsp-email { display: grid; gap: 8px; padding: 12px 14px; border-top: 1px solid var(--line); }
 .nsp-email textarea, .nsp-email input { width: 100%; font: inherit; font-size: 13px; }
