@@ -70,3 +70,12 @@ test('o lote ignora emitirMesmoAssim', async () => {
   assert.equal(resposta.status, 409);
   assert.equal((await resposta.json()).duplicado, true);
 });
+
+test('o lote não repete número já ligado à instrução em outra categoria', async () => {
+  const instrucao = { pedido_jbs: '81236666', inst_filial: '587666' };
+  const pcs = { entregas: [{ cliente: 'LOJA UM (123)', operacao: 9, destino: '', jbs: instrucao, produtos: [produto('T-1', { categoria: 'PÇS' })] }] };
+  assert.equal((await post('9440', pcs, instrucao)).status, 200);
+  const resposta = await post('9440', { semDuplicar: true }, instrucao);
+  assert.equal(resposta.status, 409);
+  assert.equal((await resposta.json()).duplicado, true);
+});

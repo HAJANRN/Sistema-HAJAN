@@ -277,11 +277,13 @@ router.post('/pedidos', async (req, res) => {
 
     const db = gravar();
     // a situação mostrada na tela pode ser antiga: a instrução não ganha um segundo pedido sem o operador
-    // confirmar (`emitirMesmoAssim`); o lote (`semDuplicar`) não tem confirmação. O próprio número fica
-    // de fora: reemitir o mesmo número é tratado mais abaixo ("já existe o pedido"). Corrigir um pedido
+    // confirmar (`emitirMesmoAssim`); o lote (`semDuplicar`) não tem confirmação. No formulário o próprio
+    // número fica de fora: reemitir o mesmo número é tratado mais abaixo ("já existe o pedido"). Corrigir um pedido
     // (`substituir`) já foi confirmado pelo operador e a instrução pode ter dois pedidos legítimos.
     if (bruto.semDuplicar === true || (bruto.emitirMesmoAssim !== true && bruto.substituir !== true)) {
-      const feitos = (await pedidosJaFeitos(entregasBrutas)).filter((feito) => feito !== numero);
+      const todos = await pedidosJaFeitos(entregasBrutas);
+      // o lote não tem "já existe o pedido" depois: lá o próprio número também conta
+      const feitos = bruto.semDuplicar === true ? todos : todos.filter((feito) => feito !== numero);
       if (feitos.length) {
         return res.status(409).json({ error: `a instrução já tem o pedido nº ${feitos.join(', ')}`, duplicado: true, numeros: feitos });
       }
