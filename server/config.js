@@ -189,6 +189,8 @@ export const GMAIL_REMETENTES = listaDoAmbiente(process.env.FRIBOI_GMAIL_REMETEN
 /** Contas da equipe que mandam CE à JBS (endereços ou @domínios, separados por vírgula); sem isto só a própria caixa conta. */
 export const GMAIL_EQUIPE = listaDoAmbiente(process.env.FRIBOI_GMAIL_EQUIPE);
 export const GMAIL_SENHA_APP = process.env.FRIBOI_GMAIL_SENHA_APP ?? '';
+/** Endereço de quem manda a tabela de preços; vazio = qualquer remetente @friboi.com.br autenticado. */
+export const GMAIL_PRECOS_REMETENTE = (process.env.FRIBOI_GMAIL_PRECOS_REMETENTE ?? '').trim().toLowerCase();
 export const GMAIL_INTERVALO_MS = milissegundosDoAmbiente('FRIBOI_GMAIL_INTERVALO_MS', 300000, 60000, 3600000);
 
 export const ADMIN_HORAS = horasDoAmbiente('FRIBOI_SESSAO_ADMIN_HORAS', 12);
