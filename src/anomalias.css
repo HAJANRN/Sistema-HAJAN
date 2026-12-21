@@ -51,3 +51,8 @@
 .anomalia-itens th { text-align: left; font-weight: 600; padding: 4px; }
 .anomalia-itens td { padding: 4px; }
 .anomalia-itens input { width: 100%; }
+
+.anomalia-arquivos { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.anomalia-arquivos li { display: flex; justify-content: space-between; gap: 12px; padding: 6px 10px; border-radius: 8px; background: var(--surface-2, #f6f4ef); font-size: 13px; }
+.anomalia-arquivos a { overflow-wrap: anywhere; }
+.anomalia-arquivos small { color: var(--muted); white-space: nowrap; }

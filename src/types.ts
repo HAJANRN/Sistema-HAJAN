@@ -205,6 +205,12 @@ export interface AnomalySaveResult {
   saved: number;
   pending: number;
   summary: Attachment;
+  /** Anomalias de NF criadas (ou já existentes) a partir desta entrega; `motivos` explica o que não saiu. */
+  anomaliasNf?: {
+    criadas: { id: number; nf: string; tipo: string }[];
+    reaproveitadas: { id: number; nf: string; tipo: string }[];
+    motivos: string[];
+  };
 }
 
 export interface AttachmentJob {

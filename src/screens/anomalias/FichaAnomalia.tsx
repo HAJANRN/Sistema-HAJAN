@@ -4,6 +4,7 @@ import { daNota, deAnomalia, fichaVazia, numeroParaCalculo, paraEnvio, primeiroN
 import { dataHoraBr, emAndamento, ROTULO_ETAPA } from '../../anomalias/rotulos';
 import { diferencaAprovado, ETAPAS, percentualQuebra, proximaEtapa, quebraTolerada, TIPOS, type Anomalia } from '../../anomalias/regras';
 import { fmtMoney } from '../../utils';
+import { ArquivosDaEntrega } from './ArquivosDaEntrega';
 import { CancelarDialogo } from './CancelarDialogo';
 import { CeAnomalia } from './CeAnomalia';
 import { OkDaJbs } from './OkDaJbs';
@@ -347,6 +348,8 @@ export function FichaAnomalia({ id, onVoltar, onMudou }: Props) {
           <textarea value={form.observacoes} onChange={(event) => mudar('observacoes', event.target.value)} rows={3} />
         </label>
       </fieldset>
+
+      {atual && <ArquivosDaEntrega key={`arquivos-${atual.id}`} id={atual.id} />}
 
       {atual && <CeAnomalia key={atual.id} anomalia={atual} onSalva={ceGravada} />}
 
