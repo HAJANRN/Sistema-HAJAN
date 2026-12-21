@@ -8,7 +8,18 @@ import { receberAbatimento } from './abatimentosGmailRoutes.js';
 import { prepararConferencia, receberRelatorio } from './conferenciaFaturamento.js';
 import { gravar } from './emissorBanco.js';
 import { prepararEstoque } from './estoqueBanco.js';
+import { guardarInstrucoesDoAnexo } from './instrucoesDoEmail.js';
+import { billingTargets } from './store.js';
 import { receberPrecos } from './estoqueRoutes.js';
+
+/** Números e rotas dos pedidos conhecidos (separa carga de PÇS); sem o banco principal, segue sem eles. */
+function alvosDoFaturamento() {
+  try {
+    return billingTargets();
+  } catch {
+    return {};
+  }
+}
 
 const TIPOS_DE_ABATIMENTO = ['ap', 'titulos', 'ra'];
 
@@ -25,6 +36,9 @@ export function entregarAnexo(tipo, buffer, { dataEmail, nome }, db = gravar()) 
     detalhe = receberAbatimento(prepararAbatimentos(prepararCadastros(db)), tipo, buffer, data);
   } else if (tipo === 'faturamento') {
     detalhe = receberRelatorio(prepararConferencia(db), buffer, data, nome);
+    // as cargas sem pedido nascem do mesmo relatório, mesmo que ele nunca passe pela pasta do S:
+    const instrucoes = guardarInstrucoesDoAnexo(db, buffer, alvosDoFaturamento());
+    if (instrucoes.motivo) console.error('instruções do relatório (e-mail):', instrucoes.motivo);
   } else {
     throw Object.assign(new Error(`tipo de anexo desconhecido: ${tipo}`), { status: 400 });
   }
