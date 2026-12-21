@@ -45,6 +45,22 @@ export function copiarBanco(origem: string, destino: string): void {
  * congela `FRIBOI_DB` no import — chamar `montarApi()` duas vezes no mesmo arquivo
  * devolveria sempre o primeiro banco temporário.
  */
+/**
+ * A emissão avisa quando há cartão de caixaria da mesma unidade sem instrução ligada (`server/cartoesParecidos.js`).
+ * A cópia de dados reais tem alguns (e os da MRB, que os testes usam): sem tirá-los, um teste que emite pela MRB passa ou falha conforme o backup usado.
+ * Só a cópia temporária é alterada.
+ */
+export function tirarCartoesSemInstrucao(caminho: string) {
+  const banco = new DatabaseSync(caminho);
+  try {
+    // sem instrução, ou da MRB: a unidade que os testes de emissão usam (instrução real pode ser "desconhecida" para o aviso)
+    const semInstrucao = "type = 'CXS' AND (TRIM(COALESCE(branch_instruction, '')) = '' OR UPPER(route) = 'MRB')";
+    banco.exec(`DELETE FROM deliveries WHERE order_id IN (SELECT id FROM orders WHERE ${semInstrucao}); DELETE FROM orders WHERE ${semInstrucao}`);
+  } finally {
+    banco.close();
+  }
+}
+
 export async function montarApi(): Promise<Api> {
   const origem = path.join(RAIZ, 'data', 'hajan.db');
   assert.ok(fs.existsSync(origem), 'data/hajan.db precisa existir para rodar os testes');
@@ -52,6 +68,7 @@ export async function montarApi(): Promise<Api> {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hajan-teste-'));
   const db = path.join(dir, 'hajan.db');
   copiarBanco(origem, db);
+  tirarCartoesSemInstrucao(db);
   const pdfs = path.join(dir, 'pdfs');
   const pdfsLocal = path.join(dir, 'pdfs-local');
   const clones = path.join(dir, 'clones');

@@ -5,6 +5,7 @@ import { api, attachmentUrl } from '../api';
 import { AcoesDoPedido } from './AcoesDoPedido';
 import { SeloCorrigido } from './SeloCorrigido';
 import { db } from '../db';
+import { outrosComAInstrucao, perguntaInstrucaoRepetida } from '../instrucaoRepetida';
 import { linkDanfe, usePdfsDrive } from './NotasDrive';
 import { OrderHistory } from './OrderHistory';
 import { BotaoDadosFaturamento } from './EmailDadosFaturamento';
@@ -534,6 +535,22 @@ function OrderTextField({
     setDraft(text);
     if (text === server) return;
     const patch: OrderPatch = { [field]: text || null };
+    if (field === 'branchInstruction' && text) {
+      // a mesma Inst. Filial em dois cartões mistura as notas de uma carga com a de outra
+      void db.orders
+        .toArray()
+        // sem a conferência (falha ao ler o aparelho) a instrução ainda é salva: a conferência é só um aviso
+        .catch(() => [] as Order[])
+        .then((pedidos) => {
+          const outros = outrosComAInstrucao(pedidos, order.id, text);
+          if (outros.length && !window.confirm(perguntaInstrucaoRepetida(text, outros))) {
+            setDraft(server);
+            return;
+          }
+          void patchOrderFields(order, patch);
+        });
+      return;
+    }
     void patchOrderFields(order, patch);
   };
 
