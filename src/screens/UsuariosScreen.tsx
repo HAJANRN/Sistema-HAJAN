@@ -4,6 +4,7 @@ import { api, type Equipe, type UsuarioEquipe } from '../api';
 import { NOME_EQUIPE } from '../acessos';
 import { DICA_SENHA, SENHA_MIN } from '../senha';
 import { UsoDoDisco } from './UsoDoDisco';
+import { EntradasEmail } from './EntradasEmail';
 
 const EQUIPES = Object.entries(NOME_EQUIPE) as [Equipe, string][];
 const VAZIO = { usuario: '', nome: '', senha: '', papel: 'vendas' as Equipe };
@@ -226,6 +227,7 @@ export function UsuariosScreen() {
           </tbody>
         </table>
       </div>
+      <EntradasEmail />
       <UsoDoDisco />
     </section>
   );

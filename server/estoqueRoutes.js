@@ -36,7 +36,7 @@ function receber(banco, arquivo) {
   return { ok: true, data: planilha.data, itens: planilha.linhas.length, origem: planilha.origem, salvo };
 }
 
-function receberPrecos(banco, arquivo) {
+export function receberPrecos(banco, arquivo) {
   const tabela = lerTabelaPrecos(arquivo);
   salvarPrecos(banco(), tabela, new Date().toISOString());
   return { ok: true, itens: tabela.itens.length, vigencia: tabela.vigencia };

@@ -17,6 +17,7 @@ import {
   USUARIO_AMBIENTE,
   GMAIL_USUARIO,
   GMAIL_SENHA_APP,
+  GMAIL_PRECOS_REMETENTE,
   GMAIL_INTERVALO_MS,
   GMAIL_EQUIPE,
   GMAIL_REMETENTES,
@@ -89,6 +90,9 @@ import { bancoProrrogacoes, definirLeitor, router as prorrogacoesRouter } from '
 import { criarAoReceber } from './avisoAnomalias.js';
 import { listarAnomalias, registrarAnomaliaDeEmail, registrarOkDaJbs } from './anomalias.js';
 import { criarLeitorGmail, notificadorDoBanco } from './leitorGmail.js';
+import { criarBuscadorDeAnexos } from './anexosGmail.js';
+import { criarRouterEntradasEmail } from './entradasEmailRoutes.js';
+import { prepararEntradas } from './entradasEmail.js';
 import { abrirCaixaImap } from './gmailImap.js';
 import { router as chatRouter } from './chat.js';
 import { depsReais as depsPrevisaoMaps, router as previsaoMapsRouter } from './previsaoMapsRoutes.js';
@@ -473,6 +477,17 @@ app.use('/api/montagem-pcs', montagemPcsRouter);
 
 /** Renumerar/excluir pedidos e editar cadastro pelo pop-up: só Administração e TI. */
 app.use('/api/gestao/uso-do-disco', usoDoDiscoRouter);
+/** Anexos que o servidor busca no Gmail (preços, abatimentos, faturamento): estado e "Verificar agora". */
+const gmailConfigurado = Boolean(GMAIL_USUARIO && GMAIL_SENHA_APP);
+const buscadorDeAnexos = criarBuscadorDeAnexos({
+  db: prepararEntradas(gravarEmissor()),
+  usuario: GMAIL_USUARIO,
+  senha: GMAIL_SENHA_APP,
+  abrirCaixa: gmailConfigurado ? () => abrirCaixaImap({ usuario: GMAIL_USUARIO, senha: GMAIL_SENHA_APP }) : undefined,
+  notificar: notificadorDoBanco(bancoNotificacoes()),
+  precosRemetente: GMAIL_PRECOS_REMETENTE,
+});
+app.use('/api/gestao/entradas-email', criarRouterEntradasEmail({ banco: () => prepararEntradas(gravarEmissor()), buscador: buscadorDeAnexos }));
 app.use('/api/gestao', gestaoRouter);
 
 /** Vendas de grandes contas: o time de vendas registra e baixa a planilha da JBS. */
@@ -993,6 +1008,11 @@ const server = app.listen(PORT, HOST, () => {
     iniciarLeitorGmail();
   } catch (erro) {
     console.error('leitor do Gmail não iniciou:', erro.message);
+  }
+  try {
+    buscadorDeAnexos.iniciar();
+  } catch (erro) {
+    console.error('busca de anexos do Gmail não iniciou:', erro.message);
   }
   // notas novas podem trazer a instrução filial e as placas de pedidos ainda sem faturamento
   try {
