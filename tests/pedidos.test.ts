@@ -211,7 +211,8 @@ test('falha no meio da transação desfaz o histórico do número', async () => 
   banco.exec('ALTER TABLE emissor_pedidos_clonagem RENAME COLUMN payload TO payload_indisponivel');
   let resposta: Response;
   try {
-    resposta = await api.post('/api/emissor/pedidos', corpo({ numero: '7005' }));
+    // emitirMesmoAssim: a checagem de duplicado também lê `payload`; aqui a falha tem de vir da transação
+    resposta = await api.post('/api/emissor/pedidos', corpo({ numero: '7005', emitirMesmoAssim: true }));
     assert.equal(resposta.status, 500);
     const corpoErro = await resposta.json();
     assert.equal(corpoErro.ok, undefined);
