@@ -79,7 +79,9 @@ import { router as usoDoDiscoRouter } from './usoDoDisco.js';
 import { armazemDeSessoes, bancoUsuarios, contaAtiva, router as usuariosRouter } from './usuariosRoutes.js';
 import { criarArmazemNoBanco } from './tentativasLogin.js';
 import { bancoNotificacoes, garantirAvisoTrocaSenha, router as notificacoesRouter } from './notificacoesRoutes.js';
-import { criarNotificacaoUmaVez } from './notificacoes.js';
+import { criarNotificacao, criarNotificacaoUmaVez } from './notificacoes.js';
+import { anomaliaDaEntrega } from './anomaliaDaEntrega.js';
+import { avisarCriadas, resumoDaAnomaliaNf } from './anomaliaDaEntregaApoio.js';
 import { atualizarPedidosPelasInstrucoes } from './pedidoAtualizadoPelaJbs.js';
 import { agentesReais } from './pedidosRegerar.js';
 import { avisoDeTroca, confirmarEntregas, refazerCarros } from './trocasDeCarro.js';
@@ -864,7 +866,18 @@ app.post('/api/orders/:id/deliveries/:seq/anomalia/salvar', async (req, res) => 
   const atual = fresh.deliveries.find((row) => row.seq === seq);
   const summary = await writeSummary(fresh, atual, atual.attachments);
   const arquivos = atual.attachments.filter((item) => item.kind === 'arquivo');
+  // a anomalia de NF é consequência: se falhar, a anomalia da entrega já está salva
+  let anomaliasNf;
+  try {
+    const feitas = anomaliaDaEntrega(fresh, atual);
+    avisarCriadas(feitas.criadas, (aviso) => criarNotificacao(bancoNotificacoes(), aviso));
+    anomaliasNf = resumoDaAnomaliaNf(feitas);
+  } catch (erroNf) {
+    console.error('anomalia de NF da entrega:', erroNf);
+    anomaliasNf = { criadas: [], reaproveitadas: [], motivos: ['não consegui criar a anomalia de NF'] };
+  }
   res.json({
+    anomaliasNf,
     id: summary.id,
     folder:
       summary.status === 'no_s' && summary.path

@@ -28,6 +28,8 @@ import {
   salvarPrazos,
 } from './anomalias.js';
 import { avisoDaAnomalia } from './avisoAnomalias.js';
+import { arquivosDaAnomalia } from './anomaliaDaEntregaApoio.js';
+import { getOrder } from './store.js';
 import { criarNotificacao } from './notificacoes.js';
 import { bancoNotificacoes } from './notificacoesRoutes.js';
 
@@ -70,6 +72,7 @@ router.put('/prazos', responder('salvar prazos', (req) => salvarPrazos(req.body 
 router.get('/ces-lidas', responder('CEs lidas', () => listarCesLidas()));
 router.get('/proxima-ce', responder('próxima CE', () => ({ ce: proximaNumeroCe() })));
 router.get('/notas', responder('notas', (req) => buscarNotas(req.query?.q)));
+router.get('/:id/arquivos', responder('arquivos', (req) => arquivosDaAnomalia(obterAnomalia(id(req.params.id)), getOrder)));
 router.get('/:id', responder('abrir', (req) => obterAnomalia(id(req.params.id))));
 router.post('/', responder('criar', (req) => avisar(criarAnomalia(req.body ?? {}), 'aviso')));
 router.put('/:id', responder('alterar', (req) => atualizarAnomalia(id(req.params.id), req.body ?? {})));
