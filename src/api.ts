@@ -621,6 +621,7 @@ export const api = {
       id: string;
       plates: string | null;
       branchInstruction: string | null;
+      listNote?: string | null;
       history?: string | null;
       deliveryDate: string | null;
     }>(

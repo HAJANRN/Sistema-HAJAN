@@ -89,6 +89,7 @@ async function overlayPending() {
               pedido.branchInstruction !== undefined
                 ? pedido.branchInstruction
                 : order.branchInstruction,
+            listNote: pedido.listNote !== undefined ? pedido.listNote : order.listNote,
             history: pedido.history !== undefined ? pedido.history : order.history,
             deliveryDate:
               pedido.deliveryDate !== undefined ? pedido.deliveryDate : order.deliveryDate,
@@ -113,7 +114,6 @@ const deliveryPatch = (entry: OutboxEntry): DeliveryPatch => {
   if (entry.resale !== undefined) patch.resale = entry.resale;
   if (entry.resaleDate !== undefined) patch.resaleDate = entry.resaleDate;
   if (entry.lombador !== undefined) patch.lombador = entry.lombador;
-  if (entry.listNote !== undefined) patch.listNote = entry.listNote;
   return patch;
 };
 
@@ -150,6 +150,7 @@ async function runFlush(): Promise<FlushResult> {
           ...(entry.branchInstruction !== undefined
             ? { branchInstruction: entry.branchInstruction }
             : {}),
+          ...(entry.listNote !== undefined ? { listNote: entry.listNote } : {}),
           ...(entry.history !== undefined ? { history: entry.history } : {}),
           ...(entry.deliveryDate !== undefined ? { deliveryDate: entry.deliveryDate } : {}),
         });

@@ -1,15 +1,14 @@
-# Anotação por entrega na Lista — plano
+# Anotação do pedido na Lista — plano
 
-**Goal:** campo `listNote` por entrega, editável só na visão Lista de Cargas. **Spec:** `docs/superpowers/specs/2026-12-21-anotacao-na-lista-design.md`.
+**Goal:** campo `listNote` por pedido, visível e editável na visão Lista. **Spec:** `docs/superpowers/specs/2026-12-21-anotacao-na-lista-design.md`.
 
 ## Review Focus
-- Anotação vazia/espaços vira `null`; mais de 300 caracteres é recusado (400); entrega ESC não aceita.
+- Anotação vazia/espaços vira `null`; mais de 300 caracteres é recusado (400); mexer nela não altera placas nem instrução.
 - Reimportar a planilha não apaga a anotação.
-- Quadro, Calendário e detalhe do pedido não mostram o campo.
+- Clicar na anotação não abre o pedido; Esc não salva.
 
 ### Task 1: servidor
-Files: `server/store.js` (DELIVERY_COLUMNS, CREATE TABLE, `mapDelivery`, `updateDelivery`, lista de campos restritos ESC), `server/historicoPedido.js` (`mudancasEntrega`: frase `anotação da lista "…"` / `anotação da lista removida`), `server/index.js` (validar `listNote`, ≤300, repassar). Test: `tests/anotacaoLista.test.ts`, `tests/historicoPedido.test.ts`.
-Steps: testes primeiro (RED) → implementar → `node --test` nos dois arquivos.
+`server/store.js` (`ORDER_COLUMNS`, `mapOrder`, `updateOrderFields`), `server/historicoPedido.js` (`mudancasPedido`), `server/index.js` (validação ≤300). Testes: `tests/anotacaoPedido.test.ts`, `tests/historicoPedido.test.ts`.
 
 ### Task 2: cliente
-Files: `src/types.ts` (`Delivery.listNote`, `DeliveryPatch.listNote`, `OutboxEntry.listNote`), `src/sync.ts` (`deliveryPatch`), `src/screens/cargas/CarrosLista.tsx` + `src/cargas.css` (seta, cartão por entrega, ponto). Verificação: `npm run typecheck`.
+`src/types.ts`, `src/api.ts`, `src/sync.ts` (fila `kind: 'pedido'`), `src/screens/cargas/NotaDoPedido.tsx`, `CarrosLista.tsx`, `src/cargas.css`. Verificação: `tsc` e build.
