@@ -13,7 +13,7 @@ import { prepararConferencia, receberRelatorio } from './conferenciaFaturamento.
 const TIPOS = ['ap', 'titulos', 'ra', 'faturamento'];
 const bancoPadrao = () => prepararAbatimentos(prepararCadastros(gravar()));
 
-function receber(db, tipo, arquivo, cabecalho) {
+export function receberAbatimento(db, tipo, arquivo, cabecalho) {
   const lida = new Date(cabecalho ?? '');
   if (Number.isNaN(lida.getTime())) throw Object.assign(new Error('data do e-mail inválida'), { status: 400 });
   // relógio adiantado não pode travar as próximas importações
@@ -43,7 +43,7 @@ export function criarRouterAbatimentosScript({ token = process.env.FRIBOI_TOKEN_
         const nome = decodeURIComponent(req.get('x-nome-arquivo') ?? '');
         return res.json(receberRelatorio(prepararConferencia(banco()), req.body, req.get('x-email-data'), nome));
       }
-      return res.json(receber(banco(), tipo, req.body, req.get('x-email-data')));
+      return res.json(receberAbatimento(banco(), tipo, req.body, req.get('x-email-data')));
     } catch (erro) {
       if (erro.status) return res.status(erro.status).json({ error: erro.message });
       console.error('abatimentos do e-mail:', erro);
