@@ -6,10 +6,11 @@ import { montarApi } from './helpers.ts';
 const api = await montarApi();
 after(() => api.fechar());
 
-// os cartões criados pelas emissões dos testes (número >= 9000) não podem virar "cartão parecido" do teste seguinte
+// Cartões de teste (número >= 9000) e os da MRB (unidade dos testes antigos) vindos da cópia do banco real não
+// podem virar "cartão parecido" de um teste que não é do aviso: o resultado dependeria do backup usado.
 beforeEach(() => {
   const banco = new DatabaseSync(api.db);
-  banco.exec("DELETE FROM deliveries WHERE order_id IN (SELECT id FROM orders WHERE number >= 9000); DELETE FROM orders WHERE number >= 9000");
+  banco.exec("DELETE FROM deliveries WHERE order_id IN (SELECT id FROM orders WHERE number >= 9000 OR UPPER(route) = 'MRB'); DELETE FROM orders WHERE number >= 9000 OR UPPER(route) = 'MRB'");
   banco.close();
 });
 
