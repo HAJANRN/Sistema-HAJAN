@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import { titulosEmAbertoPorGrupo } from './titulosPorGrupo.js';
 import path from 'node:path';
 import express from 'express';
 import { CLONES_DIR, DB_FILE, PDF_LOCAL_DIR } from './config.js';
@@ -87,6 +88,7 @@ router.get('/base', async (req, res) => {
     // o legado deduplica com `set`; cliente homônimo não pode aparecer duas vezes na lista
     const destinos = [...new Set(['SEM DESTINO', ...clientes.map((cliente) => cliente.nome)])];
 
+    const titulos = titulosEmAbertoPorGrupo(db);
     const revision = String(fs.statSync(DB_FILE).mtimeMs);
     const sugestoesNumero = Object.fromEntries(await calcularProximosNumeros(['CXS', 'PÇS', 'CHQ', 'SPG']));
     res.json({
@@ -98,6 +100,8 @@ router.get('/base', async (req, res) => {
       proximoNumero: String((maior ?? 0) + 1),
       proximosNumeros: sugestoesNumero,
       destinos,
+      titulosEmAberto: titulos.grupos,
+      posicaoTitulos: titulos.posicaoEm,
     });
   } catch (erro) {
     responderErro(res, erro, 'não consegui ler a base do emissor');
