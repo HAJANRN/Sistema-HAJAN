@@ -5,6 +5,7 @@ import { vigiarPasta } from './vigia.js';
 import { isFaturamentoFileName, parseFaturamentoFile } from './parsers/faturamento.js';
 import {
   applyBilling,
+  guardarInstrucoesDoFaturamento,
   billingTargets,
   clearBillingSource,
   forgetFile,
@@ -98,6 +99,12 @@ function syncFile(file, force) {
     return { error: parsed.reason };
   }
   const result = applyBilling(path.basename(file), parsed);
+  try {
+    guardarInstrucoesDoFaturamento(parsed.groups);
+  } catch (erro) {
+    // a lista de notas sem pedido não pode derrubar a importação do faturamento
+    console.error('instruções do relatório de faturamento:', erro);
+  }
   recordFile({ path: file, kind: 'faturamento', mtime, size, error: null });
   return result;
 }

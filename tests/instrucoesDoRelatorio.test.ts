@@ -24,7 +24,7 @@ const grupo = (filial: string, extra: Record<string, unknown> = {}, billing: Rec
     clients: ['D RODRIGUES TAVARES'],
     cities: ['NATAL'],
     erpOrders: ['68686819'],
-    invoices: [{ number: '566595', kind: 'venda' }],
+    invoices: [{ number: '566595', kind: 'venda', kg: 14600, value: 423400 }],
     ...billing,
   },
   ...extra,
@@ -37,9 +37,9 @@ test('guarda só grupo com venda e sem devolução; reler atualiza sem duplicar'
   m.guardarInstrucoesDoRelatorio(db, [
     grupo('931252'),
     grupo('202808', {}, { instruction: 'DEVOLUÇÃO COM REVENDA' }),
-    grupo('777', {}, { hasSales: false }),
+    grupo('777', {}, { invoices: [{ number: '9', kind: 'devolucao', kg: 1, value: 1 }] }),
   ]);
-  m.guardarInstrucoesDoRelatorio(db, [grupo('931252', {}, { kg: 15000 })]);
+  m.guardarInstrucoesDoRelatorio(db, [grupo('931252', {}, { invoices: [{ number: '566595', kind: 'venda', kg: 15000, value: 423400 }] })]);
   const linhas = db.prepare('SELECT inst_filial, kg FROM instrucoes_do_relatorio').all();
   assert.deepEqual(linhas.map((l: { inst_filial: string; kg: number }) => [l.inst_filial, l.kg]), [['931252', 15000]]);
 });
@@ -92,7 +92,7 @@ test('ignorar e reativar cliente; reativar não é desfeito ao preparar de novo'
 
 test('com NF nas notas do Drive usa as notas do Drive; sem NF usa o relatório', () => {
   const db = banco();
-  m.guardarInstrucoesDoRelatorio(db, [grupo('931252'), grupo('323801', {}, { instructionNumber: '26310793', invoices: [{ number: '5704', kind: 'venda' }], kg: 4968, value: 139112 })]);
+  m.guardarInstrucoesDoRelatorio(db, [grupo('931252'), grupo('323801', {}, { instructionNumber: '26310793', invoices: [{ number: '5704', kind: 'venda', kg: 4968, value: 139112 }] })]);
   const drive = [{ numero: '566595', inst_filial: '931.252', emissao: '2026-12-16T10:00:00', destinatario: 'D RODRIGUES', valor: 400000, peso_liquido: 14000, atualizado_em: '2026-12-16T11:00:00Z' }];
   const r = m.cargasDoRelatorio(db, { ...vazio, notasDoDrive: drive });
   const a = r.find((c: { instrucao: string }) => c.instrucao === '26560750');
@@ -122,4 +122,18 @@ test('unirCargas: a carteira vence e a mesma Inst. Filial não repete', () => {
   const r = m.unirCargas(daCarteira, doRelatorio);
   assert.deepEqual(r.map((c: { instrucao: string }) => c.instrucao), ['26078315', '26560750']);
   assert.equal(r[0].semInstrucaoFechada, undefined);
+});
+
+test('nota que já é de um pedido faturado não vira carga', () => {
+  const db = banco();
+  m.guardarInstrucoesDoRelatorio(db, [grupo('931252')]);
+  assert.equal(m.cargasDoRelatorio(db, { ...vazio, numerosFaturados: ['566595'] }).length, 0);
+});
+
+test('revenda também vira carga, com peso e valor das notas', () => {
+  const db = banco();
+  m.guardarInstrucoesDoRelatorio(db, [grupo('323800', {}, { hasSales: false, invoices: [{ number: '125505', kind: 'revenda', kg: 4968, value: 124207 }] })]);
+  const [carga] = m.cargasDoRelatorio(db, vazio);
+  assert.equal(carga.kg, 4968);
+  assert.equal(carga.valor, 124207);
 });

@@ -56,10 +56,14 @@ export function guardarInstrucoesDoRelatorio(db, grupos, agora = new Date()) {
       kg = excluded.kg, valor = excluded.valor, faturado_em = excluded.faturado_em, visto_em = excluded.visto_em`);
   for (const g of grupos) {
     const b = g.billing ?? {};
-    if (!b.hasSales || !filialValida(b.instructionCode)) continue;
-    if (normalizar(b.instruction).includes('DEVOL')) continue;
+    if (!filialValida(b.instructionCode) || normalizar(b.instruction).includes('DEVOL')) continue;
+    // venda e revenda contam (o relatório marca várias vendas reais como revenda); devolução não
+    const faturadas = (b.invoices ?? []).filter((n) => n.kind !== 'devolucao');
+    if (!faturadas.length) continue;
     const filial = soDigitos(b.instructionCode);
-    const notas = (b.invoices ?? []).filter((n) => n.kind === 'venda').map((n) => String(n.number));
+    const notas = faturadas.map((n) => String(n.number));
+    const kg = faturadas.reduce((t, n) => t + (Number(n.kg) || 0), 0);
+    const valor = faturadas.reduce((t, n) => t + (Number(n.value) || 0), 0);
     gravar.run(
       filial,
       String(b.instructionNumber || filial),
@@ -68,8 +72,8 @@ export function guardarInstrucoesDoRelatorio(db, grupos, agora = new Date()) {
       JSON.stringify(b.cities ?? []),
       JSON.stringify(b.erpOrders ?? []),
       JSON.stringify(notas),
-      Number(b.kg) || 0,
-      Number(b.value) || 0,
+      arredondar(kg, 3),
+      arredondar(valor, 2),
       b.billedAt ?? null,
       visto,
     );
@@ -108,11 +112,12 @@ const lerLista = (texto) => {
  * Cargas do relatório que ainda não têm pedido nem constam na carteira, no mesmo formato de
  * `cargasDeCaixaria`, marcadas `semInstrucaoFechada`.
  */
-export function cargasDoRelatorio(db, { instrucoesDePedidos, filiaisDaCarteira, notasDoDrive }) {
+export function cargasDoRelatorio(db, { instrucoesDePedidos, filiaisDaCarteira, notasDoDrive, numerosFaturados = [] }) {
   prepararInstrucoesDoRelatorio(db);
   const dePedidos = new Set([...instrucoesDePedidos].map(soDigitos).filter(Boolean));
   const daCarteira = new Set([...filiaisDaCarteira].map(soDigitos).filter(Boolean));
   const cortados = clientesIgnorados(db);
+  const faturadas = new Set([...numerosFaturados].map(String));
   const driveDaFilial = new Map();
   for (const nota of notasDoDrive) {
     const filial = soDigitos(nota.inst_filial);
@@ -124,13 +129,15 @@ export function cargasDoRelatorio(db, { instrucoesDePedidos, filiaisDaCarteira, 
   for (const l of linhas) {
     if (dePedidos.has(l.inst_filial) || daCarteira.has(l.inst_filial)) continue;
     if (!l.faturado_em || l.faturado_em < INICIO_DO_PAINEL) continue;
+    const nfs = lerLista(l.nfs);
+    if (nfs.length && nfs.every((n) => faturadas.has(String(n)))) continue; // já é de um pedido faturado
     const clientes = lerLista(l.clientes).map((c) => String(c).trim()).filter(Boolean);
     if (clientes.some((c) => cortados.some((x) => normalizar(c).startsWith(x)))) continue;
 
     const drive = driveDaFilial.get(l.inst_filial);
     const notas = drive?.length
       ? drive
-      : lerLista(l.nfs).map((numero) => ({
+      : nfs.map((numero) => ({
           chave: `relatorio:${numero}`,
           numero: String(numero),
           emissao: l.faturado_em,

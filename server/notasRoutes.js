@@ -26,7 +26,16 @@ import {
 } from './driveNotas.js';
 import { papel } from './acesso.js';
 import { gereSistema } from './equipes.js';
-import { desvincularNota, listarVinculosManuais, notasCaixariaSemPedido, notasDriveSemPedido, vincularNota } from './store.js';
+import {
+  clientesCortadosDasNotas,
+  cortarClienteDasNotas,
+  desvincularNota,
+  listarVinculosManuais,
+  notasCaixariaSemPedido,
+  notasDriveSemPedido,
+  reativarClienteDasNotas,
+  vincularNota,
+} from './store.js';
 import { chaveValida, lerXmlNota } from './parsers/notaFiscal.js';
 
 export const router = express.Router();
@@ -88,6 +97,42 @@ router.get('/sem-pedido/caixaria', (req, res) => {
   } catch (erro) {
     console.error('notas sem pedido (caixaria):', erro);
     return res.status(500).json({ error: 'não consegui listar as notas sem pedido' });
+  }
+});
+
+router.get('/sem-pedido/clientes-ignorados', (req, res) => {
+  if (!gereSistema(papel(req))) return res.status(403).json({ error: 'somente Administração e TI' });
+  try {
+    return res.json(clientesCortadosDasNotas());
+  } catch (erro) {
+    console.error('clientes ignorados:', erro);
+    return res.status(500).json({ error: 'não consegui listar os clientes ignorados' });
+  }
+});
+
+router.post('/sem-pedido/clientes-ignorados', (req, res) => {
+  if (!gereSistema(papel(req))) return res.status(403).json({ error: 'somente Administração e TI' });
+  const nome = String(req.body?.nome ?? '').trim().slice(0, 120);
+  if (!nome) return res.status(400).json({ error: 'informe o cliente' });
+  try {
+    cortarClienteDasNotas(nome);
+    return res.json(clientesCortadosDasNotas());
+  } catch (erro) {
+    console.error('ignorar cliente:', erro);
+    return res.status(500).json({ error: 'não consegui ignorar o cliente' });
+  }
+});
+
+router.delete('/sem-pedido/clientes-ignorados', (req, res) => {
+  if (!gereSistema(papel(req))) return res.status(403).json({ error: 'somente Administração e TI' });
+  const nome = String(req.body?.nome ?? req.query?.nome ?? '').trim().slice(0, 120);
+  if (!nome) return res.status(400).json({ error: 'informe o cliente' });
+  try {
+    reativarClienteDasNotas(nome);
+    return res.json(clientesCortadosDasNotas());
+  } catch (erro) {
+    console.error('reativar cliente:', erro);
+    return res.status(500).json({ error: 'não consegui reativar o cliente' });
   }
 });
 
