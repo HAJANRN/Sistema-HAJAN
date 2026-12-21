@@ -646,7 +646,7 @@ app.get('/api/orders/:id', (req, res) => {
 
 /** Placas, instrução filial e data-base: editáveis no acompanhamento, como o status da entrega. */
 app.patch('/api/orders/:id', (req, res) => {
-  const { plates, branchInstruction, history, deliveryDate } = req.body ?? {};
+  const { plates, branchInstruction, listNote, history, deliveryDate } = req.body ?? {};
   const optionalText = (value, max) =>
     value === null || (typeof value === 'string' && value.length <= max);
   const isoDate = /^\d{4}-\d{2}-\d{2}$/;
@@ -663,6 +663,9 @@ app.patch('/api/orders/:id', (req, res) => {
   if (branchInstruction !== undefined && !optionalText(branchInstruction, 500)) {
     return res.status(400).json({ error: 'instrução filial inválida (até 500 caracteres)' });
   }
+  if (listNote !== undefined && !optionalText(listNote, 300)) {
+    return res.status(400).json({ error: 'anotação inválida (até 300 caracteres)' });
+  }
   if (history !== undefined && !optionalText(history, LIMITE_HISTORICO)) {
     return res.status(400).json({ error: 'histórico inválido (até 20000 caracteres)' });
   }
@@ -672,6 +675,7 @@ app.patch('/api/orders/:id', (req, res) => {
   if (
     plates === undefined &&
     branchInstruction === undefined &&
+    listNote === undefined &&
     history === undefined &&
     deliveryDate === undefined
   ) {
@@ -680,7 +684,7 @@ app.patch('/api/orders/:id', (req, res) => {
 
   const updated = updateOrderFields(
     req.params.id,
-    { plates, branchInstruction, history, deliveryDate },
+    { plates, branchInstruction, listNote, history, deliveryDate },
     quemFez(req, res, papel(req)),
   );
   if (!updated) return res.status(404).json({ error: 'pedido não encontrado' });
@@ -697,7 +701,7 @@ app.patch('/api/orders/:id/deliveries/:seq', async (req, res) => {
   const seq = Number(req.params.seq);
   if (!Number.isInteger(seq)) return res.status(400).json({ error: 'seq inválido' });
 
-  const { status, note, observation, scheduledAt, reason, resale, resaleDate, lombador, listNote } =
+  const { status, note, observation, scheduledAt, reason, resale, resaleDate, lombador } =
     req.body ?? {};
   const iso = /^\d{4}-\d{2}-\d{2}$/;
   const optionalDate = (value) => value === null || (typeof value === 'string' && iso.test(value));
@@ -710,9 +714,6 @@ app.patch('/api/orders/:id/deliveries/:seq', async (req, res) => {
   }
   if (observation != null && (typeof observation !== 'string' || observation.length > 500)) {
     return res.status(400).json({ error: 'observação da entrega inválida' });
-  }
-  if (listNote != null && (typeof listNote !== 'string' || listNote.length > 300)) {
-    return res.status(400).json({ error: 'anotação inválida (até 300 caracteres)' });
   }
   if (scheduledAt !== undefined && !optionalDate(scheduledAt)) {
     return res.status(400).json({ error: 'data do agendamento deve usar AAAA-MM-DD' });
@@ -730,7 +731,7 @@ app.patch('/api/orders/:id/deliveries/:seq', async (req, res) => {
     return res.status(400).json({ error: 'lombador deve ser sim ou não' });
   }
   if (
-    [status, note, observation, scheduledAt, reason, resale, resaleDate, lombador, listNote].every(
+    [status, note, observation, scheduledAt, reason, resale, resaleDate, lombador].every(
       (value) => value === undefined,
     )
   ) {
@@ -746,7 +747,6 @@ app.patch('/api/orders/:id/deliveries/:seq', async (req, res) => {
     resale,
     resaleDate,
     lombador,
-    listNote,
   }, quemFez(req, res, papel(req)));
   if (!updated) return res.status(404).json({ error: 'entrega não encontrada' });
 

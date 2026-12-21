@@ -76,7 +76,6 @@ export function mudancasEntrega(antes, depois, seq, cliente) {
   if (mudou('scheduled_at')) add(`agendamento ${dataBr(antes.scheduled_at)} → ${dataBr(depois.scheduled_at)}`);
   if (mudou('resale')) add(`revenda ${simNao(antes.resale)} → ${simNao(depois.resale)}`);
   if (mudou('resale_date')) add(`data da revenda ${dataBr(antes.resale_date)} → ${dataBr(depois.resale_date)}`);
-  if (mudou('list_note')) add(depois.list_note ? `anotação da lista "${mostrar(depois.list_note)}"` : 'anotação da lista removida');
   if (mudou('lombador')) add(`lombador ${simNao(antes.lombador)} → ${simNao(depois.lombador)}`);
   return frases;
 }
@@ -87,6 +86,8 @@ export function mudancasPedido(antes, patch) {
   const frases = [];
   if (patch.plates !== undefined && limpo(patch.plates) !== (antes.plates ?? null))
     frases.push(`Placas: "${mostrar(antes.plates)}" → "${mostrar(limpo(patch.plates))}"`);
+  if (patch.listNote !== undefined && limpo(patch.listNote) !== (antes.list_note ?? null))
+    frases.push(`Anotação: "${mostrar(antes.list_note)}" → "${mostrar(limpo(patch.listNote))}"`);
   if (patch.branchInstruction !== undefined && limpo(patch.branchInstruction) !== (antes.branch_instruction ?? null))
     frases.push(`Instrução da filial: "${mostrar(antes.branch_instruction)}" → "${mostrar(limpo(patch.branchInstruction))}"`);
   if (patch.deliveryDate !== undefined) {
