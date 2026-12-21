@@ -18,7 +18,8 @@ export type TipoAnomalia =
   | 'sobra_peca'
   | 'qualidade'
   | 'validade'
-  | 'prorrogacao';
+  | 'prorrogacao'
+  | 'outro';
 
 export const ETAPAS: Etapa[] = [
   'aviso',
@@ -38,6 +39,7 @@ export const TIPOS: { valor: TipoAnomalia; rotulo: string }[] = [
   { valor: 'qualidade', rotulo: 'Qualidade' },
   { valor: 'validade', rotulo: 'Validade' },
   { valor: 'prorrogacao', rotulo: 'Prorrogação' },
+  { valor: 'outro', rotulo: 'Outros' },
 ];
 
 export interface Anomalia {
