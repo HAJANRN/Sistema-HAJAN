@@ -21,6 +21,7 @@ import {
   ehEsc,
   linhasHistorico,
   nomeArquivoPdf,
+  produtosForaDeCaixaria,
   resumoPedido,
 } from './emissorRegras.js';
 
@@ -368,6 +369,13 @@ router.post('/pedidos', async (req, res) => {
       const faltam = [!entrega.jbs?.instrucao && 'a instrução', !entrega.jbs?.inst_filial && 'a Inst. Filial'].filter(Boolean);
       if (faltam.length) avisos.push(`entrega ${indice + 1} (${entrega.cliente}) está sem ${faltam.join(' e ')}: o PDF sai com "—"`);
     });
+
+    // produto sem categoria cairia em PÇS e o pedido de caixaria ganharia um cartão PÇS com o mesmo número
+    const fora = produtosForaDeCaixaria(entregas);
+    if (fora.length) {
+      const lista = fora.map((item) => `${item.codigo} – ${item.descricao} (entrega ${item.entrega})`).join('; ');
+      throw erro400(`produto(s) fora de caixaria: ${lista}. Ajuste a categoria no cadastro antes de emitir.`);
+    }
 
     const resumo = resumoPedido({ entregas });
     const categoriaPedido = resumo.categorias;

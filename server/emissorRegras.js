@@ -31,6 +31,26 @@ function produtoDeCategoria(produto) {
   return categoriaDoProduto(produto?.categoria);
 }
 
+const CATEGORIAS_CAIXARIA = ['CXS', 'CHQ', 'SPG'];
+
+/**
+ * Produtos que deixariam um pedido de caixaria virar também PÇS: sem categoria ou PÇS, ao lado de
+ * algum produto de CXS, CHQ ou SPG. Só olha entregas com produtos (ESC não tem). Pedido sem nenhum
+ * produto de caixaria devolve lista vazia.
+ */
+export function produtosForaDeCaixaria(entregas) {
+  const lista = [];
+  let temCaixaria = false;
+  (entregas ?? []).forEach((entrega, indice) => {
+    if (ehEsc(entrega.cliente) || ehEsc(entrega.destino)) return;
+    for (const produto of entrega.produtos ?? []) {
+      if (CATEGORIAS_CAIXARIA.includes(produtoDeCategoria(produto))) temCaixaria = true;
+      else lista.push({ entrega: indice + 1, codigo: String(produto.codigo ?? ''), descricao: String(produto.descricao ?? '') });
+    }
+  });
+  return temCaixaria ? lista : [];
+}
+
 export function categoriasDoPedido(entregas) {
   const presentes = new Set();
   for (const entrega of entregas ?? []) {
