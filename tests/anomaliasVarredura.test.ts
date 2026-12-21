@@ -67,3 +67,25 @@ test('rodar de novo com as mesmas planilhas não muda nada', () => {
   a.aplicarRaEAp({ ra: [linhaRa], ap: [linhaAp] }, db);
   assert.equal(a.aplicarRaEAp({ ra: [linhaRa], ap: [linhaAp] }, db).avancadas, 0);
 });
+
+test('a data de criação não vem da entrada (a rota aceita o corpo do usuário)', () => {
+  const db = banco();
+  const x = a.criarAnomalia({ tipo: 'quebra_peso', chave_nf: 'CH-310072', em: '2020-01-01T00:00:00Z' }, db);
+  assert.ok(Date.now() - Date.parse(x.datas.aviso) < 60_000);
+});
+
+test('as datas das etapas nunca ficam fora de ordem, nem com RA e AP juntos', () => {
+  const db = banco();
+  a.registrarAnomaliaDeEmail({ ...CE, em: '2026-11-03T14:00:00.000Z' }, db);
+  a.aplicarRaEAp({ ra: [linhaRa], ap: [linhaAp] }, db);
+  const d = a.listarAnomalias({}, db)[0].datas;
+  assert.ok(d.aviso <= d.ce_enviada && d.ce_enviada <= d.ra_recebida && d.ra_recebida <= d.ap_recebida, JSON.stringify(d));
+  assert.match(d.ra_recebida, /^2026-11-20/);
+});
+
+test('CE antiga numa anomalia criada depois não grava a CE antes do aviso', () => {
+  const db = banco();
+  a.registrarAnomaliaDeEmail({ ...CE, ce: null }, db); // nasce agora, em Aviso
+  const [r] = a.registrarAnomaliaDeEmail({ ...CE, em: '2020-01-01T00:00:00Z' }, db);
+  assert.ok(r.anomalia.datas.ce_enviada >= r.anomalia.datas.aviso);
+});

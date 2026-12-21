@@ -199,7 +199,7 @@ function notaDaChave(chave, db) {
   return db.prepare('SELECT * FROM notas_drive WHERE chave = ?').get(chave) ?? null;
 }
 
-export function criarAnomalia(entrada, db = banco()) {
+export function criarAnomalia(entrada, db = banco(), em = null) {
   const tipo = entrada?.tipo;
   if (!tipoValido(tipo)) throw erro('tipo de anomalia inválido');
   const chaveNf = texto(entrada?.chave_nf, 60);
@@ -222,7 +222,7 @@ export function criarAnomalia(entrada, db = banco()) {
   if (!dados.nf) throw erro('a NF escolhida não tem número');
   if (!dados.cliente) throw erro('a NF escolhida não tem cliente');
 
-  const quando = momentoOuAgora(entrada?.em);
+  const quando = momentoOuAgora(em);
   const { lastInsertRowid } = db
     .prepare(
       `INSERT INTO anomalias (nf, chave_nf, cliente, planta, placa, motorista, rota, tipo,
@@ -280,7 +280,7 @@ function registrarNf({ numero, tipo, assumido, ce, assunto, soCompletar, dadosDo
   const observacoes = [`Cadastrada do e-mail: ${texto(assunto, 300)}`, assumido ? 'Tipo assumido (quebra de peso): confira.' : '']
     .filter(Boolean)
     .join('\n');
-  let anomalia = criarAnomalia({ tipo, chave_nf: nota.chave, ce: ce ?? '', observacoes, em }, db);
+  let anomalia = criarAnomalia({ tipo, chave_nf: nota.chave, ce: ce ?? '', observacoes }, db, em);
   if (ce) anomalia = avancarEtapa(anomalia.id, db, em);
   anomalia = completarComQuadro(anomalia, dadosDoQuadro, db);
   return { resultado: { anomalia, criada: true } };
@@ -420,7 +420,10 @@ export function avancarEtapa(id, db = banco(), em = null) {
   const atual = obterAnomalia(id, db);
   const proxima = proximaEtapa(atual.etapa);
   if (!proxima) throw erro(`não é possível avançar a partir de "${atual.etapa}"`);
-  const datas = { ...atual.datas, [proxima]: momentoOuAgora(em) };
+  // uma etapa nunca fica com data anterior à da etapa que veio antes
+  const anterior = Object.values(atual.datas).filter(Boolean).sort().at(-1) ?? '';
+  const quando = momentoOuAgora(em);
+  const datas = { ...atual.datas, [proxima]: quando < anterior ? anterior : quando };
   db.prepare('UPDATE anomalias SET etapa = ?, datas = ? WHERE id = ?').run(proxima, JSON.stringify(datas), id);
   return obterAnomalia(id, db);
 }
@@ -442,13 +445,15 @@ export function aplicarRaEAp({ ra = [], ap = [] }, db = banco()) {
     }
     return mudou;
   };
+  const lancamentoDaNf = new Map(ap.filter((l) => l.lancamento).map((l) => [texto(l.nf), new Date(`${l.lancamento}T12:00:00Z`).toISOString()]));
   for (const linha of ra) {
     const codigo = texto(linha.ra, 30);
     if (!codigo) continue;
     for (const { id } of abertas.all(texto(linha.nfOrigem))) {
       const antes = obterAnomalia(id, db);
       if (!antes.ra) atualizarAnomalia(id, { ra: codigo }, db);
-      if (ate(id, 'ra_recebida', null)) avancadas += 1;
+      // sem data do RA na planilha: se o AP da mesma NF já existe, o RA veio antes dele
+      if (ate(id, 'ra_recebida', lancamentoDaNf.get(texto(linha.nfOrigem)) ?? null)) avancadas += 1;
     }
   }
   for (const linha of ap) {

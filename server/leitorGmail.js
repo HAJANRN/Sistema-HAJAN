@@ -128,7 +128,7 @@ export function textoDoErro(erro, senha) {
   return texto.slice(0, LIMITE_ERRO);
 }
 
-export function criarLeitorGmail({ db, usuario, abrirCaixa, notificar, agora = () => new Date(), intervaloMs, senha = '', limiteDaRodadaMs = LIMITE_DA_RODADA_MS, remetentes = [], aoReceber }) {
+export function criarLeitorGmail({ db, usuario, abrirCaixa, notificar, agora = () => new Date(), intervaloMs, senha = '', limiteDaRodadaMs = LIMITE_DA_RODADA_MS, remetentes = [], aoReceber, limiteDaVarreduraMs = 10 * 60 * 1000 }) {
   const ligado = Boolean(usuario && abrirCaixa);
   let ultimaVerificacao = null;
   let ultimoErro = null;
@@ -177,17 +177,26 @@ export function criarLeitorGmail({ db, usuario, abrirCaixa, notificar, agora = (
   async function varrerAnomalias({ dias }) {
     if (!ligado || !aoReceber) throw new Error('leitor do Gmail desligado');
     const desde = new Date(agora().getTime() - Math.max(1, Math.min(Number(dias) || 60, 120)) * MS_POR_DIA);
-    const caixa = await abrirCaixa();
-    try {
-      const mensagens = [...(await caixa.buscarDesde(desde))].sort((a, b) => new Date(a.recebidaEm) - new Date(b.recebidaEm));
-      for (const mensagem of mensagens) {
-        if (caixa.lerCorpo && aoReceber.querCorpo?.(mensagem)) mensagem.corpoHtml = await caixa.lerCorpo(mensagem).catch(() => null);
-        aoReceber(mensagem);
+    const controle = { caixa: null, encerrada: false };
+    let lidas = 0;
+    const corpo = async () => {
+      const caixa = await abrirCaixa();
+      controle.caixa = caixa;
+      try {
+        const mensagens = [...(await caixa.buscarDesde(desde))].sort((a, b) => new Date(a.recebidaEm) - new Date(b.recebidaEm));
+        for (const mensagem of mensagens) {
+          if (controle.encerrada) return;
+          if (caixa.lerCorpo && aoReceber.querCorpo?.(mensagem)) mensagem.corpoHtml = await caixa.lerCorpo(mensagem).catch(() => null);
+          aoReceber(mensagem);
+          lidas += 1;
+        }
+      } finally {
+        await fecharSemFalhar(caixa);
       }
-      return { lidas: mensagens.length };
-    } finally {
-      await fecharSemFalhar(caixa);
-    }
+    };
+    // conexão que trava não pode deixar a varredura "rodando" para sempre
+    await comLimiteDeTempo(corpo, controle, limiteDaVarreduraMs);
+    return { lidas };
   }
 
   return { rodarUmaVez, iniciar, parar, varrerAnomalias, estado: () => ({ ligado, ultimaVerificacao, ultimoErro }) };
