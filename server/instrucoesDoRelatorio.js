@@ -54,13 +54,21 @@ export function guardarInstrucoesDoRelatorio(db, grupos, agora = new Date()) {
     ON CONFLICT(inst_filial) DO UPDATE SET instrucao = excluded.instrucao, unidade = excluded.unidade,
       clientes = excluded.clientes, cidades = excluded.cidades, pedidos = excluded.pedidos, nfs = excluded.nfs,
       kg = excluded.kg, valor = excluded.valor, faturado_em = excluded.faturado_em, visto_em = excluded.visto_em`);
+  const apagar = db.prepare('DELETE FROM instrucoes_do_relatorio WHERE inst_filial = ?');
   for (const g of grupos) {
     const b = g.billing ?? {};
-    if (!filialValida(b.instructionCode) || normalizar(b.instruction).includes('DEVOL')) continue;
+    if (g.planNumber || !filialValida(b.instructionCode)) continue; // carga de PÇS tem o próprio fluxo
+    const filial = soDigitos(b.instructionCode);
+    if (normalizar(b.instruction).includes('DEVOL')) {
+      apagar.run(filial);
+      continue;
+    }
     // venda e revenda contam (o relatório marca várias vendas reais como revenda); devolução não
     const faturadas = (b.invoices ?? []).filter((n) => n.kind !== 'devolucao');
-    if (!faturadas.length) continue;
-    const filial = soDigitos(b.instructionCode);
+    if (!faturadas.length) {
+      apagar.run(filial);
+      continue;
+    }
     const notas = faturadas.map((n) => String(n.number));
     const kg = faturadas.reduce((t, n) => t + (Number(n.kg) || 0), 0);
     const valor = faturadas.reduce((t, n) => t + (Number(n.value) || 0), 0);
@@ -132,7 +140,8 @@ export function cargasDoRelatorio(db, { instrucoesDePedidos, filiaisDaCarteira, 
     const nfs = lerLista(l.nfs);
     if (nfs.length && nfs.every((n) => faturadas.has(String(n)))) continue; // já é de um pedido faturado
     const clientes = lerLista(l.clientes).map((c) => String(c).trim()).filter(Boolean);
-    if (clientes.some((c) => cortados.some((x) => normalizar(c).startsWith(x)))) continue;
+    const cortado = (c) => cortados.some((x) => normalizar(c).startsWith(x));
+    if (clientes.length && clientes.every(cortado)) continue;
 
     const drive = driveDaFilial.get(l.inst_filial);
     const notas = drive?.length
@@ -147,7 +156,7 @@ export function cargasDoRelatorio(db, { instrucoesDePedidos, filiaisDaCarteira, 
     const valor = drive?.length ? drive.reduce((s, n) => s + (Number(n.valor) || 0), 0) : l.valor;
     const nomes = drive?.length
       ? drive.map((n) => String(n.destinatario ?? '').trim()).filter(Boolean)
-      : clientes;
+      : clientes.filter((c) => !cortado(c));
 
     const atual = porInstrucao.get(l.instrucao) ?? {
       instrucao: l.instrucao,
@@ -175,6 +184,9 @@ export function cargasDoRelatorio(db, { instrucoesDePedidos, filiaisDaCarteira, 
 /** A carteira da JBS vale: a carga do relatório some se alguma filial dela já está na carteira. */
 export function unirCargas(daCarteira, doRelatorio) {
   const filiais = new Set(daCarteira.flatMap((c) => c.filiais.map((f) => soDigitos(f.instFilial))));
-  const novas = doRelatorio.filter((c) => !c.filiais.some((f) => filiais.has(soDigitos(f.instFilial))));
+  const instrucoes = new Set(daCarteira.map((c) => String(c.instrucao)));
+  const novas = doRelatorio.filter(
+    (c) => !instrucoes.has(String(c.instrucao)) && !c.filiais.some((f) => filiais.has(soDigitos(f.instFilial))),
+  );
   return [...daCarteira, ...novas];
 }

@@ -137,3 +137,30 @@ test('revenda também vira carga, com peso e valor das notas', () => {
   assert.equal(carga.kg, 4968);
   assert.equal(carga.valor, 124207);
 });
+
+test('carga de PÇS (com número de pedido HAJAN) não é guardada', () => {
+  const db = banco();
+  m.guardarInstrucoesDoRelatorio(db, [grupo('50', { planNumber: 3866 })]);
+  assert.equal(db.prepare('SELECT COUNT(*) c FROM instrucoes_do_relatorio').get().c, 0);
+});
+
+test('cliente cortado tira só ele; a carga some se todos os clientes estão cortados', () => {
+  const db = banco();
+  m.guardarInstrucoesDoRelatorio(db, [grupo('60', {}, { clients: ['KAENNE ALIMENTOS', 'D RODRIGUES TAVARES LTDA'] })]);
+  const r = m.cargasDoRelatorio(db, vazio);
+  assert.equal(r.length, 1);
+  assert.deepEqual(r[0].clientes, ['D RODRIGUES TAVARES LTDA']);
+});
+
+test('mesma instrução na carteira e no relatório: um card só', () => {
+  const daCarteira = [{ instrucao: 'X', filiais: [{ instFilial: '1', unidade: 'A' }], notas: [], kg: 1, valor: 1, clientes: [], data: null }];
+  const doRelatorio = [{ instrucao: 'X', filiais: [{ instFilial: '2', unidade: 'B' }], notas: [], kg: 1, valor: 1, clientes: [], data: null, semInstrucaoFechada: true }];
+  assert.equal(m.unirCargas(daCarteira, doRelatorio).length, 1);
+});
+
+test('releitura em que a carga virou só devolução apaga a linha antiga', () => {
+  const db = banco();
+  m.guardarInstrucoesDoRelatorio(db, [grupo('70')]);
+  m.guardarInstrucoesDoRelatorio(db, [grupo('70', {}, { invoices: [{ number: '1', kind: 'devolucao', kg: 1, value: 1 }] })]);
+  assert.equal(m.cargasDoRelatorio(db, vazio).length, 0);
+});

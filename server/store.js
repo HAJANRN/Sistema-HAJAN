@@ -1440,7 +1440,7 @@ export function notasCaixariaSemPedido(dias = 365) {
   return unirCargas(daCarteiraGrupos, cargasDoRelatorioSemPedido(daCarteira, dias));
 }
 
-/** Guarda as instruções filial do relatório de faturamento (as que ainda podem virar "notas sem pedido"). */
+/** Guarda as instrucoes filial do relatorio de faturamento (as que ainda podem virar notas sem pedido). */
 export function guardarInstrucoesDoFaturamento(grupos) {
   guardarInstrucoesDoRelatorio(db, grupos);
 }
