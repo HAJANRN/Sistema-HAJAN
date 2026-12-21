@@ -18,6 +18,10 @@ interface Props {
 
 /** Começo da mensagem do servidor quando a instrução já tem pedido (`server/emissorPedidos.js`). */
 const AVISO_INSTRUCAO_JA_TEM_PEDIDO = 'a instrução já tem o pedido nº';
+/** Começo da mensagem quando há cartão da mesma unidade sem instrução ligada (pode ser a mesma carga). */
+const AVISO_CARTAO_PARECIDO = 'há pedido(s) da mesma unidade sem instrução ligada';
+const pedeConfirmacao = (mensagem: string) =>
+  mensagem.startsWith(AVISO_INSTRUCAO_JA_TEM_PEDIDO) || mensagem.startsWith(AVISO_CARTAO_PARECIDO);
 
 export function GerarPedido({ estado, corrigindo = null, onNovo, onGerado }: Props) {
   const [erro, setErro] = useState<string | null>(null);
@@ -56,8 +60,8 @@ export function GerarPedido({ estado, corrigindo = null, onNovo, onGerado }: Pro
         resposta = await emitir();
       } catch (cause) {
         const mensagem = cause instanceof Error ? cause.message : '';
-        if (mensagem.startsWith(AVISO_INSTRUCAO_JA_TEM_PEDIDO)) {
-          // a instrução já tem pedido (a tela pode estar desatualizada): só emite outro se o operador confirmar
+        if (pedeConfirmacao(mensagem)) {
+          // a instrução já tem pedido, ou há um cartão parecido sem instrução: só emite outro se o operador confirmar
           if (!window.confirm(`${mensagem}. Emitir outro mesmo assim?`)) return;
           emitirMesmoAssim = true;
           resposta = await emitir();
