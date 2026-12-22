@@ -18,7 +18,7 @@ A equipe abre o painel e precisa ver de relance como está a operação e onde a
 - C. Tela atual redesenhada: rápida, continua sem dizer o que fazer.
 
 ## Tela, de cima para baixo
-1. **Quatro alertas** (últimos 30 dias até hoje), cada um um botão que filtra a lista:
+1. **Quatro alertas** (últimos 30 dias até hoje; "sem instrução" também olha os pedidos que ainda vão entregar), cada um um botão que filtra a lista:
    - Atrasadas: data de entrega passada e status "em rota" ou "no cliente".
    - Sem atualização: data passada e ainda "pendente".
    - Sem instrução: pedidos pela mesma regra de Cargas (`semInstrucao.ts`).
@@ -31,7 +31,7 @@ A equipe abre o painel e precisa ver de relance como está a operação e onde a
 ## Regras
 - Entregas ESC ficam fora das contas, como em Cargas.
 - Data da entrega é a do pedido (`deliveryDate`), como hoje.
-- Peso do pedido: `totalKg`; sem ele, soma do peso das entregas; sem nenhum, o pedido conta em "N sem peso" ao lado do total.
+- Peso do pedido: `totalKg`; sem ele, soma do peso das entregas; sem ela, o peso faturado; sem nenhum, o pedido conta em "N sem peso" ao lado do total.
 - Funciona no celular (alertas em 2 por linha) e respeita "reduzir movimento".
 
 ## Com quem implementa
