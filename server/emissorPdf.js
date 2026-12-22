@@ -17,6 +17,8 @@ const FIM_CONTEUDO = 270 * MM;
 // Espaço mínimo para abrir um bloco de entrega (título, cliente, CNPJ, faixa da
 // operação, cabeçalho da tabela, ao menos uma linha e o "Peso Total da Entrega").
 const ESPACO_ENTREGA = 34 * MM;
+// Espaço mínimo para abrir uma nota dentro da entrega (título, instrução, tabela e peso).
+const ESPACO_NOTA = 24 * MM;
 // Espaço mínimo para o resumo do pedido + rótulo da observação.
 const ESPACO_TOTAIS = 30 * MM;
 // Espaço mínimo para "Observações Logísticas:" e as quatro linhas fixas.
@@ -172,6 +174,55 @@ function cabecalho(doc, pedido) {
   return doc.y + 2 * MM;
 }
 
+/** Mesma conta de src/emissor/notas.ts: mesmo cliente, destino e operação; a ESC fica de fora. */
+export function paradasDe(entregas) {
+  const grupos = new Map();
+  entregas.forEach((e, i) => {
+    const sozinha = ehEsc(e.cliente) || ehEsc(e.destino) || !texto(e.cliente);
+    const chave = sozinha ? `#${i}` : JSON.stringify([texto(e.cliente), texto(e.destino), Number(e.operacao)]);
+    grupos.set(chave, [...(grupos.get(chave) ?? []), e]);
+  });
+  return [...grupos.values()];
+}
+
+/** Instrução da JBS que cobre a entrega (vem do PDF da instrução). */
+function linhaDaInstrucao(doc, item) {
+  // ao salvar, os dados da JBS vêm em `jbs`; ao refazer pelo clone, vêm soltos na entrega
+  const daJbs = { ...item, ...(item.jbs ?? {}) };
+  // sempre sai, com os dois campos: sem o número aparece "—" para ninguém achar que foi esquecido
+  doc.text(
+    `Instrução: ${texto(daJbs.instrucao) || '—'} | Inst. Filial: ${texto(daJbs.inst_filial) || '—'}`,
+    MARGEM,
+    doc.y + 1,
+    { width: LARGURA_UTIL },
+  );
+}
+
+function tabelaDaNota(doc, item) {
+  cabecalhoTabela(doc);
+  if (ehEsc(item.cliente) || ehEsc(item.destino)) {
+    linhaTabela(doc, doc.y, ['', 'PESO', milhar(item.pesoManual), 'KG', '0,00', texto(item.prazo)]);
+    return;
+  }
+  for (const produto of item.produtos ?? []) {
+    if (espacoPara(doc, ALTURA_LINHA)) cabecalhoTabela(doc);
+    linhaTabela(doc, doc.y, [
+      texto(produto.codigo),
+      texto(produto.descricao),
+      milhar(produto.qtd),
+      texto(produto.unidade),
+      moeda(produto.preco),
+      texto(produto.prazo),
+    ]);
+  }
+}
+
+/** Total abaixo da tabela; se não couber, continua na página nova. */
+function rodapeDaNota(doc, conteudo, fonte = 'Helvetica-Bold') {
+  if (espacoPara(doc, 5 * MM)) cabecalhoTabela(doc);
+  doc.font(fonte).fontSize(8).text(conteudo, MARGEM, doc.y + 1, { width: LARGURA_UTIL });
+}
+
 function desenhar(doc, pedido, contexto) {
   const clientes = contexto.clientes ?? new Map();
   const entregas = pedido.entregas ?? [];
@@ -195,7 +246,13 @@ function desenhar(doc, pedido, contexto) {
   }
   doc.y += 3 * MM;
 
-  entregas.forEach((item, indice) => {
+  // só em PÇS: a mesma parada com várias notas vira um bloco de entrega só
+  const paradas = texto(pedido.categorias).includes('PÇS') ? paradasDe(entregas) : entregas.map((e) => [e]);
+  const comNotas = paradas.some((notas) => notas.length > 1);
+
+  paradas.forEach((notas, indice) => {
+    const item = notas[0];
+    const varias = notas.length > 1;
     espacoPara(doc, ESPACO_ENTREGA);
     const dados = clientes.get(item.cliente) ?? {};
     // entrega de outro representante: quem recebe e onde vêm do PDF da JBS
@@ -204,7 +261,11 @@ function desenhar(doc, pedido, contexto) {
       .font('Helvetica-Bold')
       .fontSize(8)
       .fillColor('#000000')
-      .text(`PEDIDO: ${texto(pedido.numero)} - ${indice + 1}ª entrega`, MARGEM, doc.y + 4);
+      .text(
+        `PEDIDO: ${texto(pedido.numero)} - ${indice + 1}ª entrega${varias ? ` · ${notas.length} NOTAS FISCAIS (mesmo local de entrega)` : ''}`,
+        MARGEM,
+        doc.y + 4,
+      );
     doc
       .font('Helvetica')
       .fontSize(8)
@@ -212,16 +273,7 @@ function desenhar(doc, pedido, contexto) {
         width: LARGURA_UTIL,
       });
 
-    // instrução da JBS que cobre esta entrega (vem do PDF da instrução)
-    // ao salvar, os dados da JBS vêm em `jbs`; ao refazer pelo clone, vêm soltos na entrega
-    const daJbs = { ...item, ...(item.jbs ?? {}) };
-    // sempre sai, com os dois campos: sem o número aparece "—" para ninguém achar que foi esquecido
-    doc.text(
-      `Instrução: ${texto(daJbs.instrucao) || '—'} | Inst. Filial: ${texto(daJbs.inst_filial) || '—'}`,
-      MARGEM,
-      doc.y + 1,
-      { width: LARGURA_UTIL },
-    );
+    if (!varias) linhaDaInstrucao(doc, item);
 
     const localizacao = localDe(final?.cidade ? final : dados);
     if (localizacao) {
@@ -249,39 +301,17 @@ function desenhar(doc, pedido, contexto) {
     // `text(..., { lineBreak: false })` não avança doc.y: a tabela começa abaixo da
     // faixa inteira (4mm), e não nos 0,8mm em que o rótulo foi escrito.
     doc.y = faixa + 4 * MM;
-    cabecalhoTabela(doc);
-
-    if (ehEsc(item.cliente) || ehEsc(item.destino)) {
-      linhaTabela(doc, doc.y, [
-        '',
-        'PESO',
-        milhar(item.pesoManual),
-        'KG',
-        '0,00',
-        texto(item.prazo),
-      ]);
-    } else {
-      for (const produto of item.produtos ?? []) {
-        if (espacoPara(doc, ALTURA_LINHA)) cabecalhoTabela(doc);
-        linhaTabela(doc, doc.y, [
-          texto(produto.codigo),
-          texto(produto.descricao),
-          milhar(produto.qtd),
-          texto(produto.unidade),
-          moeda(produto.preco),
-          texto(produto.prazo),
-        ]);
+    notas.forEach((nota, n) => {
+      if (varias) {
+        espacoPara(doc, ESPACO_NOTA);
+        doc.font('Helvetica-Bold').fontSize(8).text(`NOTA FISCAL ${n + 1} de ${notas.length}`, MARGEM, doc.y + 4);
+        doc.font('Helvetica').fontSize(8);
+        linhaDaInstrucao(doc, nota);
       }
-    }
-
-    // o total da entrega também precisa caber; se não couber, continua na página nova
-    if (espacoPara(doc, 5 * MM)) cabecalhoTabela(doc);
-    doc
-      .font('Helvetica-Bold')
-      .fontSize(8)
-      .text(`Peso Total da Entrega: ${milhar(item.peso)} kg`, MARGEM, doc.y + 1, {
-        width: LARGURA_UTIL,
-      });
+      tabelaDaNota(doc, nota);
+      if (varias) rodapeDaNota(doc, `Peso da Nota: ${milhar(nota.peso)} kg`, 'Helvetica');
+    });
+    rodapeDaNota(doc, `Peso Total da Entrega: ${milhar(notas.reduce((soma, nota) => soma + numero(nota.peso), 0))} kg`);
     doc.y += 3 * MM;
   });
 
@@ -292,7 +322,12 @@ function desenhar(doc, pedido, contexto) {
     .text(`Peso Carga (Total - Kg): ${milhar(pedido.pesoTotal)}`, MARGEM, doc.y + 4);
   doc.font('Helvetica').fontSize(8);
   doc.text(`Veículo: ${texto(pedido.veiculo)}`);
-  doc.text(`Quantidade de Entregas (NFs): ${entregas.length}`);
+  if (comNotas) {
+    doc.text(`Quantidade de Entregas: ${paradas.length}`);
+    doc.text(`Quantidade de Notas Fiscais: ${entregas.length}`);
+  } else {
+    doc.text(`Quantidade de Entregas (NFs): ${entregas.length}`);
+  }
   doc.text(`Quantidade NFs de Remessa: ${milhar(pedido.nfsRemessa)}`);
   doc.moveDown(0.4);
   doc.font('Helvetica-Bold').fontSize(6).text('OBSERVAÇÃO:', MARGEM, doc.y + 2);

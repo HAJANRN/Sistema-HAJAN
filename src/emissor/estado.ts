@@ -1,5 +1,6 @@
 import { converterData, converterNumero, dataIso, normalizarBusca } from './formato.ts';
 import { categoriasDoPedido, categoriaDoProduto } from './calculo.ts';
+import { gruposDeNotas } from './notas.ts';
 import type {
   BaseEmissor,
   ClonePayload,
@@ -36,6 +37,8 @@ export type Acao =
   | { tipo: 'duplicarEntrega'; id: string }
   | { tipo: 'removerEntrega'; id: string }
   | { tipo: 'moverEntrega'; id: string; direcao: -1 | 1 }
+  | { tipo: 'novaNota'; entregaId: string }
+  | { tipo: 'moverProdutoDeNota'; entregaId: string; produtoId: string; destino: number | 'nova' }
   | { tipo: 'campoEntrega'; id: string; campo: 'cliente' | 'destino'; valor: string }
   | { tipo: 'operacao'; id: string; valor: 3 | 9 }
   | { tipo: 'pesoManual'; id: string; valor: number | null }
@@ -383,6 +386,69 @@ const mover = <T,>(lista: T[], indice: number, direcao: -1 | 1): T[] => {
   return copia;
 };
 
+export const temPcs = (estado: Estado): boolean =>
+  categoriasDoPedido({ ...estado.dados, entregas: estado.entregas }, estado.base).includes('PÇS');
+
+/** As entregas do pedido por parada: em PÇS, as notas do mesmo cliente andam juntas. */
+export function paradasDoPedido(estado: Estado): EntregaForm[][] {
+  return temPcs(estado) ? gruposDeNotas(estado.entregas) : estado.entregas.map((e) => [e]);
+}
+
+/** Dentro da parada a nota troca de lugar com a vizinha; na ponta, a parada inteira anda. */
+function moverNaRota(estado: Estado, id: string, direcao: -1 | 1): EntregaForm[] {
+  const paradas = paradasDoPedido(estado);
+  const i = paradas.findIndex((notas) => notas.some((e) => e.id === id));
+  if (i < 0) return estado.entregas;
+  const n = paradas[i].findIndex((e) => e.id === id);
+  if (n + direcao >= 0 && n + direcao < paradas[i].length) {
+    return paradas.map((notas, j) => (j === i ? mover(notas, n, direcao) : notas)).flat();
+  }
+  return mover(paradas, i, direcao).flat();
+}
+
+/** Outra nota fiscal da mesma parada: mesmo cliente, destino e operação, com uma linha em branco. */
+function novaNota(estado: Estado, entregaId: string): Estado {
+  const notas = paradasDoPedido(estado).find((grupo) => grupo.some((e) => e.id === entregaId));
+  if (!notas) return estado;
+  const [primeira] = notas;
+  const vazia = entregaVazia(estado.base);
+  const prazo = prazoDoCliente(estado.base, primeira.cliente);
+  const nova: EntregaForm = {
+    ...primeira,
+    id: vazia.id,
+    pesoManual: null,
+    produtos: vazia.produtos.map((p) => ({ ...p, prazo })),
+  };
+  const ultima = notas[notas.length - 1];
+  return { ...estado, entregas: estado.entregas.flatMap((e) => (e === ultima ? [e, nova] : [e])) };
+}
+
+function moverProdutoDeNota(estado: Estado, acao: Extract<Acao, { tipo: 'moverProdutoDeNota' }>): Estado {
+  const notas = paradasDoPedido(estado).find((grupo) => grupo.some((e) => e.id === acao.entregaId));
+  const origem = notas?.find((e) => e.id === acao.entregaId);
+  const linha = origem?.produtos.find((p) => p.id === acao.produtoId);
+  if (!notas || !origem || !linha) return estado;
+  const destino = acao.destino === 'nova' ? null : notas[acao.destino];
+  if (destino === origem || destino === undefined || (!destino && origem.produtos.length === 1)) return estado;
+  const sobra = origem.produtos.filter((p) => p.id !== linha.id);
+  const nova: EntregaForm | null = destino ? null : { ...origem, id: novoId(), pesoManual: null, produtos: [linha] };
+  const entregas = estado.entregas.flatMap((e) => {
+    const atual = e === origem ? (sobra.length ? [{ ...e, produtos: sobra }] : []) : e === destino ? [{ ...e, produtos: [...e.produtos, linha] }] : [e];
+    return nova && e === notas[notas.length - 1] ? [...atual, nova] : atual;
+  });
+  return { ...estado, entregas };
+}
+
+/**
+ * "+ Entrega" é outra parada: se o cliente padrão a juntaria a uma já existente (viraria nota dela),
+ * nasce sem cliente para ser escolhido.
+ */
+function entregaNova(estado: Estado): EntregaForm {
+  const nova = entregaVazia(estado.base);
+  const paradas = paradasDoPedido({ ...estado, entregas: [...estado.entregas, nova] });
+  return paradas.some((notas) => notas.length > 1 && notas.includes(nova)) ? { ...nova, cliente: '' } : nova;
+}
+
 function cadastroAlterado(estado: Estado, acao: Extract<Acao, { tipo: 'cadastroAlterado' }>): Estado {
   const { base, codigo, mudou } = acao;
   if (acao.entidade === 'cliente') {
@@ -420,12 +486,20 @@ function cadastroAlterado(estado: Estado, acao: Extract<Acao, { tipo: 'cadastroA
   return { ...estado, base, entregas: estado.entregas.map((e) => ({ ...e, produtos: e.produtos.map(atualizar) })) };
 }
 
+/** Cliente, destino e operação são da parada: a mudança vale para todas as notas dela. */
 export function reduzir(estado: Estado, acao: Acao): Estado {
+  if (acao.tipo !== 'campoEntrega' && acao.tipo !== 'operacao') return reduzirUma(estado, acao);
+  const notas = paradasDoPedido(estado).find((grupo) => grupo.some((e) => e.id === acao.id));
+  if (!notas || notas.length === 1) return reduzirUma(estado, acao);
+  return notas.reduce((atual, nota) => reduzirUma(atual, { ...acao, id: nota.id }), estado);
+}
+
+function reduzirUma(estado: Estado, acao: Acao): Estado {
   switch (acao.tipo) {
     case 'campo':
       return { ...estado, dados: { ...estado.dados, [acao.campo]: acao.valor } };
     case 'novaEntrega':
-      return atualizarNumeroSugerido(estado, { ...estado, entregas: [...estado.entregas, entregaVazia(estado.base)] });
+      return atualizarNumeroSugerido(estado, { ...estado, entregas: [...estado.entregas, entregaNova(estado)] });
     case 'duplicarEntrega': {
       const indice = estado.entregas.findIndex((e) => e.id === acao.id);
       if (indice < 0) return estado;
@@ -443,10 +517,12 @@ export function reduzir(estado: Estado, acao: Acao): Estado {
       if (estado.entregas.length <= 1) return estado;
       return atualizarNumeroSugerido(estado, { ...estado, entregas: estado.entregas.filter((e) => e.id !== acao.id) });
     }
-    case 'moverEntrega': {
-      const indice = estado.entregas.findIndex((e) => e.id === acao.id);
-      return { ...estado, entregas: mover(estado.entregas, indice, acao.direcao) };
-    }
+    case 'moverEntrega':
+      return { ...estado, entregas: moverNaRota(estado, acao.id, acao.direcao) };
+    case 'novaNota':
+      return atualizarNumeroSugerido(estado, novaNota(estado, acao.entregaId));
+    case 'moverProdutoDeNota':
+      return atualizarNumeroSugerido(estado, moverProdutoDeNota(estado, acao));
     case 'campoEntrega': {
       const depois = {
         ...estado,

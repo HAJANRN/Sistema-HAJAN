@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { ChevronDown, FileDown } from 'lucide-react';
-import { agruparPorCliente, type GrupoDeCliente } from '../cargas/faturamento';
+import { agruparPorCliente, saoNotas, type GrupoDeCliente } from '../cargas/faturamento';
 import {
   REASON_LABEL,
   STATUS_LABEL,
@@ -71,7 +71,7 @@ export function EntregasDoCartao({ order, product, productName }: Props) {
     );
   };
 
-  const linha = (delivery: Delivery, noGrupo: boolean, semNotas = false) => {
+  const linha = (delivery: Delivery, noGrupo: boolean, semNotas = false, nota?: number) => {
       const temProduto = Boolean(product && deliveryHasProduct(delivery, product));
         return (
         <li
@@ -84,7 +84,7 @@ export function EntregasDoCartao({ order, product, productName }: Props) {
             <span className="mini-name">{noGrupo ? itensDe(delivery) || `Entrega ${delivery.seq}` : delivery.name}</span>
           </span>
           <span className="mini-city">
-            {noGrupo ? `entrega ${delivery.seq}` : delivery.city}
+            {noGrupo ? (nota ? `nota ${nota}` : `entrega ${delivery.seq}`) : delivery.city}
             {delivery.eta ? ` · ${fmtEta(delivery.eta, order.deliveryDate)}` : ''}
           </span>
           {/* Linha própria: com venda e remessa, os dois botões não cabem ao lado do nome. */}
@@ -112,7 +112,9 @@ export function EntregasDoCartao({ order, product, productName }: Props) {
     );
   };
 
-  const grupo = ({ chave, nome, cidade, entregas }: GrupoDeCliente) => {
+  const grupo = (doCliente: GrupoDeCliente) => {
+    const { chave, nome, cidade, entregas } = doCliente;
+    const notasDaParada = saoNotas(order, doCliente);
     const temProduto = Boolean(product && entregas.some((e) => deliveryHasProduct(e, product)));
     const aberto = abertos[chave] ?? temProduto;
     const anomalias = entregas.filter((e) => e.reason).length;
@@ -133,7 +135,7 @@ export function EntregasDoCartao({ order, product, productName }: Props) {
           <span className="mini-name">{nome}</span>
           <span className="mini-city">{cidade}</span>
           <span className="mini-contagem">
-            {entregas.length} entregas
+            {entregas.length} {notasDaParada ? 'notas' : 'entregas'}
             <ChevronDown size={13} aria-hidden="true" />
           </span>
         </button>
@@ -147,7 +149,7 @@ export function EntregasDoCartao({ order, product, productName }: Props) {
             {lombadores > 0 && <em className="flag lombador">lombador</em>}
           </span>
         )}
-        {aberto && <ul>{entregas.map((e) => linha(e, true, notasIguais))}</ul>}
+        {aberto && <ul>{entregas.map((e, i) => linha(e, true, notasIguais, notasDaParada ? i + 1 : undefined))}</ul>}
       </li>
     );
   };

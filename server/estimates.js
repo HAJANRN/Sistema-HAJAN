@@ -1,3 +1,4 @@
+import { mesmaParada } from './paradas.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -141,10 +142,13 @@ function dirigir(relogio, kmDoDia, trecho) {
  * (depois, 11 horas de descanso). A descarga só acontece das 08:00 às 18:00 em dia útil; quem chega fora disso espera.
  * Uma espera de 11 horas ou mais conta como o descanso do motorista.
  */
-function estimateWithMaps(list, maps, stopMinutes) {
+function estimateWithMaps(order, list, maps, stopMinutes) {
   let clock = new Date(`${maps.saida}:00`);
   let kmDoDia = 0;
+  let anterior = null;
   return list.map((delivery, index) => {
+    // outra nota da mesma parada: mesmo horário, sem contar descarga nem estrada de novo
+    if (anterior && mesmaNota(order, list[index - 1], delivery)) return { ...anterior, seq: delivery.seq, late: false };
     const place = resolve(delivery.city, delivery.uf);
     const partida = index > 0 ? new Date(clock.getTime() + stopMinutes * 60 * 1000) : clock;
     const rodado = dirigir(partida, kmDoDia, maps.trechos[index]);
@@ -155,19 +159,25 @@ function estimateWithMaps(list, maps, stopMinutes) {
     const chegada = anchor ?? natural;
     kmDoDia = chegada.getTime() - rodado.clock.getTime() >= DESCANSO_MS ? 0 : rodado.km;
     clock = chegada;
-    return {
+    anterior = {
       seq: delivery.seq,
       eta: toLocalISO(chegada),
       uf: place?.uf ?? delivery.uf,
       late: index > 0 && arrivesAfter(natural, anchor),
       origemPrevisao: 'maps',
     };
+    return anterior;
   });
+}
+
+/** Mesma parada e sem agendamento próprio (o horário marcado à mão vale sempre). */
+function mesmaNota(order, antes, depois) {
+  return mesmaParada(order, antes, depois) && (!depois.scheduledAt || depois.scheduledAt === antes.scheduledAt);
 }
 
 export function estimateDeliveries(order, settings = getEtaSettings(), maps = null) {
   const list = [...order.deliveries].sort((a, b) => a.seq - b.seq);
-  if (maps && maps.trechos.length === list.length) return estimateWithMaps(list, maps, settings.stopMinutes);
+  if (maps && maps.trechos.length === list.length) return estimateWithMaps(order, list, maps, settings.stopMinutes);
   if (!order.deliveryDate) return list.map((delivery) => ({ seq: delivery.seq, eta: null, late: false, origemPrevisao: 'estimativa' }));
   const { speedKmh, stopMinutes } = settings;
   const stopHours = stopMinutes / 60;
@@ -175,7 +185,9 @@ export function estimateDeliveries(order, settings = getEtaSettings(), maps = nu
   let previous = null;
   let prevMeta = null;
 
-  return list.map((delivery, index) => {
+  let anterior = null;
+  const linha = (delivery, index) => {
+    if (anterior && mesmaNota(order, list[index - 1], delivery)) return { ...anterior, seq: delivery.seq, late: false };
     const place = resolve(delivery.city, delivery.uf);
     const point = place?.point ?? null;
     const uf = place?.uf ?? delivery.uf;
@@ -204,7 +216,8 @@ export function estimateDeliveries(order, settings = getEtaSettings(), maps = nu
       prevMeta = { city: delivery.city, uf };
     }
     return { seq: delivery.seq, eta: anchor ? toLocalISO(anchor) : null, uf, late: arrivesAfter(natural, anchor), origemPrevisao: 'estimativa' };
-  });
+  };
+  return list.map((delivery, index) => (anterior = linha(delivery, index)));
 }
 
 /** Tempos do Google guardados para este carro; qualquer falha (banco, unidade) vira `null` e vale o cálculo atual. */
