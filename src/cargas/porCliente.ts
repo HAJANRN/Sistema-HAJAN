@@ -1,5 +1,14 @@
 /** O pedido aberto mostra um bloco por cliente. A mesma regra no servidor: server/paradas.js. */
-import { FINAL_STATUSES, isEscClient, isEscDelivery, type Delivery, type DeliveryStatus, type Order } from '../types.ts';
+import {
+  FINAL_STATUSES,
+  invoicesForProduct,
+  isEscClient,
+  isEscDelivery,
+  type BillingInvoice,
+  type Delivery,
+  type DeliveryStatus,
+  type Order,
+} from '../types.ts';
 
 const chaveDe = (d: Delivery) => {
   const nome = d.name.trim();
@@ -14,6 +23,24 @@ export function clientesDaCarga(deliveries: Delivery[]): Delivery[][] {
   }
   return [...grupos.values()];
 }
+
+/**
+ * Notas de cada produto do cliente: as da própria linha mandam; só sem elas vale a nota de outra linha dele.
+ * Na mesma ordem de `linhas.flatMap(d => d.products)`.
+ */
+export function notasPorProduto(linhas: Delivery[], notasDe: (d: Delivery) => BillingInvoice[]): BillingInvoice[][] {
+  const todas = [...new Map(linhas.flatMap(notasDe).map((n) => [`${n.number}-${n.series}`, n])).values()];
+  return linhas.flatMap((d) =>
+    (d.products ?? []).map((produto) => {
+      const proprias = invoicesForProduct(notasDe(d), produto);
+      return proprias.length ? proprias : invoicesForProduct(todas, produto);
+    }),
+  );
+}
+
+/** Desfazer a recusa de uma linha devolve o ponto em que o resto do cliente está. */
+export const statusAoDesfazer = (linhas: Delivery[]): DeliveryStatus =>
+  linhas.find((d) => d.status !== 'recusado')?.status ?? 'pendente';
 
 /** Recusar vale para tudo; os outros botões não desfazem uma recusa parcial. */
 export function alvosDoStatus(linhas: Delivery[], status: DeliveryStatus): Delivery[] {

@@ -1,4 +1,4 @@
-import { clientesDaCarga } from './paradas.js';
+import { clientesDaCarga, ordemDeEntrega } from './paradas.js';
 import fs from 'node:fs';
 import { cidadesPorCodigo, comCidade } from './cidadeDoCliente.js';
 import { lerTransporte, transporteDoPedido } from './transporteInstrucao.js';
@@ -1681,13 +1681,17 @@ export function marcarDadosFaturamento(orderId, autor = '') {
 
 /** Só as paradas, em ordem de rota: o cálculo de distâncias não precisa do resto do pedido. */
 export function deliveryLegs() {
-  return db
+  const linhas = db
     .prepare(
-      `SELECT d.order_id, d.seq, d.city, d.uf
+      `SELECT d.order_id, d.seq, d.name, d.city, d.uf
          FROM deliveries d JOIN orders o ON o.id = d.order_id
         ORDER BY COALESCE(o.delivery_date_override, o.delivery_date) ASC, d.order_id ASC, d.seq ASC`,
     )
     .all();
+  const porPedido = new Map();
+  for (const linha of linhas) porPedido.set(linha.order_id, [...(porPedido.get(linha.order_id) ?? []), linha]);
+  // na ordem em que o caminhão anda: cada cliente uma vez só
+  return [...porPedido.values()].flatMap(ordemDeEntrega);
 }
 
 /** Pedido e entrega no mínimo necessário para montar o caminho da pasta da semana. */

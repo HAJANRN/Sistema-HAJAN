@@ -24,7 +24,14 @@ import {
   syncSnapshot,
   syncNow,
 } from '../sync';
-import { alvosDoStatus, clientesDaCarga, statusAtivo, statusDoCliente } from '../cargas/porCliente';
+import {
+  alvosDoStatus,
+  clientesDaCarga,
+  notasPorProduto,
+  statusAoDesfazer,
+  statusAtivo,
+  statusDoCliente,
+} from '../cargas/porCliente';
 import {
   ATTACHMENT_ACCEPT,
   ATTACHMENT_STATUS_LABEL,
@@ -39,7 +46,6 @@ import {
   TYPE_SOURCE,
   invoiceKindOf,
   invoicesForDelivery,
-  invoicesForProduct,
   isPhoto,
   isEscDelivery,
   isSchedulable,
@@ -250,6 +256,7 @@ function ClienteRow({
     ).values(),
   ];
   const produtos = linhas.flatMap((d) => d.products ?? []);
+  const notasDosProdutos = notasPorProduto(linhas, (d) => invoicesForDelivery(order, d));
   const marcas = linhas.flatMap((d) =>
     (d.products ?? []).map(() =>
       varias
@@ -289,7 +296,7 @@ function ClienteRow({
   const recusar = (alvos: Delivery[]) => {
     const desfazer = alvos.every((d) => d.status === 'recusado');
     if (!desfazer) abrirAnomalia(alvos.map((d) => d.seq));
-    void patchDeliveries(order, alvos.map((d) => d.seq), { status: desfazer ? 'pendente' : 'recusado' });
+    void patchDeliveries(order, alvos.map((d) => d.seq), { status: desfazer ? statusAoDesfazer(linhas) : 'recusado' });
   };
 
   const marcada = (d: Delivery) =>
@@ -409,7 +416,7 @@ function ClienteRow({
       )}
 
       {(notas.length > 0 || produtos.length > 0) && (
-        <DeliveryBilling products={produtos} invoices={notas} marcas={marcas} />
+        <DeliveryBilling products={produtos} invoices={notas} porProduto={notasDosProdutos} marcas={marcas} />
       )}
 
       {((isSchedulable(delivery.name) && (isCaixaria || exigeAgendamento(order.type, delivery.name))) || agendado) && (
@@ -499,8 +506,10 @@ function InvoiceChip({ invoice }: { invoice: BillingInvoice }) {
 function DeliveryBilling({
   products,
   invoices,
+  porProduto,
   marcas,
 }: {
+  porProduto: BillingInvoice[][];
   marcas: (string | null)[];
   products: DeliveryProduct[];
   invoices: BillingInvoice[];
@@ -508,9 +517,8 @@ function DeliveryBilling({
   const peso = products.reduce((soma, item) => soma + (item.kg ?? 0), 0);
   const caixas = products.reduce((soma, item) => soma + (item.boxes ?? 0), 0);
   const total = peso > 0 ? fmtKg(peso) : caixas > 0 ? `${caixas} cx` : '';
-  const invoicesWithoutProduct = invoices.filter(
-    (invoice) => !products.some((product) => invoicesForProduct([invoice], product).length > 0),
-  );
+  const mostradas = new Set(porProduto.flat().map((invoice) => `${invoice.number}-${invoice.series}`));
+  const invoicesWithoutProduct = invoices.filter((invoice) => !mostradas.has(`${invoice.number}-${invoice.series}`));
   const invoiceCount = invoices.reduce((count, invoice) => count + 1 + (invoice.remessas?.length ?? 0), 0);
 
   if (!products.length) {
@@ -543,7 +551,7 @@ function DeliveryBilling({
           </div>
           <ul>
             {products.map((item, index) => {
-              const productInvoices = invoicesForProduct(invoices, item);
+              const productInvoices = porProduto[index];
               return (
                 <li key={[item.code, index].join('-')}>
                   <div className="product-main">
