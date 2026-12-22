@@ -5,7 +5,7 @@ import { api, attachmentUrl } from '../api';
 import { AcoesDoPedido } from './AcoesDoPedido';
 import { SeloCorrigido } from './SeloCorrigido';
 import { db } from '../db';
-import { outrosComAInstrucao, perguntaInstrucaoRepetida } from '../instrucaoRepetida';
+import { instrucoesRepetidas, outrosComAInstrucao, perguntaInstrucaoRepetida } from '../instrucaoRepetida';
 import { linkDanfe, usePdfsDrive } from './NotasDrive';
 import { OrderHistory } from './OrderHistory';
 import { BotaoDadosFaturamento } from './EmailDadosFaturamento';
@@ -54,6 +54,12 @@ import {
 } from '../types';
 import { exigeAgendamento } from '../cargas/agendamento';
 import { fmtEta, fmtFullDate, fmtKg, fmtMoney, todayISO } from '../utils';
+
+function AvisoInstrucao({ order }: { order: Order }) {
+  const outros = useLiveQuery(async () => instrucoesRepetidas(await db.orders.toArray()).get(order.id), [order.id, order.branchInstruction]);
+  if (!outros) return null;
+  return <span className="recusa-flag">instrução também no {outros.map((o) => o.number).join(', ')}</span>;
+}
 
 interface Props {
   orderId: string;
@@ -117,6 +123,7 @@ export function OrderDetail({ orderId, onBack, onVerCarreta, onAbrirCe, versaoCe
           </h2>
           <span className="route-pill">{order.route}</span>
           <SeloProrrogacao order={order} />
+          <AvisoInstrucao order={order} />
           {order.pendingSync && <span className="sync-dot" title="Alterações aguardando envio" />}
           {order.type === 'PCS' && onVerCarreta && (
             <button type="button" className="btn ghost small" onClick={() => onVerCarreta(order.id)}>

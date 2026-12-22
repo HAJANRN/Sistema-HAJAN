@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { outrosComAInstrucao, perguntaInstrucaoRepetida } from '../src/instrucaoRepetida.ts';
+import { instrucoesRepetidas, outrosComAInstrucao, perguntaInstrucaoRepetida } from '../src/instrucaoRepetida.ts';
 
 const pedido = (id: string, number: number, route: string, shipDate: string | null, branchInstruction: string | null) => ({
   id, number, route, shipDate, branchInstruction,
@@ -39,4 +39,19 @@ test('outra revisão do mesmo número não conta como outro pedido', () => {
   const r0 = pedido('cxs-3740-r0-sta', 3740, 'STA', '2026-11-10', '339.365');
   const r1 = pedido('cxs-3740-r1-sta', 3740, 'STA', '2026-11-10', '339365');
   assert.deepEqual(outrosComAInstrucao([r0, r1], 'cxs-3740-r1-sta', '339365'), []);
+});
+
+test('o aviso fixo marca os dois pedidos, só entre cargas de datas próximas', () => {
+  const p = (id: string, number: number, shipDate: string, branchInstruction: string) => ({ id, number, route: 'NVR', shipDate, branchInstruction });
+  const mapa = instrucoesRepetidas([
+    p('a', 3871, '2026-12-11', '984917'),
+    p('b', 3873, '2026-12-11', '984.917'),
+    p('b1', 3873, '2026-12-11', '984917'),
+    p('velho', 3000, '2026-05-02', '984917'),
+    p('c', 3876, '2026-12-14', '556475'),
+  ]);
+  assert.deepEqual(mapa.get('a')?.map((o) => o.number), [3873]);
+  assert.deepEqual(mapa.get('b')?.map((o) => o.number), [3871]);
+  assert.equal(mapa.has('velho'), false);
+  assert.equal(mapa.has('c'), false);
 });
