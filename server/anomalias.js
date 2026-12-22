@@ -613,16 +613,24 @@ export function buscarNotas(q, db = banco()) {
   const padrao = `%${busca.replace(/[\\%_]/g, '\\$&')}%`;
   const notas = db
     .prepare(
-      `SELECT chave, numero, destinatario, inst_filial, valor, peso_liquido, placa, emissao, itens
+      `SELECT chave, numero, destinatario, inst_filial, valor, peso_liquido, placa, emissao, itens, itens_valor
        FROM notas_drive
        WHERE numero LIKE ? ESCAPE '\\' OR destinatario LIKE ? ESCAPE '\\'
        ORDER BY emissao DESC LIMIT ?`,
     )
     .all(padrao, padrao, MAX_NOTAS_BUSCA);
-  return notas.map((nota) => ({ ...nota, itens: itensDaNf(nota.itens, db) }));
+  return notas.map(({ itens_valor, ...nota }) => ({ ...nota, itens: itensDaNf(nota.itens, db), valores: valoresGravados(itens_valor) }));
 }
 
 /** Produtos gravados na nota do Drive ([{codigo, quantidade}]), com o nome do cadastro. */
+function valoresGravados(json) {
+  try {
+    return JSON.parse(json || '{}');
+  } catch {
+    return {};
+  }
+}
+
 function itensDaNf(gravados, db) {
   let lista = [];
   try {
@@ -652,8 +660,9 @@ function itensDaNf(gravados, db) {
 
 /** Anomalia sem itens abre com os produtos da NF dela. */
 export function comItensDaNota(anomalia, db = banco()) {
-  if (anomalia.itens_ce?.length) return anomalia;
   const chave = db.prepare('SELECT chave_nf FROM anomalias WHERE id = ?').get(anomalia.id)?.chave_nf;
   const nota = notaDaChave(chave, db) ?? notaPeloNumero(anomalia.nf, db);
-  return nota ? { ...anomalia, itens_nota: itensDaNf(nota.itens, db) } : anomalia;
+  if (!nota) return anomalia;
+  const comValores = { ...anomalia, valores_nota: valoresGravados(nota.itens_valor) };
+  return anomalia.itens_ce?.length ? comValores : { ...comValores, itens_nota: itensDaNf(nota.itens, db) };
 }

@@ -614,6 +614,7 @@ export interface AnomaliaArquivo {
 /** Nota sugerida na busca de NF da anomalia (GET /api/anomalias/notas). */
 export interface AnomaliaNotaBusca {
   itens?: ItemCe[];
+  valores?: Record<string, number>;
   chave: string;
   numero: string;
   destinatario: string | null;

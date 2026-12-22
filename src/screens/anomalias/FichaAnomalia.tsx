@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { api, type AnomaliaNotaBusca } from '../../api';
 import { camposFaltando } from '../../anomalias/fila';
-import { comItens, daNota, deAnomalia, dosProdutos, fichaVazia, itensDoForm, paraEnvio, primeiroNumeroInvalido, type CampoTexto, type FichaForm } from '../../anomalias/formulario';
+import { tirarDoValor, comItens, daNota, deAnomalia, dosProdutos, fichaVazia, itensDoForm, paraEnvio, primeiroNumeroInvalido, type CampoTexto, type FichaForm } from '../../anomalias/formulario';
 import { dataHoraBr, emAndamento, ROTULO_ETAPA } from '../../anomalias/rotulos';
 import { ETAPAS, proximaEtapa, TIPOS, type Anomalia } from '../../anomalias/regras';
 import { fmtMoney } from '../../utils';
@@ -126,6 +126,7 @@ export function FichaAnomalia({ id, onVoltar, onMudou, rotuloVoltar, irParaCe }:
       placa: nota.placa ?? f.placa,
       ...daNota(nota),
       itens: itensDoForm(nota.itens),
+      valores: nota.valores ?? {},
     }));
   };
 
@@ -318,7 +319,7 @@ export function FichaAnomalia({ id, onVoltar, onMudou, rotuloVoltar, irParaCe }:
 
       <fieldset className="card anomalia-bloco" disabled={ocupado}>
         <legend>Pesos e valores</legend>
-        <TabelaProdutos jaLancado={form.peso_faltante} itens={form.itens} onMudar={(itens) => setForm((f) => comItens(f, itens))} />
+        <TabelaProdutos jaLancado={form.peso_faltante} itens={form.itens} onMudar={(itens) => setForm((f) => ({ ...comItens(f, itens), valor_faturado: tirarDoValor(f.valor_faturado, f.itens, itens, f.valores) }))} />
         <div className="anomalia-grade">
           <label>
             <span>Valor faturado (R$)</span>

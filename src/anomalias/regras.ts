@@ -76,6 +76,8 @@ export interface Anomalia {
   itens_ce?: ItemCe[];
   /** Produtos da NF, mandados pelo servidor quando a anomalia ainda não tem itens. */
   itens_nota?: ItemCe[];
+  /** Valor de cada produto na NF, por código. */
+  valores_nota?: Record<string, number>;
   /** Momento em que a JBS deu o ok para a CE (ISO); vazio = ainda sem ok. */
   ok_jbs_em?: string;
   ce_destinatario?: string;

@@ -55,16 +55,31 @@ export const escreverPedido = ({ type, number, route }) => {
   return ['CXS', 'PÇS'].includes(tipo) ? `${number} ${route}` : `${tipo} ${number} ${route}`;
 };
 
-/** O pedido da nota: o vínculo feito à mão ou o único com a instrução dela. */
+/** Pedidos em que o relatório de faturamento lista a NF (número e data: cada planta numera as suas). */
+function pedidosDoFaturamento(nota, db) {
+  const numero = Number(nota.numero);
+  const dia = String(nota.emissao ?? '').slice(0, 10);
+  if (!numero || !dia) return new Set();
+  const linhas = consultar(db, 'SELECT order_id, data FROM billing WHERE data LIKE ?', `%${numero}%`);
+  return new Set(
+    linhas
+      .filter((l) => (JSON.parse(l.data).invoices ?? []).some((n) => Number(n.number) === numero && n.date === dia))
+      .map((l) => l.order_id),
+  );
+}
+
+/** O pedido da nota: o vínculo feito à mão, o do faturamento ou o único com a instrução dela. */
 function pedidoDaNota(nota, db) {
   const [manual] = consultar(db, 'SELECT numero FROM notas_vinculos_manuais WHERE casamento = ?', nota.casamento ?? '');
   const instrucoes = [nota.instrucao, nota.inst_filial].map(digitos).filter(Boolean);
-  if (!manual && !instrucoes.length) return null;
+  const faturados = manual ? new Set() : pedidosDoFaturamento(nota, db);
+  if (!manual && !faturados.size && !instrucoes.length) return null;
   const achados = new Map();
   for (const p of consultar(db, 'SELECT id, type, number, route, branch_instruction FROM orders ORDER BY rowid')) {
-    const bate = manual
-      ? p.number === manual.numero
-      : String(p.branch_instruction ?? '').split(/\D+/).some((i) => instrucoes.includes(i));
+    let bate;
+    if (manual) bate = p.number === manual.numero;
+    else if (faturados.size) bate = faturados.has(p.id);
+    else bate = String(p.branch_instruction ?? '').split(/\D+/).some((i) => instrucoes.includes(i));
     if (bate) achados.set(`${p.type}|${p.number}`, p); // a revisão mais nova fica
   }
   return achados.size === 1 ? [...achados.values()][0] : null;

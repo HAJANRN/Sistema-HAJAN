@@ -20,6 +20,7 @@ function banco(pedidos = 1) {
     CREATE TABLE cad_motoristas (nome TEXT, cpf TEXT);
     CREATE TABLE orders (id TEXT, type TEXT, number INTEGER, route TEXT, branch_instruction TEXT);
     CREATE TABLE deliveries (order_id TEXT, seq INTEGER, name TEXT, city TEXT);
+    CREATE TABLE billing (order_id TEXT, data TEXT);
     INSERT INTO anomalias VALUES (1, '${CHAVE}');
     INSERT INTO notas_drive VALUES ('${CHAVE}','231197','c','2614358220','358220','2026-10-19T15:34:23-03:00','QSH7E83','QSH7E83',
       'GABRI TRANSPORTES','06848334332','autorizada','Redenção','PA');
@@ -77,4 +78,14 @@ test('pedido e carga saem iguais por Cargas e pela nota: sem repetir cliente nem
   assert.equal(escreverPedido({ type: 'CHQ', number: 12, route: 'TCM' }), 'CHQ 12 TCM');
   const linha = (seq: number, name: string) => ({ seq, name, city: 'Natal' });
   assert.equal(descreverCarga([linha(1, 'A'), linha(2, 'B'), linha(3, 'A'), linha(4, 'ESC')]), '2 entregas');
+});
+
+test('sem instrução no pedido, vale o pedido em que o faturamento lista a NF', () => {
+  const db = banco(0);
+  db.exec(`INSERT INTO orders VALUES ('f','PCS',2658,'TCM',NULL);
+    INSERT INTO billing VALUES ('f', '{"invoices":[{"number":"231197","date":"2026-10-19"}]}');`);
+  assert.equal(completarCe(vazia, db).pedido, '2658 TCM');
+  // mesmo número em outra data é outra nota (cada planta numera as suas)
+  db.exec(`UPDATE billing SET data = '{"invoices":[{"number":"231197","date":"2026-05-02"}]}'`);
+  assert.equal(completarCe(vazia, db).pedido, '');
 });
