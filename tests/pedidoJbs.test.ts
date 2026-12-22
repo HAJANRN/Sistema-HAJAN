@@ -523,3 +523,37 @@ test('o relatório diz em que outras Inst. Filial cada pedido JBS da carga tamb�
   assert.deepEqual(grupo.outrasCargas, { [pedidos[0].numero]: [primeira.inst_filial] });
   assert.deepEqual(montarPedidoInstrucao(cadastroCxs, pedidos, { instrucao: '90000002', instFilial: '600002' }).outrasCargas, grupo.outrasCargas);
 });
+
+// Duas cargas do relatório no mesmo pedido HAJAN: um aviso só e uma correção só.
+const entregaDaCarga = (instFilial: string, qtd: number, placa: string) => ({ pedido_jbs: '80000001', inst_filial: instFilial, placa, produtos: [{ codigo: '353101', qtd, preco: 1 }] });
+const montadoDaCarga = (instFilial: string, outra: string, qtd: number, entrega: string) => ({
+  instFilial, outrasCargas: { 80000001: [outra] }, unidade: 'ARA - ARAPUTANGA', data_embarque: '18/12/2026', data_entrega: entrega,
+  entregas: [entregaDaCarga(instFilial, qtd, 'QHZ2474')],
+});
+
+test('a correção junta as cargas do pedido de uma vez, sem trocar uma pela outra', async () => {
+  const { aplicarMontadosAoClone } = await import('../server/atualizarPedidoJbs.js' as string);
+  const clone = { numero: '3884', unidade: 'ARA - ARAPUTANGA', data_embarque: '18/12/2026', data_entrega: '25/12/2026', entregas: [entregaDaCarga('600002', 9600, 'RQE4C92')] };
+  const montados = [montadoDaCarga('500001', '600002', 8400, '25/12/2026'), montadoDaCarga('600002', '500001', 9600, '02/01/2027')];
+  const r = aplicarMontadosAoClone(clone, montados);
+  assert.deepEqual(r.clone.entregas.map((e: { inst_filial: string; placa: string; produtos: { qtd: number }[] }) => [e.inst_filial, e.produtos[0].qtd, e.placa]).sort(), [['500001', 8400, 'QHZ2474'], ['600002', 9600, 'QHZ2474']]);
+  // as cargas têm entregas em dias diferentes: a data do pedido, que é a de uma delas, fica
+  assert.equal(r.clone.data_entrega, '25/12/2026');
+  assert.deepEqual(aplicarMontadosAoClone(r.clone, montados).trocas, []);
+});
+
+test('cargas do mesmo pedido mostram um aviso só, sem datas ou produtos de uma contra a outra', () => {
+  const pedidos = extrairPedidos(montarPdf([paginaPedido(pedidoNosso)]));
+  pedidos[0].placa = 'QHZ2474';
+  const [primeira] = pedidos[0].cargas;
+  pedidos[0].cargas.push({ ...primeira, inst_filial: '600002', instrucao: '90000002', dt_entrega: '11/12/2026' });
+  const cadastroCxs = { ...cadastro, produtos: cadastro.produtos.map((produto) => ({ ...produto, categoria: 'CXS' })) };
+  const grupos = analisarRelatorio(cadastroCxs, pedidos, []).grupos;
+  const clone = { numero: '3884', categoria: 'CXS', unidade: grupos[0].unidade, data_embarque: grupos[0].data_embarque, data_entrega: grupos[0].data_entrega, entregas: grupos.flatMap((g: { entregas: object[] }) => g.entregas) };
+  const certo = analisarRelatorio(cadastroCxs, pedidos, [emitidoDoPayload('3884', clone)]).grupos;
+  assert.deepEqual(certo.map((g: { status: { alteracoes: object[] } }) => g.status.alteracoes), [[], []]);
+  const atrasado = { ...clone, entregas: clone.entregas.map((e: Record<string, unknown>) => ({ ...e, placa: 'AAA1A11' })) };
+  const [a, b] = analisarRelatorio(cadastroCxs, pedidos, [emitidoDoPayload('3884', atrasado)]).grupos;
+  assert.deepEqual(a.status.alteracoes, b.status.alteracoes);
+  assert.equal(a.status.alteracoes.length, 1);
+});

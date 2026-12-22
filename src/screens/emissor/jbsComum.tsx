@@ -169,7 +169,7 @@ function CartaoAlteracao({
       </header>
       <ul>
         {itens.map((item) => (
-          <LinhaAlteracao key={item.tipo} item={item} />
+          <LinhaAlteracao key={`${item.tipo}-${item.antes}-${item.depois}`} item={item} />
         ))}
       </ul>
       {resultado && (
