@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { api, type AnomaliaNotaBusca } from '../../api';
+import { camposFaltando } from '../../anomalias/fila';
 import { daNota, deAnomalia, fichaVazia, numeroParaCalculo, paraEnvio, primeiroNumeroInvalido, rascunho, type FichaForm } from '../../anomalias/formulario';
 import { dataHoraBr, emAndamento, ROTULO_ETAPA } from '../../anomalias/rotulos';
 import { diferencaAprovado, ETAPAS, percentualQuebra, proximaEtapa, quebraTolerada, TIPOS, type Anomalia } from '../../anomalias/regras';
@@ -18,6 +19,14 @@ interface Props {
 }
 
 const MIN_BUSCA_NF = 2;
+const ROTULO_CAMPO: Partial<Record<keyof FichaForm, string>> = {
+  ce: 'CE',
+  ra: 'RA',
+  ap: 'AP',
+  valor_pedido: 'Valor pedido',
+  valor_aprovado: 'Valor aprovado',
+  vencimento_titulo: 'Vencimento do título',
+};
 const mensagem = (cause: unknown, padrao: string) => (cause instanceof Error ? cause.message : padrao);
 
 /** Ficha de uma anomalia: dados, cálculos ao vivo, linha do tempo e ações de etapa. */
@@ -85,7 +94,15 @@ export function FichaAnomalia({ id, onVoltar, onMudou }: Props) {
   }, [form.nf, atual, nfEscolhida]);
 
   const mudar = (campo: keyof FichaForm, valor: string) => setForm((f) => ({ ...f, [campo]: valor }));
+  const faltando = atual ? camposFaltando(atual.etapa, form) : [];
+  const focar = (nome: keyof FichaForm) => {
+    const alvo = document.querySelector<HTMLInputElement>(`.anomalia-ficha [name="${nome}"]`);
+    alvo?.scrollIntoView({ block: 'center' });
+    alvo?.focus({ preventScroll: true });
+  };
   const campo = (nome: keyof FichaForm) => ({
+    name: nome,
+    className: faltando.includes(nome) ? 'anom-agora' : undefined,
     value: form[nome],
     onChange: (event: React.ChangeEvent<HTMLInputElement>) => mudar(nome, event.target.value),
   });
@@ -209,6 +226,32 @@ export function FichaAnomalia({ id, onVoltar, onMudou }: Props) {
         {atual && <span className={`anomalia-selo etapa-${atual.etapa}`}>{ROTULO_ETAPA[atual.etapa]}</span>}
       </div>
 
+      {atual && (
+        <ol className="anom-passos" aria-label="Linha do tempo">
+          {ETAPAS.map((etapa) => (
+            <li key={etapa} className={atual.datas[etapa] ? 'feita' : ''} aria-current={atual.etapa === etapa ? 'step' : undefined}>
+              <span>{ROTULO_ETAPA[etapa]}</span>
+              <time>{dataHoraBr(atual.datas[etapa]) || '—'}</time>
+            </li>
+          ))}
+        </ol>
+      )}
+      {faltando.length > 0 && (
+        <p className="anom-falta">
+          Falta preencher:
+          {faltando.map((nome) => (
+            <button key={nome} type="button" onClick={() => focar(nome)}>
+              {ROTULO_CAMPO[nome]}
+            </button>
+          ))}
+        </p>
+      )}
+      {atual?.etapa === 'cancelada' && (
+        <p className="hint anomalia-motivo" role="status">
+          Cancelada. Motivo: {atual.motivo_cancelamento}
+        </p>
+      )}
+
       {atual && <OkDaJbs key={`${atual.id}-${atual.ok_jbs_em ?? ''}`} anomalia={atual} onSalva={ceGravada} />}
 
       {erro && (
@@ -323,8 +366,9 @@ export function FichaAnomalia({ id, onVoltar, onMudou }: Props) {
         </div>
       </fieldset>
 
-      <fieldset className="card anomalia-bloco" disabled={ocupado}>
-        <legend>Entrega</legend>
+      <details className="card anom-entrega" open={atual !== null}>
+        <summary>Entrega e observações</summary>
+        <fieldset disabled={ocupado}>
         <div className="anomalia-grade">
           <label>
             <span>Planta</span>
@@ -347,37 +391,19 @@ export function FichaAnomalia({ id, onVoltar, onMudou }: Props) {
           <span>Observações</span>
           <textarea value={form.observacoes} onChange={(event) => mudar('observacoes', event.target.value)} rows={3} />
         </label>
-      </fieldset>
+        </fieldset>
+      </details>
 
       {atual && <ArquivosDaEntrega key={`arquivos-${atual.id}`} id={atual.id} />}
 
       {atual && <CeAnomalia key={atual.id} anomalia={atual} onSalva={ceGravada} />}
 
-      {atual && (
-        <section className="card anomalia-bloco" aria-labelledby="anomalia-linha-titulo">
-          <h3 id="anomalia-linha-titulo">Linha do tempo</h3>
-          <ol className="anomalia-linha">
-            {ETAPAS.map((etapa) => (
-              <li key={etapa} className={atual.datas[etapa] ? 'feita' : ''}>
-                <span>{ROTULO_ETAPA[etapa]}</span>
-                <time>{dataHoraBr(atual.datas[etapa]) || '—'}</time>
-              </li>
-            ))}
-          </ol>
-          {atual.etapa === 'cancelada' && (
-            <p className="hint anomalia-motivo" role="status">
-              Cancelada. Motivo: {atual.motivo_cancelamento}
-            </p>
-          )}
-        </section>
-      )}
-
       <div className="emissor-acoes">
-        <button type="submit" className="btn" disabled={ocupado}>
+        <button type="submit" className={`btn${atual && proxima && !faltando.length ? ' ghost' : ''}`} disabled={ocupado}>
           {ocupado ? 'Gravando…' : atual ? 'Salvar alterações' : 'Criar anomalia'}
         </button>
         {atual && proxima && (
-          <button type="button" className="btn ghost" onClick={() => void avancar()} disabled={ocupado}>
+          <button type="button" className={`btn${faltando.length ? ' ghost' : ''}`} onClick={() => void avancar()} disabled={ocupado}>
             Avançar para {ROTULO_ETAPA[proxima]}
           </button>
         )}

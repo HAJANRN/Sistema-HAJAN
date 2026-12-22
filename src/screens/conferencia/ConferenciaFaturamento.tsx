@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
 import { CheckCircle2, Download, RefreshCw, Truck, Upload } from 'lucide-react';
 import { request, requestPlanilha } from '../../api';
+import { CabecalhoAba } from '../anomalias/CabecalhoAba';
+import { avisarPendencias } from '../anomalias/pendencias';
 
 const BASE = '/api/anomalias/conferencia-faturamento';
 
@@ -33,6 +35,7 @@ export function ConferenciaFaturamento() {
     try {
       setPainel(await chamada());
       setErro('');
+      avisarPendencias();
     } catch (causa) {
       setErro(causa instanceof Error && causa.message ? causa.message : 'Não consegui carregar. Atualize a página.');
     } finally {
@@ -82,14 +85,10 @@ export function ConferenciaFaturamento() {
 
   return (
     <section className="vendas-screen conf-fat">
-      <header className="abat-chamada">
-        <h2>{!relatorio ? 'Nenhum relatório de faturamento recebido ainda' : divergencias.length ? `${divergencias.length} ${divergencias.length === 1 ? 'divergência' : 'divergências'} no faturamento` : 'Faturamento confere com os pedidos'}</h2>
-        {relatorio && (
-          <p>
-            Relatório “{relatorio.nome || 'faturamento'}” de {dataHora(relatorio.emailEm)} · {relatorio.pedidos} pedidos.
-          </p>
-        )}
-      </header>
+      <CabecalhoAba
+        titulo={!relatorio ? 'Nenhum relatório de faturamento recebido ainda' : divergencias.length ? `${divergencias.length} ${divergencias.length === 1 ? 'divergência' : 'divergências'} no faturamento` : 'Faturamento confere com os pedidos'}
+        resumo={relatorio && `Relatório “${relatorio.nome || 'faturamento'}” de ${dataHora(relatorio.emailEm)} · ${relatorio.pedidos} pedidos.`}
+      />
       <div className="conf-fat-acoes">
         <label className={`btn small${relatorio ? ' ghost' : ''}`}>
           <Upload size={14} aria-hidden="true" /> Enviar relatório de faturamento

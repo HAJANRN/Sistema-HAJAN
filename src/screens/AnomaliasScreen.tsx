@@ -12,6 +12,7 @@ import {
 } from '../types';
 import { fmtDate } from '../utils';
 import { PERIODOS, limites, type Periodo } from '../periodo';
+import { CabecalhoAba } from './anomalias/CabecalhoAba';
 
 interface Props {
   onOpenOrder: (id: string) => void;
@@ -74,34 +75,28 @@ export function AnomaliasScreen({ onOpenOrder }: Props) {
 
   return (
     <>
-      <section className="panel">
-        <div className="panel-head">
-          <div>
-            <span className="eyebrow">Logística</span>
-            <h2>Anomalias nas entregas</h2>
-            <p className="panel-sub">
-              {carregando
-                ? 'Carregando as entregas do período…'
-                : `${linhas.length} ocorrência${linhas.length === 1 ? '' : 's'} em ${resumo.pedidos} pedido${resumo.pedidos === 1 ? '' : 's'} · ${resumo.clientes} cliente${resumo.clientes === 1 ? '' : 's'}${resumo.recusadas > 0 ? ` · ${resumo.recusadas} recusada${resumo.recusadas === 1 ? '' : 's'}` : ''}`}
-            </p>
-          </div>
-          <div className="panel-head-side">
-            <div className="segmented" role="group" aria-label="Período das anomalias">
-              {PERIODOS.map((opcao) => (
-                <button
-                  key={opcao.id}
-                  type="button"
-                  className={periodo === opcao.id ? 'active' : ''}
-                  aria-pressed={periodo === opcao.id}
-                  onClick={() => escolherPeriodo(opcao.id)}
-                >
-                  {opcao.label}
-                </button>
-              ))}
-            </div>
-          </div>
+      <CabecalhoAba
+        titulo="Anomalias nas entregas"
+        resumo={
+          carregando
+            ? 'Carregando as entregas do período…'
+            : `${linhas.length} ocorrência${linhas.length === 1 ? '' : 's'} em ${resumo.pedidos} pedido${resumo.pedidos === 1 ? '' : 's'} · ${resumo.clientes} cliente${resumo.clientes === 1 ? '' : 's'}${resumo.recusadas > 0 ? ` · ${resumo.recusadas} recusada${resumo.recusadas === 1 ? '' : 's'}` : ''}`
+        }
+      >
+        <div className="segmented" role="group" aria-label="Período das anomalias">
+          {PERIODOS.map((opcao) => (
+            <button
+              key={opcao.id}
+              type="button"
+              className={periodo === opcao.id ? 'active' : ''}
+              aria-pressed={periodo === opcao.id}
+              onClick={() => escolherPeriodo(opcao.id)}
+            >
+              {opcao.label}
+            </button>
+          ))}
         </div>
-      </section>
+      </CabecalhoAba>
 
       <section className="toolbar">
         <div className="toolbar-linha">

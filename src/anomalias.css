@@ -47,6 +47,50 @@
 .anomalia-painel h3, .anomalia-prazos h3 { margin: 0 0 8px; font-size: 14px; }
 .anomalia-prazos { display: flex; flex-direction: column; gap: 12px; }
 .anomalia-visoes { flex-wrap: wrap; margin-bottom: 12px; }
+
+/* abas com o número do que há para fazer */
+.anom-abas { display: flex; gap: 4px; margin-bottom: 18px; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; box-shadow: inset 0 -1px var(--line-strong); }
+.anom-abas button { display: inline-flex; align-items: center; gap: 8px; flex: none; min-height: 44px; padding: 0 14px; border: 0; border-bottom: 3px solid transparent; background: none; color: var(--muted); font: inherit; font-size: 13.5px; font-weight: 600; cursor: pointer; }
+.anom-abas button:hover { color: var(--ink); }
+.anom-abas button[aria-pressed="true"] { border-bottom-color: var(--blue); color: var(--ink); }
+.anom-conta { display: grid; place-items: center; min-width: 22px; height: 20px; padding: 0 6px; border-radius: 999px; background: var(--line-strong); color: var(--ink); font-size: 11px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.anom-abas button[aria-pressed="true"] .anom-conta { background: var(--blue); color: #fff; }
+
+.anom-topo { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 20px; margin-bottom: 14px; }
+.vendas-screen > .anom-topo { margin-bottom: 0; }
+.anom-topo h2 { margin: 0; font-size: 22px; font-weight: 700; letter-spacing: -0.025em; line-height: 1.25; text-wrap: balance; }
+.anom-topo p { margin: 3px 0 0; color: var(--muted); font-size: 13px; }
+.anom-topo-acoes { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+
+/* faixa de etapas: cada uma é um filtro */
+.anom-etapas { display: flex; flex-wrap: wrap; gap: 8px 16px; }
+.anom-fluxo, .anom-fim { display: flex; gap: 6px; overflow-x: auto; }
+.anom-fluxo { flex: 1 1 620px; }
+.anom-etapas button { display: grid; align-content: start; flex: 1 0 92px; gap: 2px; padding: 9px 11px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
+.anom-etapas button:hover { border-color: var(--line-strong); }
+.anom-etapas button[aria-pressed="true"] { border-color: var(--blue); box-shadow: inset 0 0 0 1px var(--blue); background: var(--blue-soft); }
+.anom-etapas strong { font-size: 20px; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.anom-etapas span { color: var(--muted); font-size: 11px; line-height: 1.3; }
+.anom-etapas .vazia strong { color: var(--muted); font-weight: 500; }
+.anom-etapas .atrasadas:not(.vazia) strong { color: var(--bad); }
+
+.vendas-screen > .empty, .vendas-screen > .toolbar, .abat .empty { margin: 0; }
+.anom-falta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0; font-size: 13px; color: var(--ink-2); }
+.anom-falta button { padding: 4px 10px; border: 1px solid var(--blue); border-radius: 999px; background: var(--blue-soft); color: var(--ink); font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; }
+
+.anom-ces summary, .anom-entrega summary { cursor: pointer; font-size: 13px; font-weight: 600; color: var(--ink-2); }
+.anom-ces[open] summary, .anom-entrega[open] summary { margin-bottom: 12px; }
+.anom-entrega fieldset { margin: 0; padding: 0; border: 0; min-width: 0; }
+
+/* linha do tempo no topo da ficha */
+.anom-passos { display: flex; margin: 0; padding: 0 0 2px; overflow-x: auto; list-style: none; }
+.anom-passos li { display: grid; align-content: start; flex: 1 0 108px; gap: 2px; padding: 10px 8px 0 0; border-top: 3px solid var(--line-strong); color: var(--muted); font-size: 12px; }
+.anom-passos li + li { margin-left: 4px; }
+.anom-passos li.feita { border-top-color: var(--ok); color: var(--ink-2); }
+.anom-passos li[aria-current="step"] { border-top-color: var(--blue); color: var(--ink); font-weight: 700; }
+.anom-passos time { color: var(--muted); font-size: 11px; font-weight: 400; font-variant-numeric: tabular-nums; }
+.anomalia-ficha input.anom-agora { border-color: var(--blue); box-shadow: 0 0 0 3px var(--blue-soft); }
+@media (max-width: 640px) { .anom-topo-acoes { width: 100%; } .anom-fluxo { flex-basis: 100%; } }
 .anomalia-itens { width: 100%; border-collapse: collapse; margin-top: 12px; }
 .anomalia-itens th { text-align: left; font-weight: 600; padding: 4px; }
 .anomalia-itens td { padding: 4px; }
@@ -56,3 +100,11 @@
 .anomalia-arquivos li { display: flex; justify-content: space-between; gap: 12px; padding: 6px 10px; border-radius: 8px; background: var(--surface-2, #f6f4ef); font-size: 13px; }
 .anomalia-arquivos a { overflow-wrap: anywhere; }
 .anomalia-arquivos small { color: var(--muted); white-space: nowrap; }
+.toolbar.anomalia-filtros { flex-direction: row; flex-wrap: wrap; align-items: flex-end; }
+.anomalia-filtros label { flex: 0 1 220px; }
+.anomalia-filtros label:last-child { flex: 1 1 260px; }
+.vendas-lista.pedidos-table-wrap { overflow-x: auto; padding: 4px 8px; }
+.anomalia-ficha, .anomalia-ficha > * { min-width: 0; max-width: 100%; }
+.anomalia-ficha .emissor-acoes { flex-wrap: wrap; }
+@media (max-width: 640px) { .anomalia-ficha .emissor-acoes { position: static; } .anomalia-ficha .emissor-acoes .btn { flex: 1 1 100%; justify-content: center; } }
+@media (max-width: 640px) { .vendas-lista td[data-rotulo] { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; text-align: right; } .vendas-lista td[data-rotulo]::before { content: attr(data-rotulo); flex: none; margin-right: auto; color: var(--muted); font-size: 12px; } }
