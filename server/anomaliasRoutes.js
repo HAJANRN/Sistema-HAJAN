@@ -23,7 +23,7 @@ import {
   listarCesLidas,
   lerPrazos,
   listarAnomalias,
-  obterAnomalia,
+  comItensDaNota, obterAnomalia,
   daEntrega, outrasNfsComACe, proximaNumeroCe, ultimoDestinatario,
   salvarPrazos,
 } from './anomalias.js';
@@ -96,7 +96,7 @@ router.get('/proxima-ce', responder('próxima CE', () => ({ ce: proximaNumeroCe(
 router.get('/da-entrega', responder('da entrega', (req) => daEntrega(req.query?.pedido, req.query?.seq)));
 router.get('/notas', responder('notas', (req) => buscarNotas(req.query?.q)));
 router.get('/:id/arquivos', responder('arquivos', (req) => arquivosDaAnomalia(obterAnomalia(id(req.params.id)), getOrder)));
-router.get('/:id', responder('abrir', (req) => obterAnomalia(id(req.params.id))));
+router.get('/:id', responder('abrir', (req) => comItensDaNota(obterAnomalia(id(req.params.id)))));
 router.post('/', responder('criar', (req) => avisar(criarAnomalia(req.body ?? {}), 'aviso')));
 router.put('/:id', responder('alterar', (req) => {
   const salva = atualizarAnomalia(id(req.params.id), req.body ?? {});

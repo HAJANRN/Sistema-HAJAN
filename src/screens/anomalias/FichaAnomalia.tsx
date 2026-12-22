@@ -1,14 +1,15 @@
 import { useEffect, useRef, useState } from 'react';
 import { api, type AnomaliaNotaBusca } from '../../api';
 import { camposFaltando } from '../../anomalias/fila';
-import { daNota, deAnomalia, fichaVazia, numeroParaCalculo, paraEnvio, primeiroNumeroInvalido, rascunho, type FichaForm } from '../../anomalias/formulario';
+import { comItens, daNota, deAnomalia, dosProdutos, fichaVazia, itensDoForm, paraEnvio, primeiroNumeroInvalido, type CampoTexto, type FichaForm } from '../../anomalias/formulario';
 import { dataHoraBr, emAndamento, ROTULO_ETAPA } from '../../anomalias/rotulos';
-import { diferencaAprovado, ETAPAS, percentualQuebra, proximaEtapa, quebraTolerada, TIPOS, type Anomalia } from '../../anomalias/regras';
+import { ETAPAS, proximaEtapa, TIPOS, type Anomalia } from '../../anomalias/regras';
 import { fmtMoney } from '../../utils';
 import { ArquivosDaEntrega } from './ArquivosDaEntrega';
 import { CancelarDialogo } from './CancelarDialogo';
 import { CeAnomalia, type CePendente } from './CeAnomalia';
 import { OkDaJbs } from './OkDaJbs';
+import { TabelaProdutos } from './TabelaProdutos';
 
 interface Props {
   /** null abre a ficha em branco para uma nova anomalia. */
@@ -22,12 +23,10 @@ interface Props {
 }
 
 const MIN_BUSCA_NF = 2;
-const ROTULO_CAMPO: Partial<Record<keyof FichaForm, string>> = {
+const ROTULO_CAMPO: Partial<Record<CampoTexto, string>> = {
   ce: 'CE',
   ra: 'RA',
   ap: 'AP',
-  valor_pedido: 'Valor pedido',
-  valor_aprovado: 'Valor aprovado',
   vencimento_titulo: 'Vencimento do título',
 };
 const mensagem = (cause: unknown, padrao: string) => (cause instanceof Error ? cause.message : padrao);
@@ -103,14 +102,14 @@ export function FichaAnomalia({ id, onVoltar, onMudou, rotuloVoltar, irParaCe }:
     };
   }, [form.nf, atual, nfEscolhida]);
 
-  const mudar = (campo: keyof FichaForm, valor: string) => setForm((f) => ({ ...f, [campo]: valor }));
+  const mudar = (campo: CampoTexto, valor: string) => setForm((f) => ({ ...f, [campo]: valor }));
   const faltando = atual ? camposFaltando(atual.etapa, form) : [];
-  const focar = (nome: keyof FichaForm) => {
+  const focar = (nome: CampoTexto) => {
     const alvo = document.querySelector<HTMLInputElement>(`.anomalia-ficha [name="${nome}"]`);
     alvo?.scrollIntoView({ block: 'center' });
     alvo?.focus({ preventScroll: true });
   };
-  const campo = (nome: keyof FichaForm) => ({
+  const campo = (nome: CampoTexto) => ({
     name: nome,
     className: faltando.includes(nome) ? 'anom-agora' : undefined,
     value: form[nome],
@@ -128,6 +127,7 @@ export function FichaAnomalia({ id, onVoltar, onMudou, rotuloVoltar, irParaCe }:
       planta: nota.inst_filial ?? f.planta,
       placa: nota.placa ?? f.placa,
       ...daNota(nota),
+      itens: itensDoForm(nota.itens),
     }));
   };
 
@@ -225,17 +225,6 @@ export function FichaAnomalia({ id, onVoltar, onMudou, rotuloVoltar, irParaCe }:
     );
   }
 
-  const pct = percentualQuebra(numeroParaCalculo(form.peso_faturado) ?? 0, numeroParaCalculo(form.peso_faltante) ?? 0);
-  const faltante = numeroParaCalculo(form.peso_faltante);
-  const pctCalculado = numeroParaCalculo(form.peso_faturado) !== null && faltante !== null ? pct : null;
-  // Arredonda em 2 casas, mas abaixo de 1% nunca mostra "1%" ao lado de "tolerado (abaixo de 1%)".
-  const pctValido =
-    pctCalculado === null
-      ? null
-      : pctCalculado < 1
-        ? Math.min(Math.round(pctCalculado * 100) / 100, 0.99)
-        : Math.round(pctCalculado * 100) / 100;
-  const diferenca = diferencaAprovado(rascunho(form, atual));
   const proxima = atual ? proximaEtapa(atual.etapa) : null;
 
   return (
@@ -260,8 +249,8 @@ export function FichaAnomalia({ id, onVoltar, onMudou, rotuloVoltar, irParaCe }:
         <p className="anom-falta">
           Falta preencher:
           {faltando.map((nome) => (
-            <button key={nome} type="button" onClick={() => focar(nome)}>
-              {ROTULO_CAMPO[nome]}
+            <button key={nome} type="button" onClick={() => focar(nome as CampoTexto)}>
+              {ROTULO_CAMPO[nome as CampoTexto]}
             </button>
           ))}
         </p>
@@ -331,36 +320,12 @@ export function FichaAnomalia({ id, onVoltar, onMudou, rotuloVoltar, irParaCe }:
 
       <fieldset className="card anomalia-bloco" disabled={ocupado}>
         <legend>Pesos e valores</legend>
+        <TabelaProdutos jaLancado={form.peso_faltante} itens={form.itens} onMudar={(itens) => setForm((f) => comItens(f, itens))} />
         <div className="anomalia-grade">
-          <label>
-            <span>Peso faturado (kg)</span>
-            <input {...campo('peso_faturado')} inputMode="decimal" />
-          </label>
-          <label>
-            <span>Peso faltante (kg)</span>
-            <input {...campo('peso_faltante')} inputMode="decimal" />
-          </label>
-          <p className="anomalia-calculo" aria-live="polite">
-            <span>% de quebra</span>
-            <strong>{pctValido === null ? '—' : `${pctValido.toLocaleString('pt-BR', { maximumFractionDigits: 2 })}%`}</strong>
-            {quebraTolerada(pctValido) && <em className="anomalia-tolerado">tolerado (abaixo de 1%)</em>}
-          </p>
           <label>
             <span>Valor faturado (R$)</span>
             <input {...campo('valor_faturado')} inputMode="decimal" />
           </label>
-          <label>
-            <span>Valor pedido (R$)</span>
-            <input {...campo('valor_pedido')} inputMode="decimal" />
-          </label>
-          <label>
-            <span>Valor aprovado (R$)</span>
-            <input {...campo('valor_aprovado')} inputMode="decimal" />
-          </label>
-          <p className="anomalia-calculo" aria-live="polite">
-            <span>Diferença (aprovado − pedido)</span>
-            <strong>{diferenca === null ? '—' : fmtMoney(diferenca)}</strong>
-          </p>
         </div>
       </fieldset>
 
@@ -418,7 +383,10 @@ export function FichaAnomalia({ id, onVoltar, onMudou, rotuloVoltar, irParaCe }:
 
       {atual && (
         <div ref={blocoCe} className="anom-bloco-ce">
-          <CeAnomalia key={atual.id} anomalia={atual} onSalva={ceGravada} pendente={cePendente} />
+          <CeAnomalia
+            tipo={form.tipo}
+            produtos={dosProdutos(form)}
+            invalido={primeiroNumeroInvalido(form)} key={atual.id} anomalia={atual} onSalva={ceGravada} pendente={cePendente} />
         </div>
       )}
 

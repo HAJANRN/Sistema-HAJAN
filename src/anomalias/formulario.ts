@@ -1,5 +1,6 @@
 import type { AnomaliaEnvio } from '../api';
 import { converterNumero } from '../emissor/formato.ts';
+import { totaisItens, type ItemCe } from './ce.ts';
 import type { Anomalia, TipoAnomalia } from './regras';
 
 /** Estado da ficha: tudo texto, como digitado. */
@@ -11,8 +12,6 @@ export interface FichaForm {
   peso_faturado: string;
   peso_faltante: string;
   valor_faturado: string;
-  valor_pedido: string;
-  valor_aprovado: string;
   ce: string;
   ra: string;
   ap: string;
@@ -22,17 +21,47 @@ export interface FichaForm {
   motorista: string;
   rota: string;
   observacoes: string;
+  /** Um por produto da nota: é o que vai para o e-mail de CE. */
+  itens: ItemForm[];
 }
 
-export const CAMPOS_NUMERICOS = ['peso_faturado', 'peso_faltante', 'valor_faturado', 'valor_pedido', 'valor_aprovado'] as const;
+export type ItemForm = { produto: string; faturado_kg: string; quebra_kg: string; preco: string };
+export type CampoTexto = Exclude<keyof FichaForm, 'itens'>;
+
+export const itemVazio = (): ItemForm => ({ produto: '', faturado_kg: '', quebra_kg: '', preco: '' });
+
+/** Mesma leitura dos outros campos da ficha (ponto é milhar); inválido é barrado antes de gravar. */
+const decimal = (s: string) => numeroParaCalculo(s);
+const COLUNAS_NUMERICAS = [['faturado_kg', 'Faturado'], ['quebra_kg', 'Faltante'], ['preco', 'Preço']] as const;
+
+export const paraItens = (itens: ItemForm[]): ItemCe[] =>
+  itens
+    .filter((i) => i.produto.trim() || i.quebra_kg.trim())
+    .map((i) => ({ produto: i.produto.trim(), faturado_kg: decimal(i.faturado_kg), quebra_kg: decimal(i.quebra_kg), preco: decimal(i.preco) }));
+
+export const temQuebra = (itens: ItemForm[]) => itens.some((i) => decimal(i.quebra_kg) !== null);
+
+/** Troca os produtos; apagada a última quebra, o peso faltante que vinha deles sai junto. */
+export const comItens = (f: FichaForm, itens: ItemForm[]): FichaForm => ({
+  ...f,
+  itens,
+  peso_faltante: temQuebra(f.itens) && !temQuebra(itens) ? '' : f.peso_faltante,
+});
+
+/** Produtos como a tela e o banco guardam; com quebra lançada, o peso faltante é a soma dela. */
+export function dosProdutos(f: FichaForm): { itens_ce: ItemCe[]; peso_faltante: number | null } {
+  const itens_ce = paraItens(f.itens);
+  const peso_faltante = temQuebra(f.itens) ? Math.round(totaisItens(itens_ce).quebra_kg * 1000) / 1000 : lerNumero(f.peso_faltante);
+  return { itens_ce, peso_faltante };
+}
+
+export const CAMPOS_NUMERICOS = ['peso_faturado', 'peso_faltante', 'valor_faturado'] as const;
 type CampoNumerico = (typeof CAMPOS_NUMERICOS)[number];
 
 const ROTULO_NUMERO: Record<CampoNumerico, string> = {
   peso_faturado: 'Peso faturado',
   peso_faltante: 'Peso faltante',
   valor_faturado: 'Valor faturado',
-  valor_pedido: 'Valor pedido',
-  valor_aprovado: 'Valor aprovado',
 };
 
 export const fichaVazia = (): FichaForm => ({
@@ -43,8 +72,6 @@ export const fichaVazia = (): FichaForm => ({
   peso_faturado: '',
   peso_faltante: '',
   valor_faturado: '',
-  valor_pedido: '',
-  valor_aprovado: '',
   ce: '',
   ra: '',
   ap: '',
@@ -54,6 +81,7 @@ export const fichaVazia = (): FichaForm => ({
   motorista: '',
   rota: '',
   observacoes: '',
+  itens: [],
 });
 
 // vírgula decimal: "1.234" seria relido como mil duzentos e trinta e quatro
@@ -65,6 +93,9 @@ export const daNota = (nota: { peso_liquido: number | null; valor: number | null
   ...(nota.valor === null ? {} : { valor_faturado: textoNumero(nota.valor) }),
 });
 
+export const itensDoForm = (itens: ItemCe[] | undefined): ItemForm[] =>
+  (itens ?? []).map((i) => ({ produto: i.produto, faturado_kg: textoNumero(i.faturado_kg), quebra_kg: textoNumero(i.quebra_kg), preco: textoNumero(i.preco) }));
+
 export const deAnomalia = (a: Anomalia): FichaForm => ({
   nf: a.nf,
   chave_nf: '',
@@ -73,8 +104,6 @@ export const deAnomalia = (a: Anomalia): FichaForm => ({
   peso_faturado: textoNumero(a.peso_faturado),
   peso_faltante: textoNumero(a.peso_faltante),
   valor_faturado: textoNumero(a.valor_faturado),
-  valor_pedido: textoNumero(a.valor_pedido),
-  valor_aprovado: textoNumero(a.valor_aprovado),
   ce: a.ce,
   ra: a.ra,
   ap: a.ap,
@@ -84,6 +113,7 @@ export const deAnomalia = (a: Anomalia): FichaForm => ({
   motorista: a.motorista,
   rota: a.rota,
   observacoes: a.observacoes,
+  itens: itensDoForm(a.itens_ce?.length ? a.itens_ce : a.itens_nota),
 });
 
 /** Vazio vira null; texto que não é número finito vira NaN (a ficha recusa antes de enviar). */
@@ -103,6 +133,12 @@ export const primeiroNumeroInvalido = (f: FichaForm): string | null => {
     const n = lerNumero(f[campo]);
     if (n !== null && !Number.isFinite(n)) return `${ROTULO_NUMERO[campo]}: informe um número válido.`;
   }
+  for (const [i, item] of f.itens.entries()) {
+    for (const [campo, rotulo] of COLUNAS_NUMERICAS) {
+      const n = lerNumero(item[campo]);
+      if (n !== null && !Number.isFinite(n)) return `${rotulo} do produto ${i + 1}: informe um número válido.`;
+    }
+  }
   return null;
 };
 
@@ -112,10 +148,8 @@ export function paraEnvio(f: FichaForm, novo: boolean): AnomaliaEnvio {
     cliente: f.cliente,
     tipo: f.tipo,
     peso_faturado: lerNumero(f.peso_faturado),
-    peso_faltante: lerNumero(f.peso_faltante),
     valor_faturado: lerNumero(f.valor_faturado),
-    valor_pedido: lerNumero(f.valor_pedido),
-    valor_aprovado: lerNumero(f.valor_aprovado),
+    ...dosProdutos(f),
     ce: f.ce,
     ra: f.ra,
     ap: f.ap,
@@ -128,20 +162,3 @@ export function paraEnvio(f: FichaForm, novo: boolean): AnomaliaEnvio {
   };
   return novo && f.chave_nf ? { ...envio, chave_nf: f.chave_nf } : envio;
 }
-
-/** Anomalia com os valores digitados, para reaproveitar `diferencaAprovado` das regras. */
-export const rascunho = (f: FichaForm, base: Anomalia | null): Anomalia => ({
-  ...(base ?? {
-    id: 0,
-    etapa: 'aviso',
-    datas: {},
-    motivo_cancelamento: '',
-    criado_em: '',
-  }),
-  ...paraEnvio(f, false),
-  peso_faturado: numeroParaCalculo(f.peso_faturado),
-  peso_faltante: numeroParaCalculo(f.peso_faltante),
-  valor_faturado: numeroParaCalculo(f.valor_faturado),
-  valor_pedido: numeroParaCalculo(f.valor_pedido),
-  valor_aprovado: numeroParaCalculo(f.valor_aprovado),
-} as Anomalia);

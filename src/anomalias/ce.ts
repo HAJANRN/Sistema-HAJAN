@@ -1,5 +1,7 @@
 /** Monta o texto do e-mail de CE (Comunicação Externa) enviado à JBS. */
 
+import { TIPOS, type TipoAnomalia } from './regras.ts';
+
 export interface ItemCe {
   produto: string;
   faturado_kg: number | null;
@@ -29,6 +31,8 @@ export interface DadosCe {
   data_embarque?: string;
   carga?: string;
   motivo_devolucao?: string;
+  /** O tipo da anomalia é o motivo que vai no e-mail. */
+  tipo?: TipoAnomalia;
   racc?: string;
   entrega_desc?: string;
   ocorrido?: string;
@@ -65,7 +69,6 @@ export function anexosPadrao(a: DadosCe): string {
     `NF Devolução nº ${ou(a.nf_devolucao)}`,
     `NF JBS nº ${ou(a.nf)}`,
     'Registro de Pesagem',
-    ...(a.revenda?.trim() ? ['Recibo da revenda'] : []),
   ].join('\n');
 }
 
@@ -85,7 +88,9 @@ export function totaisItens(itens: ItemCe[]) {
 export function montarCe(a: DadosCe, agora = new Date()): { assunto: string; corpo: string } {
   const itens = a.itens_ce ?? [];
   const assunto = `CE nº ${ou(a.ce)} - Irregularidade NF JBS ${ou(a.nf)} (Pedido Hajan nº ${ou(a.pedido)})`;
-  const linhasItens = itens.map(
+  // os produtos da nota vêm todos preenchidos: no e-mail entram os que têm quebra
+  const comQuebra = itens.filter((i) => num(i.quebra_kg) > 0);
+  const linhasItens = (comQuebra.length ? comQuebra : itens).map(
     (i) =>
       `${ou(i.produto)}: faturado ${fmt(num(i.faturado_kg), 3)} kg, quebra ${fmt(num(i.quebra_kg), 3)} kg ` +
       `(${fmt(percentual(num(i.quebra_kg), num(i.faturado_kg)), 2)}%) x ${reais(i.preco)} = ${reais(valorItem(i))}`,
@@ -103,17 +108,14 @@ export function montarCe(a: DadosCe, agora = new Date()): { assunto: string; cor
     '',
     `NF JBS ${ou(a.nf)} de ${dataBr(a.data_embarque)}: ${reais(a.valor_faturado)}`,
     `NF Devolução ${ou(a.nf_devolucao)} de ${dataBr(a.data_devolucao)}: ${reais(a.valor_devolucao)}`,
-    `Motivo Devolução: ${ou(a.motivo_devolucao)}`,
+    `Motivo Devolução: ${ou(TIPOS.find((t) => t.valor === a.tipo)?.rotulo)}`,
     `RACC: ${ou(a.racc)}`,
     '',
     `Cliente: ${ou(a.cliente)}`,
-    ou(a.entrega_desc),
-    ou(a.ocorrido),
     '',
     ...linhasItens,
     `TOTAL ${reais(totaisItens(itens).valor)}`,
     '',
-    ...(a.revenda?.trim() ? [a.revenda.trim(), ''] : []),
     'Segue:',
     a.anexos?.trim() || anexosPadrao(a),
     '',

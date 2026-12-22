@@ -23,7 +23,6 @@ export function PainelAnomalias() {
 
   const r = resumoPainel(lista, new Date());
   const totalParado = ETAPAS.reduce((s, e) => s + r.paradoPorEtapa[e], 0);
-  const diferenca = r.aprovadoMes - r.pedidoMes;
 
   return (
     <div className="anomalia-painel">
@@ -33,16 +32,8 @@ export function PainelAnomalias() {
           <strong>{fmtMoney(totalParado)}</strong>
         </div>
         <div className="card">
-          <span className="hint">Pedido no mês (AP recebida, com aprovado)</span>
+          <span className="hint">Pedido no mês (AP recebida)</span>
           <strong>{fmtMoney(r.pedidoMes)}</strong>
-        </div>
-        <div className="card">
-          <span className="hint">Aprovado no mês</span>
-          <strong>{fmtMoney(r.aprovadoMes)}</strong>
-        </div>
-        <div className="card">
-          <span className="hint">Aprovado menos pedido</span>
-          <strong>{fmtMoney(diferenca)}</strong>
         </div>
       </div>
 

@@ -1,10 +1,15 @@
 import { useEffect, useState, type KeyboardEvent, type MutableRefObject } from 'react';
 import { api, type AnomaliaEnvio } from '../../api';
 import { anexosPadrao, montarCe, totaisItens, type ItemCe } from '../../anomalias/ce';
-import type { Anomalia } from '../../anomalias/regras';
+import type { Anomalia, TipoAnomalia } from '../../anomalias/regras';
 
 type Props = {
   anomalia: Anomalia;
+  /** Tipo e produtos como estão na ficha, mesmo antes de salvar. */
+  tipo: TipoAnomalia;
+  produtos: { itens_ce: ItemCe[]; peso_faltante: number | null };
+  /** Número inválido na ficha: não grava. */
+  invalido: string | null;
   onSalva: (a: Anomalia) => void;
   /** O que está na CE, para o "Salvar alterações" da ficha gravar junto. */
   pendente: MutableRefObject<CePendente | null>;
@@ -12,7 +17,6 @@ type Props = {
 
 export type CePendente = { editado: boolean; dados: AnomaliaEnvio };
 
-type ItemForm = { produto: string; faturado_kg: string; quebra_kg: string; preco: string };
 type CeForm = {
   ce: string;
   pedido: string;
@@ -25,13 +29,8 @@ type CeForm = {
   ce_destinatario: string;
   data_embarque: string;
   carga: string;
-  motivo_devolucao: string;
   racc: string;
-  entrega_desc: string;
-  ocorrido: string;
-  revenda: string;
   anexos: string;
-  itens: ItemForm[];
 };
 
 const txt = (n: number | null | undefined) => (typeof n === 'number' ? String(n).replace('.', ',') : '');
@@ -39,10 +38,8 @@ const num = (s: string) => {
   const t = s.trim().replace(',', '.');
   return t === '' || !Number.isFinite(Number(t)) ? null : Number(t);
 };
-const itemVazio = (): ItemForm => ({ produto: '', faturado_kg: '', quebra_kg: '', preco: '' });
-
 /** Campos que só o texto da CE usa, na ordem em que aparecem nele. */
-const DO_TEXTO = ['ce_destinatario', 'data_embarque', 'carga', 'motivo_devolucao', 'racc', 'entrega_desc', 'ocorrido', 'revenda', 'anexos'] as const;
+const DO_TEXTO = ['ce_destinatario', 'data_embarque', 'carga', 'racc', 'anexos'] as const;
 
 function deAnomalia(a: Anomalia): CeForm {
   return {
@@ -55,21 +52,13 @@ function deAnomalia(a: Anomalia): CeForm {
     valor_devolucao: txt(a.valor_devolucao),
     ra: a.ra,
     peso_aceito: txt(a.peso_aceito),
-    itens: (a.itens_ce ?? []).map((i) => ({ produto: i.produto, faturado_kg: txt(i.faturado_kg), quebra_kg: txt(i.quebra_kg), preco: txt(i.preco) })),
   };
 }
-
-const paraItens = (itens: ItemForm[]): ItemCe[] =>
-  itens
-    .filter((i) => i.produto.trim() || i.quebra_kg.trim())
-    .map((i) => ({ produto: i.produto.trim(), faturado_kg: num(i.faturado_kg), quebra_kg: num(i.quebra_kg), preco: num(i.preco) }));
-
-const ROTULO_ITEM: Record<keyof ItemForm, string> = { produto: 'Produto', faturado_kg: 'Faturado (kg)', quebra_kg: 'Quebra (kg)', preco: 'Preço' };
 
 const kg = (n: number) => n.toLocaleString('pt-BR', { maximumFractionDigits: 3 });
 
 /** Monta o e-mail de CE para a JBS e registra a resposta (RA) dela. */
-export function CeAnomalia({ anomalia, onSalva, pendente }: Props) {
+export function CeAnomalia({ anomalia, tipo, produtos, invalido, onSalva, pendente }: Props) {
   const [f, setF] = useState<CeForm>(() => deAnomalia(anomalia));
   const [aviso, setAviso] = useState<string | null>(null);
   const [ocupado, setOcupado] = useState(false);
@@ -95,16 +84,15 @@ export function CeAnomalia({ anomalia, onSalva, pendente }: Props) {
     setEditado(true);
     setF(mudanca);
   };
-  const mudar = (campo: Exclude<keyof CeForm, 'itens'>, valor: string) => editar((v) => ({ ...v, [campo]: valor }));
-  const mudarItem = (i: number, campo: keyof ItemForm, valor: string) =>
-    editar((v) => ({ ...v, itens: v.itens.map((item, j) => (j === i ? { ...item, [campo]: valor } : item)) }));
+  const mudar = (campo: keyof CeForm, valor: string) => editar((v) => ({ ...v, [campo]: valor }));
 
-  const itens = paraItens(f.itens);
+  const itens = produtos.itens_ce;
   const totais = totaisItens(itens);
   const aceito = num(f.peso_aceito);
   const doTexto = Object.fromEntries(DO_TEXTO.map((c) => [c, f[c]])) as Pick<CeForm, (typeof DO_TEXTO)[number]>;
   const email = montarCe({
     ...anomalia,
+    tipo,
     ...doTexto,
     ce: f.ce,
     pedido: f.pedido,
@@ -118,6 +106,7 @@ export function CeAnomalia({ anomalia, onSalva, pendente }: Props) {
 
   const dados: AnomaliaEnvio = {
     ...doTexto,
+    tipo,
     ce: f.ce,
     pedido: f.pedido,
     transportadora: f.transportadora,
@@ -126,7 +115,7 @@ export function CeAnomalia({ anomalia, onSalva, pendente }: Props) {
     valor_devolucao: num(f.valor_devolucao),
     ra: f.ra,
     peso_aceito: aceito,
-    itens_ce: itens,
+    ...produtos,
   };
   useEffect(() => {
     pendente.current = { editado, dados };
@@ -136,6 +125,7 @@ export function CeAnomalia({ anomalia, onSalva, pendente }: Props) {
   });
 
   async function salvar() {
+    if (invalido) return setAviso(invalido);
     setOcupado(true);
     setAviso(null);
     try {
@@ -216,66 +206,10 @@ export function CeAnomalia({ anomalia, onSalva, pendente }: Props) {
           <input value={f.carga} onChange={(e) => mudar('carga', e.target.value)} />
         </label>
         <label>
-          <span>Motivo da devolução</span>
-          <input value={f.motivo_devolucao} onChange={(e) => mudar('motivo_devolucao', e.target.value)} />
-        </label>
-        <label>
           <span>RACC</span>
           <input value={f.racc} onChange={(e) => mudar('racc', e.target.value)} />
         </label>
       </div>
-      <label className="anomalia-obs">
-        <span>Entrega</span>
-        <input value={f.entrega_desc} onChange={(e) => mudar('entrega_desc', e.target.value)} />
-      </label>
-      <label className="anomalia-obs">
-        <span>Descrição do ocorrido</span>
-        <textarea value={f.ocorrido} onChange={(e) => mudar('ocorrido', e.target.value)} rows={3} />
-      </label>
-
-      <table className="anomalia-itens">
-        <thead>
-          <tr>
-            <th>Produto</th>
-            <th>Faturado (kg)</th>
-            <th>Quebra (kg)</th>
-            <th>Preço (R$/kg)</th>
-            <th aria-label="Remover" />
-          </tr>
-        </thead>
-        <tbody>
-          {f.itens.map((item, i) => (
-            <tr key={i}>
-              {(['produto', 'faturado_kg', 'quebra_kg', 'preco'] as const).map((campo) => (
-                <td key={campo}>
-                  <input
-                    aria-label={`${ROTULO_ITEM[campo]} do item ${i + 1}`}
-                    inputMode={campo === 'produto' ? undefined : 'decimal'}
-                    value={item[campo]}
-                    onChange={(e) => mudarItem(i, campo, e.target.value)}
-                  />
-                </td>
-              ))}
-              <td>
-                <button type="button" className="btn ghost" onClick={() => editar((v) => ({ ...v, itens: v.itens.filter((_, j) => j !== i) }))}>
-                  Remover
-                </button>
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-      <p className="hint">
-        <button type="button" className="btn ghost" onClick={() => editar((v) => ({ ...v, itens: [...v.itens, itemVazio()] }))}>
-          Adicionar item
-        </button>{' '}
-        Quebra total: {kg(totais.quebra_kg)} kg de {kg(totais.faturado_kg)} kg ({totais.percentual.toLocaleString('pt-BR')}%)
-      </p>
-
-      <label className="anomalia-obs">
-        <span>Revenda</span>
-        <textarea value={f.revenda} onChange={(e) => mudar('revenda', e.target.value)} rows={3} />
-      </label>
       <label className="anomalia-obs">
         <span>Anexos</span>
         <textarea

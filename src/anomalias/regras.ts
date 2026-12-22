@@ -1,4 +1,5 @@
 import type { ItemCe } from './ce';
+import { totaisItens } from './ce.ts';
 
 export type Etapa =
   | 'aviso'
@@ -73,6 +74,8 @@ export interface Anomalia {
   data_devolucao?: string;
   valor_devolucao?: number | null;
   itens_ce?: ItemCe[];
+  /** Produtos da NF, mandados pelo servidor quando a anomalia ainda não tem itens. */
+  itens_nota?: ItemCe[];
   /** Momento em que a JBS deu o ok para a CE (ISO); vazio = ainda sem ok. */
   ok_jbs_em?: string;
   ce_destinatario?: string;
@@ -163,17 +166,15 @@ export function alertaTitulo(a: Anomalia, diasAlerta: number, agora: Date): bool
   return vencimento - hoje <= diasAlerta;
 }
 
-export function diferencaAprovado(a: Anomalia): number | null {
-  if (!numeroValido(a.valor_aprovado) || !numeroValido(a.valor_pedido)) return null;
-  return a.valor_aprovado - a.valor_pedido;
-}
+/** O que se pede à JBS: o total dos produtos; anomalia antiga guarda o valor digitado. */
+const valorPedido = (a: Anomalia): number =>
+  totaisItens(a.itens_ce ?? []).valor || (numeroValido(a.valor_pedido) ? a.valor_pedido : 0);
 
 export interface ResumoPainel {
   paradoPorEtapa: Record<Etapa, number>;
   paradoPorTipo: Record<TipoAnomalia, number>;
   tempoMedioHorasPorEtapa: Partial<Record<Etapa, number>>;
   pedidoMes: number;
-  aprovadoMes: number;
 }
 
 function somaPorChave<K extends string>(chaves: readonly K[]): Record<K, number> {
@@ -194,11 +195,10 @@ export function resumoPainel(lista: Anomalia[], agora: Date): ResumoPainel {
   const paradoPorTipo = somaPorChave(TIPOS.map((t) => t.valor));
   const acumulado: Partial<Record<Etapa, { soma: number; n: number }>> = {};
   let pedidoMes = 0;
-  let aprovadoMes = 0;
 
   for (const a of lista) {
     if (etapaAberta(a.etapa)) {
-      const valor = numeroValido(a.valor_pedido) ? a.valor_pedido : numeroValido(a.valor_faturado) ? a.valor_faturado : 0;
+      const valor = valorPedido(a) || (numeroValido(a.valor_faturado) ? a.valor_faturado : 0);
       paradoPorEtapa[a.etapa] += valor;
       paradoPorTipo[a.tipo] += valor;
     }
@@ -209,12 +209,7 @@ export function resumoPainel(lista: Anomalia[], agora: Date): ResumoPainel {
       const atual = acumulado[etapa] ?? { soma: 0, n: 0 };
       acumulado[etapa] = { soma: atual.soma + (ate - de) / MS_POR_HORA, n: atual.n + 1 };
     });
-    if (mesmoMesBrasil(a.datas.ap_recebida, agora)) {
-      if (numeroValido(a.valor_pedido) && numeroValido(a.valor_aprovado)) {
-        pedidoMes += a.valor_pedido;
-        aprovadoMes += a.valor_aprovado;
-      }
-    }
+    if (mesmoMesBrasil(a.datas.ap_recebida, agora)) pedidoMes += valorPedido(a);
   }
 
   const tempoMedioHorasPorEtapa: Partial<Record<Etapa, number>> = {};
@@ -222,5 +217,5 @@ export function resumoPainel(lista: Anomalia[], agora: Date): ResumoPainel {
     const acc = acumulado[etapa];
     if (acc) tempoMedioHorasPorEtapa[etapa] = acc.soma / acc.n;
   }
-  return { paradoPorEtapa, paradoPorTipo, tempoMedioHorasPorEtapa, pedidoMes, aprovadoMes };
+  return { paradoPorEtapa, paradoPorTipo, tempoMedioHorasPorEtapa, pedidoMes };
 }

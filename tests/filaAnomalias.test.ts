@@ -41,9 +41,9 @@ test('buscando, encontra também o que já foi encerrado ou cancelado', () => {
 });
 
 test('lista o que ainda está vazio até a etapa atual', () => {
-  const vazio = { ce: '', valor_pedido: '', vencimento_titulo: '', ra: '', ap: '', valor_aprovado: '' };
-  assert.deepEqual(camposFaltando('aviso', vazio), ['ce', 'valor_pedido', 'vencimento_titulo']);
-  assert.deepEqual(camposFaltando('ce_enviada', { ...vazio, ce: '12/26', valor_pedido: '10' }), ['vencimento_titulo', 'ra']);
+  const vazio = { ce: '', vencimento_titulo: '', ra: '', ap: '' };
+  assert.deepEqual(camposFaltando('aviso', vazio), ['ce', 'vencimento_titulo']);
+  assert.deepEqual(camposFaltando('ce_enviada', { ...vazio, ce: '12/26' }), ['vencimento_titulo', 'ra']);
   assert.deepEqual(camposFaltando('encerrada', vazio), []);
   assert.deepEqual(camposFaltando('cancelada', vazio), []);
 });

@@ -60,26 +60,21 @@ const completa = {
   ocorrido: 'O cliente não tinha espaço.',
 };
 
-test('corpo segue o modelo da equipe', () => {
-  const { corpo } = montarCe(completa, new Date('2026-12-07T15:00:00Z'));
+test('corpo segue o modelo da equipe: o motivo é o tipo e não há entrega, ocorrido nem revenda', () => {
+  const { corpo } = montarCe({ ...completa, tipo: 'quebra_peso', revenda: 'Revenda para CLIENTE DOIS.' }, new Date('2026-12-07T15:00:00Z'));
   for (const trecho of [
     'At. Sr. Fulano',
     'Embarque UNIDADE X 28/08/2026.',
     'Bitruck Peças c/ 12 entregas',
     'NF JBS 5001 de 28/08/2026: R$',
-    'Motivo Devolução: Divergência de pedido',
+    'Motivo Devolução: Quebra de peso',
     'RACC: Comercial',
-    '4ª entrega: NF 5001 (CLIENTE TESTE LTDA, RUSSAS/CE)',
-    'O cliente não tinha espaço.',
     'Segue:\nNF Devolução nº 900\nNF JBS nº 5001\nRegistro de Pesagem\n',
   ]) assert.ok(corpo.includes(trecho), trecho);
-  assert.doesNotMatch(corpo, /Recibo/);
+  assert.doesNotMatch(corpo, /Divergência de pedido|4ª entrega|O cliente não tinha|Revenda|Recibo/);
 });
 
-test('revenda entra no texto e traz o recibo nos anexos; anexos digitados valem', () => {
-  const comRevenda = montarCe({ ...completa, revenda: 'Revenda para CLIENTE DOIS a R$ 18,00/kg.' }).corpo;
-  assert.ok(comRevenda.includes('Revenda para CLIENTE DOIS a R$ 18,00/kg.'));
-  assert.ok(comRevenda.includes('Registro de Pesagem\nRecibo da revenda\n'));
+test('anexos digitados valem', () => {
   assert.ok(montarCe({ ...completa, anexos: 'Só a foto' }).corpo.includes('Segue:\nSó a foto\n'));
 });
 
