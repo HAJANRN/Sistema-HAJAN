@@ -1,6 +1,6 @@
 import { useEffect, useState, type KeyboardEvent } from 'react';
 import { api } from '../../api';
-import { montarCe, totaisItens, type ItemCe } from '../../anomalias/ce';
+import { anexosPadrao, montarCe, totaisItens, type ItemCe } from '../../anomalias/ce';
 import type { Anomalia } from '../../anomalias/regras';
 
 type Props = {
@@ -18,6 +18,15 @@ type CeForm = {
   valor_devolucao: string;
   ra: string;
   peso_aceito: string;
+  ce_destinatario: string;
+  data_embarque: string;
+  carga: string;
+  motivo_devolucao: string;
+  racc: string;
+  entrega_desc: string;
+  ocorrido: string;
+  revenda: string;
+  anexos: string;
   itens: ItemForm[];
 };
 
@@ -28,8 +37,12 @@ const num = (s: string) => {
 };
 const itemVazio = (): ItemForm => ({ produto: '', faturado_kg: '', quebra_kg: '', preco: '' });
 
+/** Campos que só o texto da CE usa, na ordem em que aparecem nele. */
+const DO_TEXTO = ['ce_destinatario', 'data_embarque', 'carga', 'motivo_devolucao', 'racc', 'entrega_desc', 'ocorrido', 'revenda', 'anexos'] as const;
+
 function deAnomalia(a: Anomalia): CeForm {
   return {
+    ...(Object.fromEntries(DO_TEXTO.map((c) => [c, a[c] ?? ''])) as Pick<CeForm, (typeof DO_TEXTO)[number]>),
     ce: a.ce,
     pedido: a.pedido ?? '',
     transportadora: a.transportadora ?? '',
@@ -57,21 +70,21 @@ export function CeAnomalia({ anomalia, onSalva }: Props) {
   const [aviso, setAviso] = useState<string | null>(null);
   const [ocupado, setOcupado] = useState(false);
 
-  // sem número de CE ainda: sugere o próximo do ano (a pessoa confere e pode trocar)
+  // sem número de CE ou sem "At. Sr." ainda: sugere o próximo número do ano e o último destinatário (dá para trocar)
   useEffect(() => {
-    if (anomalia.ce.trim()) return;
+    if (anomalia.ce.trim() && anomalia.ce_destinatario) return;
     let ativo = true;
     api
       .anomaliaProximaCe()
-      .then(({ ce }) => {
+      .then(({ ce, destinatario }) => {
         if (!ativo) return;
-        setF((v) => (v.ce.trim() ? v : { ...v, ce }));
+        setF((v) => ({ ...v, ce: v.ce.trim() ? v.ce : ce, ce_destinatario: v.ce_destinatario || destinatario }));
       })
       .catch(() => undefined);
     return () => {
       ativo = false;
     };
-  }, [anomalia.ce]);
+  }, [anomalia.ce, anomalia.ce_destinatario]);
 
   const mudar = (campo: Exclude<keyof CeForm, 'itens'>, valor: string) => setF((v) => ({ ...v, [campo]: valor }));
   const mudarItem = (i: number, campo: keyof ItemForm, valor: string) =>
@@ -80,8 +93,10 @@ export function CeAnomalia({ anomalia, onSalva }: Props) {
   const itens = paraItens(f.itens);
   const totais = totaisItens(itens);
   const aceito = num(f.peso_aceito);
+  const doTexto = Object.fromEntries(DO_TEXTO.map((c) => [c, f[c]])) as Pick<CeForm, (typeof DO_TEXTO)[number]>;
   const email = montarCe({
     ...anomalia,
+    ...doTexto,
     ce: f.ce,
     pedido: f.pedido,
     transportadora: f.transportadora,
@@ -96,7 +111,8 @@ export function CeAnomalia({ anomalia, onSalva }: Props) {
     setOcupado(true);
     setAviso(null);
     try {
-      const salva = await api.anomaliaSalvar(anomalia.id, {
+      const { ceRepetida = [], ...salva } = await api.anomaliaSalvar(anomalia.id, {
+        ...doTexto,
         ce: f.ce,
         pedido: f.pedido,
         transportadora: f.transportadora,
@@ -108,7 +124,9 @@ export function CeAnomalia({ anomalia, onSalva }: Props) {
         itens_ce: itens,
       });
       onSalva(salva);
-      setAviso('Dados da CE gravados.');
+      setAviso(
+        ceRepetida.length ? `Gravado. Atenção: o número ${salva.ce} já está na NF ${ceRepetida.join(', ')}.` : 'Dados da CE gravados.',
+      );
     } catch (cause) {
       setAviso(cause instanceof Error ? cause.message : 'não consegui gravar a CE');
     } finally {
@@ -166,6 +184,37 @@ export function CeAnomalia({ anomalia, onSalva }: Props) {
         </label>
       </div>
 
+      <div className="anomalia-grade">
+        <label>
+          <span>At. Sr.</span>
+          <input value={f.ce_destinatario} onChange={(e) => mudar('ce_destinatario', e.target.value)} />
+        </label>
+        <label>
+          <span>Data do embarque / NF</span>
+          <input type="date" value={f.data_embarque} onChange={(e) => mudar('data_embarque', e.target.value)} />
+        </label>
+        <label>
+          <span>Carga</span>
+          <input value={f.carga} onChange={(e) => mudar('carga', e.target.value)} />
+        </label>
+        <label>
+          <span>Motivo da devolução</span>
+          <input value={f.motivo_devolucao} onChange={(e) => mudar('motivo_devolucao', e.target.value)} />
+        </label>
+        <label>
+          <span>RACC</span>
+          <input value={f.racc} onChange={(e) => mudar('racc', e.target.value)} />
+        </label>
+      </div>
+      <label className="anomalia-obs">
+        <span>Entrega</span>
+        <input value={f.entrega_desc} onChange={(e) => mudar('entrega_desc', e.target.value)} />
+      </label>
+      <label className="anomalia-obs">
+        <span>Descrição do ocorrido</span>
+        <textarea value={f.ocorrido} onChange={(e) => mudar('ocorrido', e.target.value)} rows={3} />
+      </label>
+
       <table className="anomalia-itens">
         <thead>
           <tr>
@@ -204,6 +253,20 @@ export function CeAnomalia({ anomalia, onSalva }: Props) {
         </button>{' '}
         Quebra total: {kg(totais.quebra_kg)} kg de {kg(totais.faturado_kg)} kg ({totais.percentual.toLocaleString('pt-BR')}%)
       </p>
+
+      <label className="anomalia-obs">
+        <span>Revenda</span>
+        <textarea value={f.revenda} onChange={(e) => mudar('revenda', e.target.value)} rows={3} />
+      </label>
+      <label className="anomalia-obs">
+        <span>Anexos</span>
+        <textarea
+          value={f.anexos}
+          onChange={(e) => mudar('anexos', e.target.value)}
+          placeholder={anexosPadrao({ ...anomalia, ...doTexto, nf_devolucao: f.nf_devolucao })}
+          rows={4}
+        />
+      </label>
 
       <label className="anomalia-obs">
         <span>Assunto do e-mail</span>

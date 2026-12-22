@@ -61,8 +61,13 @@ export function anomaliaDaEntrega(pedido, entrega, db) {
       entregaSeq: entrega.seq,
       observacao: observacaoDe(pedido, entrega, numeros.length),
       camposPorNf: (numero) => ({
+        entrega_desc: `${entrega.seq}ª entrega: NF ${numero} (${[entrega.name, [entrega.city, entrega.uf].filter(Boolean).join('/')].filter(Boolean).join(', ')})`,
+        ocorrido: String(entrega.observation ?? '').trim(),
+        motivo_devolucao: REFUSAL_LABELS[entrega.reason] ?? '',
+        carga: `${pedido.deliveries.length} ${pedido.deliveries.length === 1 ? 'entrega' : 'entregas'}`,
         rota: pedido.route,
-        pedido: `${pedido.type} ${pedido.number}`,
+        // como a equipe escreve: "2577 TCM"; sem praça conhecida, o tipo e o número
+        pedido: /^[A-Z]{3}$/.test(pedido.route ?? '') ? `${pedido.number} ${pedido.route}` : `${pedido.type} ${pedido.number}`,
         placa: pedido.billing?.plates?.[0] ?? pedido.plates,
         transportadora: pedido.instrucaoTransporte?.transportadora,
         motorista: pedido.instrucaoTransporte?.motorista,
