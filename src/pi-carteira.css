@@ -25,7 +25,20 @@
 .pic-resumo span { color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; }
 
 /* a busca acompanha a rolagem da lista */
-.pic-procura { position: sticky; top: var(--pic-topo, 70px); z-index: 2; display: flex; flex-wrap: wrap; gap: 8px; padding: 8px 0; background: var(--paper); }
+.pic-procura { position: sticky; top: var(--pic-topo, 70px); z-index: 3; display: grid; gap: 8px; padding: 8px 0; background: var(--paper); border-bottom: 1px solid var(--line-strong); }
+.pic-linha { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.pic-linha .pic-cliente-filtro { display: flex; flex: 1 1 220px; min-width: 0; }
+/* o campo já diz "Todos os clientes": o rótulo fica só para leitor de tela */
+.pic-cliente-filtro .filtro-pesquisa-rotulo { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.pic-cliente-filtro .filtro-pesquisa-campo { flex: 1; min-width: 0; }
+.pic-linha .pic-cliente-filtro .filtro-pesquisa-campo input { width: 100%; min-height: 42px; border-radius: 10px; }
+.pic-campo { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 12.5px; }
+.pic-campo select, .pic-campo input { min-height: 40px; padding: 0 10px; border: 1px solid var(--line-strong); border-radius: 10px; background: var(--surface); color: var(--ink); font: inherit; font-size: 13px; }
+.pic-datas { display: flex; flex-wrap: wrap; gap: 8px; margin-left: auto; }
+.pic-marcados { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.pic-marcados button { display: inline-flex; align-items: center; gap: 6px; min-height: 30px; padding: 0 10px; border: 1px solid var(--blue); border-radius: 999px; background: var(--blue-soft); color: var(--blue-deep); font: inherit; font-size: 12.5px; cursor: pointer; }
+.pic-marcados .pic-limpar { border-color: transparent; background: transparent; text-decoration: underline; }
+.pic-achados > div { display: flex; flex-wrap: wrap; gap: 8px; }
 .pic-busca { flex: 1 1 260px; display: flex; align-items: center; gap: 8px; padding: 0 12px; background: var(--surface); border: 1px solid var(--line-strong); border-radius: 10px; color: var(--muted); }
 .pic-busca:focus-within { border-color: var(--blue); outline: 3px solid var(--blue-ring); }
 .pic-busca input { flex: 1; min-width: 0; min-height: 42px; border: 0; outline: 0; background: transparent; color: var(--ink); font: inherit; font-size: 14px; }
@@ -65,13 +78,18 @@
   .pic-filtros button { flex: 1; }
   .pic-filtros { width: 100%; }
   .pic-pedido { grid-template-columns: minmax(0, 1fr) auto; }
+  .pic-linha .pic-campo, .pic-campo select, .pic-datas { flex: 1; }
+  .pic-datas .pic-campo input { width: 100%; min-width: 0; }
+  .pic-datas { margin-left: 0; width: 100%; flex-basis: 100%; }
+  .pic-datas .pic-campo { flex: 1; min-width: 0; }
+  .pic-achados > div { width: 100%; }
   .pic-dados { grid-column: 1 / -1; }
   .pic .pic-selo { white-space: normal; }
   .pic-valor { justify-items: start; }
 }
 /* até aqui o cabeçalho do app rola junto com a página (styles.css) */
 @media (max-width: 900px) {
-  .pic-procura { top: 0; }
+  .pic-procura { position: static; }
 }
 @media (prefers-reduced-motion: reduce) {
   .pic-abrir > svg { transition: none; }

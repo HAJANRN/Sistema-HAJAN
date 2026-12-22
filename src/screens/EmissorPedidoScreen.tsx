@@ -11,13 +11,14 @@ import { ImportarHistorico } from './ImportarHistorico';
 import { ImportarJbs, memoriaVazia, type AbaCaixaria, type MemoriaDoRelatorio } from './emissor/ImportarJbs';
 import { PainelCredito } from './emissor/PainelCredito';
 import { ResumoCarga } from './emissor/ResumoCarga';
+import { VendasRegistradas } from './vendas/VendasRegistradas';
 
 const ABAS_CAIXARIA: [AbaCaixaria, string][] = [
   ['grupos', 'Grupos do relatório'],
   ['email', 'E-mail de instruções'],
   ['instrucoes', 'Instruções fechadas'],
-  ['trocas', 'Trocas de carro'],
   ['digitar', 'Digitar pedido'],
+  ['vendas', 'Vendas registradas'],
 ];
 
 /** De quanto em quanto tempo a tela aberta pergunta se o cadastro mudou. */
@@ -330,6 +331,12 @@ function Formulario({
             }}
           />
         </>
+      )}
+
+      {caixaria && (
+        <div hidden={aba !== 'vendas'}>
+          <VendasRegistradas ativa={aba === 'vendas'} base={base} />
+        </div>
       )}
 
       <div className="cx-digitar" hidden={!digitando}>

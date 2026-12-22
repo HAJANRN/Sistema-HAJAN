@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { filtrarPedidos, numerosParaBaixar, porCliente } from '../src/vendas/carteira.ts';
+import { filtrarPedidos, noPeriodo, numerosParaBaixar, opcoesDeClientes, periodoDoAtalho, porCliente } from '../src/vendas/carteira.ts';
 
 const pedido = (numero: string, extra: Record<string, unknown> = {}) => ({
   numero,
@@ -50,4 +50,38 @@ test('agrupa por cliente em ordem alfabética, somando sem os repetidos', () => 
 
 test('baixar em lote nunca leva os repetidos', () => {
   assert.deepEqual(numerosParaBaixar(pedidos), ['11111111', '22222222']);
+});
+
+const datados = [
+  pedido('1', { cliente: 'B LOJA', embarque: '02/01/2027', totalValor: 50, totalKg: 90 }),
+  pedido('2', { cliente: 'A LOJA', embarque: '20/12/2026', totalValor: 500, totalKg: 10 }),
+  pedido('3', { cliente: 'B LOJA', embarque: '21/12/2026', totalValor: 20, totalKg: 5 }),
+  pedido('4', { cliente: 'C LOJA', embarque: '', totalValor: 900, totalKg: 1 }),
+];
+
+test('filtra o embarque entre duas datas, inclusive; sem data só entra quando não há período', () => {
+  assert.deepEqual(numeros(noPeriodo(datados, { de: '2026-12-21', ate: '2027-01-02' })), ['1', '3']);
+  assert.deepEqual(numeros(noPeriodo(datados, { de: '', ate: '2026-12-20' })), ['2']);
+  assert.deepEqual(numeros(noPeriodo(datados, { de: '', ate: '' })), ['1', '2', '3', '4']);
+});
+
+test('atalhos de data contam a partir de hoje e atravessam o ano', () => {
+  assert.deepEqual(periodoDoAtalho('passou', '2026-12-22'), { de: '', ate: '2026-12-21' });
+  assert.deepEqual(periodoDoAtalho('7dias', '2026-12-28'), { de: '2026-12-28', ate: '2027-01-03' });
+  assert.deepEqual(periodoDoAtalho('30dias', '2026-12-22'), { de: '2026-12-22', ate: '2027-01-20' });
+  assert.deepEqual(periodoDoAtalho('qualquer', '2026-12-22'), { de: '', ate: '' });
+});
+
+test('lista os clientes em ordem, com a quantidade de pedidos de cada', () => {
+  assert.deepEqual(opcoesDeClientes(datados).map((o) => [o.valor, o.contagem]), [['A LOJA', 1], ['B LOJA', 2], ['C LOJA', 1]]);
+});
+
+test('ordena clientes e pedidos por embarque, valor ou peso; sem data fica por último', () => {
+  const nomes = (ordem: 'embarque' | 'embarque-desc' | 'valor' | 'valor-menor' | 'peso') => porCliente(datados, ordem).map((g) => g.cliente);
+  assert.deepEqual(nomes('embarque'), ['A LOJA', 'B LOJA', 'C LOJA']);
+  assert.deepEqual(nomes('embarque-desc'), ['B LOJA', 'A LOJA', 'C LOJA']);
+  assert.deepEqual(nomes('valor'), ['C LOJA', 'A LOJA', 'B LOJA']);
+  assert.deepEqual(nomes('valor-menor'), ['B LOJA', 'A LOJA', 'C LOJA']);
+  assert.deepEqual(nomes('peso'), ['B LOJA', 'A LOJA', 'C LOJA']);
+  assert.deepEqual(numeros(porCliente(datados, 'embarque')[1].pedidos), ['3', '1']);
 });
