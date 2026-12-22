@@ -9,6 +9,23 @@ const chaveDe = (entrega) => {
   return !nome || nome === 'SEM DESTINO' || ehEsc(nome) ? null : `${nome}|${String(entrega.city ?? '').trim()}`;
 };
 
+/** Mesmo cliente e cidade, em qualquer tipo de carga (a tela: src/cargas/porCliente.ts). */
+export const mesmoCliente = (a, b) => Boolean(a && b) && chaveDe(a) !== null && chaveDe(a) === chaveDe(b);
+
+/** Linhas de cada cliente, na ordem da primeira entrega dele. */
+export function clientesDaCarga(entregas) {
+  const clientes = [];
+  for (const entrega of [...entregas].sort((a, b) => a.seq - b.seq)) {
+    const cliente = clientes.find((linhas) => mesmoCliente(linhas[0], entrega));
+    if (cliente) cliente.push(entrega);
+    else clientes.push([entrega]);
+  }
+  return clientes;
+}
+
+/** A rota do caminhão: cada cliente é visitado uma vez só. */
+export const ordemDeEntrega = (entregas) => clientesDaCarga(entregas).flat();
+
 export function mesmaParada(pedido, a, b) {
   return pedido.type === 'PCS' && Boolean(a && b) && chaveDe(a) !== null && chaveDe(a) === chaveDe(b);
 }

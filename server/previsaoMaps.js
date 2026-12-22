@@ -1,3 +1,4 @@
+import { ordemDeEntrega } from './paradas.js';
 import { ErroGoogle, temposDosTrechos } from './googleRotas.js';
 import { origemDaUnidade } from './origemUnidade.js';
 import { saidaDoCarro } from './saidaDoCarro.js';
@@ -105,7 +106,7 @@ export async function calcularPedido(pedido, deps) {
   try {
     if (parado) return 'parado';
     const origem = origemDaSigla(deps.db, pedido.route);
-    const paradas = [...pedido.deliveries].sort((a, b) => a.seq - b.seq).map((e) => ({ cidade: e.city, uf: e.uf }));
+    const paradas = ordemDeEntrega(pedido.deliveries).map((e) => ({ cidade: e.city, uf: e.uf }));
     if (!origem || paradas.length === 0 || paradas.some((p) => !String(p.cidade ?? '').trim())) return 'sem-origem';
     const saida = saidaDoCarro(deps.notasDoPedido(pedido), pedido);
     if (!saida) return 'sem-saida';

@@ -1,3 +1,4 @@
+import { clientesDaCarga } from './paradas.js';
 import fs from 'node:fs';
 import { cidadesPorCodigo, comCidade } from './cidadeDoCliente.js';
 import { lerTransporte, transporteDoPedido } from './transporteInstrucao.js';
@@ -1772,6 +1773,10 @@ export function updateDelivery(orderId, seq, patch, autor = '') {
     set('lombador', patch.lombador == null ? null : patch.lombador ? 1 : 0);
   if (!sets.length) return null;
 
+  const linhasDoPedido = () =>
+    db.prepare('SELECT seq, name, city, status FROM deliveries WHERE order_id = ? ORDER BY seq').all(orderId);
+  const antesDoCliente = linhasDoPedido();
+
   const result = db
     .prepare(`UPDATE deliveries SET ${sets.join(', ')} WHERE order_id = ? AND seq = ?`)
     .run(...values, orderId, seq);
@@ -1783,17 +1788,23 @@ export function updateDelivery(orderId, seq, patch, autor = '') {
 
   let advanced = null;
   if (!restrito && (status === 'entregue' || status === 'recusado')) {
-    const next = db
-      .prepare(
-        "SELECT seq, name FROM deliveries WHERE order_id = ? AND seq > ? AND status = 'pendente' AND NOT (upper(name) = 'ESC' OR upper(name) LIKE 'ESC %') ORDER BY seq ASC LIMIT 1",
-      )
-      .get(orderId, seq);
-    if (next) {
-      db.prepare(
-        'UPDATE deliveries SET status = ?, status_at = ? WHERE order_id = ? AND seq = ?',
-      ).run('em_rota', nowISO(), orderId, next.seq);
-      advanced = next.seq;
-      frases.push(`Entrega ${next.seq} (${next.name}): pendente → em rota (automático)`);
+    // o "em rota" anda de cliente em cliente, só quando todas as linhas dele ficaram concluídas
+    const concluido = (linhas) => linhas.every((d) => d.status === 'entregue' || d.status === 'recusado');
+    const clientes = clientesDaCarga(linhasDoPedido());
+    const i = clientes.findIndex((linhas) => linhas.some((d) => d.seq === seq));
+    const eram = antesDoCliente.filter((d) => clientes[i].some((c) => c.seq === d.seq));
+    if (!concluido(eram) && concluido(clientes[i])) {
+      const proximas = clientes
+        .slice(i + 1)
+        .map((linhas) => linhas.filter((d) => d.status === 'pendente' && !semControle(d.name)))
+        .find((linhas) => linhas.length) ?? [];
+      for (const next of proximas) {
+        db.prepare(
+          'UPDATE deliveries SET status = ?, status_at = ? WHERE order_id = ? AND seq = ?',
+        ).run('em_rota', nowISO(), orderId, next.seq);
+        advanced ??= next.seq;
+        frases.push(`Entrega ${next.seq} (${next.name}): pendente → em rota (automático)`);
+      }
     }
   }
   registrarHistorico(orderId, frases, autor);
