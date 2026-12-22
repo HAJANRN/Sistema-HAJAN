@@ -513,7 +513,11 @@ export default function App() {
               {visaoAnomalia === 'faturamento' && <ConferenciaFaturamento />}
             </>
           )}
-          {rota === 'logistica-dashboard' && <LogisticaDashboardScreen />}
+          {rota === 'logistica-dashboard' && (
+            <div hidden={openOrderId !== null}>
+              <LogisticaDashboardScreen onOpenOrder={abrirPedido} />
+            </div>
+          )}
           {rota === 'pedidos-emitidos' && (
             <PedidosScreen
               podeCorrigir={(tipo) => podeAbrir(sessao.papel, telaDaCorrecao(tipo))}

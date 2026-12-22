@@ -208,6 +208,8 @@ export interface EmissaoResultado {
     entregas: number;
     nfsRemessa: number;
     registradoNoHistorico: boolean;
+    /** Só em pedido de carne com osso: data prevista por parada, para o e-mail. */
+    previsao?: { cliente: string; cidade: string; data: string | null }[];
   };
   arquivo: string;
   salvoEm: string[];

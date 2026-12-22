@@ -52,6 +52,7 @@ import {
   situacaoDoPedido,
   type SituacaoFaturamento,
 } from '../cargas/faturamento';
+import { BaixarNotas } from './BaixarNotas';
 import { EntregasDoCartao } from './EntregasDoCartao';
 import { ImportarDevolucoes, SeloProrrogacao } from './SeloProrrogacao';
 
@@ -1130,6 +1131,8 @@ function OrderCard({
       )}
 
       {expandido && <EntregasDoCartao order={order} product={product} productName={productName} />}
+
+      <BaixarNotas order={order} />
 
       <footer>
         <button type="button" className="order-toggle" aria-expanded={expandido} onClick={alternar}>

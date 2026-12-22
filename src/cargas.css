@@ -242,3 +242,9 @@ body:has(.cargas-tela) .topbar { background: var(--paper); backdrop-filter: none
 .nota-pedido-contador { margin-right: auto; font-variant-numeric: tabular-nums; color: #b25f12; }
 @keyframes nota-pedido-ok { 0%, 70% { opacity: 1; } 100% { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .nota-pedido { transition: none; } .nota-pedido-ok { animation: none; } }
+
+.cargas-tela .order-notas { display: flex; flex-direction: column; gap: 4px; }
+.cargas-tela .order-notas button { display: flex; align-items: center; justify-content: center; gap: 6px; padding: 8px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface); color: var(--ink); font-weight: 600; font-size: 13px; cursor: pointer; }
+.cargas-tela .order-notas button:hover:not(:disabled) { border-color: var(--muted); }
+.cargas-tela .order-notas button:disabled { opacity: 0.6; cursor: progress; }
+.cargas-tela .order-notas small { color: var(--warn); font-size: 12px; }
