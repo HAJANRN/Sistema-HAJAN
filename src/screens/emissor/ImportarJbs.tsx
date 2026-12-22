@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Dispatch, MutableRefObject } from 'react';
 import { api } from '../../api';
 import type { Acao } from '../../emissor/estado';
-import type { BaseEmissor, PedidoJbs, RelatorioJbs } from '../../emissor/tipos';
+import type { BaseEmissor, GrupoJbs, PedidoJbs, RelatorioJbs } from '../../emissor/tipos';
 import { GruposRelatorio } from './GruposRelatorio';
 import { Instrucoes, TabelaInstrucoes } from './InstrucoesFechadas';
 import { ContagemStatus } from './jbsComum';
@@ -88,7 +88,23 @@ export function ImportarJbs({ aba, dispatch, base, memoria, pedidosGerados, onCa
     void ler();
   }, [ler, pedidosGerados]);
 
+  const [atualizado, setAtualizado] = useState<{ rotulo: string; texto: string } | null>(null);
+  const atualizarPedido = async (grupo: GrupoJbs, numero: string): Promise<string> => {
+    const pdf = memoria.current.pdf;
+    if (!pdf) throw new Error('escolha o relatório de novo para atualizar o pedido');
+    const resultado = await api.emissorJbsAtualizarPelaCarga(numero, pdf, grupo.rotulo);
+    const feitas = [...new Set(resultado.trocas.map((t) => t.campo))];
+    const resumo = feitas.length
+      ? `Pedido ${resultado.numero} atualizado: ${feitas.join(', ')}.`
+      : `Pedido ${resultado.numero} já estava igual ao relatório.`;
+    const texto = [resumo, ...resultado.avisos].join(' ');
+    setAtualizado({ rotulo: grupo.rotulo, texto });
+    void ler();
+    return texto;
+  };
+
   const escolherPdf = (pdf: File) => {
+    setAtualizado(null);
     const anterior = memoria.current;
     memoria.current = { ...memoriaVazia(), pdf };
     setEscolhas({});
@@ -129,6 +145,8 @@ export function ImportarJbs({ aba, dispatch, base, memoria, pedidosGerados, onCa
           onArquivo={escolherPdf}
           onEscolher={abrirGrupo}
           onCarregar={carregar}
+          aoAtualizar={atualizarPedido}
+          atualizado={atualizado}
         />
       </section>
 
