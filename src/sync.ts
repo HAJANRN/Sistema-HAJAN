@@ -1,3 +1,4 @@
+import { proximasEmRota } from './cargas/porCliente';
 import { api } from './api';
 import { db } from './db';
 import {
@@ -354,44 +355,38 @@ async function queueEntries(orderId: string, entries: OutboxEntry[]) {
 }
 
 export async function patchDelivery(order: Order, seq: number, patch: DeliveryPatch) {
+  await patchDeliveries(order, [seq], patch);
+}
+
+/** Várias linhas do mesmo cliente numa gravação só (uma a uma, uma sobrescreveria a outra). */
+export async function patchDeliveries(order: Order, seqs: number[], patch: DeliveryPatch) {
   const at = new Date().toISOString();
   const base = (await db.orders.get(order.id)) ?? order;
-  const deliveries = base.deliveries.map((d) => {
-    if (d.seq !== seq) return d;
-    return { ...d, ...patch, statusAt: patch.status ? at : d.statusAt };
-  });
-
-  const origemEsc = isEscDelivery(
-    base,
-    base.deliveries.find((d) => d.seq === seq)?.name,
+  const alterados = base.deliveries
+    .filter(
+      (d) =>
+        seqs.includes(d.seq) &&
+        (Object.keys(patch) as (keyof DeliveryPatch & keyof typeof d)[]).some((campo) => (d[campo] ?? null) !== patch[campo]),
+    )
+    .map((d) => d.seq);
+  if (!alterados.length) return;
+  const marcadas = base.deliveries.map((d) =>
+    alterados.includes(d.seq) ? { ...d, ...patch, statusAt: patch.status ? at : d.statusAt } : d,
   );
-  const advanced =
-    patch.status && FINAL_STATUSES.includes(patch.status) && !origemEsc
-      ? (deliveries
-          .filter(
-            (d) => d.seq > seq && d.status === 'pendente' && !isEscDelivery(base, d.name),
-          )
-          .sort((a, b) => a.seq - b.seq)[0]?.seq ?? null)
-      : null;
-  if (advanced != null) {
-    const index = deliveries.findIndex((d) => d.seq === advanced);
-    deliveries[index] = {
-      ...deliveries[index],
-      status: 'em_rota',
-      statusAt: at,
-    };
-  }
+  const avancam =
+    patch.status && FINAL_STATUSES.includes(patch.status)
+      ? proximasEmRota(base, base.deliveries, marcadas, alterados)
+      : [];
+  const deliveries = marcadas.map((d) =>
+    avancam.includes(d.seq) ? { ...d, status: 'em_rota' as const, statusAt: at } : d,
+  );
 
   await db.orders.put({ ...base, pendingSync: true, deliveries });
 
-  const entries: OutboxEntry[] = [{ orderId: base.id, seq, ...patch, queuedAt: at }];
-  if (advanced != null)
-    entries.push({
-      orderId: base.id,
-      seq: advanced,
-      status: 'em_rota',
-      queuedAt: at,
-    });
+  const entries: OutboxEntry[] = [
+    ...alterados.map((seq) => ({ orderId: base.id, seq, ...patch, queuedAt: at })),
+    ...avancam.map((seq) => ({ orderId: base.id, seq, status: 'em_rota' as const, queuedAt: at })),
+  ];
   await queueEntries(base.id, entries);
 
   emit({ pending: await db.outbox.count() });

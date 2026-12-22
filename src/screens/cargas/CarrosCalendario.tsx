@@ -1,7 +1,8 @@
 import { useMemo, useState } from 'react';
 import { agruparPorDia, alvoDoArraste, diaInicial, diasDoMes, entregasPrevistas, mesVizinho, pendentesDoMes, type ItemAgenda } from '../../cargas/calendario';
 import { mesDe, rotuloMes } from '../../filtros';
-import { patchDelivery } from '../../sync';
+import { patchDeliveries } from '../../sync';
+import { clientesDaCarga } from '../../cargas/porCliente';
 import type { Order } from '../../types';
 import { todayISO } from '../../utils';
 import { CalendarioMes } from './CalendarioMes';
@@ -45,7 +46,9 @@ export function CarrosCalendario({ carros, mesInicial, onOpenOrder }: Props) {
     const alvo = item ? alvoDoArraste(item, dia) : null;
     const pedido = item ? carros.find((carro) => carro.id === item.orderId) : undefined;
     if (item && alvo && pedido) {
-      void patchDelivery(pedido, item.seq, { scheduledAt: alvo });
+      // o cliente é uma parada só: arrastar uma linha leva as outras dele
+      const cliente = clientesDaCarga(pedido.deliveries).find((linhas) => linhas.some((e) => e.seq === item.seq));
+      void patchDeliveries(pedido, (cliente ?? []).map((e) => e.seq), { scheduledAt: alvo });
       setSelecionado(alvo);
     }
   };

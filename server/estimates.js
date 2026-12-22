@@ -1,4 +1,4 @@
-import { mesmaParada } from './paradas.js';
+import { clientesDaCarga, mesmoCliente, ordemDeEntrega } from './paradas.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -148,7 +148,7 @@ function estimateWithMaps(order, list, maps, stopMinutes) {
   let anterior = null;
   return list.map((delivery, index) => {
     // outra nota da mesma parada: mesmo horário, sem contar descarga nem estrada de novo
-    if (anterior && mesmaNota(order, list[index - 1], delivery)) return { ...anterior, seq: delivery.seq, late: false };
+    if (anterior && mesmaNota(list[index - 1], delivery)) return { ...anterior, seq: delivery.seq, late: false };
     const place = resolve(delivery.city, delivery.uf);
     const partida = index > 0 ? new Date(clock.getTime() + stopMinutes * 60 * 1000) : clock;
     const rodado = dirigir(partida, kmDoDia, maps.trechos[index]);
@@ -170,13 +170,21 @@ function estimateWithMaps(order, list, maps, stopMinutes) {
   });
 }
 
-/** Mesma parada e sem agendamento próprio (o horário marcado à mão vale sempre). */
-function mesmaNota(order, antes, depois) {
-  return mesmaParada(order, antes, depois) && (!depois.scheduledAt || depois.scheduledAt === antes.scheduledAt);
+/** Mesmo cliente e sem agendamento próprio (o horário marcado à mão vale sempre). */
+function mesmaNota(antes, depois) {
+  return mesmoCliente(antes, depois) && (!depois.scheduledAt || depois.scheduledAt === antes.scheduledAt);
+}
+
+/** Na ordem da rota, com o agendamento de uma linha valendo para as outras do mesmo cliente. */
+function rotaPorCliente(entregas) {
+  return clientesDaCarga(entregas).flatMap((linhas) => {
+    const agendado = linhas.find((e) => e.scheduledAt)?.scheduledAt;
+    return agendado ? linhas.map((e) => ({ ...e, scheduledAt: e.scheduledAt || agendado })) : linhas;
+  });
 }
 
 export function estimateDeliveries(order, settings = getEtaSettings(), maps = null) {
-  const list = [...order.deliveries].sort((a, b) => a.seq - b.seq);
+  const list = rotaPorCliente(order.deliveries);
   if (maps && maps.trechos.length === list.length) return estimateWithMaps(order, list, maps, settings.stopMinutes);
   if (!order.deliveryDate) return list.map((delivery) => ({ seq: delivery.seq, eta: null, late: false, origemPrevisao: 'estimativa' }));
   const { speedKmh, stopMinutes } = settings;
@@ -187,7 +195,7 @@ export function estimateDeliveries(order, settings = getEtaSettings(), maps = nu
 
   let anterior = null;
   const linha = (delivery, index) => {
-    if (anterior && mesmaNota(order, list[index - 1], delivery)) return { ...anterior, seq: delivery.seq, late: false };
+    if (anterior && mesmaNota(list[index - 1], delivery)) return { ...anterior, seq: delivery.seq, late: false };
     const place = resolve(delivery.city, delivery.uf);
     const point = place?.point ?? null;
     const uf = place?.uf ?? delivery.uf;
@@ -226,7 +234,7 @@ function previsaoGuardada(order) {
     const db = gravar();
     const origem = origemDaSigla(db, order.route);
     if (!origem) return null;
-    const paradas = [...order.deliveries].sort((a, b) => a.seq - b.seq).map((d) => ({ cidade: d.city, uf: d.uf }));
+    const paradas = ordemDeEntrega(order.deliveries).map((d) => ({ cidade: d.city, uf: d.uf }));
     return lerPrevisaoMaps(db, order.id, assinaturaDoPedido(origem, paradas));
   } catch {
     return null;
