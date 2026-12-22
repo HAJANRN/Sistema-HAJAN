@@ -2,7 +2,7 @@ import { SeloCorrigido } from './SeloCorrigido';
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { TransporteCartao, ouDaInstrucao } from './TransporteCartao';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { CalendarDays, ChevronDown, ChevronRight, MapPin, Search, SlidersHorizontal, Truck, Weight, X } from 'lucide-react';
+import { CalendarDays, ChevronDown, ChevronRight, MapPin, Search, Truck, Weight, X } from 'lucide-react';
 import { db } from '../db';
 import { useTransporteNotas } from '../cargas/transporte';
 import {
@@ -38,6 +38,7 @@ import { contarSemInstrucao, faltaInstrucao } from '../semInstrucao';
 import { faltaPedirDados } from '../cargas/dadosFaturamento';
 import { instrucoesRepetidas, type PedidoComAMesmaInstrucao } from '../instrucaoRepetida';
 import '../cargas.css';
+import '../cargas-barra.css';
 import { AvisoFaturamento } from './AvisoFaturamento';
 import { SemInstrucao } from './SemInstrucao';
 import { mesDe, mesesComPedidos, rotuloMes } from '../filtros';
@@ -148,6 +149,18 @@ export function Dashboard({ date, onDateChange, onOpenOrder, onShowImport, offli
 
   /** Escolher um mês mostra o mês inteiro (visão "Tudo"); Semana e Dia limpam o mês. */
   /** Quantos filtros estão ligados (tipo, situação, mês, cliente, produto, pesquisa). */
+  // "/" leva direto à pesquisa, menos quando já se está digitando em outro campo
+  const campoBusca = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    const atalho = (evento: KeyboardEvent) => {
+      if (evento.key !== '/' || (evento.target as HTMLElement).closest('input, textarea, select, [contenteditable]')) return;
+      if (!campoBusca.current?.offsetParent) return;
+      evento.preventDefault();
+      campoBusca.current.focus();
+    };
+    document.addEventListener('keydown', atalho);
+    return () => document.removeEventListener('keydown', atalho);
+  }, []);
   const filtrosAtivos = [filter !== 'all', situation !== null, mes !== null, client !== null, product !== null, query.trim() !== '', soSemInstrucao].filter(Boolean).length;
   const totalSemInstrucao = useMemo(() => contarSemInstrucao(allOrders ?? []), [allOrders]);
 
@@ -619,50 +632,21 @@ export function Dashboard({ date, onDateChange, onOpenOrder, onShowImport, offli
       </section>
 
       <ImportarDevolucoes />
-      <section className="toolbar">
+      <section className="toolbar barra-cargas">
         <div className="toolbar-linha">
-          <div className="segmented" role="group" aria-label="Filtrar tipo de carne">
-            {(['all', 'PCS', 'CXS', 'CHQ', 'SPG'] as Filter[]).map((option) => (
-              <button
-                key={option}
-                type="button"
-                className={filter === option ? 'active' : ''}
-                onClick={() => setFilter(option)}
-              >
-                {option === 'all' ? 'Todos' : TYPE_LABEL[option]}
-              </button>
-            ))}
-          </div>
-          <div className="segmented" role="group" aria-label="Filtrar situação do pedido">
-            {SITUACOES_FATURAMENTO.map((option) => (
-              <button
-                key={option}
-                type="button"
-                className={situation === option ? 'active' : ''}
-                aria-pressed={situation === option}
-                onClick={() => setSituation(situation === option ? null : option)}
-              >
-                {SITUACAO_FATURAMENTO_LABEL[option]}
-              </button>
-            ))}
-          </div>
           <label className="search-campo">
             <Search size={16} aria-hidden="true" />
             <input
+              ref={campoBusca}
               type="search"
               className="search"
               aria-label="Pesquisar pedidos"
-              placeholder="Pedido, placa, rota, cliente, cidade ou produto"
+              placeholder="Pedido, placa, cliente ou produto"
               value={query}
               onChange={(event) => setQuery(event.target.value)}
             />
+            {!query && <kbd aria-hidden="true">/</kbd>}
           </label>
-        </div>
-        <div className="toolbar-linha toolbar-filtros">
-          <span className="toolbar-rotulo">
-            <SlidersHorizontal size={15} aria-hidden="true" />
-            Filtros
-          </span>
           <FiltroMes meses={meses} valor={mes} onChange={escolherMes} />
           <FiltroPesquisavel
             className="client-jump"
@@ -690,6 +674,35 @@ export function Dashboard({ date, onDateChange, onOpenOrder, onShowImport, offli
               contagem: option.count,
             }))}
           />
+        </div>
+        <div className="toolbar-linha toolbar-filtros">
+          <div className="segmented" role="group" aria-label="Filtrar tipo de carne">
+            {(['all', 'PCS', 'CXS', 'CHQ', 'SPG'] as Filter[]).map((option) => (
+              <button
+                key={option}
+                type="button"
+                className={filter === option ? 'active' : ''}
+                onClick={() => setFilter(option)}
+              >
+                {option !== 'all' && <i className={`ponto tipo-${option.toLowerCase()}`} aria-hidden="true" />}
+                {option === 'all' ? 'Todos' : TYPE_LABEL[option]}
+              </button>
+            ))}
+          </div>
+          <div className="segmented" role="group" aria-label="Filtrar situação do pedido">
+            {SITUACOES_FATURAMENTO.map((option) => (
+              <button
+                key={option}
+                type="button"
+                className={situation === option ? 'active' : ''}
+                aria-pressed={situation === option}
+                onClick={() => setSituation(situation === option ? null : option)}
+              >
+                <i className={`ponto sit-${option}`} aria-hidden="true" />
+                {SITUACAO_FATURAMENTO_LABEL[option]}
+              </button>
+            ))}
+          </div>
           {(totalSemInstrucao > 0 || soSemInstrucao) && (
             <button
               type="button"

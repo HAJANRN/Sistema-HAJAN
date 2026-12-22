@@ -27,6 +27,7 @@ export async function zipDasNotas(
   notas: NotaDoPedido[],
   pdfs: Record<string, string>,
   baixar: (url: string) => Promise<Uint8Array | null>,
+  andou: (feitas: number) => void = () => {},
 ) {
   const arquivos: Record<string, Uint8Array> = {};
   const faltando: string[] = [];
@@ -37,6 +38,7 @@ export async function zipDasNotas(
     const bytes = chave ? await baixar(`/api/notas/${chave}/pdf`).catch(() => null) : null;
     if (bytes) arquivos[`DANFE ${id}.pdf`] = bytes;
     else faltando.push(nota.number);
+    andou(Object.keys(arquivos).length + faltando.length);
   }
   // PDF já é comprimido: só empacota
   const zip = Object.keys(arquivos).length ? zipSync(arquivos, { level: 0 }) : null;

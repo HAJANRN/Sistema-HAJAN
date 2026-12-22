@@ -21,3 +21,9 @@ test('o zip leva as notas com DANFE e diz quais faltaram (sem PDF no Drive ou co
   assert.deepEqual(r.faltando, ['11', '13']);
   assert.equal((await zipDasNotas(notasDoPedido(pedido), {}, baixar)).zip, null);
 });
+
+test('avisa o andamento a cada nota, inclusive a que faltou', async () => {
+  const passos: number[] = [];
+  await zipDasNotas(notasDoPedido(pedido), { '10-1': 'a' }, async () => new Uint8Array([1]), (n) => passos.push(n));
+  assert.deepEqual(passos, [1, 2, 3, 4]);
+});
