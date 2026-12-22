@@ -62,12 +62,7 @@ function paraPi(p, prazoDoCadastro) {
   return {
     cliente: { codigo: p.codigo, nome: p.cliente, cnpj: p.cnpj, prazo: p.prazo || prazoDoCadastro.get(p.codigo) || '' },
     data: p.lancamento,
-    extras: [
-      ['Pedido JBS', p.numero],
-      ['Entrega', p.endereco],
-      ['Embarque', p.embarque],
-      ['Previsão de entrega', p.entrega],
-    ],
+    extras: [['Entrega', p.endereco]],
     itens: p.itens.map((i) => ({
       codigo: i.codigo,
       produto: i.produto,

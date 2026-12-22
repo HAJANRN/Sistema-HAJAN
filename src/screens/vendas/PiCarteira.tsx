@@ -1,15 +1,24 @@
-import { Check, ChevronDown, Download, FileUp, Search, X } from 'lucide-react';
+import { ArrowUpDown, Check, ChevronDown, Download, FileUp, Search, X } from 'lucide-react';
 import { useEffect, useState, type DragEvent } from 'react';
 import { api } from '../../api';
 import type { ArquivoPi, CarteiraPi, PedidoDaCarteira } from '../../types';
 import {
   filtrarPedidos,
+  noPeriodo,
   numerosParaBaixar,
+  opcoesDeClientes,
+  ORDENS,
+  periodoDoAtalho,
   porCliente,
   somar,
+  type Atalho,
   type ClienteDaCarteira,
   type FiltroCarteira,
+  type Ordem,
+  type Periodo,
 } from '../../vendas/carteira';
+import { todayISO } from '../../utils';
+import { FiltroPesquisavel } from '../FiltroPesquisavel';
 import '../../pi-carteira.css';
 
 const brl = (v: number) => v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
@@ -203,27 +212,68 @@ const FILTROS: { id: FiltroCarteira; rotulo: string }[] = [
   { id: 'repetidos', rotulo: 'Repetidos' },
 ];
 
+const ATALHOS: { id: Atalho; rotulo: string }[] = [
+  { id: 'qualquer', rotulo: 'Qualquer data' },
+  { id: 'passou', rotulo: 'Já passou' },
+  { id: '7dias', rotulo: 'Próximos 7 dias' },
+  { id: '30dias', rotulo: 'Próximos 30 dias' },
+];
+
+const CHAVE_ORDEM = 'pi-carteira-ordem';
+const ordemGuardada = (): Ordem => {
+  const salva = localStorage.getItem(CHAVE_ORDEM);
+  return ORDENS.find((o) => o.id === salva)?.id ?? 'cliente';
+};
+
+const SEM_PERIODO: Periodo = { de: '', ate: '' };
+const dataCurta = (iso: string) => iso.split('-').reverse().join('/');
+
 function ListaDaCarteira({ carteira, ...acoes }: { carteira: CarteiraPi } & Acoes) {
   const [busca, setBusca] = useState('');
   const [filtro, setFiltro] = useState<FiltroCarteira>('todos');
+  const [cliente, setCliente] = useState<string | null>(null);
+  const [periodo, setPeriodo] = useState<Periodo>(SEM_PERIODO);
+  const [ordem, setOrdem] = useState<Ordem>(ordemGuardada);
   const [abertos, setAbertos] = useState<ReadonlySet<string>>(new Set());
 
-  const achados = filtrarPedidos(carteira.pedidos, busca, filtro);
-  const grupos = porCliente(achados);
-  const filtrando = busca.trim() !== '' || filtro !== 'todos';
+  const hoje = todayISO();
+  // cada controle conta o que sobra com os outros filtros aplicados
+  const buscados = filtrarPedidos(carteira.pedidos, busca, 'todos');
+  const doCliente = cliente ? buscados.filter((p) => p.cliente === cliente) : buscados;
+  const achados = filtrarPedidos(noPeriodo(doCliente, periodo), '', filtro);
+  const grupos = porCliente(achados, ordem);
+  const filtrando = busca.trim() !== '' || filtro !== 'todos' || cliente !== null || periodo.de !== '' || periodo.ate !== '';
   const lote = numerosParaBaixar(achados);
   const total = somar(carteira.pedidos);
+  const totalAchado = somar(achados);
+  const tudoAberto = grupos.length > 0 && grupos.every((g) => abertos.has(g.cliente));
 
-  const alternar = (cliente: string) =>
+  const alternar = (nome: string) =>
     setAbertos((atual) => {
       const novo = new Set(atual);
-      if (!novo.delete(cliente)) novo.add(cliente);
+      if (!novo.delete(nome)) novo.add(nome);
       return novo;
     });
+  const ordenar = (nova: Ordem) => {
+    setOrdem(nova);
+    localStorage.setItem(CHAVE_ORDEM, nova);
+  };
   const limpar = () => {
     setBusca('');
     setFiltro('todos');
+    setCliente(null);
+    setPeriodo(SEM_PERIODO);
   };
+
+  const marcados = [
+    busca.trim() && { rotulo: `“${busca.trim()}”`, tirar: () => setBusca('') },
+    cliente && { rotulo: cliente, tirar: () => setCliente(null) },
+    (periodo.de || periodo.ate) && {
+      rotulo: `Embarque ${periodo.de ? `de ${dataCurta(periodo.de)} ` : ''}${periodo.ate ? `até ${dataCurta(periodo.ate)}` : 'em diante'}`,
+      tirar: () => setPeriodo(SEM_PERIODO),
+    },
+    filtro !== 'todos' && { rotulo: FILTROS.find((f) => f.id === filtro)!.rotulo, tirar: () => setFiltro('todos') },
+  ].filter((m) => !!m);
 
   return (
     <>
@@ -240,26 +290,74 @@ function ListaDaCarteira({ carteira, ...acoes }: { carteira: CarteiraPi } & Acoe
       </div>
 
       <div className="pic-procura">
-        <div className="pic-busca">
-          <Search size={17} aria-hidden />
-          <input
-            type="search"
-            value={busca}
-            placeholder="Cliente, pedido, cidade ou produto"
-            aria-label="Pesquisar na carteira"
-            onChange={(e) => setBusca(e.target.value)}
+        <div className="pic-linha">
+          <div className="pic-busca">
+            <Search size={17} aria-hidden />
+            <input
+              type="search"
+              value={busca}
+              placeholder="Pedido, cidade ou produto"
+              aria-label="Pesquisar na carteira"
+              onChange={(e) => setBusca(e.target.value)}
+            />
+            {busca && (
+              <button type="button" onClick={() => setBusca('')} aria-label="Limpar a pesquisa">
+                <X size={15} aria-hidden />
+              </button>
+            )}
+          </div>
+          <FiltroPesquisavel
+            className="pic-cliente-filtro"
+            rotulo="Cliente"
+            todos="Todos os clientes"
+            ariaLabel="Filtrar por cliente"
+            opcoes={opcoesDeClientes(carteira.pedidos)}
+            valor={cliente}
+            onChange={setCliente}
           />
-          {busca && (
-            <button type="button" onClick={() => setBusca('')} aria-label="Limpar a pesquisa">
-              <X size={15} aria-hidden />
-            </button>
-          )}
+          <label className="pic-campo">
+            <ArrowUpDown size={15} aria-hidden />
+            <span>Ordenar</span>
+            <select value={ordem} onChange={(e) => ordenar(e.target.value as Ordem)}>
+              {ORDENS.map((o) => (
+                <option key={o.id} value={o.id}>
+                  {o.rotulo}
+                </option>
+              ))}
+            </select>
+          </label>
         </div>
+
+        <div className="pic-linha">
+          <div className="pic-filtros" role="group" aria-label="Data de embarque">
+            {ATALHOS.map(({ id, rotulo }) => {
+              const alvo = periodoDoAtalho(id, hoje);
+              const quantos = noPeriodo(doCliente, alvo).length;
+              const marcado = periodo.de === alvo.de && periodo.ate === alvo.ate;
+              return (
+                <button key={id} type="button" aria-pressed={marcado} disabled={!quantos && !marcado} onClick={() => setPeriodo(alvo)}>
+                  {rotulo} <small>{quantos}</small>
+                </button>
+              );
+            })}
+          </div>
+          <div className="pic-datas">
+            <label className="pic-campo">
+              <span>De</span>
+              <input type="date" value={periodo.de} max={periodo.ate || undefined} onChange={(e) => setPeriodo({ ...periodo, de: e.target.value })} />
+            </label>
+            <label className="pic-campo">
+              <span>Até</span>
+              <input type="date" value={periodo.ate} min={periodo.de || undefined} onChange={(e) => setPeriodo({ ...periodo, ate: e.target.value })} />
+            </label>
+          </div>
+        </div>
+
         <div className="pic-filtros" role="group" aria-label="Filtrar pedidos">
           {FILTROS.map(({ id, rotulo }) => {
-            const quantos = filtrarPedidos(carteira.pedidos, '', id).length;
+            const quantos = filtrarPedidos(noPeriodo(doCliente, periodo), '', id).length;
             return (
-              <button key={id} type="button" aria-pressed={filtro === id} disabled={!quantos} onClick={() => setFiltro(id)}>
+              <button key={id} type="button" aria-pressed={filtro === id} disabled={!quantos && filtro !== id} onClick={() => setFiltro(id)}>
                 {rotulo} <small>{quantos}</small>
               </button>
             );
@@ -267,22 +365,43 @@ function ListaDaCarteira({ carteira, ...acoes }: { carteira: CarteiraPi } & Acoe
         </div>
       </div>
 
-      {filtrando && achados.length > 0 && (
+      {filtrando && (
+        <div className="pic-marcados" aria-label="Filtros aplicados">
+          {marcados.map((m) => (
+            <button key={m.rotulo} type="button" onClick={m.tirar} aria-label={`Tirar o filtro ${m.rotulo}`}>
+              {m.rotulo} <X size={13} aria-hidden />
+            </button>
+          ))}
+          <button type="button" className="pic-limpar" onClick={limpar}>
+            Limpar tudo
+          </button>
+        </div>
+      )}
+
+      {achados.length > 0 && (
         <div className="pic-achados">
           <p role="status">
             {plural(achados.length, 'pedido', 'pedidos')} de {plural(grupos.length, 'cliente', 'clientes')}
+            {filtrando && ` · ${brl(totalAchado.totalValor)} · ${quilos(totalAchado.totalKg)}`}
           </p>
-          {filtro !== 'repetidos' && lote.length > 0 && (
-            <button type="button" className="btn small" disabled={acoes.ocupado} onClick={() => acoes.baixar(lote, 'PIs da pesquisa')}>
-              <Download size={14} aria-hidden /> Baixar {lote.length === 1 ? 'esta PI' : `estas ${lote.length} PIs`}
-            </button>
-          )}
+          <div>
+            {!filtrando && (
+              <button type="button" className="btn ghost small" onClick={() => setAbertos(new Set(tudoAberto ? [] : grupos.map((g) => g.cliente)))}>
+                {tudoAberto ? 'Recolher todos' : 'Abrir todos'}
+              </button>
+            )}
+            {filtrando && filtro !== 'repetidos' && lote.length > 0 && (
+              <button type="button" className="btn small" disabled={acoes.ocupado} onClick={() => acoes.baixar(lote, 'PIs filtradas')}>
+                <Download size={14} aria-hidden /> Baixar {lote.length === 1 ? 'esta PI' : `estas ${lote.length} PIs`}
+              </button>
+            )}
+          </div>
         </div>
       )}
 
       {achados.length === 0 ? (
         <div className="card pic-vazio">
-          <p role="status">Nenhum pedido encontrado{busca.trim() && ` para “${busca.trim()}”`}.</p>
+          <p role="status">Nenhum pedido com esses filtros.</p>
           <button type="button" className="btn ghost small" onClick={limpar}>
             Ver todos os pedidos
           </button>
@@ -293,7 +412,7 @@ function ListaDaCarteira({ carteira, ...acoes }: { carteira: CarteiraPi } & Acoe
             key={grupo.cliente}
             grupo={grupo}
             // pesquisando, os resultados já aparecem abertos
-            aberto={filtrando || abertos.has(grupo.cliente)}
+            aberto={busca.trim() !== '' || cliente !== null || abertos.has(grupo.cliente)}
             alternar={() => alternar(grupo.cliente)}
             {...acoes}
           />

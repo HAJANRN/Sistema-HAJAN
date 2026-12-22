@@ -19,18 +19,27 @@ export interface DadosEmailCarro {
 export interface PrevisaoDeEntrega {
   cliente: string;
   cidade: string;
-  /** Data ISO prevista; null quando não dá para calcular. */
-  data: string | null;
+  /** Data ISO prevista. */
+  data: string;
+  /** null quando o pedido não traz o peso. */
+  kg: number | null;
 }
 
-const linhasDaPrevisao = (previsao: PrevisaoDeEntrega[]) =>
-  previsao.length
-    ? [
-        'Previsão de entrega',
-        ...previsao.map((p, i) => `${i + 1}ª - ${[p.cliente, p.cidade].filter(Boolean).join(' - ')}: ${p.data ? dataCurta(p.data) : 'a confirmar'}`),
-        '',
-      ]
-    : [];
+const DIAS = ['Domingo', 'Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado'];
+
+const tituloDoDia = (iso: string) => `${DIAS[new Date(`${iso}T00:00:00Z`).getUTCDay()]}, ${iso.slice(8, 10)}/${iso.slice(5, 7)}`;
+
+/** Um bloco por dia, com as paradas numeradas na ordem do carro. */
+function linhasDaPrevisao(previsao: PrevisaoDeEntrega[]) {
+  if (!previsao.length) return [];
+  const linhas = ['Previsão de entrega'];
+  previsao.forEach((p, i) => {
+    if (p.data !== previsao[i - 1]?.data) linhas.push('', tituloDoDia(p.data));
+    const peso = p.kg ? `${p.kg.toLocaleString('pt-BR', { maximumFractionDigits: 0 })} kg` : '';
+    linhas.push(`${i + 1}ª - ${[p.cliente, p.cidade, peso].filter(Boolean).join(' - ')}`);
+  });
+  return [...linhas, ''];
+}
 
 /** Código de vendedor da Hajan na JBS (o mesmo impresso no PDF do pedido). */
 const VENDEDOR_HAJAN = '1677169';
