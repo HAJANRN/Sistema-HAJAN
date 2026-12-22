@@ -86,6 +86,7 @@ const COLUNAS_TRANSPORTE = [
   'transp_cnpj', 'transp_ie', 'transp_cidade', 'transp_uf',
   'itens',
   'emit_cidade', 'emit_uf',
+  'itens_valor',
 ];
 
 /** Itens da nota em JSON [{codigo, quantidade}]: um por código (somados), sem código vazio nem quantidade 0. */
@@ -99,6 +100,17 @@ export function itensDaNota(itens) {
   }
   const arredonda = (n) => Math.round(n * 1000) / 1000;
   return JSON.stringify([...porCodigo].map(([codigo, quantidade]) => ({ codigo, quantidade: arredonda(quantidade) })));
+}
+
+/** Valor de cada produto na nota, {codigo: valor}: tirar um produto da anomalia desconta o dele. */
+export function valoresDosItens(itens) {
+  const porCodigo = {};
+  for (const item of itens ?? []) {
+    const codigo = String(item?.codigo ?? '').trim();
+    const valor = Number(item?.valor);
+    if (codigo && valor > 0) porCodigo[codigo] = Math.round(((porCodigo[codigo] ?? 0) + valor) * 100) / 100;
+  }
+  return JSON.stringify(porCodigo);
 }
 
 /** Cria as tabelas das notas do Drive no banco dado (idempotente). */
@@ -263,8 +275,8 @@ export async function sincronizarNotas(cliente, pastaRaiz, { db = banco(), log =
     INSERT INTO notas_drive (chave, numero, serie, casamento, inst_filial, pasta_id, emissao, natureza,
       destinatario, documento, cidade, uf, valor, peso_liquido, peso_bruto, placa, situacao, xml_id, atualizado_em,
       transportadora, cpf_motorista, placa_veiculo, instrucao, transp_cnpj, transp_ie, transp_cidade, transp_uf, itens,
-      emit_cidade, emit_uf)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      emit_cidade, emit_uf, itens_valor)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     ON CONFLICT(chave) DO UPDATE SET numero = excluded.numero, serie = excluded.serie,
       casamento = excluded.casamento, inst_filial = excluded.inst_filial, pasta_id = excluded.pasta_id,
       emissao = excluded.emissao, natureza = excluded.natureza, destinatario = excluded.destinatario,
@@ -276,7 +288,8 @@ export async function sincronizarNotas(cliente, pastaRaiz, { db = banco(), log =
       placa_veiculo = excluded.placa_veiculo, instrucao = excluded.instrucao,
       transp_cnpj = excluded.transp_cnpj, transp_ie = excluded.transp_ie,
       transp_cidade = excluded.transp_cidade, transp_uf = excluded.transp_uf,
-      itens = excluded.itens, emit_cidade = excluded.emit_cidade, emit_uf = excluded.emit_uf`);
+      itens = excluded.itens, emit_cidade = excluded.emit_cidade, emit_uf = excluded.emit_uf,
+      itens_valor = excluded.itens_valor`);
   const inserirPdf = db.prepare(`
     INSERT INTO notas_drive (chave, numero, serie, casamento, inst_filial, pasta_id, pdf_id, atualizado_em)
     VALUES (?, ?, ?, ?, ?, ?, ?, ?)
@@ -362,6 +375,7 @@ export async function sincronizarNotas(cliente, pastaRaiz, { db = banco(), log =
         itensDaNota(nota.itens),
         /<xMun>([^<]*)<\/xMun>/.exec(emitente)?.[1] ?? null,
         /<UF>([^<]*)<\/UF>/.exec(emitente)?.[1] ?? null,
+        valoresDosItens(nota.itens),
       );
       resumo.xml += 1;
     } catch (erro) {

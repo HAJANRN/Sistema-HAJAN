@@ -23,10 +23,11 @@ export interface FichaForm {
   observacoes: string;
   /** Um por produto da nota: é o que vai para o e-mail de CE. */
   itens: ItemForm[];
+  valores: Record<string, number>;
 }
 
 export type ItemForm = { produto: string; faturado_kg: string; quebra_kg: string; preco: string };
-export type CampoTexto = Exclude<keyof FichaForm, 'itens'>;
+export type CampoTexto = Exclude<keyof FichaForm, 'itens' | 'valores'>;
 
 export const itemVazio = (): ItemForm => ({ produto: '', faturado_kg: '', quebra_kg: '', preco: '' });
 
@@ -82,6 +83,7 @@ export const fichaVazia = (): FichaForm => ({
   rota: '',
   observacoes: '',
   itens: [],
+  valores: {},
 });
 
 // vírgula decimal: "1.234" seria relido como mil duzentos e trinta e quatro
@@ -114,7 +116,16 @@ export const deAnomalia = (a: Anomalia): FichaForm => ({
   rota: a.rota,
   observacoes: a.observacoes,
   itens: itensDoForm(a.itens_ce?.length ? a.itens_ce : a.itens_nota),
+  valores: a.valores_nota ?? {},
 });
+
+/** Ao tirar produto, o valor faturado perde o que ele vale na NF. Sem esse valor, fica como está. */
+export function tirarDoValor(faturado: string, antes: ItemForm[], depois: ItemForm[], valores: Record<string, number>): string {
+  if (depois.length >= antes.length) return faturado;
+  const tirado = antes.filter((i) => !depois.includes(i)).reduce((s, i) => s + (valores[i.produto.split(' ')[0]] ?? 0), 0);
+  const atual = numeroParaCalculo(faturado);
+  return atual === null || !tirado ? faturado : textoNumero(Math.max(0, Math.round((atual - tirado) * 100) / 100));
+}
 
 /** Vazio vira null; texto que não é número finito vira NaN (a ficha recusa antes de enviar). */
 export const lerNumero = (texto: string): number | null => {

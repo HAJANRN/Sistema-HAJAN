@@ -128,6 +128,7 @@ test('sincroniza: XML com dados, DANFE pela chave do nome, cancelamento e só ar
     { ...db.prepare("SELECT emit_cidade, emit_uf FROM notas_drive WHERE numero = '107096'").get() },
     { emit_cidade: 'REDENCAO', emit_uf: 'PA' },
   );
+  assert.equal(db.prepare("SELECT itens_valor FROM notas_drive WHERE numero = '107096'").get()!.itens_valor, '{"1":100}');
   assert.equal(pelaInst[0].valor, 100);
 
   // Só as notas com DANFE viram link: 107097 tem só XML.
