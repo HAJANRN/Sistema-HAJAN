@@ -14,11 +14,15 @@ interface Props {
   onArquivo: (arquivo: File) => void;
   onEscolher: (indice: number) => void;
   onCarregar: (pedido: PedidoJbs, comNumero: boolean) => void;
+  /** Leva ao pedido feito o que a carga do relatório trouxe de novo. */
+  aoAtualizar: (grupo: GrupoJbs, numero: string) => Promise<string>;
+  /** Resumo da última atualização, que continua na tela depois de reler o relatório. */
+  atualizado: { rotulo: string; texto: string } | null;
 }
 
 /** O relatório lido: os grupos à esquerda, o escolhido à direita. */
 export function GruposRelatorio(props: Props) {
-  const { relatorio, arquivo, leitura, indice, ocupado, erro, onArquivo, onEscolher, onCarregar } = props;
+  const { relatorio, arquivo, leitura, indice, ocupado, erro, onArquivo, onEscolher, onCarregar, aoAtualizar, atualizado } = props;
   const [busca, setBusca] = useState('');
   const grupos = relatorio?.grupos ?? [];
   const grupo = grupos[indice];
@@ -94,7 +98,13 @@ export function GruposRelatorio(props: Props) {
               </ul>
               {!visiveis.length && <p className="hint">Nenhum grupo com “{busca}”.</p>}
             </div>
-            <Detalhe key={`${leitura}-${indice}`} grupo={grupo} onCarregar={onCarregar} />
+            <Detalhe
+              key={`${leitura}-${indice}`}
+              grupo={grupo}
+              onCarregar={onCarregar}
+              aoAtualizar={aoAtualizar}
+              resultado={atualizado?.rotulo === grupo.rotulo ? atualizado.texto : null}
+            />
           </div>
         </>
       )}
@@ -126,7 +136,17 @@ function Cartao({ grupo, escolhido, onEscolher }: { grupo: GrupoJbs; escolhido: 
   );
 }
 
-function Detalhe({ grupo, onCarregar }: { grupo: GrupoJbs; onCarregar: (p: PedidoJbs, c: boolean) => void }) {
+function Detalhe({
+  grupo,
+  onCarregar,
+  aoAtualizar,
+  resultado,
+}: {
+  grupo: GrupoJbs;
+  onCarregar: (p: PedidoJbs, c: boolean) => void;
+  aoAtualizar: Props['aoAtualizar'];
+  resultado: string | null;
+}) {
   const transporte = [...new Set(grupo.entregas.flatMap((e) => [e.transportadora, e.motorista, e.placa]))];
   return (
     <div className="cx-detalhe">
@@ -134,7 +154,12 @@ function Detalhe({ grupo, onCarregar }: { grupo: GrupoJbs; onCarregar: (p: Pedid
         {grupo.unidade || grupo.sigla} · Inst. Filial {grupo.instFilial || 'sem inst.'}
       </h3>
       <p className="hint">{transporte.filter(Boolean).join(' · ') || 'Sem transporte informado no relatório.'}</p>
-      <FaixaStatus status={grupo.status} rotulo="carga" />
+      <FaixaStatus status={grupo.status} rotulo="carga" aoAtualizar={(numero) => aoAtualizar(grupo, numero)} />
+      {resultado && (
+        <p className="jbs-alt-resultado ok" role="status">
+          {resultado}
+        </p>
+      )}
       <div className="jbs-tabela-wrap">
         <table className="pedidos-table jbs-tabela">
           <thead>

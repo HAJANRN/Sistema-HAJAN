@@ -798,7 +798,8 @@ router.get('/jbs/instrucao-recebida/:driveId', async (req, res) => {
 
 /**
  * Botão "Atualizar o pedido" (nº em `numero`): aplica ao pedido já feito o que a instrução escolhida
- * traz de novo. O PDF vem do corpo ou, com `driveId`, do que chegou pelo Gmail.
+ * traz de novo. O PDF vem do corpo ou, com `driveId`, do que chegou pelo Gmail. Com `grupo`, o PDF é o
+ * relatório "Pedido Comercial" e vale a carga com esse rótulo.
  */
 router.post('/jbs/atualizar-pedido', corpoPdf, async (req, res) => {
   try {
@@ -806,15 +807,18 @@ router.post('/jbs/atualizar-pedido', corpoPdf, async (req, res) => {
     if (!/^\d{1,10}$/.test(numero)) throw erro400('informe o número do pedido (só dígitos)');
     const escolha = { instrucao: String(req.query.instrucao ?? ''), instFilial: String(req.query.instFilial ?? '') };
     const driveId = String(req.query.driveId ?? '');
+    const grupo = String(req.query.grupo ?? '');
     const pdf = driveId ? pdfRecebido(driveId) : pdfDoCorpo(req);
     if (!pdf) return res.status(404).json({ error: 'PDF da instrução não encontrado' });
     const pedidos = extrairPedidos(pdf);
-    const automatico = cadastrarProdutosAusentes(pedidos, escolha);
-    if (automatico.pendentes.some((i) => i.instrucao === escolha.instrucao && i.instFilial === escolha.instFilial)) {
+    const automatico = cadastrarProdutosAusentes(pedidos, grupo ? undefined : escolha);
+    if (!grupo && automatico.pendentes.some((i) => i.instrucao === escolha.instrucao && i.instFilial === escolha.instFilial)) {
       throw erro400(avisosCadastroAutomatico(automatico, escolha).join(' '));
     }
-    const montado = montarPedidoInstrucao(automatico.cadastro, pedidos, escolha);
-    if (!montado) return res.status(404).json({ error: 'essa instrução não está no PDF' });
+    const montado = grupo
+      ? analisarRelatorio(automatico.cadastro, pedidos, []).grupos.find((g) => g.rotulo === grupo)
+      : montarPedidoInstrucao(automatico.cadastro, pedidos, escolha);
+    if (!montado) return res.status(404).json({ error: grupo ? 'essa carga não está no relatório' : 'essa instrução não está no PDF' });
     const { agentesReais } = await import('./pedidosRegerar.js');
     const { atualizarPedidoComMontado } = await import('./atualizarPedidoJbs.js');
     const db = gravar();

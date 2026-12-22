@@ -869,6 +869,9 @@ export const api = {
       `/api/emissor/jbs/instrucao-recebida/${encodeURIComponent(driveId)}?${new URLSearchParams({ instrucao, instFilial })}`,
     ),
   /** Leva ao pedido já feito o que a instrução da JBS trouxe de novo (carro, Inst. Filial, datas, produtos, entregas). */
+  /** O mesmo botão, a partir de uma carga do relatório "Pedido Comercial". */
+  emissorJbsAtualizarPelaCarga: (numero: string, relatorio: File, grupo: string) =>
+    requestPdf<ResultadoAtualizacaoPedido>(`/api/emissor/jbs/atualizar-pedido?${new URLSearchParams({ numero, grupo })}`, relatorio),
   emissorJbsAtualizarPedido: async (
     numero: string,
     instrucao: string,

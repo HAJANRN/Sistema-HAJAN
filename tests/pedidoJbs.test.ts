@@ -451,3 +451,21 @@ test('PDF com duas instruções: lista as duas e monta cada uma sem avisos da ou
   // sem escolha continua como antes: escolhe uma e avisa
   assert.ok(montarPedidoInstrucao(cadastro, pedidos).avisos.some((a: string) => a.startsWith('O PDF tem mais de uma instrução')));
 });
+
+test('botão "Atualizar o pedido" na carga do relatório deixa o pedido feito igual a ela', async () => {
+  const { aplicarMontadoAoClone } = await import('../server/atualizarPedidoJbs.js' as string);
+  const cadastroCxs = { ...cadastro, produtos: cadastro.produtos.map((produto) => ({ ...produto, categoria: 'CXS' })) };
+  const [grupo] = analisarRelatorio(cadastroCxs, extrairPedidos(montarPdf([paginaPedido(pedidoNosso)])), []).grupos;
+  const antigo = {
+    numero: '3884',
+    unidade: grupo.unidade,
+    data_embarque: '01/11/2026',
+    data_entrega: '08/11/2026',
+    entregas: grupo.entregas.map((e: Record<string, unknown>) => ({ ...e, inst_filial: '400000', placa: 'AAA-1A11', motorista: 'OUTRO' })),
+  };
+  const { clone, trocas } = aplicarMontadoAoClone(antigo, grupo);
+  assert.ok(trocas.some((t: { campo: string }) => t.campo === 'Inst. Filial'));
+  assert.equal(clone.data_embarque, grupo.data_embarque);
+  assert.equal(clone.entregas[0].inst_filial, grupo.entregas[0].inst_filial);
+  assert.deepEqual(aplicarMontadoAoClone(clone, grupo).trocas, []);
+});
