@@ -3,6 +3,7 @@ import {
   ArrowLeft,
   Check,
   CheckCheck,
+  ChevronDown,
   FileText,
   MessageCircle,
   Paperclip,
@@ -11,6 +12,7 @@ import {
   Send,
   X,
 } from 'lucide-react';
+import { mensagensNovas } from '../notificacoes/mensagensNovas';
 import { api, type ConversaChat, type MensagemChat, type PessoaChat } from '../api';
 
 const MAX_ANEXO = 15 * 1024 * 1024;
@@ -45,7 +47,24 @@ function tamanho(bytes: number) {
     : `${Math.max(1, Math.round(bytes / 1024))} KB`;
 }
 
-export function ChatScreen() {
+interface ChatScreenProps {
+  /** Minimizado, só a lista é atualizada: buscar mensagens marcaria como lidas no servidor. */
+  aberto: boolean;
+  onMinimizar: () => void;
+  onNaoLidas: (total: number) => void;
+  onNovas: (conversas: ConversaChat[]) => void;
+  /** Conversa pedida pelo aviso de mensagem nova. */
+  alvo: number | null;
+  onAlvoAberto: () => void;
+}
+
+export function ChatScreen({ aberto, onMinimizar, onNaoLidas, onNovas, alvo, onAlvoAberto }: ChatScreenProps) {
+  const vistas = useRef<Map<number, string> | null>(null);
+  const abertoRef = useRef(aberto);
+  abertoRef.current = aberto;
+  /** Só com o chat à vista as mensagens são buscadas (e marcadas como lidas). */
+  const aVista = () => abertoRef.current && !document.hidden;
+  const [buscando, setBuscando] = useState(false);
   const [pessoas, setPessoas] = useState<PessoaChat[]>([]);
   const [conversas, setConversas] = useState<ConversaChat[]>([]);
   const [atual, setAtual] = useState<PessoaChat | null>(null);
@@ -72,7 +91,10 @@ export function ChatScreen() {
   const carregarConversas = useCallback(async () => {
     const resultado = await api.chatConversas();
     setConversas(resultado.conversas);
-  }, []);
+    const olhada = mensagensNovas(vistas.current, resultado.conversas);
+    vistas.current = olhada.vistas;
+    if (olhada.novas.length) onNovas(olhada.novas);
+  }, [onNovas]);
 
   const carregarTela = useCallback(async () => {
     try {
@@ -87,6 +109,7 @@ export function ChatScreen() {
   }, []);
 
   const carregarMensagens = useCallback(async (id: number, busca = '') => {
+    if (!aVista()) return;
     const pedido = ++pedidoMensagens.current;
     const resultado = await api.chatMensagens(id, busca);
     if (selecionadaRef.current === id && pedidoMensagens.current === pedido) {
@@ -96,8 +119,33 @@ export function ChatScreen() {
   }, []);
 
   useEffect(() => {
-    void carregarTela();
-  }, [carregarTela]);
+    if (aberto) void carregarTela();
+  }, [aberto, carregarTela]);
+
+  const [abaVisivel, setAbaVisivel] = useState(() => !document.hidden);
+  useEffect(() => {
+    const mudou = () => setAbaVisivel(!document.hidden);
+    document.addEventListener('visibilitychange', mudou);
+    return () => document.removeEventListener('visibilitychange', mudou);
+  }, []);
+
+  // ao reabrir ou voltar para a aba, traz o que chegou enquanto estava minimizado
+  useEffect(() => {
+    const id = selecionadaRef.current;
+    // se o aviso pediu outra conversa, não marca a anterior como lida
+    if (!aberto || id === null || (alvo !== null && alvo !== id)) return;
+    void carregarMensagens(id, buscaRef.current).catch((causa: unknown) => {
+      setErro(causa instanceof Error ? causa.message : 'Não consegui atualizar as mensagens.');
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [aberto, abaVisivel, carregarMensagens]);
+
+  useEffect(() => {
+    if (alvo === null) return;
+    setConversaId(alvo);
+    setEscolhendoPessoa(false);
+    onAlvoAberto();
+  }, [alvo, onAlvoAberto]);
 
   useEffect(() => {
     selecionadaRef.current = conversaId;
@@ -109,9 +157,11 @@ export function ChatScreen() {
     let ativa = true;
     setBuscaMensagens('');
     setBuscaAplicada('');
+    setBuscando(false);
     const carregar = async () => {
       try {
         await carregarMensagens(conversaId);
+        if (!aVista()) return;
         const estadoDigitacao = await api.chatQuemDigita(conversaId);
         if (ativa) setDigitando(estadoDigitacao.pessoas);
       } catch (causa) {
@@ -151,13 +201,20 @@ export function ChatScreen() {
 
   useEffect(() => {
     const eventos = new EventSource('/api/chat/eventos');
-    eventos.onopen = () => setOnline(true);
-    eventos.onerror = () => setOnline(false);
-    eventos.addEventListener('chat', () => {
+    const atualizarLista = () => {
       void carregarConversas().catch((causa: unknown) => {
         setErro(causa instanceof Error ? causa.message : 'Não consegui atualizar as conversas.');
       });
-      const id = selecionadaRef.current;
+    };
+    atualizarLista();
+    eventos.onopen = () => {
+      setOnline(true);
+      atualizarLista();
+    };
+    eventos.onerror = () => setOnline(false);
+    eventos.addEventListener('chat', () => {
+      atualizarLista();
+      const id = aVista() ? selecionadaRef.current : null;
       if (id !== null) {
         void carregarMensagens(id, buscaRef.current).catch((causa: unknown) => {
           setErro(causa instanceof Error ? causa.message : 'Não consegui atualizar as mensagens.');
@@ -168,10 +225,10 @@ export function ChatScreen() {
       }
     });
     const reserva = window.setInterval(() => {
-      void carregarConversas().catch((causa: unknown) => {
-        setErro(causa instanceof Error ? causa.message : 'Não consegui atualizar as conversas.');
-      });
-      const id = selecionadaRef.current;
+      // minimizado e conectado, os eventos bastam
+      if (!aVista() && eventos.readyState === EventSource.OPEN) return;
+      atualizarLista();
+      const id = aVista() ? selecionadaRef.current : null;
       if (id !== null) {
         void carregarMensagens(id, buscaRef.current).catch((causa: unknown) => {
           setErro(causa instanceof Error ? causa.message : 'Não consegui atualizar as mensagens.');
@@ -191,6 +248,11 @@ export function ChatScreen() {
     listaMensagens.current?.scrollTo({ top: listaMensagens.current.scrollHeight, behavior: 'smooth' });
   }, [mensagens]);
 
+  // escondido não rola: ao reabrir, volta para o fim
+  useEffect(() => {
+    if (aberto) listaMensagens.current?.scrollTo({ top: listaMensagens.current.scrollHeight });
+  }, [aberto]);
+
   useEffect(
     () => () => {
       if (timerDigitacao.current !== null) window.clearTimeout(timerDigitacao.current);
@@ -207,6 +269,16 @@ export function ChatScreen() {
     return pessoas.filter((pessoa) => `${pessoa.nome} ${nomePapel[pessoa.papel] ?? pessoa.papel}`.toLocaleLowerCase('pt-BR').includes(termo));
   }, [buscaPessoas, pessoas]);
   const naoLidas = conversas.reduce((total, conversa) => total + conversa.naoLidas, 0);
+
+  useEffect(() => {
+    onNaoLidas(naoLidas);
+  }, [naoLidas, onNaoLidas]);
+
+  const botaoMinimizar = (
+    <button type="button" className="chat-acao" aria-label="Minimizar chat" title="Minimizar (Esc)" onClick={onMinimizar}>
+      <ChevronDown size={20} aria-hidden="true" />
+    </button>
+  );
 
   const iniciarConversa = async (pessoa: PessoaChat) => {
     setOcupado(true);
@@ -282,13 +354,10 @@ export function ChatScreen() {
   return (
     <section className="chat-screen" aria-label="Chat entre usuários">
       {erro && <p className="chat-global-error" role="alert">{erro}</p>}
-      <div className={`chat-layout${conversaId !== null ? ' conversa-aberta' : ''}`}>
+      <div className={`chat-layout${conversaSelecionada ? ' conversa-aberta' : ''}`}>
         <aside className="chat-sidebar">
           <div className="chat-sidebar-head">
-            <div>
-              <span className="chat-eyebrow">MENSAGENS DIRETAS</span>
-              <h2>Conversas</h2>
-            </div>
+            <h2>Conversas</h2>
             <button
               type="button"
               className="chat-nova"
@@ -298,6 +367,7 @@ export function ChatScreen() {
             >
               {escolhendoPessoa ? <X size={18} /> : <Plus size={19} />}
             </button>
+            {botaoMinimizar}
           </div>
           <label className="chat-busca chat-busca-pessoas">
             <Search size={16} aria-hidden="true" />
@@ -400,28 +470,42 @@ export function ChatScreen() {
                   onClick={() => setConversaId(null)}
                 >
                   <ArrowLeft size={18} />
+                  {naoLidas - (conversaSelecionada.naoLidas ?? 0) > 0 && <span className="chat-voltar-ponto" aria-hidden="true" />}
                 </button>
                 <span className="chat-avatar chat-avatar-grande">{iniciais(conversaSelecionada.pessoa.nome)}</span>
                 <div className="chat-thread-person">
                   <strong>{conversaSelecionada.pessoa.nome}</strong>
                   <span>{nomePapel[conversaSelecionada.pessoa.papel] ?? 'Equipe'}</span>
                 </div>
+                <button
+                  type="button"
+                  className="chat-acao"
+                  aria-label="Buscar nesta conversa"
+                  title="Buscar nesta conversa"
+                  aria-pressed={buscando}
+                  onClick={() => {
+                    setBuscando((atual) => !atual);
+                    setBuscaMensagens('');
+                  }}
+                >
+                  <Search size={17} aria-hidden="true" />
+                </button>
+                {botaoMinimizar}
+              </header>
+
+              {buscando && (
                 <label className="chat-busca chat-busca-mensagens">
                   <Search size={16} aria-hidden="true" />
                   <input
                     type="search"
+                    autoFocus
                     placeholder="Buscar nesta conversa"
                     value={buscaMensagens}
                     onChange={(evento) => setBuscaMensagens(evento.target.value)}
                     aria-label="Buscar mensagens nesta conversa"
                   />
-                  {buscaMensagens && (
-                    <button type="button" aria-label="Limpar busca" onClick={() => setBuscaMensagens('')}>
-                      <X size={14} />
-                    </button>
-                  )}
                 </label>
-              </header>
+              )}
 
               <div className="chat-messages" ref={listaMensagens} aria-live="polite">
                 {mensagens.length === 0 ? (
@@ -526,23 +610,10 @@ export function ChatScreen() {
                     <Send size={17} />
                   </button>
                 </div>
-                <span className="chat-composer-hint">
-                  Enter para enviar · Shift + Enter para pular linha
-                  {rascunho.length > 3500 && <em>{rascunho.length}/4000</em>}
-                </span>
+                {rascunho.length > 3500 && <span className="chat-composer-hint">{rascunho.length}/4000</span>}
               </form>
             </>
-          ) : (
-            <div className="chat-welcome">
-              <span className="chat-welcome-icon"><MessageCircle size={30} /></span>
-              <span className="chat-eyebrow">SISTEMAS HAJAN</span>
-              <h2>Converse com sua equipe</h2>
-              <button type="button" className="btn" onClick={() => setEscolhendoPessoa(true)}>
-                <Plus size={16} /> Iniciar conversa
-              </button>
-              {naoLidas > 0 && <small>{naoLidas} mensagem{naoLidas === 1 ? '' : 's'} não lida{naoLidas === 1 ? '' : 's'}</small>}
-            </div>
-          )}
+          ) : null}
         </div>
       </div>
       {atual && <span className="chat-sr-only">Conectado como {atual.nome}</span>}
