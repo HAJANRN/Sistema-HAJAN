@@ -21,17 +21,12 @@
 
 .abat-feito { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 12px 16px; border: 1px solid currentColor; border-radius: 12px; color: var(--caixaria, var(--ink)); font-weight: 600; }
 
-.abat-abas { display: flex; flex-wrap: wrap; gap: 6px; border-bottom: 1px solid var(--line); }
-.abat-abas button { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 14px; border: 0; border-bottom: 3px solid transparent; background: none; color: var(--muted); font: inherit; font-weight: 600; cursor: pointer; }
-.abat-abas button[aria-pressed='true'] { border-bottom-color: var(--blue); color: var(--ink); }
-.abat-abas span { min-width: 22px; padding: 0 6px; border: 1px solid var(--line-strong); border-radius: 999px; font-size: 12px; }
 
 .abat-lista { display: flex; flex-direction: column; gap: 10px; }
 .abat-topo { display: flex; justify-content: space-between; align-items: flex-start; gap: 14px; }
 .abat-topo > span { min-width: 0; font-weight: 700; overflow-wrap: anywhere; }
 .abat-topo > strong { font-size: 18px; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .abat-pedir { margin-top: 12px; }
-.abat-vazio { margin: 8px 0; color: var(--muted); }
 .abat-paradas summary { cursor: pointer; font-weight: 700; }
 .abat-paradas[open] summary { margin-bottom: 12px; }
 
@@ -83,3 +78,6 @@
   .abat-passos { gap: 12px; }
   .abat-pedir, .abat-acoes .btn { width: 100%; }
 }
+.abat-abas { align-self: flex-start; flex-wrap: wrap; }
+.abat-abas button { display: inline-flex; align-items: center; gap: 8px; min-height: 36px; }
+.abat-abas span { font-variant-numeric: tabular-nums; color: var(--muted); }

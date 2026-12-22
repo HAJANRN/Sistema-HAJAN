@@ -32,7 +32,7 @@ export function Pedidos({ pedidos, onMudou, onErro }: { pedidos: Pedido[]; onMud
     });
 
   const vivos = pedidos.filter((p) => p.situacao !== 'cancelado');
-  if (!vivos.length) return <p className="abat-vazio">Nenhum pedido aguardando. Quando você enviar um, ele aparece aqui.</p>;
+  if (!vivos.length) return <section className="empty"><h3>Nenhum pedido aguardando</h3></section>;
 
   return (
     <ul className="abat-lista">

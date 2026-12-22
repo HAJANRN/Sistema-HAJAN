@@ -3,6 +3,8 @@ import { abatimentosApi } from '../../abatimentos/api';
 import { dataBr, dinheiro } from '../../abatimentos/regras';
 import { organizar } from '../../abatimentos/situacao';
 import type { Painel } from '../../abatimentos/tipos';
+import { CabecalhoAba } from '../anomalias/CabecalhoAba';
+import { avisarPendencias } from '../anomalias/pendencias';
 import { PedidoAbatimento } from './PedidoAbatimento';
 import { Pedidos } from './Pedidos';
 import { Planilhas } from './Planilhas';
@@ -25,6 +27,7 @@ export function AbatimentosScreen() {
     try {
       setPainel(await abatimentosApi.painel());
       setErro('');
+      avisarPendencias();
     } catch (causa) {
       setErro(causa instanceof Error && causa.message ? causa.message : 'Não consegui carregar. Atualize a página.');
     }
@@ -62,9 +65,7 @@ export function AbatimentosScreen() {
 
   return (
     <section className="vendas-screen abat">
-      <header className="abat-chamada">
-        <h2>{podePedir ? `Você pode descontar ${dinheiro(podePedir)} dos boletos` : 'Nenhum desconto para pedir agora'}</h2>
-      </header>
+      <CabecalhoAba titulo={podePedir ? `Você pode descontar ${dinheiro(podePedir)} dos boletos` : 'Nenhum desconto para pedir agora'} />
       <Planilhas importadas={painel.importadas} onEnviada={carregar} />
 
       {erro && (
@@ -81,9 +82,9 @@ export function AbatimentosScreen() {
         </div>
       )}
 
-      <div className="abat-abas" role="group" aria-label="O que mostrar">
+      <div className="segmented abat-abas" role="group" aria-label="O que mostrar">
         {abas.map(([id, nome, quantos]) => (
-          <button key={id} type="button" aria-pressed={aba === id} onClick={() => setAba(id)}>
+          <button key={id} type="button" className={aba === id ? 'active' : ''} aria-pressed={aba === id} onClick={() => setAba(id)}>
             {nome}
             <span>{quantos}</span>
           </button>
@@ -99,7 +100,7 @@ export function AbatimentosScreen() {
 
       {aba === 'pedir' && (
         <>
-          {!paraPedir.length && <p className="abat-vazio">Não há crédito que caiba em um boleto a vencer. Veja em “Ainda não dá” o motivo de cada cliente.</p>}
+          {!paraPedir.length && <section className="empty"><h3>Nenhum crédito cabe em um boleto a vencer</h3></section>}
           <ul className="abat-lista">
             {paraPedir
               .filter((p) => doNome(p.grupo.nome))

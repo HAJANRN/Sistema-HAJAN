@@ -1,9 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api, type AnomaliaPrazos } from '../api';
-import { alertaTitulo, atrasada, diaBrasil, diasParada, ETAPAS, TIPOS, type Anomalia } from '../anomalias/regras';
+import { montarFila } from '../anomalias/fila';
+import { alertaTitulo, atrasada, diaBrasil, diasParada, ETAPAS, TIPOS, type Anomalia, type EtapaAnomalia } from '../anomalias/regras';
 import { emAndamento, ROTULO_ETAPA, rotuloTipo } from '../anomalias/rotulos';
 import { fmtMoney } from '../utils';
+import { CabecalhoAba } from './anomalias/CabecalhoAba';
 import { CesLidas } from './anomalias/CesLidas';
+import { avisarPendencias } from './anomalias/pendencias';
 import { FichaAnomalia } from './anomalias/FichaAnomalia';
 import { PainelAnomalias } from './anomalias/PainelAnomalias';
 import { PrazosAnomalias } from './anomalias/PrazosAnomalias';
@@ -38,7 +41,8 @@ export function AnomaliasNfScreen() {
   const [prazos, setPrazos] = useState<AnomaliaPrazos | null>(null);
   const [erro, setErro] = useState<string | null>(null);
   const [erroPrazos, setErroPrazos] = useState<string | null>(null);
-  const [etapa, setEtapa] = useState('');
+  const [etapa, setEtapa] = useState<EtapaAnomalia | ''>('');
+  const [soAtrasadas, setSoAtrasadas] = useState(false);
   const [tipo, setTipo] = useState('');
   const [texto, setTexto] = useState('');
   const [busca, setBusca] = useState('');
@@ -54,7 +58,7 @@ export function AnomaliasNfScreen() {
   const carregar = useCallback(async () => {
     const pedido = ++ultimoPedido.current;
     try {
-      const dados = await api.anomalias({ etapa, tipo, q: busca });
+      const dados = await api.anomalias({ etapa: '', tipo, q: busca });
       if (pedido !== ultimoPedido.current) return;
       setLista(dados);
       setErro(null);
@@ -62,7 +66,7 @@ export function AnomaliasNfScreen() {
       if (pedido !== ultimoPedido.current) return;
       setErro(mensagem(cause, 'não consegui carregar as anomalias'));
     }
-  }, [etapa, tipo, busca]);
+  }, [tipo, busca]);
 
   useEffect(() => {
     void carregar();
@@ -78,38 +82,50 @@ export function AnomaliasNfScreen() {
   if (aberta) {
     return (
       <section className="vendas-screen">
-        <FichaAnomalia id={aberta.id} onVoltar={() => setAberta(null)} onMudou={() => void carregar()} />
+        <FichaAnomalia id={aberta.id} onVoltar={() => setAberta(null)} onMudou={() => { void carregar(); avisarPendencias(); }} />
       </section>
     );
   }
 
   const agora = new Date();
   const diasAlerta = prazos?.alerta_titulo_dias ?? DIAS_ALERTA_PADRAO;
+  const fila = montarFila(lista ?? [], { etapa, soAtrasadas, buscando: Boolean(busca) }, prazos ?? {}, agora);
+  const filtrando = Boolean(tipo || busca || etapa || soAtrasadas);
+  const limparFiltros = () => {
+    setTipo('');
+    setTexto('');
+    setBusca('');
+    setEtapa('');
+    setSoAtrasadas(false);
+  };
+  const escolherEtapa = (nova: EtapaAnomalia) => {
+    setSoAtrasadas(false);
+    setEtapa((atual) => (atual === nova ? '' : nova));
+  };
+  const botaoEtapa = (e: EtapaAnomalia) => (
+    <button key={e} type="button" aria-pressed={etapa === e} className={fila.porEtapa[e] ? '' : 'vazia'} onClick={() => escolherEtapa(e)}>
+      <strong>{fila.porEtapa[e]}</strong>
+      <span>{ROTULO_ETAPA[e]}</span>
+    </button>
+  );
 
   return (
     <section className="vendas-screen">
-      <div className="card vendas-topo">
-        <div>
-          <h2>Anomalias de notas fiscais</h2>
+      <CabecalhoAba
+        titulo="Anomalias de notas fiscais"
+        resumo={lista === null ? undefined : `${fila.emAndamento} em andamento · ${fila.atrasadas} atrasada${fila.atrasadas === 1 ? '' : 's'}`}
+      >
+        <div className="segmented" role="group" aria-label="Seções">
+          {ABAS.map((a) => (
+            <button key={a.valor} type="button" className={aba === a.valor ? 'active' : ''} aria-pressed={aba === a.valor} onClick={() => setAba(a.valor)}>
+              {a.rotulo}
+            </button>
+          ))}
         </div>
         <button type="button" className="btn" onClick={() => setAberta({ id: null })}>
           Nova anomalia
         </button>
-      </div>
-
-      <div className="anomalia-abas" role="group" aria-label="Seções">
-        {ABAS.map((a) => (
-          <button
-            key={a.valor}
-            type="button"
-            className="btn ghost"
-            aria-pressed={aba === a.valor}
-            onClick={() => setAba(a.valor)}
-          >
-            {a.rotulo}
-          </button>
-        ))}
-      </div>
+      </CabecalhoAba>
 
       {aba === 'prazos' && <PrazosAnomalias onSalvo={setPrazos} />}
       {aba === 'painel' && (
@@ -120,18 +136,27 @@ export function AnomaliasNfScreen() {
 
       {aba === 'lista' && (
       <>
-      <div className="card anomalia-filtros">
-        <label>
-          <span>Etapa</span>
-          <select value={etapa} onChange={(event) => setEtapa(event.target.value)}>
-            <option value="">Todas</option>
-            {[...ETAPAS, 'cancelada' as const].map((e) => (
-              <option key={e} value={e}>
-                {ROTULO_ETAPA[e]}
-              </option>
-            ))}
-          </select>
-        </label>
+      <div className="anom-etapas" role="group" aria-label="Etapas">
+        <div className="anom-fluxo">{ETAPAS.slice(0, -1).map(botaoEtapa)}</div>
+        <div className="anom-fim">
+          {botaoEtapa('encerrada')}
+          {botaoEtapa('cancelada')}
+          <button
+            type="button"
+            className={`atrasadas${fila.atrasadas ? '' : ' vazia'}`}
+            aria-pressed={soAtrasadas}
+            onClick={() => {
+              setEtapa('');
+              setSoAtrasadas((v) => !v);
+            }}
+          >
+            <strong>{fila.atrasadas}</strong>
+            <span>Atrasadas</span>
+          </button>
+        </div>
+      </div>
+
+      <section className="toolbar anomalia-filtros">
         <label>
           <span>Tipo</span>
           <select value={tipo} onChange={(event) => setTipo(event.target.value)}>
@@ -147,7 +172,7 @@ export function AnomaliasNfScreen() {
           <span>Cliente, NF ou CE</span>
           <input type="search" value={texto} onChange={(event) => setTexto(event.target.value)} />
         </label>
-      </div>
+      </section>
 
       {erro && (
         <p className="alert" role="alert">
@@ -163,11 +188,22 @@ export function AnomaliasNfScreen() {
         </p>
       )}
       {lista === null && !erro &&<p className="hint">Carregando anomalias…</p>}
-      {lista !== null && lista.length === 0 && (
-        <p className="card hint">Nenhuma anomalia encontrada. Clique em "Nova anomalia" para registrar.</p>
+      {lista !== null && fila.linhas.length === 0 && (
+        <section className="empty">
+          <h3>{filtrando ? 'Nada encontrado' : lista.length === 0 ? 'Nenhuma anomalia registrada' : 'Nada em andamento'}</h3>
+          {filtrando ? (
+            <button type="button" className="btn small ghost" onClick={limparFiltros}>
+              Limpar filtros
+            </button>
+          ) : (
+            <button type="button" className="btn small" onClick={() => setAberta({ id: null })}>
+              Nova anomalia
+            </button>
+          )}
+        </section>
       )}
-      {lista !== null && lista.length > 0 && (
-        <div className="card vendas-lista">
+      {fila.linhas.length > 0 && (
+        <div className="pedidos-table-wrap vendas-lista">
           <table>
             <thead>
               <tr>
@@ -182,14 +218,14 @@ export function AnomaliasNfScreen() {
               </tr>
             </thead>
             <tbody>
-              {lista.map((a) => {
+              {fila.linhas.map((a) => {
                 const andamento = emAndamento(a);
                 const vermelha = andamento && atrasada(a, prazos ?? {}, agora);
                 const alerta = alertaTitulo(a, diasAlerta, agora);
                 return (
                   <tr key={a.id} className={vermelha ? 'atrasada' : undefined}>
-                    <td>{a.cliente}</td>
-                    <td>
+                    <td data-rotulo="Cliente">{a.cliente}</td>
+                    <td data-rotulo="NF">
                       {a.nf}
                       {alerta && (
                         <span className="anomalia-selo alerta-titulo">
@@ -197,14 +233,14 @@ export function AnomaliasNfScreen() {
                         </span>
                       )}
                     </td>
-                    <td>{a.ce || '—'}</td>
-                    <td>{rotuloTipo(a.tipo)}</td>
-                    <td className="num">{fmtMoney(a.valor_faturado)}</td>
-                    <td>
+                    <td data-rotulo="CE">{a.ce || '—'}</td>
+                    <td data-rotulo="Tipo">{rotuloTipo(a.tipo)}</td>
+                    <td className="num" data-rotulo="Valor faturado">{fmtMoney(a.valor_faturado)}</td>
+                    <td data-rotulo="Etapa">
                       <span className={`anomalia-selo etapa-${a.etapa}`}>{ROTULO_ETAPA[a.etapa]}</span>
                       {vermelha && <span className="anomalia-selo atraso">Atrasada</span>}
                     </td>
-                    <td className="num">{andamento ? diasParada(a, agora) : '—'}</td>
+                    <td className="num" data-rotulo="Dias parada">{andamento ? diasParada(a, agora) : '—'}</td>
                     <td className="vendas-acoes">
                       <button type="button" className="btn ghost small" onClick={() => setAberta({ id: a.id })}>
                         Abrir
@@ -217,7 +253,7 @@ export function AnomaliasNfScreen() {
           </table>
         </div>
       )}
-      <CesLidas aoAbrir={(id) => setAberta({ id })} />
+      <CesLidas aoAbrir={(id) => setAberta({ id })} aoMudar={() => { void carregar(); avisarPendencias(); }} />
       </>
       )}
     </section>

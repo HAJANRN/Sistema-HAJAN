@@ -27,6 +27,7 @@ import { ImportPanel } from './screens/ImportPanel';
 import { LoginScreen } from './screens/LoginScreen';
 import { PedidosScreen } from './screens/PedidosScreen';
 import { AnomaliasScreen } from './screens/AnomaliasScreen';
+import { AbasAnomalias, type VisaoAnomalia } from './screens/anomalias/AbasAnomalias';
 import { LogisticaDashboardScreen } from './screens/LogisticaDashboardScreen';
 import { FinanceiroPagarScreen } from './screens/FinanceiroPagarScreen';
 import { FinanceiroReceberScreen } from './screens/FinanceiroReceberScreen';
@@ -128,7 +129,7 @@ export default function App() {
   );
   const [openOrderId, setOpenOrderId] = useState<string | null>(null);
   const [cargaSemPedido, setCargaSemPedido] = useState<string | null>(null);
-  const [visaoAnomalia, setVisaoAnomalia] = useState<'nf' | 'entregas' | 'abatimentos' | 'faturamento'>('nf');
+  const [visaoAnomalia, setVisaoAnomalia] = useState<VisaoAnomalia>('nf');
   const [visaoCargas, setVisaoCargas] = useState<'dia' | VisaoCargas | 'historico'>('dia');
   const [showImport, setShowImport] = useState(false);
   const [trocandoSenha, setTrocandoSenha] = useState(false);
@@ -499,20 +500,7 @@ export default function App() {
           </div>
           {rota === 'anomalias' && openOrderId === null && (
             <>
-              <div className="anomalia-abas anomalia-visoes" role="group" aria-label="Tipo de anomalia">
-                <button type="button" className={`btn small${visaoAnomalia === 'nf' ? '' : ' ghost'}`} aria-pressed={visaoAnomalia === 'nf'} onClick={() => setVisaoAnomalia('nf')}>
-                  Notas fiscais
-                </button>
-                <button type="button" className={`btn small${visaoAnomalia === 'entregas' ? '' : ' ghost'}`} aria-pressed={visaoAnomalia === 'entregas'} onClick={() => setVisaoAnomalia('entregas')}>
-                  Entregas
-                </button>
-                <button type="button" className={`btn small${visaoAnomalia === 'abatimentos' ? '' : ' ghost'}`} aria-pressed={visaoAnomalia === 'abatimentos'} onClick={() => setVisaoAnomalia('abatimentos')}>
-                  Abatimentos
-                </button>
-                <button type="button" className={`btn small${visaoAnomalia === 'faturamento' ? '' : ' ghost'}`} aria-pressed={visaoAnomalia === 'faturamento'} onClick={() => setVisaoAnomalia('faturamento')}>
-                  Conferência do faturamento
-                </button>
-              </div>
+              <AbasAnomalias visao={visaoAnomalia} onMudar={setVisaoAnomalia} />
               {visaoAnomalia === 'nf' && <AnomaliasNfScreen />}
               {visaoAnomalia === 'entregas' && <AnomaliasScreen onOpenOrder={abrirPedido} />}
               {visaoAnomalia === 'abatimentos' && <AbatimentosScreen />}

@@ -7,7 +7,7 @@ type CeLida = Awaited<ReturnType<typeof api.anomaliaCesLidas>>[number];
 const dataBr = (iso: string) => new Date(iso).toLocaleDateString('pt-BR');
 
 /** CEs que o sistema leu nos e-mails; "sem anomalia" = a NF do assunto não está nas notas do Drive. */
-export function CesLidas({ aoAbrir }: { aoAbrir: (id: number) => void }) {
+export function CesLidas({ aoAbrir, aoMudar }: { aoAbrir: (id: number) => void; aoMudar: () => void }) {
   const [lista, setLista] = useState<CeLida[] | null>(null);
   const podeGerir = usePodeGerir();
   const [varredura, setVarredura] = useState<VarreduraCes | null>(null);
@@ -32,7 +32,10 @@ export function CesLidas({ aoAbrir }: { aoAbrir: (id: number) => void }) {
         .anomaliaVarreduraCes()
         .then((v) => {
           setVarredura(v);
-          if (!v.rodando) void api.anomaliaCesLidas().then(setLista);
+          if (!v.rodando) {
+            void api.anomaliaCesLidas().then(setLista);
+            aoMudar();
+          }
         })
         .catch(() => setFalhou('Não consegui conferir a varredura.'));
     }, 4000);
@@ -46,8 +49,8 @@ export function CesLidas({ aoAbrir }: { aoAbrir: (id: number) => void }) {
 
   if (!lista?.length && !podeGerir) return null;
   return (
-    <section className="card anomalia-bloco" aria-labelledby="ces-lidas-titulo">
-      <h2 id="ces-lidas-titulo">CEs lidas dos e-mails</h2>
+    <details className="card anom-ces">
+      <summary>CEs lidas dos e-mails{lista?.length ? ` (${lista.length})` : ''}</summary>
       {podeGerir && (
         <p>
           <button type="button" className="btn small" disabled={varredura?.rodando} onClick={iniciar}>
@@ -61,6 +64,7 @@ export function CesLidas({ aoAbrir }: { aoAbrir: (id: number) => void }) {
           {(varredura?.erro || falhou) && <span role="alert">{varredura?.erro || falhou}</span>}
         </p>
       )}
+      {Boolean(lista?.length) && (
       <div className="tabela-rolagem">
         <table className="anomalia-itens">
           <thead>
@@ -91,6 +95,7 @@ export function CesLidas({ aoAbrir }: { aoAbrir: (id: number) => void }) {
           </tbody>
         </table>
       </div>
-    </section>
+      )}
+    </details>
   );
 }
