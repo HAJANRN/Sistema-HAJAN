@@ -5,7 +5,7 @@ import { mudancasDaBase, usaNoPedido } from '../emissor/baseViva';
 import type { BaseEmissor, PedidoDaMontagem } from '../emissor/tipos';
 import { Clonagem } from './emissor/Clonagem';
 import { DadosGerais } from './emissor/DadosGerais';
-import { EntregaCard } from './emissor/EntregaCard';
+import { ListaDeEntregas } from './emissor/ListaDeEntregas';
 import { GerarPedido } from './emissor/GerarPedido';
 import { ImportarHistorico } from './ImportarHistorico';
 import { ImportarJbs, memoriaVazia, type AbaCaixaria, type MemoriaDoRelatorio } from './emissor/ImportarJbs';
@@ -343,17 +343,7 @@ function Formulario({
         <DadosGerais estado={estado} dispatch={dispatch} base={base} />
 
         <div className="emissor-entregas">
-          {estado.entregas.map((entrega, indice) => (
-            <EntregaCard
-              key={entrega.id}
-              entrega={entrega}
-              indice={indice}
-              total={estado.entregas.length}
-              base={base}
-              dispatch={dispatch}
-              onCadastro={cadastroAlterado}
-            />
-          ))}
+          <ListaDeEntregas estado={estado} base={base} dispatch={dispatch} onCadastro={cadastroAlterado} />
         </div>
 
         <div className="emissor-acoes">

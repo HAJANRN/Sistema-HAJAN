@@ -45,6 +45,7 @@ import { FiltroPesquisavel } from './FiltroPesquisavel';
 import {
   SITUACAO_FATURAMENTO_LABEL,
   SITUACOES_FATURAMENTO,
+  contarParadas,
   faturamentoDasEntregas,
   situacaoDaEntrega,
   situacaoDoPedido,
@@ -948,6 +949,7 @@ function OrderCard({
   onOpen: () => void;
 }) {
   const total = order.deliveries.length;
+  const paradas = contarParadas(order);
   const controlaveis = order.deliveries.filter((d) => !isEscDelivery(order, d.name));
   const semControle = total - controlaveis.length;
   const entregues = controlaveis.filter((d) => d.status === 'entregue').length;
@@ -1001,7 +1003,8 @@ function OrderCard({
       <div className="order-stats">
         <span>
           <Truck size={14} aria-hidden="true" />
-          {total} entrega{total === 1 ? '' : 's'}
+          {paradas} entrega{paradas === 1 ? '' : 's'}
+          {paradas < total && ` · ${total} notas`}
         </span>
         <span>
           <Weight size={14} aria-hidden="true" />

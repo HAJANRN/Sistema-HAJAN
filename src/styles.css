@@ -660,6 +660,10 @@ code { font-family: var(--font-data); font-size: 0.9em; background: var(--surfac
 .emissor-observacao { margin-top: 12px; }
 .emissor-observacao textarea { resize: vertical; }
 .emissor-entregas { display: flex; flex-direction: column; gap: 14px; }
+.emissor-parada { display: flex; flex-direction: column; gap: 8px; padding: 10px; border: 2px solid var(--line, #d7dbd9); border-radius: 14px; }
+.emissor-parada h3 { margin: 0; font-family: var(--font-display); font-size: 15px; }
+.emissor-tabela select[aria-label^="Nota fiscal"] { min-width: 68px; }
+.emissor-parada h3 em { font-style: normal; font-size: 12px; margin-left: 6px; padding: 2px 8px; border-radius: 99px; background: #ddebf7; color: #1f4e79; }
 .emissor-entrega-topo { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 10px; }
 .emissor-entrega-topo strong { font-family: var(--font-display); font-size: 15px; }
 .emissor-entrega-acoes { display: flex; gap: 6px; flex-wrap: wrap; }

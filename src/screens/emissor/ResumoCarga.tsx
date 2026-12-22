@@ -1,9 +1,11 @@
+import { paradasDoPedido } from '../../emissor/estado';
 import { resumoPedido } from '../../emissor/calculo';
 import type { Estado } from '../../emissor/estado';
 import { formatarMoeda, formatarNumero } from '../../emissor/formato';
 
 export function ResumoCarga({ estado }: { estado: Estado }) {
   const resumo = resumoPedido({ ...estado.dados, entregas: estado.entregas }, estado.base);
+  const paradas = paradasDoPedido(estado).length;
   return (
     <div className="emissor-resumo tabular">
       <span>
@@ -20,7 +22,9 @@ export function ResumoCarga({ estado }: { estado: Estado }) {
       </span>
       <span>
         <small>Entregas</small>
-        <strong>{resumo.entregas}</strong>
+        <strong>
+          {paradas === resumo.entregas ? paradas : `${paradas} · ${resumo.entregas} notas`}
+        </strong>
       </span>
     </div>
   );

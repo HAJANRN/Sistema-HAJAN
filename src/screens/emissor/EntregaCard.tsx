@@ -14,6 +14,9 @@ interface Props {
   dispatch: Dispatch<Acao>;
   /** Cliente ou produto alterado no pop-up de cadastro. */
   onCadastro: (entidade: 'cliente' | 'produto', depois: CadastroDoPedido, antes: CadastroDoPedido) => void;
+  titulo: string;
+  /** Só em PÇS: em qual das notas da entrega este bloco está. */
+  notas?: { atual: number; total: number };
 }
 
 /**
@@ -66,7 +69,7 @@ function CampoNumero({
   );
 }
 
-export function EntregaCard({ entrega, indice, total, base, dispatch, onCadastro }: Props) {
+export function EntregaCard({ entrega, indice, total, base, dispatch, onCadastro, titulo, notas }: Props) {
   const codigoDoCliente = (nome: string) => base.clientes.find((c) => c.nome === nome)?.codigo ?? '';
   const esc = ehEsc(entrega.cliente) || ehEsc(entrega.destino);
   // Mesma regra do produto: nome de clone antigo que saiu da base continua visível.
@@ -84,7 +87,7 @@ export function EntregaCard({ entrega, indice, total, base, dispatch, onCadastro
   return (
     <article className="card emissor-entrega">
       <header className="emissor-entrega-topo">
-        <strong>Entrega {indice + 1}</strong>
+        <strong>{titulo}</strong>
         <div className="emissor-entrega-acoes">
           <button
             type="button"
@@ -141,6 +144,7 @@ export function EntregaCard({ entrega, indice, total, base, dispatch, onCadastro
           >
             {/* Cliente vindo de um clone pode não existir mais na base: sem esta opção
                 o <select> apareceria em branco e preso no valor antigo. */}
+            {entrega.cliente === '' && <option value="">Escolha o cliente</option>}
             {clienteForaDaBase && (
               <option value={entrega.cliente}>{entrega.cliente} (fora do catálogo)</option>
             )}
@@ -220,6 +224,7 @@ export function EntregaCard({ entrega, indice, total, base, dispatch, onCadastro
                 <th scope="col">Peso</th>
                 <th scope="col">Preço</th>
                 <th scope="col">Prazo</th>
+                {notas && <th scope="col">Nota</th>}
                 <th scope="col" aria-label="Ações" />
               </tr>
             </thead>
@@ -364,6 +369,29 @@ export function EntregaCard({ entrega, indice, total, base, dispatch, onCadastro
                         onChange={(event) => campoProduto(produto, 'prazo', event.target.value)}
                       />
                     </td>
+                    {notas && (
+                      <td>
+                        <select
+                          aria-label={`Nota fiscal — ${nome}`}
+                          value={String(notas.atual)}
+                          onChange={(event) =>
+                            dispatch({
+                              tipo: 'moverProdutoDeNota',
+                              entregaId: entrega.id,
+                              produtoId: produto.id,
+                              destino: event.target.value === 'nova' ? 'nova' : Number(event.target.value),
+                            })
+                          }
+                        >
+                          {Array.from({ length: notas.total }, (_, n) => (
+                            <option key={n} value={n}>
+                              {n + 1}
+                            </option>
+                          ))}
+                          {(notas.total > 1 || entrega.produtos.length > 1) && <option value="nova">Nova</option>}
+                        </select>
+                      </td>
+                    )}
                     <td>
                       <button
                         type="button"

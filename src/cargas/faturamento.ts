@@ -50,6 +50,15 @@ export interface GrupoDeCliente {
 }
 
 /** Mesmo nome e mesma cidade: filiais de uma rede em cidades diferentes não se misturam. */
+/** Em PÇS, as entregas deste grupo são notas de uma parada só? ESC e "SEM DESTINO" não dizem o local. */
+export const saoNotas = (order: Order, grupo: GrupoDeCliente): boolean =>
+  order.type === 'PCS' && grupo.nome !== 'SEM DESTINO' && !grupo.entregas.some((e) => isEscDelivery(order, e.name));
+
+/** Quantas vezes o caminhão para. */
+export function contarParadas(order: Order): number {
+  return agruparPorCliente(order.deliveries).reduce((soma, g) => soma + (saoNotas(order, g) ? 1 : g.entregas.length), 0);
+}
+
 export function agruparPorCliente(entregas: Delivery[]): GrupoDeCliente[] {
   const grupos = new Map<string, GrupoDeCliente>();
   for (const entrega of entregas) {
