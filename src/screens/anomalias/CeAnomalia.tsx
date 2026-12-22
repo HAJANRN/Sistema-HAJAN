@@ -1,7 +1,7 @@
 import { useEffect, useState, type KeyboardEvent, type MutableRefObject } from 'react';
 import { api, type AnomaliaEnvio } from '../../api';
 import { ArquivosDaAnomalia } from './ArquivosDaAnomalia';
-import { anexosPadrao, montarCe, totaisItens, type ItemCe } from '../../anomalias/ce';
+import { anexosPadrao, montarCe, type ItemCe } from '../../anomalias/ce';
 import type { Anomalia, TipoAnomalia } from '../../anomalias/regras';
 
 type Props = {
@@ -25,8 +25,6 @@ type CeForm = {
   nf_devolucao: string;
   data_devolucao: string;
   valor_devolucao: string;
-  ra: string;
-  peso_aceito: string;
   ce_destinatario: string;
   data_embarque: string;
   carga: string;
@@ -51,14 +49,10 @@ function deAnomalia(a: Anomalia): CeForm {
     nf_devolucao: a.nf_devolucao ?? '',
     data_devolucao: a.data_devolucao ?? '',
     valor_devolucao: txt(a.valor_devolucao),
-    ra: a.ra,
-    peso_aceito: txt(a.peso_aceito),
   };
 }
 
-const kg = (n: number) => n.toLocaleString('pt-BR', { maximumFractionDigits: 3 });
-
-/** Monta o e-mail de CE para a JBS e registra a resposta (RA) dela. */
+/** Monta o e-mail de CE para a JBS. */
 export function CeAnomalia({ anomalia, tipo, produtos, invalido, onSalva, pendente }: Props) {
   const [f, setF] = useState<CeForm>(() => deAnomalia(anomalia));
   const [aviso, setAviso] = useState<string | null>(null);
@@ -89,8 +83,6 @@ export function CeAnomalia({ anomalia, tipo, produtos, invalido, onSalva, penden
   const mudar = (campo: keyof CeForm, valor: string) => editar((v) => ({ ...v, [campo]: valor }));
 
   const itens = produtos.itens_ce;
-  const totais = totaisItens(itens);
-  const aceito = num(f.peso_aceito);
   const doTexto = Object.fromEntries(DO_TEXTO.map((c) => [c, f[c]])) as Pick<CeForm, (typeof DO_TEXTO)[number]>;
   const email = montarCe({
     ...anomalia,
@@ -116,8 +108,6 @@ export function CeAnomalia({ anomalia, tipo, produtos, invalido, onSalva, penden
     nf_devolucao: f.nf_devolucao,
     data_devolucao: f.data_devolucao,
     valor_devolucao: num(f.valor_devolucao),
-    ra: f.ra,
-    peso_aceito: aceito,
     ...produtos,
   };
   useEffect(() => {
@@ -244,24 +234,9 @@ export function CeAnomalia({ anomalia, tipo, produtos, invalido, onSalva, penden
         </a>
       </div>
 
-      <div className="anomalia-grade">
-        <label>
-          <span>Nº da RA/RACC da JBS</span>
-          <input value={f.ra} onChange={(e) => mudar('ra', e.target.value)} />
-        </label>
-        <label>
-          <span>Quebra aceita pela JBS (kg)</span>
-          <input inputMode="decimal" value={f.peso_aceito} onChange={(e) => mudar('peso_aceito', e.target.value)} />
-        </label>
-      </div>
-      {aceito !== null && (
-        <p className="hint" role="status">
-          Pedimos {kg(totais.quebra_kg)} kg; a JBS aceitou {kg(aceito)} kg (diferença {kg(totais.quebra_kg - aceito)} kg).
-        </p>
-      )}
       <div className="emissor-acoes">
         <button type="button" className="btn" onClick={() => void salvar()}>
-          {ocupado ? 'Gravando…' : 'Gravar CE e resposta'}
+          {ocupado ? 'Gravando…' : 'Gravar CE'}
         </button>
       </div>
       {aviso && (
