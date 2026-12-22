@@ -36,6 +36,7 @@ import {
 } from '../utils';
 import { contarSemInstrucao, faltaInstrucao } from '../semInstrucao';
 import { faltaPedirDados } from '../cargas/dadosFaturamento';
+import { instrucoesRepetidas, type PedidoComAMesmaInstrucao } from '../instrucaoRepetida';
 import '../cargas.css';
 import { AvisoFaturamento } from './AvisoFaturamento';
 import { SemInstrucao } from './SemInstrucao';
@@ -118,6 +119,7 @@ export function Dashboard({ date, onDateChange, onOpenOrder, onShowImport, offli
     () => db.orders.filter((order) => Boolean(order.deliveryDate)).toArray(),
     [],
   );
+  const repetidas = useMemo(() => instrucoesRepetidas(allOrders ?? []), [allOrders]);
   const stripData = useLiveQuery(async () => {
     const from = shiftISO(date, -7);
     const to = shiftISO(date, 7);
@@ -843,6 +845,7 @@ export function Dashboard({ date, onDateChange, onOpenOrder, onShowImport, offli
                       <OrderCard
                         key={order.id}
                         order={order}
+                        mesmaInstrucao={repetidas.get(order.id)}
                         product={product}
                         productName={productName}
                         onOpen={() => onOpenOrder(order.id)}
@@ -893,6 +896,7 @@ export function Dashboard({ date, onDateChange, onOpenOrder, onShowImport, offli
                     <OrderCard
                       key={order.id}
                       order={order}
+                      mesmaInstrucao={repetidas.get(order.id)}
                       product={product}
                       productName={productName}
                       onOpen={() => onOpenOrder(order.id)}
@@ -926,6 +930,7 @@ export function Dashboard({ date, onDateChange, onOpenOrder, onShowImport, offli
             <OrderCard
               key={order.id}
               order={order}
+              mesmaInstrucao={repetidas.get(order.id)}
               product={product}
               productName={productName}
               onOpen={() => onOpenOrder(order.id)}
@@ -941,9 +946,11 @@ function OrderCard({
   order,
   product,
   productName,
+  mesmaInstrucao,
   onOpen,
 }: {
   order: Order;
+  mesmaInstrucao?: PedidoComAMesmaInstrucao[];
   product: string | null;
   productName: string | null;
   onOpen: () => void;
@@ -1033,6 +1040,11 @@ function OrderCard({
         {!soRetorno && emNota.comNota > 0 && !(billing && emNota.comNota === emNota.total) && (
           <span className="billing-flag" title="Entregas que já têm nota fiscal de venda">
             NF em {emNota.comNota}/{emNota.total} {paradas < total ? 'notas' : 'entregas'}
+          </span>
+        )}
+        {mesmaInstrucao && (
+          <span className="recusa-flag" title="Dois pedidos com a mesma Inst. Filial misturam as notas">
+            instrução também no {mesmaInstrucao.map((o) => o.number).join(', ')}
           </span>
         )}
         {faltaPedirDados(order) && (
