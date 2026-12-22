@@ -244,7 +244,8 @@ export function statusPedidoHajan(instrucao, emitidos) {
     emitidos
       .filter(
         (e) =>
-          [...e.pedidosJbs].some((n) => numerosJbs.has(n)) || (instFilial && e.instFiliais?.has(instFilial)),
+          [...e.pedidosJbs].some((n) => numerosJbs.has(n) && !deOutraCarga(e, n, instrucao)) ||
+          (instFilial && e.instFiliais?.has(instFilial)),
       )
       .map((e) => e.numero),
   ).sort();
@@ -289,26 +290,47 @@ export function emitidoDoPayload(numero, payload, categoriasFallback = []) {
     transportadoras: new Set(entregas.map((e) => nome(e?.transportadora)).filter(Boolean)),
     motoristas: new Set(entregas.map((e) => nome(e?.motorista)).filter(Boolean)),
     porFilial: transportePorFilial(entregas),
+    porPedido: transportePor(entregas, 'pedido_jbs'),
     produtos: produtosSomados(entregas),
   };
 }
 
 /** Carro, motorista e transportadora de cada Inst. Filial do pedido (um pedido pode ter mais de um carro). */
-function transportePorFilial(entregas) {
-  const porFilial = new Map();
+const transportePorFilial = (entregas) => transportePor(entregas, 'inst_filial');
+
+const transporteVazio = () => ({ pedidosJbs: new Set(), filiais: new Set(), placas: new Set(), motoristas: new Set(), transportadoras: new Set() });
+
+function transportePor(entregas, chave) {
+  const mapa = new Map();
   for (const e of entregas) {
-    const filial = String(e?.inst_filial ?? '').trim();
-    if (!filial) continue;
-    if (!porFilial.has(filial)) {
-      porFilial.set(filial, { pedidosJbs: new Set(), placas: new Set(), motoristas: new Set(), transportadoras: new Set() });
-    }
-    const item = porFilial.get(filial);
+    const valor = String(e?.[chave] ?? '').trim();
+    if (!valor) continue;
+    if (!mapa.has(valor)) mapa.set(valor, transporteVazio());
+    const item = mapa.get(valor);
+    if (e?.inst_filial) item.filiais.add(String(e.inst_filial).trim());
     if (e?.pedido_jbs) item.pedidosJbs.add(String(e.pedido_jbs));
     for (const placa of placasDe(e?.placa)) item.placas.add(placa);
     if (nome(e?.motorista)) item.motoristas.add(nome(e.motorista));
     if (nome(e?.transportadora)) item.transportadoras.add(nome(e.transportadora));
   }
-  return porFilial;
+  return mapa;
+}
+
+/** A entrega deste pedido JBS no pedido feito é a de outra carga dele (outra Inst. Filial do relatório)? */
+function deOutraCarga(e, numeroJbs, fonte) {
+  const filiais = [...(e.porPedido?.get(numeroJbs)?.filiais ?? [])];
+  const outras = (fonte.outrasCargas?.[numeroJbs] ?? []).map(String);
+  return filiais.length > 0 && !filiais.includes(String(fonte.instFilial ?? '')) && filiais.every((f) => outras.includes(f));
+}
+
+/** Para cada pedido JBS do relatório, as Inst. Filial das outras cargas em que ele também está. */
+function outrasCargasDe(pedidos, instFilial) {
+  const outras = {};
+  for (const pedido of pedidos) {
+    const filiais = unicos((pedido.cargas ?? []).map((c) => c.inst_filial).filter((f) => f && f !== instFilial));
+    if (filiais.length) outras[pedido.numero] = filiais;
+  }
+  return outras;
 }
 
 /** Junta as fontes (clonagem, resumo semanal) do mesmo pedido, por número e unidade. */
@@ -326,6 +348,7 @@ function juntarEmitidos(emitidos) {
         transportadoras: new Set(),
         motoristas: new Set(),
         porFilial: new Map(),
+        porPedido: new Map(),
         embarque: '',
         entrega: '',
         produtos: new Map(),
@@ -339,12 +362,12 @@ function juntarEmitidos(emitidos) {
     for (const campo of ['pedidosJbs', 'instFiliais', 'placas', 'transportadoras', 'motoristas']) {
       for (const valor of e[campo] ?? []) item[campo].add(valor);
     }
-    for (const [filial, dados] of e.porFilial ?? []) {
-      if (!item.porFilial.has(filial)) {
-        item.porFilial.set(filial, { pedidosJbs: new Set(), placas: new Set(), motoristas: new Set(), transportadoras: new Set() });
+    for (const mapa of ['porFilial', 'porPedido']) {
+      for (const [chaveDoMapa, dados] of e[mapa] ?? []) {
+        if (!item[mapa].has(chaveDoMapa)) item[mapa].set(chaveDoMapa, transporteVazio());
+        const destino = item[mapa].get(chaveDoMapa);
+        for (const campo of Object.keys(destino)) for (const valor of dados[campo] ?? []) destino[campo].add(valor);
       }
-      const destino = item.porFilial.get(filial);
-      for (const campo of Object.keys(destino)) for (const valor of dados[campo] ?? []) destino[campo].add(valor);
     }
   }
   return [...juntos.values()];
@@ -391,9 +414,11 @@ function filiaisDosPedidos(e, numerosJbs) {
 }
 
 /** O que já foi feito para estas Inst. Filiais no pedido `e` (cai no pedido todo se as entregas não trazem a filial). */
-function transporteDaFilial(e, filiais) {
+function transporteDaFilial(e, filiais, numerosJbs = []) {
   const doPedido = { placas: e.placas, motoristas: e.motoristas ?? new Set(), transportadoras: e.transportadoras };
-  const dados = filiais.map((f) => e.porFilial?.get(f)).filter(Boolean);
+  // vale a entrega do próprio pedido JBS; a Inst. Filial só quando o pedido feito não o tem
+  const dosPedidos = numerosJbs.map((n) => e.porPedido?.get(n)).filter(Boolean);
+  const dados = dosPedidos.length ? dosPedidos : filiais.map((f) => e.porFilial?.get(f)).filter(Boolean);
   if (!dados.length) return doPedido;
   const juntar = (campo) => new Set(dados.flatMap((d) => [...d[campo]]));
   const [placas, motoristas, transportadoras] = ['placas', 'motoristas', 'transportadoras'].map(juntar);
@@ -433,7 +458,8 @@ export function alteracoesDoPedido(fonte, emitidos) {
   const todos = juntarEmitidos(emitidos);
   for (const e of todos) {
     const filialIgual = e.instFiliais.has(instFilial);
-    const peloPedido = numerosJbs.some((n) => e.pedidosJbs.has(n));
+    const daqui = numerosJbs.filter((n) => !deOutraCarga(e, n, fonte));
+    const peloPedido = daqui.some((n) => e.pedidosJbs.has(n));
     // a instrução pode ter mudado de número: o pedido JBS continua ligando a instrução ao pedido feito
     if (!filialIgual && !peloPedido) continue;
     // outra unidade com o mesmo nº de Inst. Filial é outro pedido, salvo se o pedido JBS ligar os dois
@@ -448,7 +474,7 @@ export function alteracoesDoPedido(fonte, emitidos) {
       const antes = filiaisFeitas.length ? filiaisFeitas : [...e.instFiliais];
       troca('instfilial', 'Inst. Filial', listar(antes), instFilial, `Inst. Filial de ${listar(antes)} para ${instFilial}`);
     }
-    const feito = transporteDaFilial(e, filiaisFeitas);
+    const feito = transporteDaFilial(e, filiaisFeitas, daqui);
     if (placas.length && feito.placas.size === 0) {
       troca('carro', 'Carro (placa)', '', listar(placas), `carro (placa informada: ${listar(placas)})`);
     } else if (placasDiferentes(placas, feito.placas)) {
@@ -550,6 +576,7 @@ export function montarGrupoJbs(cadastro, grupo) {
     unidade,
     sigla: grupo.unidade,
     instFilial: grupo.inst_filial,
+    outrasCargas: outrasCargasDe(grupo.pedidos, grupo.inst_filial),
     data_embarque: grupo.data_embarque,
     data_entrega: grupo.data_entrega,
     observacao: observacoesDe(grupo.pedidos),
@@ -660,6 +687,7 @@ export function analisarRelatorio(cadastro, pedidos, emitidos) {
       status: situacao({
         pedidosJbs: grupo.pedidos.map((p) => p.numero),
         instFilial: grupo.inst_filial,
+        outrasCargas: montado.outrasCargas,
         unidade: grupo.unidade,
         embarque: grupo.data_embarque,
         entrega: grupo.data_entrega,
@@ -688,6 +716,7 @@ export function analisarRelatorio(cadastro, pedidos, emitidos) {
       ...inst,
       status: situacao({
         ...inst,
+        outrasCargas: outrasCargasDe(pedidosDaInstrucao(pedidos, inst), inst.instFilial),
         placas: pedidosDaInstrucao(pedidos, inst).map((p) => p.placa),
         motoristas: pedidosDaInstrucao(pedidos, inst).map((p) => p.motorista),
         transportadoras: pedidosDaInstrucao(pedidos, inst).map((p) => p.transportadora),
@@ -882,6 +911,7 @@ export function montarPedidoInstrucao(cadastro, pedidos, escolha) {
   return {
     instrucao,
     instFilial,
+    outrasCargas: outrasCargasDe(daInstrucao.map(([p]) => p), instFilial),
     unidade,
     sigla: cargaBase.unidade,
     data_embarque: cargaBase.dt_embarque,

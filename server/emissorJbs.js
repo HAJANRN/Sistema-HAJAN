@@ -835,6 +835,7 @@ async function completarMontado(montado) {
   }
   const fonte = {
     instFilial: montado.instFilial,
+    outrasCargas: montado.outrasCargas,
     pedidosJbs: montado.entregas.map((e) => e.pedido_jbs),
     unidade: montado.sigla,
     embarque: montado.data_embarque,

@@ -8,6 +8,7 @@ import {
 } from '../server/parsers/pedidoJbs.js';
 import {
   ESC_PADRAO,
+  alteracoesDoPedido,
   analisarRelatorio,
   categoriaPermitidaCaixaria,
   clienteEscDoRepresentante,
@@ -468,4 +469,57 @@ test('botão "Atualizar o pedido" na carga do relatório deixa o pedido feito ig
   assert.equal(clone.data_embarque, grupo.data_embarque);
   assert.equal(clone.entregas[0].inst_filial, grupo.entregas[0].inst_filial);
   assert.deepEqual(aplicarMontadoAoClone(clone, grupo).trocas, []);
+});
+
+// Um pedido JBS dividido em duas cargas: a parte de 500001 está no pedido HAJAN, a de 600002 não.
+const entregaFeita = { pedido_jbs: '80000001', inst_filial: '500001', placa: 'QHZ2474', motorista: 'VANDERLEI', transportadora: 'TOMBINI', produtos: [{ codigo: '353101', qtd: 8400, preco: 1 }] };
+const entregaSemItens = { pedido_jbs: '80000002', inst_filial: '500001', placa: 'RQE4C92', motorista: 'JOAO', transportadora: 'GARCIA', produtos: [] };
+const feito = (entregas: object[]) => emitidoDoPayload('3884', { numero: '3884', categoria: 'CXS', unidade: 'ARA - ARAPUTANGA', data_embarque: '18/12/2026', data_entrega: '25/12/2026', entregas });
+const carga = (instFilial: string, outra: string) => ({
+  instFilial,
+  pedidosJbs: ['80000001'],
+  outrasCargas: { 80000001: [outra] },
+  unidade: 'ARA',
+  embarque: '18/12/2026',
+  entrega: '25/12/2026',
+  placas: ['QHZ2474'],
+  motoristas: ['VANDERLEI'],
+  transportadoras: ['TOMBINI'],
+});
+
+test('carro é comparado com a entrega do pedido JBS, não com outra entrega da mesma Inst. Filial', () => {
+  assert.deepEqual(alteracoesDoPedido(carga('500001', '600002'), [feito([entregaFeita, entregaSemItens])]), []);
+});
+
+test('a outra metade de um pedido JBS dividido não conta como pedido feito nem como mudança', () => {
+  const emitidos = [feito([entregaFeita])];
+  const outra = { ...carga('600002', '500001'), embarque: '26/12/2026', entrega: '02/01/2027' };
+  assert.equal(statusPedidoHajan(outra, emitidos).tipo, 'pendente');
+  assert.deepEqual(alteracoesDoPedido(outra, emitidos), []);
+});
+
+test('Inst. Filial trocada de verdade (a antiga sumiu do relatório) continua avisando', () => {
+  const troca = { ...carga('700007', ''), outrasCargas: {} };
+  const [alteracao] = alteracoesDoPedido(troca, [feito([entregaFeita])]);
+  assert.ok(alteracao.itens.some((i: { tipo: string }) => i.tipo === 'instfilial'));
+});
+
+test('"Atualizar o pedido" não passa a entrega de uma carga para a outra metade dela', async () => {
+  const { aplicarMontadoAoClone } = await import('../server/atualizarPedidoJbs.js' as string);
+  const clone = { numero: '3884', data_embarque: '18/12/2026', data_entrega: '25/12/2026', unidade: 'ARA', entregas: [entregaFeita] };
+  const montado = { instFilial: '600002', outrasCargas: { 80000001: ['500001'] }, unidade: 'ARA', data_embarque: '26/12/2026', data_entrega: '02/01/2027', entregas: [{ ...entregaFeita, inst_filial: '600002' }] };
+  const { entregasDaInstrucao } = await import('../server/pedidoAtualizadoPelaJbs.js' as string);
+  assert.equal(entregasDaInstrucao(clone, { instFilial: '600002', pedidosJbs: ['80000001'], outrasCargas: montado.outrasCargas }).size, 0);
+  assert.equal(aplicarMontadoAoClone(clone, montado).clone.entregas[0].inst_filial, '500001');
+});
+
+test('o relatório diz em que outras Inst. Filial cada pedido JBS da carga também está', () => {
+  const pedidos = extrairPedidos(montarPdf([paginaPedido(pedidoNosso)]));
+  const [primeira] = pedidos[0].cargas;
+  pedidos[0].cargas.push({ ...primeira, inst_filial: '600002', instrucao: '90000002' });
+  const cadastroCxs = { ...cadastro, produtos: cadastro.produtos.map((produto) => ({ ...produto, categoria: 'CXS' })) };
+  const analise = analisarRelatorio(cadastroCxs, pedidos, []);
+  const grupo = analise.grupos.find((g: { instFilial: string }) => g.instFilial === '600002');
+  assert.deepEqual(grupo.outrasCargas, { [pedidos[0].numero]: [primeira.inst_filial] });
+  assert.deepEqual(montarPedidoInstrucao(cadastroCxs, pedidos, { instrucao: '90000002', instFilial: '600002' }).outrasCargas, grupo.outrasCargas);
 });
