@@ -1,6 +1,6 @@
 import type { Papel } from './types';
 
-/** Telas do menu. A API confere de novo no servidor (server/equipes.js). */
+/** Telas do menu (e o chat, que é flutuante). A API confere de novo no servidor (server/equipes.js). */
 export type Rota =
   | 'novo-pedido'
   | 'caixaria'
