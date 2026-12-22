@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { api, type AnomaliaNotaBusca } from '../../api';
 import { camposFaltando } from '../../anomalias/fila';
 import { daNota, deAnomalia, fichaVazia, numeroParaCalculo, paraEnvio, primeiroNumeroInvalido, rascunho, type FichaForm } from '../../anomalias/formulario';
@@ -7,7 +7,7 @@ import { diferencaAprovado, ETAPAS, percentualQuebra, proximaEtapa, quebraTolera
 import { fmtMoney } from '../../utils';
 import { ArquivosDaEntrega } from './ArquivosDaEntrega';
 import { CancelarDialogo } from './CancelarDialogo';
-import { CeAnomalia } from './CeAnomalia';
+import { CeAnomalia, type CePendente } from './CeAnomalia';
 import { OkDaJbs } from './OkDaJbs';
 
 interface Props {
@@ -16,6 +16,9 @@ interface Props {
   onVoltar: () => void;
   /** Avisa a lista que algo foi gravado, para recarregar. */
   onMudou: () => void;
+  rotuloVoltar?: string;
+  /** Abre já na parte da CE. */
+  irParaCe?: boolean;
 }
 
 const MIN_BUSCA_NF = 2;
@@ -30,7 +33,7 @@ const ROTULO_CAMPO: Partial<Record<keyof FichaForm, string>> = {
 const mensagem = (cause: unknown, padrao: string) => (cause instanceof Error ? cause.message : padrao);
 
 /** Ficha de uma anomalia: dados, cálculos ao vivo, linha do tempo e ações de etapa. */
-export function FichaAnomalia({ id, onVoltar, onMudou }: Props) {
+export function FichaAnomalia({ id, onVoltar, onMudou, rotuloVoltar, irParaCe }: Props) {
   const [atual, setAtual] = useState<Anomalia | null>(null);
   const [form, setForm] = useState<FichaForm>(fichaVazia);
   const [carregando, setCarregando] = useState(id !== null);
@@ -68,6 +71,13 @@ export function FichaAnomalia({ id, onVoltar, onMudou }: Props) {
       ativo = false;
     };
   }, [id]);
+
+  const blocoCe = useRef<HTMLDivElement>(null);
+  const cePendente = useRef<CePendente | null>(null);
+  const carregada = atual !== null;
+  useEffect(() => {
+    if (irParaCe && carregada) blocoCe.current?.scrollIntoView({ block: 'start' });
+  }, [irParaCe, carregada]);
 
   // Sugestões de NF só na criação; digitação livre continua valendo.
   useEffect(() => {
@@ -127,7 +137,7 @@ export function FichaAnomalia({ id, onVoltar, onMudou }: Props) {
     onMudou();
   };
 
-  const salvar = async (): Promise<Anomalia | null> => {
+  const salvar = async (comCe = false): Promise<Anomalia | null> => {
     if (!atual && !form.chave_nf) {
       setErro('Escolha a NF na lista de notas do banco.');
       return null;
@@ -139,7 +149,17 @@ export function FichaAnomalia({ id, onVoltar, onMudou }: Props) {
     }
     setErro(null);
     try {
-      return atual ? await api.anomaliaSalvar(atual.id, paraEnvio(form, false)) : await api.anomaliaCriar(paraEnvio(form, true));
+      if (!atual) return await api.anomaliaCriar(paraEnvio(form, true));
+      const envio = paraEnvio(form, false);
+      const ce = cePendente.current;
+      // a CE editada (ou a que vai ser enviada) vai no mesmo pedido; CE e RA mexidos em cima valem sobre a sugestão de baixo
+      if (ce && (ce.editado || comCe)) {
+        const emCima = { ...(form.ce !== atual.ce ? { ce: form.ce } : {}), ...(form.ra !== atual.ra ? { ra: form.ra } : {}) };
+        Object.assign(envio, ce.dados, emCima);
+      }
+      const { ceRepetida = [], ...salva } = await api.anomaliaSalvar(atual.id, envio);
+      if (ceRepetida.length) setErro(`Atenção: o número ${salva.ce} já está na NF ${ceRepetida.join(', ')}.`);
+      return salva;
     } catch (cause) {
       setErro(mensagem(cause, 'não consegui salvar a anomalia'));
       return null;
@@ -163,7 +183,7 @@ export function FichaAnomalia({ id, onVoltar, onMudou }: Props) {
     if (!atual || ocupado) return;
     setOcupado(true);
     setAviso(null);
-    const salva = await salvar();
+    const salva = await salvar(atual.etapa === 'aviso');
     if (salva) {
       try {
         aplicar(await api.anomaliaAvancar(salva.id));
@@ -198,7 +218,7 @@ export function FichaAnomalia({ id, onVoltar, onMudou }: Props) {
         </p>
         <div className="emissor-acoes">
           <button type="button" className="btn ghost" onClick={onVoltar}>
-            Voltar para a lista
+            {rotuloVoltar ?? 'Voltar para a lista'}
           </button>
         </div>
       </div>
@@ -396,7 +416,11 @@ export function FichaAnomalia({ id, onVoltar, onMudou }: Props) {
 
       {atual && <ArquivosDaEntrega key={`arquivos-${atual.id}`} id={atual.id} />}
 
-      {atual && <CeAnomalia key={atual.id} anomalia={atual} onSalva={ceGravada} />}
+      {atual && (
+        <div ref={blocoCe} className="anom-bloco-ce">
+          <CeAnomalia key={atual.id} anomalia={atual} onSalva={ceGravada} pendente={cePendente} />
+        </div>
+      )}
 
       <div className="emissor-acoes">
         <button type="submit" className={`btn${atual && proxima && !faltando.length ? ' ghost' : ''}`} disabled={ocupado}>
@@ -413,7 +437,7 @@ export function FichaAnomalia({ id, onVoltar, onMudou }: Props) {
           </button>
         )}
         <button type="button" className="btn ghost" onClick={onVoltar}>
-          Voltar para a lista
+          {rotuloVoltar ?? 'Voltar para a lista'}
         </button>
       </div>
 

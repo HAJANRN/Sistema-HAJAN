@@ -24,7 +24,7 @@ import {
   lerPrazos,
   listarAnomalias,
   obterAnomalia,
-  proximaNumeroCe,
+  daEntrega, outrasNfsComACe, proximaNumeroCe, ultimoDestinatario,
   salvarPrazos,
 } from './anomalias.js';
 import { papel } from './acesso.js';
@@ -92,11 +92,15 @@ router.post('/varredura-ces', (req, res) => {
 router.get('/prazos', responder('prazos', () => lerPrazos()));
 router.put('/prazos', responder('salvar prazos', (req) => salvarPrazos(req.body ?? {})));
 router.get('/ces-lidas', responder('CEs lidas', () => listarCesLidas()));
-router.get('/proxima-ce', responder('próxima CE', () => ({ ce: proximaNumeroCe() })));
+router.get('/proxima-ce', responder('próxima CE', () => ({ ce: proximaNumeroCe(), destinatario: ultimoDestinatario() })));
+router.get('/da-entrega', responder('da entrega', (req) => daEntrega(req.query?.pedido, req.query?.seq)));
 router.get('/notas', responder('notas', (req) => buscarNotas(req.query?.q)));
 router.get('/:id/arquivos', responder('arquivos', (req) => arquivosDaAnomalia(obterAnomalia(id(req.params.id)), getOrder)));
 router.get('/:id', responder('abrir', (req) => obterAnomalia(id(req.params.id))));
 router.post('/', responder('criar', (req) => avisar(criarAnomalia(req.body ?? {}), 'aviso')));
-router.put('/:id', responder('alterar', (req) => atualizarAnomalia(id(req.params.id), req.body ?? {})));
+router.put('/:id', responder('alterar', (req) => {
+  const salva = atualizarAnomalia(id(req.params.id), req.body ?? {});
+  return { ...salva, ceRepetida: outrasNfsComACe(salva.ce, salva.id) };
+}));
 router.post('/:id/avancar', responder('avançar', (req) => avisar(avancarEtapa(id(req.params.id)))));
 router.post('/:id/cancelar', responder('cancelar', (req) => cancelarAnomalia(id(req.params.id), req.body?.motivo)));

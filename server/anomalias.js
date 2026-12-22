@@ -43,13 +43,18 @@ const LIMITE_LISTA = 500;
 const LIMITE_TEXTO = 120;
 const LIMITE_OBSERVACOES = 2000;
 
-const TEXTOS = ['nf', 'cliente', 'planta', 'placa', 'motorista', 'rota', 'ce', 'ra', 'ap', 'pedido', 'transportadora', 'nf_devolucao'];
+const TEXTOS = ['nf', 'cliente', 'planta', 'placa', 'motorista', 'rota', 'ce', 'ra', 'ap', 'pedido', 'transportadora', 'nf_devolucao', 'ce_destinatario', 'carga', 'motivo_devolucao', 'racc', 'entrega_desc'];
+/** Textos longos da CE (várias linhas). */
+const LONGOS = ['ocorrido', 'revenda', 'anexos'];
 const NUMEROS = ['peso_faturado', 'peso_faltante', 'valor_faturado', 'valor_pedido', 'valor_aprovado', 'valor_devolucao', 'peso_aceito'];
-const DATAS = ['vencimento_titulo', 'data_devolucao'];
-const EDITAVEIS = [...TEXTOS.filter((c) => c !== 'nf' && c !== 'cliente'), ...NUMEROS, ...DATAS, 'tipo', 'observacoes', 'itens_ce', 'ok_jbs_em'];
+const DATAS = ['vencimento_titulo', 'data_devolucao', 'data_embarque'];
+const EDITAVEIS = [...TEXTOS.filter((c) => c !== 'nf' && c !== 'cliente'), ...NUMEROS, ...DATAS, 'tipo', 'observacoes', 'itens_ce', 'ok_jbs_em', ...LONGOS];
 const LIMITE_ITENS = 50;
 /** Colunas da CE acrescentadas depois da tabela original. */
 const COLUNAS_NOVAS = {
+  ...Object.fromEntries(
+    ['ce_destinatario', 'data_embarque', 'carga', 'motivo_devolucao', 'racc', 'entrega_desc', 'ocorrido', 'revenda', 'anexos'].map((c) => [c, "TEXT NOT NULL DEFAULT ''"]),
+  ),
   pedido: "TEXT NOT NULL DEFAULT ''",
   transportadora: "TEXT NOT NULL DEFAULT ''",
   nf_devolucao: "TEXT NOT NULL DEFAULT ''",
@@ -155,7 +160,7 @@ function validarCampo(campo, valor) {
   if (DATAS.includes(campo)) return dataIso(valor, campo);
   if (campo === 'itens_ce') return JSON.stringify(validarItens(valor));
   if (campo === 'ok_jbs_em') return momentoIso(valor);
-  if (campo === 'observacoes') return texto(valor, LIMITE_OBSERVACOES);
+  if (campo === 'observacoes' || LONGOS.includes(campo)) return texto(valor, LIMITE_OBSERVACOES);
   if (NUMEROS.includes(campo)) return numeroOuNulo(valor, campo);
   return texto(valor);
 }
@@ -206,7 +211,7 @@ export function criarAnomalia(entrada, db = banco(), em = null) {
   const nota = notaDaChave(chaveNf, db);
 
   const dados = {};
-  for (const campo of TEXTOS) dados[campo] = validarCampo(campo, entrada?.[campo]);
+  for (const campo of TEXTOS) dados[campo] = validarCampo(campo, entrada?.[campo]); // o INSERT grava só os da ficha; os da CE vêm depois
   for (const campo of NUMEROS) dados[campo] = validarCampo(campo, entrada?.[campo]);
   dados.vencimento_titulo = validarCampo('vencimento_titulo', entrada?.vencimento_titulo);
   dados.observacoes = validarCampo('observacoes', entrada?.observacoes);
@@ -330,6 +335,8 @@ export function registrarAnomaliaDaEntrega({ camposPorNf = () => ({}), ...entrad
     const extras = { ...camposPorNf(feito.anomalia.nf) };
     if (semValor(extras.transportadora) && nota?.transportadora) extras.transportadora = nota.transportadora;
     if (semValor(extras.placa) && nota?.placa_veiculo) extras.placa = nota.placa_veiculo;
+    const embarque = String(nota?.emissao ?? '').slice(0, 10);
+    if (/^\d{4}-\d{2}-\d{2}$/.test(embarque)) extras.data_embarque = embarque;
     const faltam = Object.fromEntries(Object.entries(extras).filter(([campo, valor]) => !semValor(valor) && semValor(feito.anomalia[campo])));
     return Object.keys(faltam).length ? { ...feito, anomalia: atualizarAnomalia(feito.anomalia.id, faltam, db) } : feito;
   });
@@ -555,6 +562,25 @@ export function listarCesLidas(db = banco()) {
     .prepare('SELECT ce, assunto, visto_em, motivo FROM anomalias_ces_vistas ORDER BY visto_em DESC, rowid DESC LIMIT 100')
     .all()
     .map((v) => ({ ce: v.ce, assunto: v.assunto, vistoEm: v.visto_em, motivo: v.motivo, anomalias: ligadas.all(v.ce) }));
+}
+
+/** NFs de outras anomalias que já usam este número de CE (avisa, não bloqueia). */
+export function outrasNfsComACe(ce, id, db = banco()) {
+  if (!texto(ce)) return [];
+  return db.prepare('SELECT nf FROM anomalias WHERE ce = ? AND id <> ? ORDER BY nf').all(texto(ce), id).map((x) => x.nf);
+}
+
+/** "At. Sr." da CE mais recente que informou um. */
+export function ultimoDestinatario(db = banco()) {
+  return db.prepare("SELECT ce_destinatario FROM anomalias WHERE ce_destinatario <> '' ORDER BY id DESC LIMIT 1").get()?.ce_destinatario ?? '';
+}
+
+/** Anomalias nascidas de uma entrega de Cargas, por NF. */
+export function daEntrega(pedidoId, entregaSeq, db = banco()) {
+  return db
+    .prepare("SELECT id FROM anomalias WHERE pedido_id = ? AND entrega_seq = ? AND etapa <> 'cancelada' ORDER BY nf")
+    .all(String(pedidoId ?? ''), Number(entregaSeq))
+    .map((x) => obterAnomalia(x.id, db));
 }
 
 export function lerPrazos(db = banco()) {

@@ -48,3 +48,41 @@ test('campos vazios não quebram o texto', () => {
   assert.equal(assunto, 'CE nº ___ - Irregularidade NF JBS 1 (Pedido Hajan nº ___)');
   assert.doesNotMatch(corpo, /undefined|null|NaN/);
 });
+
+const completa = {
+  ...base,
+  ce_destinatario: 'Sr. Fulano',
+  data_embarque: '2026-08-28',
+  carga: 'Bitruck Peças c/ 12 entregas',
+  motivo_devolucao: 'Divergência de pedido',
+  racc: 'Comercial',
+  entrega_desc: '4ª entrega: NF 5001 (CLIENTE TESTE LTDA, RUSSAS/CE)',
+  ocorrido: 'O cliente não tinha espaço.',
+};
+
+test('corpo segue o modelo da equipe', () => {
+  const { corpo } = montarCe(completa, new Date('2026-12-07T15:00:00Z'));
+  for (const trecho of [
+    'At. Sr. Fulano',
+    'Embarque UNIDADE X 28/08/2026.',
+    'Bitruck Peças c/ 12 entregas',
+    'NF JBS 5001 de 28/08/2026: R$',
+    'Motivo Devolução: Divergência de pedido',
+    'RACC: Comercial',
+    '4ª entrega: NF 5001 (CLIENTE TESTE LTDA, RUSSAS/CE)',
+    'O cliente não tinha espaço.',
+    'Segue:\nNF Devolução nº 900\nNF JBS nº 5001\nRegistro de Pesagem\n',
+  ]) assert.ok(corpo.includes(trecho), trecho);
+  assert.doesNotMatch(corpo, /Recibo/);
+});
+
+test('revenda entra no texto e traz o recibo nos anexos; anexos digitados valem', () => {
+  const comRevenda = montarCe({ ...completa, revenda: 'Revenda para CLIENTE DOIS a R$ 18,00/kg.' }).corpo;
+  assert.ok(comRevenda.includes('Revenda para CLIENTE DOIS a R$ 18,00/kg.'));
+  assert.ok(comRevenda.includes('Registro de Pesagem\nRecibo da revenda\n'));
+  assert.ok(montarCe({ ...completa, anexos: 'Só a foto' }).corpo.includes('Segue:\nSó a foto\n'));
+});
+
+test('embarque usa a praça de três letras quando a anomalia veio de uma entrega', () => {
+  assert.match(montarCe({ ...completa, rota: 'TCM' }).corpo, /Embarque TCM 28\/08\/2026\./);
+});

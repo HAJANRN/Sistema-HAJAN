@@ -27,6 +27,8 @@ import { ImportPanel } from './screens/ImportPanel';
 import { LoginScreen } from './screens/LoginScreen';
 import { PedidosScreen } from './screens/PedidosScreen';
 import { AnomaliasScreen } from './screens/AnomaliasScreen';
+import { FichaAnomalia } from './screens/anomalias/FichaAnomalia';
+import { avisarPendencias } from './screens/anomalias/pendencias';
 import { AbasAnomalias, type VisaoAnomalia } from './screens/anomalias/AbasAnomalias';
 import { LogisticaDashboardScreen } from './screens/LogisticaDashboardScreen';
 import { FinanceiroPagarScreen } from './screens/FinanceiroPagarScreen';
@@ -128,6 +130,10 @@ export default function App() {
     () => localStorage.getItem(MENU_RECOLHIDO_KEY) === '1',
   );
   const [openOrderId, setOpenOrderId] = useState<string | null>(null);
+  /** CE aberta por cima do pedido (botão da entrega); o pedido continua montado por baixo. */
+  const [ceAberta, setCeAberta] = useState<{ id: number; rolagem: number } | null>(null);
+  useEffect(() => setCeAberta(null), [openOrderId]);
+  const [versaoCe, setVersaoCe] = useState(0);
   const [cargaSemPedido, setCargaSemPedido] = useState<string | null>(null);
   const [visaoAnomalia, setVisaoAnomalia] = useState<VisaoAnomalia>('nf');
   const [visaoCargas, setVisaoCargas] = useState<'dia' | VisaoCargas | 'historico'>('dia');
@@ -520,7 +526,23 @@ export default function App() {
           {rota === 'contas-pagar' && <FinanceiroPagarScreen />}
           {rota === 'contas-receber' && <FinanceiroReceberScreen />}
           {rota === 'financeiro-dashboard' && <FinanceiroDashboardScreen />}
+          {openOrderId !== null && ceAberta && (
+            <section className="vendas-screen">
+              <FichaAnomalia
+                id={ceAberta.id}
+                irParaCe
+                rotuloVoltar="Voltar ao pedido"
+                onMudou={avisarPendencias}
+                onVoltar={() => {
+                  setCeAberta(null);
+                  setVersaoCe((v) => v + 1);
+                  requestAnimationFrame(() => window.scrollTo(0, ceAberta.rolagem));
+                }}
+              />
+            </section>
+          )}
           {openOrderId !== null && (
+            <div hidden={ceAberta !== null}>
             <OrderDetail
               key={openOrderId}
               orderId={openOrderId}
@@ -529,7 +551,10 @@ export default function App() {
                 setPedidoMontagem(id);
                 navegar('montagem-pcs');
               }}
+              versaoCe={versaoCe}
+              onAbrirCe={(id) => setCeAberta({ id, rolagem: window.scrollY })}
             />
+            </div>
           )}
           {rota === 'novo-pedido' && (
             <EmissorPedidoScreen

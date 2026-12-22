@@ -23,6 +23,18 @@ export interface DadosCe {
   itens_ce?: ItemCe[];
   /** Momento do ok da JBS (ISO); vazio = o ok não chegou. */
   ok_jbs_em?: string;
+  ce_destinatario?: string;
+  /** Praça de embarque da entrega ("TCM", "RED"). */
+  rota?: string;
+  data_embarque?: string;
+  carga?: string;
+  motivo_devolucao?: string;
+  racc?: string;
+  entrega_desc?: string;
+  ocorrido?: string;
+  revenda?: string;
+  /** Uma linha por anexo; vazio usa a lista padrão. */
+  anexos?: string;
 }
 
 const VAZIO = '___';
@@ -47,6 +59,19 @@ function dataPorExtenso(agora: Date): string {
   return `${String(d.getUTCDate()).padStart(2, '0')} de ${MESES[d.getUTCMonth()]} de ${d.getUTCFullYear()}`;
 }
 
+/** Lista de anexos quando a equipe não digitou outra. */
+export function anexosPadrao(a: DadosCe): string {
+  return [
+    `NF Devolução nº ${ou(a.nf_devolucao)}`,
+    `NF JBS nº ${ou(a.nf)}`,
+    'Registro de Pesagem',
+    ...(a.revenda?.trim() ? ['Recibo da revenda'] : []),
+  ].join('\n');
+}
+
+/** Praça como a equipe escreve: três letras. Rota digitada de outro jeito não entra no lugar da planta. */
+const PRACA = /^[A-Z]{3}$/;
+
 const valorItem = (i: ItemCe) => Math.round(num(i.quebra_kg) * num(i.preco) * 100) / 100;
 const percentual = (quebra: number, faturado: number) => (faturado > 0 ? Math.round((quebra / faturado) * 10000) / 100 : 0);
 
@@ -67,21 +92,30 @@ export function montarCe(a: DadosCe, agora = new Date()): { assunto: string; cor
   );
   const corpo = [
     `CE nº ${ou(a.ce)}\tNatal, ${dataPorExtenso(agora)}`,
-    'A: JBS',
+    'A: JBS (Friboi)',
+    `At. Sr. ${ou(a.ce_destinatario).replace(/^sr\.?\s+/i, '')}`,
     `Ref. Irregularidade NF JBS ${ou(a.nf)} (Pedido Hajan nº ${ou(a.pedido)})`,
     '',
     'Segue Irregularidade:',
-    `Embarque ${ou(a.planta)}.`,
+    `Embarque ${ou(PRACA.test(a.rota ?? '') ? a.rota : a.planta)} ${dataBr(a.data_embarque)}.`,
     `Placa ${ou(a.placa)} – ${ou(a.motorista)} (${ou(a.transportadora)})`,
+    ou(a.carga),
     '',
-    `NF JBS ${ou(a.nf)}: ${reais(a.valor_faturado)}`,
+    `NF JBS ${ou(a.nf)} de ${dataBr(a.data_embarque)}: ${reais(a.valor_faturado)}`,
     `NF Devolução ${ou(a.nf_devolucao)} de ${dataBr(a.data_devolucao)}: ${reais(a.valor_devolucao)}`,
+    `Motivo Devolução: ${ou(a.motivo_devolucao)}`,
+    `RACC: ${ou(a.racc)}`,
+    '',
     `Cliente: ${ou(a.cliente)}`,
+    ou(a.entrega_desc),
+    ou(a.ocorrido),
     '',
     ...linhasItens,
     `TOTAL ${reais(totaisItens(itens).valor)}`,
     '',
-    `Segue NF Devolução nº ${ou(a.nf_devolucao)}, NF JBS nº ${ou(a.nf)} e Registro de Pesagem.`,
+    ...(a.revenda?.trim() ? [a.revenda.trim(), ''] : []),
+    'Segue:',
+    a.anexos?.trim() || anexosPadrao(a),
     '',
     ...(a.ok_jbs_em?.trim() ? [] : [`Observação: o ok da JBS não chegou até ${dataHoraBr(agora)}.`, '']),
     'Favor verificar, aguardamos retorno.',

@@ -1005,7 +1005,7 @@ export const api = {
   anomaliaCriar: (dados: AnomaliaEnvio) =>
     request<Anomalia>('/api/anomalias', { method: 'POST', body: JSON.stringify(dados) }),
   anomaliaSalvar: (id: number, dados: AnomaliaEnvio) =>
-    request<Anomalia>(`/api/anomalias/${id}`, { method: 'PUT', body: JSON.stringify(dados) }),
+    request<Anomalia & { ceRepetida?: string[] }>(`/api/anomalias/${id}`, { method: 'PUT', body: JSON.stringify(dados) }),
   anomaliaArquivos: (id: number) =>
     request<{ pedidoId: string; entregaSeq: number | null; arquivos: Attachment[] }>(`/api/anomalias/${id}/arquivos`),
   anomaliaAvancar: (id: number) => request<Anomalia>(`/api/anomalias/${id}/avancar`, { method: 'POST' }),
@@ -1017,7 +1017,9 @@ export const api = {
     ),
   anomaliaVarreduraCes: () => request<VarreduraCes>('/api/anomalias/varredura-ces'),
   anomaliaIniciarVarreduraCes: () => request<VarreduraCes>('/api/anomalias/varredura-ces', { method: 'POST' }),
-  anomaliaProximaCe: () => request<{ ce: string }>('/api/anomalias/proxima-ce'),
+  anomaliaProximaCe: () => request<{ ce: string; destinatario: string }>('/api/anomalias/proxima-ce'),
+  anomaliasDaEntrega: (pedidoId: string, seq: number) =>
+    request<Anomalia[]>(`/api/anomalias/da-entrega?pedido=${encodeURIComponent(pedidoId)}&seq=${seq}`),
   anomaliaPrazos: () => request<AnomaliaPrazos>('/api/anomalias/prazos'),
   anomaliaPrazosSalvar: (prazos: Partial<AnomaliaPrazos>) =>
     request<AnomaliaPrazos>('/api/anomalias/prazos', { method: 'PUT', body: JSON.stringify(prazos) }),

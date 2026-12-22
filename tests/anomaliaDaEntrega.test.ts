@@ -196,3 +196,53 @@ test('ao reaproveitar, completa só o que está vazio e nunca sobrescreve o que 
   assert.equal(x.rota, 'ROTA NATAL');
   assert.equal(x.observacoes, 'minha obs');
 });
+
+test('salvar a entrega já preenche os campos do texto da CE, sem apagar o digitado', () => {
+  const db = banco();
+  db.prepare("UPDATE notas_drive SET emissao = '2026-08-28T10:00:00-03:00' WHERE numero = '1001'").run();
+  const pedido = pedidoCom([nota('1001')], 'divergencia_pedido', 'Cliente sem espaço.') as any;
+  Object.assign(pedido.deliveries[0], { seq: 4, city: 'RUSSAS', uf: 'CE' });
+  const [x] = d.anomaliaDaEntrega(pedido, entregaDe(pedido), db).criadas;
+  assert.equal(x.data_embarque, '2026-08-28');
+  assert.equal(x.entrega_desc, '4ª entrega: NF 1001 (CLIENTE UM, RUSSAS/CE)');
+  assert.equal(x.ocorrido, 'Cliente sem espaço.');
+  assert.equal(x.motivo_devolucao, 'Divergência de pedido');
+  assert.equal(x.carga, '1 entrega');
+  a.atualizarAnomalia(x.id, { ocorrido: 'Texto da equipe' }, db);
+  d.anomaliaDaEntrega(pedido, entregaDe(pedido), db);
+  assert.equal(a.obterAnomalia(x.id, db).ocorrido, 'Texto da equipe');
+});
+
+test('número da CE: avisa as outras NFs que já o usam, lembra o último At. Sr. e acha as anomalias da entrega', () => {
+  const db = banco();
+  const pedido = pedidoCom([nota('1001'), nota('1002')]);
+  d.anomaliaDaEntrega(pedido, entregaDe(pedido), db);
+  const [um, dois] = a.daEntrega('cxs-4000-r0-x', 1, db);
+  assert.deepEqual([um.nf, dois.nf], ['1001', '1002']);
+  a.atualizarAnomalia(um.id, { ce: '10/26', ce_destinatario: 'Sr. Fulano' }, db);
+  assert.deepEqual(a.outrasNfsComACe('10/26', dois.id, db), ['1001']);
+  assert.deepEqual(a.outrasNfsComACe('10/26', um.id, db), []);
+  assert.deepEqual(a.outrasNfsComACe('', dois.id, db), []);
+  assert.equal(a.ultimoDestinatario(db), 'Sr. Fulano');
+});
+
+test('pedido com praça sai como a equipe escreve ("2577 TCM")', () => {
+  const db = banco();
+  const pedido = Object.assign(pedidoCom([nota('1001')]) as any, { route: 'TCM' });
+  assert.equal(d.anomaliaDaEntrega(pedido, entregaDe(pedido), db).criadas[0].pedido, '4000 TCM');
+});
+
+test('motivo corrigido troca o texto automático e preserva o digitado; cancelada some do card', () => {
+  const db = banco();
+  const pedido = pedidoCom([nota('1001')], 'falta_peso') as any;
+  const [x] = d.anomaliaDaEntrega(pedido, entregaDe(pedido), db).criadas;
+  pedido.deliveries[0].reason = 'qualidade';
+  d.anomaliaDaEntrega(pedido, entregaDe(pedido), db);
+  assert.notEqual(a.obterAnomalia(x.id, db).motivo_devolucao, x.motivo_devolucao);
+  a.atualizarAnomalia(x.id, { motivo_devolucao: 'Texto da equipe' }, db);
+  pedido.deliveries[0].reason = 'falta_peso';
+  d.anomaliaDaEntrega(pedido, entregaDe(pedido), db);
+  assert.equal(a.obterAnomalia(x.id, db).motivo_devolucao, 'Texto da equipe');
+  a.cancelarAnomalia(x.id, 'engano', db);
+  assert.deepEqual(a.daEntrega('cxs-4000-r0-x', 1, db), []);
+});
