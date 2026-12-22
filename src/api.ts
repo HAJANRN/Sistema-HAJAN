@@ -1,3 +1,4 @@
+import type { ItemCe } from './anomalias/ce';
 import type { Marca } from './cargas/etapasProrrogacao';
 import type { ItemSelo } from './cargas/selosProrrogacao';
 import type { RegraCliente } from './montagem/regrasClientes';
@@ -605,6 +606,7 @@ export interface CargaHistorico {
 
 /** Nota sugerida na busca de NF da anomalia (GET /api/anomalias/notas). */
 export interface AnomaliaNotaBusca {
+  itens?: ItemCe[];
   chave: string;
   numero: string;
   destinatario: string | null;

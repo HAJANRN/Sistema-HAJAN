@@ -1,4 +1,4 @@
-import type { FichaForm } from './formulario.ts';
+import type { CampoTexto } from './formulario.ts';
 import { atrasada, diasParada, ETAPAS, type Anomalia, type Etapa, type EtapaAnomalia } from './regras.ts';
 
 export interface FiltroFila {
@@ -23,14 +23,14 @@ export function montarFila(lista: Anomalia[], { etapa, soAtrasadas, buscando }: 
 }
 
 /** O que costuma ser preenchido em cada etapa. Só orienta: nada é obrigatório. */
-const CAMPOS: Partial<Record<EtapaAnomalia, (keyof FichaForm)[]>> = {
-  aviso: ['ce', 'valor_pedido', 'vencimento_titulo'],
+const CAMPOS: Partial<Record<EtapaAnomalia, CampoTexto[]>> = {
+  aviso: ['ce', 'vencimento_titulo'],
   ce_enviada: ['ra'],
-  ra_recebida: ['ap', 'valor_aprovado'],
+  ra_recebida: ['ap'],
 };
 
 /** Campos esperados até a etapa atual que continuam vazios. */
-export function camposFaltando(etapa: EtapaAnomalia, form: Partial<Record<keyof FichaForm, string>>): (keyof FichaForm)[] {
+export function camposFaltando(etapa: EtapaAnomalia, form: Partial<Record<CampoTexto, string>>): CampoTexto[] {
   const ate = ETAPAS.indexOf(etapa as Etapa);
   if (ate < 0 || etapa === 'encerrada') return [];
   return ETAPAS.slice(0, ate + 1)

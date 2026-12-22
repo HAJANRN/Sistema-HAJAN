@@ -108,3 +108,4 @@
 .anomalia-ficha .emissor-acoes { flex-wrap: wrap; }
 @media (max-width: 640px) { .anomalia-ficha .emissor-acoes { position: static; } .anomalia-ficha .emissor-acoes .btn { flex: 1 1 100%; justify-content: center; } }
 @media (max-width: 640px) { .vendas-lista td[data-rotulo] { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; text-align: right; } .vendas-lista td[data-rotulo]::before { content: attr(data-rotulo); flex: none; margin-right: auto; color: var(--muted); font-size: 12px; } }
+.anomalia-itens th:first-child { width: 40%; }

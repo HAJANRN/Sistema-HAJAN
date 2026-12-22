@@ -240,7 +240,9 @@ export function criarAnomalia(entrada, db = banco(), em = null) {
       dados.peso_faturado, dados.peso_faltante, dados.valor_faturado, dados.valor_pedido, dados.valor_aprovado,
       dados.ce, dados.ra, dados.ap, dados.vencimento_titulo, JSON.stringify({ aviso: quando }), dados.observacoes, quando,
     );
-  return obterAnomalia(Number(lastInsertRowid), db);
+  const id = Number(lastInsertRowid);
+  if (entrada?.itens_ce?.length) return atualizarAnomalia(id, { itens_ce: entrada.itens_ce }, db);
+  return obterAnomalia(id, db);
 }
 
 function notaPeloNumero(numero, db) {
@@ -348,7 +350,8 @@ function camposDoQuadro(anomalia, quadro) {
   const itens = (quadro.itens ?? []).map((i) => ({ produto: i.produto, faturado_kg: i.faturado_kg, quebra_kg: i.quebra_kg, preco: null }));
   const quebra = quadro.total?.quebra_kg ?? (itens.length ? arredondar(itens.reduce((soma, i) => soma + i.quebra_kg, 0)) : null);
   if (anomalia.peso_faltante == null && quebra != null) campos.peso_faltante = quebra;
-  if (!anomalia.itens_ce?.length && itens.length) campos.itens_ce = itens;
+  // produtos só trazidos da nota (sem quebra) não seguram o quadro do e-mail
+  if (!anomalia.itens_ce?.some((i) => i.quebra_kg != null) && itens.length) campos.itens_ce = itens;
   for (const campo of ['placa', 'motorista', 'transportadora']) {
     if (!anomalia[campo] && quadro[campo]) campos[campo] = quadro[campo];
   }
@@ -608,12 +611,45 @@ export function buscarNotas(q, db = banco()) {
   const busca = texto(q, 60);
   if (!busca) return [];
   const padrao = `%${busca.replace(/[\\%_]/g, '\\$&')}%`;
-  return db
+  const notas = db
     .prepare(
-      `SELECT chave, numero, destinatario, inst_filial, valor, peso_liquido, placa, emissao
+      `SELECT chave, numero, destinatario, inst_filial, valor, peso_liquido, placa, emissao, itens
        FROM notas_drive
        WHERE numero LIKE ? ESCAPE '\\' OR destinatario LIKE ? ESCAPE '\\'
        ORDER BY emissao DESC LIMIT ?`,
     )
     .all(padrao, padrao, MAX_NOTAS_BUSCA);
+  return notas.map((nota) => ({ ...nota, itens: itensDaNf(nota.itens, db) }));
+}
+
+/** Produtos gravados na nota do Drive ([{codigo, quantidade}]), com o nome do cadastro. */
+function itensDaNf(gravados, db) {
+  let lista = [];
+  try {
+    lista = JSON.parse(gravados ?? '[]');
+  } catch {
+    return [];
+  }
+  const nomeDe = (codigo) => {
+    try {
+      return db.prepare('SELECT descricao FROM emissor_produtos WHERE codigo = ?').get(codigo)?.descricao ?? '';
+    } catch (e) {
+      if (/no such table/i.test(String(e?.message))) return '';
+      throw e;
+    }
+  };
+  return (Array.isArray(lista) ? lista : []).map((i) => ({
+    produto: [i.codigo, nomeDe(String(i.codigo))].filter(Boolean).join(' '),
+    faturado_kg: Number(i.quantidade) || null,
+    quebra_kg: null,
+    preco: null,
+  }));
+}
+
+/** Anomalia sem itens abre com os produtos da NF dela. */
+export function comItensDaNota(anomalia, db = banco()) {
+  if (anomalia.itens_ce?.length) return anomalia;
+  const chave = db.prepare('SELECT chave_nf FROM anomalias WHERE id = ?').get(anomalia.id)?.chave_nf;
+  const nota = notaDaChave(chave, db) ?? notaPeloNumero(anomalia.nf, db);
+  return nota ? { ...anomalia, itens_nota: itensDaNf(nota.itens, db) } : anomalia;
 }

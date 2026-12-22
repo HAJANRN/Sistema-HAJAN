@@ -4,7 +4,6 @@ import {
   alertaTitulo,
   atrasada,
   diasParada,
-  diferencaAprovado,
   ETAPAS,
   percentualQuebra,
   proximaEtapa,
@@ -125,11 +124,6 @@ test('alerta de título: limites, vencido e inválido', () => {
   assert.equal(alertaTitulo({ ...a, etapa: 'desconto_solicitado', vencimento_titulo: '2026-12-08' }, 3, agora), true);
 });
 
-test('diferença pedido × aprovado', () => {
-  assert.equal(diferencaAprovado({ ...base, valor_pedido: 500, valor_aprovado: 420 }), -80);
-  assert.equal(diferencaAprovado({ ...base, valor_pedido: 500, valor_aprovado: null }), null);
-});
-
 test('resumoPainel soma parado, tempo médio e mês de aprovação', () => {
   // Arrange
   const encerrada: Anomalia = {
@@ -159,19 +153,18 @@ test('resumoPainel soma parado, tempo médio e mês de aprovação', () => {
   assert.equal(r.tempoMedioHorasPorEtapa.ra_recebida, 72);
   assert.equal(r.tempoMedioHorasPorEtapa.boleto_enviado, undefined);
   assert.equal(r.pedidoMes, 100);
-  assert.equal(r.aprovadoMes, 80);
 });
 
-test('resumoPainel soma pedido/aprovado só onde os dois existem e usa o mês de Brasília', () => {
+test('o valor da anomalia é o total dos produtos; o pedido no mês usa o mês de Brasília', () => {
   const agora = new Date('2026-12-31T23:30:00-03:00');
-  const completo: Anomalia = { ...base, id: 1, valor_pedido: 100, valor_aprovado: 90, datas: { ap_recebida: '2026-12-31T23:30:00-03:00' } };
-  const semAprovado: Anomalia = { ...base, id: 2, valor_pedido: 50, valor_aprovado: null, datas: { ap_recebida: '2026-12-10T12:00:00Z' } };
-  const outroMes: Anomalia = { ...base, id: 3, valor_pedido: 70, valor_aprovado: 70, datas: { ap_recebida: '2026-11-10T12:00:00Z' } };
+  const itens_ce = [{ produto: 'P', faturado_kg: 100, quebra_kg: 2, preco: 30 }];
+  const paga: Anomalia = { ...base, id: 1, etapa: 'ap_recebida', valor_pedido: 999, itens_ce, datas: { ap_recebida: '2026-12-31T23:30:00-03:00' } };
+  const outroMes: Anomalia = { ...base, id: 2, etapa: 'encerrada', itens_ce, datas: { ap_recebida: '2026-11-10T12:00:00Z' } };
 
-  const r = resumoPainel([completo, semAprovado, outroMes], agora);
+  const r = resumoPainel([paga, outroMes], agora);
 
-  assert.equal(r.pedidoMes, 100);
-  assert.equal(r.aprovadoMes, 90);
+  assert.equal(r.pedidoMes, 60);
+  assert.equal(r.paradoPorEtapa.ap_recebida, 60);
 });
 
 test('alertaTitulo usa o dia de Brasília', () => {
