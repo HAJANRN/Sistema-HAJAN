@@ -61,6 +61,7 @@ export function aplicarMontadoAoClone(clone, montado, emOutros = new Set(), opco
   const cabecalho = { ...clone };
   const ligadas = entregasDaInstrucao(clone, {
     instFilial: montado.instFilial,
+    outrasCargas: montado.outrasCargas,
     pedidosJbs: (montado.entregas ?? []).map((e) => e.pedido_jbs),
   });
   if (opcoes.soRemover) return removerSaidas(clone, montado, ligadas, opcoes);
@@ -207,7 +208,7 @@ export async function gravarClonesAtualizados(db, clones, agir, historico = [], 
  */
 export async function atualizarPedidoComMontado(db, numero, montado, agir, agora = new Date().toISOString()) {
   prepararAtualizacoesJbs(db);
-  const instrucao = { instFilial: montado.instFilial, pedidosJbs: (montado.entregas ?? []).map((e) => e.pedido_jbs) };
+  const instrucao = { instFilial: montado.instFilial, outrasCargas: montado.outrasCargas, pedidosJbs: (montado.entregas ?? []).map((e) => e.pedido_jbs) };
   const candidatos = clonesEmAndamento(db).filter((c) => String(c.numero) === String(numero) && categoriaPermitidaCaixaria(categoriaDoClone(c)));
   if (!candidatos.length) throw erro(`o pedido ${numero} não está em andamento ou não é de caixaria`, 404);
   const ligados = candidatos.filter((c) => entregasDaInstrucao(c, instrucao).size > 0);

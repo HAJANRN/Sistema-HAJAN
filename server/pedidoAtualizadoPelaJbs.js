@@ -31,7 +31,9 @@ export function entregasDaInstrucao(clone, instrucao) {
   const pelaFilial = entregas.filter((e) => filial && apenasDigitos(e.inst_filial) === filial);
   if (pelaFilial.length) return new Set(pelaFilial);
   const numeros = new Set((instrucao.pedidosJbs ?? []).map(String));
-  return new Set(entregas.filter((e) => numeros.has(String(e.pedido_jbs ?? ''))));
+  // pedido JBS dividido em cargas: a entrega que está na Inst. Filial de outra carga não é desta
+  const deOutraCarga = (e) => (instrucao.outrasCargas?.[e.pedido_jbs] ?? []).map(apenasDigitos).includes(apenasDigitos(e.inst_filial));
+  return new Set(entregas.filter((e) => numeros.has(String(e.pedido_jbs ?? '')) && !deOutraCarga(e)));
 }
 
 export function aplicarInstrucaoAoClone(clone, instrucao) {
