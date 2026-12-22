@@ -7,7 +7,7 @@ import { diferencaAprovado, ETAPAS, percentualQuebra, proximaEtapa, quebraTolera
 import { fmtMoney } from '../../utils';
 import { ArquivosDaEntrega } from './ArquivosDaEntrega';
 import { CancelarDialogo } from './CancelarDialogo';
-import { CeAnomalia } from './CeAnomalia';
+import { CeAnomalia, type CePendente } from './CeAnomalia';
 import { OkDaJbs } from './OkDaJbs';
 
 interface Props {
@@ -73,6 +73,7 @@ export function FichaAnomalia({ id, onVoltar, onMudou, rotuloVoltar, irParaCe }:
   }, [id]);
 
   const blocoCe = useRef<HTMLDivElement>(null);
+  const cePendente = useRef<CePendente | null>(null);
   const carregada = atual !== null;
   useEffect(() => {
     if (irParaCe && carregada) blocoCe.current?.scrollIntoView({ block: 'start' });
@@ -136,7 +137,7 @@ export function FichaAnomalia({ id, onVoltar, onMudou, rotuloVoltar, irParaCe }:
     onMudou();
   };
 
-  const salvar = async (): Promise<Anomalia | null> => {
+  const salvar = async (comCe = false): Promise<Anomalia | null> => {
     if (!atual && !form.chave_nf) {
       setErro('Escolha a NF na lista de notas do banco.');
       return null;
@@ -148,7 +149,17 @@ export function FichaAnomalia({ id, onVoltar, onMudou, rotuloVoltar, irParaCe }:
     }
     setErro(null);
     try {
-      return atual ? await api.anomaliaSalvar(atual.id, paraEnvio(form, false)) : await api.anomaliaCriar(paraEnvio(form, true));
+      if (!atual) return await api.anomaliaCriar(paraEnvio(form, true));
+      const envio = paraEnvio(form, false);
+      const ce = cePendente.current;
+      // a CE editada (ou a que vai ser enviada) vai no mesmo pedido; CE e RA mexidos em cima valem sobre a sugestão de baixo
+      if (ce && (ce.editado || comCe)) {
+        const emCima = { ...(form.ce !== atual.ce ? { ce: form.ce } : {}), ...(form.ra !== atual.ra ? { ra: form.ra } : {}) };
+        Object.assign(envio, ce.dados, emCima);
+      }
+      const { ceRepetida = [], ...salva } = await api.anomaliaSalvar(atual.id, envio);
+      if (ceRepetida.length) setErro(`Atenção: o número ${salva.ce} já está na NF ${ceRepetida.join(', ')}.`);
+      return salva;
     } catch (cause) {
       setErro(mensagem(cause, 'não consegui salvar a anomalia'));
       return null;
@@ -172,7 +183,7 @@ export function FichaAnomalia({ id, onVoltar, onMudou, rotuloVoltar, irParaCe }:
     if (!atual || ocupado) return;
     setOcupado(true);
     setAviso(null);
-    const salva = await salvar();
+    const salva = await salvar(atual.etapa === 'aviso');
     if (salva) {
       try {
         aplicar(await api.anomaliaAvancar(salva.id));
@@ -407,7 +418,7 @@ export function FichaAnomalia({ id, onVoltar, onMudou, rotuloVoltar, irParaCe }:
 
       {atual && (
         <div ref={blocoCe} className="anom-bloco-ce">
-          <CeAnomalia key={atual.id} anomalia={atual} onSalva={ceGravada} />
+          <CeAnomalia key={atual.id} anomalia={atual} onSalva={ceGravada} pendente={cePendente} />
         </div>
       )}
 

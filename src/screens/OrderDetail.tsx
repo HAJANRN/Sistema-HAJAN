@@ -62,11 +62,13 @@ interface Props {
   onVerCarreta?: (orderId: string) => void;
   /** Abre a ficha da anomalia já na parte da CE, sem sair do pedido. */
   onAbrirCe: (anomaliaId: number) => void;
+  /** Muda quando a ficha da CE é fechada, para o card conferir as anomalias de novo. */
+  versaoCe: number;
 }
 
-const AbrirCe = createContext<(anomaliaId: number) => void>(() => {});
+const AbrirCe = createContext<{ abrir: (anomaliaId: number) => void; versao: number }>({ abrir: () => {}, versao: 0 });
 
-export function OrderDetail({ orderId, onBack, onVerCarreta, onAbrirCe }: Props) {
+export function OrderDetail({ orderId, onBack, onVerCarreta, onAbrirCe, versaoCe }: Props) {
   const order = useLiveQuery(() => db.orders.get(orderId), [orderId]);
   const [versaoProrrogacoes, setVersaoProrrogacoes] = useState(0);
   const atualizarProrrogacoes = () => {
@@ -203,7 +205,7 @@ export function OrderDetail({ orderId, onBack, onVerCarreta, onAbrirCe }: Props)
 
       <ol className="delivery-list">
         {order.deliveries.map((delivery) => (
-          <AbrirCe.Provider key={delivery.seq} value={onAbrirCe}>
+          <AbrirCe.Provider key={delivery.seq} value={{ abrir: onAbrirCe, versao: versaoCe }}>
             <DeliveryRow order={order} delivery={delivery} isCaixaria={isCaixaria} />
           </AbrirCe.Provider>
         ))}
@@ -846,7 +848,7 @@ function AttachmentField({ order, delivery }: { order: Order; delivery: Delivery
   const [saveMsg, setSaveMsg] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [removendo, setRemovendo] = useState<string | null>(null);
-  const abrirCe = useContext(AbrirCe);
+  const { abrir: abrirCe, versao: versaoCe } = useContext(AbrirCe);
   const [ces, setCes] = useState<{ id: number; nf: string }[]>([]);
   useEffect(() => {
     let ativo = true;
@@ -857,7 +859,7 @@ function AttachmentField({ order, delivery }: { order: Order; delivery: Delivery
     return () => {
       ativo = false;
     };
-  }, [order.id, delivery.seq]);
+  }, [order.id, delivery.seq, versaoCe]);
   const stored = delivery.attachments ?? [];
   const files = stored.filter((item) => item.kind === 'arquivo');
   const resumo = stored.find((item) => item.kind === 'resumo');

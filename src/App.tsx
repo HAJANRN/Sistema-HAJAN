@@ -133,6 +133,7 @@ export default function App() {
   /** CE aberta por cima do pedido (botão da entrega); o pedido continua montado por baixo. */
   const [ceAberta, setCeAberta] = useState<{ id: number; rolagem: number } | null>(null);
   useEffect(() => setCeAberta(null), [openOrderId]);
+  const [versaoCe, setVersaoCe] = useState(0);
   const [cargaSemPedido, setCargaSemPedido] = useState<string | null>(null);
   const [visaoAnomalia, setVisaoAnomalia] = useState<VisaoAnomalia>('nf');
   const [visaoCargas, setVisaoCargas] = useState<'dia' | VisaoCargas | 'historico'>('dia');
@@ -534,6 +535,7 @@ export default function App() {
                 onMudou={avisarPendencias}
                 onVoltar={() => {
                   setCeAberta(null);
+                  setVersaoCe((v) => v + 1);
                   requestAnimationFrame(() => window.scrollTo(0, ceAberta.rolagem));
                 }}
               />
@@ -549,6 +551,7 @@ export default function App() {
                 setPedidoMontagem(id);
                 navegar('montagem-pcs');
               }}
+              versaoCe={versaoCe}
               onAbrirCe={(id) => setCeAberta({ id, rolagem: window.scrollY })}
             />
             </div>

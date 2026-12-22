@@ -578,7 +578,7 @@ export function ultimoDestinatario(db = banco()) {
 /** Anomalias nascidas de uma entrega de Cargas, por NF. */
 export function daEntrega(pedidoId, entregaSeq, db = banco()) {
   return db
-    .prepare('SELECT id FROM anomalias WHERE pedido_id = ? AND entrega_seq = ? ORDER BY nf')
+    .prepare("SELECT id FROM anomalias WHERE pedido_id = ? AND entrega_seq = ? AND etapa <> 'cancelada' ORDER BY nf")
     .all(String(pedidoId ?? ''), Number(entregaSeq))
     .map((x) => obterAnomalia(x.id, db));
 }

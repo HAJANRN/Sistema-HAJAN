@@ -231,3 +231,18 @@ test('pedido com praça sai como a equipe escreve ("2577 TCM")', () => {
   const pedido = Object.assign(pedidoCom([nota('1001')]) as any, { route: 'TCM' });
   assert.equal(d.anomaliaDaEntrega(pedido, entregaDe(pedido), db).criadas[0].pedido, '4000 TCM');
 });
+
+test('motivo corrigido troca o texto automático e preserva o digitado; cancelada some do card', () => {
+  const db = banco();
+  const pedido = pedidoCom([nota('1001')], 'falta_peso') as any;
+  const [x] = d.anomaliaDaEntrega(pedido, entregaDe(pedido), db).criadas;
+  pedido.deliveries[0].reason = 'qualidade';
+  d.anomaliaDaEntrega(pedido, entregaDe(pedido), db);
+  assert.notEqual(a.obterAnomalia(x.id, db).motivo_devolucao, x.motivo_devolucao);
+  a.atualizarAnomalia(x.id, { motivo_devolucao: 'Texto da equipe' }, db);
+  pedido.deliveries[0].reason = 'falta_peso';
+  d.anomaliaDaEntrega(pedido, entregaDe(pedido), db);
+  assert.equal(a.obterAnomalia(x.id, db).motivo_devolucao, 'Texto da equipe');
+  a.cancelarAnomalia(x.id, 'engano', db);
+  assert.deepEqual(a.daEntrega('cxs-4000-r0-x', 1, db), []);
+});

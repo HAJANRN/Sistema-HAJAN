@@ -93,7 +93,7 @@ export function montarCe(a: DadosCe, agora = new Date()): { assunto: string; cor
   const corpo = [
     `CE nº ${ou(a.ce)}\tNatal, ${dataPorExtenso(agora)}`,
     'A: JBS (Friboi)',
-    `At. ${ou(a.ce_destinatario)}`,
+    `At. Sr. ${ou(a.ce_destinatario).replace(/^sr\.?\s+/i, '')}`,
     `Ref. Irregularidade NF JBS ${ou(a.nf)} (Pedido Hajan nº ${ou(a.pedido)})`,
     '',
     'Segue Irregularidade:',

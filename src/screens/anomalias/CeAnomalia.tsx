@@ -1,12 +1,16 @@
-import { useEffect, useState, type KeyboardEvent } from 'react';
-import { api } from '../../api';
+import { useEffect, useState, type KeyboardEvent, type MutableRefObject } from 'react';
+import { api, type AnomaliaEnvio } from '../../api';
 import { anexosPadrao, montarCe, totaisItens, type ItemCe } from '../../anomalias/ce';
 import type { Anomalia } from '../../anomalias/regras';
 
 type Props = {
   anomalia: Anomalia;
   onSalva: (a: Anomalia) => void;
+  /** O que está na CE, para o "Salvar alterações" da ficha gravar junto. */
+  pendente: MutableRefObject<CePendente | null>;
 };
+
+export type CePendente = { editado: boolean; dados: AnomaliaEnvio };
 
 type ItemForm = { produto: string; faturado_kg: string; quebra_kg: string; preco: string };
 type CeForm = {
@@ -65,7 +69,7 @@ const ROTULO_ITEM: Record<keyof ItemForm, string> = { produto: 'Produto', fatura
 const kg = (n: number) => n.toLocaleString('pt-BR', { maximumFractionDigits: 3 });
 
 /** Monta o e-mail de CE para a JBS e registra a resposta (RA) dela. */
-export function CeAnomalia({ anomalia, onSalva }: Props) {
+export function CeAnomalia({ anomalia, onSalva, pendente }: Props) {
   const [f, setF] = useState<CeForm>(() => deAnomalia(anomalia));
   const [aviso, setAviso] = useState<string | null>(null);
   const [ocupado, setOcupado] = useState(false);
@@ -86,9 +90,14 @@ export function CeAnomalia({ anomalia, onSalva }: Props) {
     };
   }, [anomalia.ce, anomalia.ce_destinatario]);
 
-  const mudar = (campo: Exclude<keyof CeForm, 'itens'>, valor: string) => setF((v) => ({ ...v, [campo]: valor }));
+  const [editado, setEditado] = useState(false);
+  const editar = (mudanca: (v: CeForm) => CeForm) => {
+    setEditado(true);
+    setF(mudanca);
+  };
+  const mudar = (campo: Exclude<keyof CeForm, 'itens'>, valor: string) => editar((v) => ({ ...v, [campo]: valor }));
   const mudarItem = (i: number, campo: keyof ItemForm, valor: string) =>
-    setF((v) => ({ ...v, itens: v.itens.map((item, j) => (j === i ? { ...item, [campo]: valor } : item)) }));
+    editar((v) => ({ ...v, itens: v.itens.map((item, j) => (j === i ? { ...item, [campo]: valor } : item)) }));
 
   const itens = paraItens(f.itens);
   const totais = totaisItens(itens);
@@ -107,22 +116,31 @@ export function CeAnomalia({ anomalia, onSalva }: Props) {
     ok_jbs_em: anomalia.ok_jbs_em,
   });
 
+  const dados: AnomaliaEnvio = {
+    ...doTexto,
+    ce: f.ce,
+    pedido: f.pedido,
+    transportadora: f.transportadora,
+    nf_devolucao: f.nf_devolucao,
+    data_devolucao: f.data_devolucao,
+    valor_devolucao: num(f.valor_devolucao),
+    ra: f.ra,
+    peso_aceito: aceito,
+    itens_ce: itens,
+  };
+  useEffect(() => {
+    pendente.current = { editado, dados };
+    return () => {
+      pendente.current = null;
+    };
+  });
+
   async function salvar() {
     setOcupado(true);
     setAviso(null);
     try {
-      const { ceRepetida = [], ...salva } = await api.anomaliaSalvar(anomalia.id, {
-        ...doTexto,
-        ce: f.ce,
-        pedido: f.pedido,
-        transportadora: f.transportadora,
-        nf_devolucao: f.nf_devolucao,
-        data_devolucao: f.data_devolucao,
-        valor_devolucao: num(f.valor_devolucao),
-        ra: f.ra,
-        peso_aceito: aceito,
-        itens_ce: itens,
-      });
+      const { ceRepetida = [], ...salva } = await api.anomaliaSalvar(anomalia.id, dados);
+      setEditado(false);
       onSalva(salva);
       setAviso(
         ceRepetida.length ? `Gravado. Atenção: o número ${salva.ce} já está na NF ${ceRepetida.join(', ')}.` : 'Dados da CE gravados.',
@@ -239,7 +257,7 @@ export function CeAnomalia({ anomalia, onSalva }: Props) {
                 </td>
               ))}
               <td>
-                <button type="button" className="btn ghost" onClick={() => setF((v) => ({ ...v, itens: v.itens.filter((_, j) => j !== i) }))}>
+                <button type="button" className="btn ghost" onClick={() => editar((v) => ({ ...v, itens: v.itens.filter((_, j) => j !== i) }))}>
                   Remover
                 </button>
               </td>
@@ -248,7 +266,7 @@ export function CeAnomalia({ anomalia, onSalva }: Props) {
         </tbody>
       </table>
       <p className="hint">
-        <button type="button" className="btn ghost" onClick={() => setF((v) => ({ ...v, itens: [...v.itens, itemVazio()] }))}>
+        <button type="button" className="btn ghost" onClick={() => editar((v) => ({ ...v, itens: [...v.itens, itemVazio()] }))}>
           Adicionar item
         </button>{' '}
         Quebra total: {kg(totais.quebra_kg)} kg de {kg(totais.faturado_kg)} kg ({totais.percentual.toLocaleString('pt-BR')}%)

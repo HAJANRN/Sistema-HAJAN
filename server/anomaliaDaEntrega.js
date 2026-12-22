@@ -3,7 +3,7 @@
  * Os arquivos ficam na entrega: a ficha da NF os lê de lá.
  */
 import { invoiceKindOf, invoicesForDelivery } from '../src/types.ts';
-import { registrarAnomaliaDaEntrega } from './anomalias.js';
+import { atualizarAnomalia, registrarAnomaliaDaEntrega } from './anomalias.js';
 import { REFUSAL_LABELS } from './reasons.js';
 
 const MOTIVO_PARA_TIPO = {
@@ -45,6 +45,13 @@ function itensDaEntrega(entrega, nota) {
   }));
 }
 
+const pedidoComoAEquipeEscreve = ({ type, number, route }) => {
+  if (!/^[A-Z]{3}$/.test(route ?? '')) return `${type} ${number}`;
+  return ['CXS', 'PÇS'].includes(type) ? `${number} ${route}` : `${type} ${number} ${route}`;
+};
+
+const motivoDe = (entrega) => (entrega.reason === 'outro' && String(entrega.note ?? '').trim()) || (REFUSAL_LABELS[entrega.reason] ?? '');
+
 /**
  * @param pedido pedido como vem de `getOrder`; @param entrega a entrega com `reason`.
  * @returns {{ criadas: object[], reaproveitadas: object[], motivos: string[] }}
@@ -63,11 +70,12 @@ export function anomaliaDaEntrega(pedido, entrega, db) {
       camposPorNf: (numero) => ({
         entrega_desc: `${entrega.seq}ª entrega: NF ${numero} (${[entrega.name, [entrega.city, entrega.uf].filter(Boolean).join('/')].filter(Boolean).join(', ')})`,
         ocorrido: String(entrega.observation ?? '').trim(),
-        motivo_devolucao: REFUSAL_LABELS[entrega.reason] ?? '',
+        motivo_devolucao: motivoDe(entrega),
         carga: `${pedido.deliveries.length} ${pedido.deliveries.length === 1 ? 'entrega' : 'entregas'}`,
         rota: pedido.route,
         // como a equipe escreve: "2577 TCM"; sem praça conhecida, o tipo e o número
-        pedido: /^[A-Z]{3}$/.test(pedido.route ?? '') ? `${pedido.number} ${pedido.route}` : `${pedido.type} ${pedido.number}`,
+        // caixaria e carne com osso saem só com o número; os demais (CHQ, SPG...) levam o tipo junto
+        pedido: pedidoComoAEquipeEscreve(pedido),
         placa: pedido.billing?.plates?.[0] ?? pedido.plates,
         transportadora: pedido.instrucaoTransporte?.transportadora,
         motorista: pedido.instrucaoTransporte?.motorista,
@@ -76,6 +84,14 @@ export function anomaliaDaEntrega(pedido, entrega, db) {
     },
     db,
   );
+  // motivo corrigido no card: em Aviso, troca o texto automático antigo; o que a equipe digitou fica
+  for (const feito of feitas) {
+    const atual = feito.anomalia;
+    const novo = motivoDe(entrega);
+    if (atual?.etapa === 'aviso' && novo && atual.motivo_devolucao !== novo && Object.values(REFUSAL_LABELS).includes(atual.motivo_devolucao)) {
+      feito.anomalia = atualizarAnomalia(atual.id, { motivo_devolucao: novo }, db);
+    }
+  }
   return {
     criadas: feitas.filter((f) => f.criada).map((f) => f.anomalia),
     reaproveitadas: feitas.filter((f) => f.anomalia && !f.criada).map((f) => f.anomalia),
