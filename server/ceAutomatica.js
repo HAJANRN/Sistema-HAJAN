@@ -3,7 +3,7 @@
  * a equipe confere na ficha e o que ela digitar manda.
  */
 import { ehEsc } from './emissorRegras.js';
-import { paradasDaCarga } from './paradas.js';
+import { clientesDaCarga } from './paradas.js';
 
 const digitos = (v) => String(v ?? '').replace(/\D/g, '');
 const normalizar = (v) =>
@@ -49,7 +49,7 @@ function motoristaDaNota(nota, db) {
 }
 
 /** Como a equipe escreve: "2577 TCM"; charque e SPG levam o tipo junto. */
-const escreverPedido = ({ type, number, route }) => {
+export const escreverPedido = ({ type, number, route }) => {
   const tipo = type === 'PCS' ? 'PÇS' : type;
   if (!/^[A-Z]{3}$/.test(route ?? '')) return `${tipo} ${number}`;
   return ['CXS', 'PÇS'].includes(tipo) ? `${number} ${route}` : `${tipo} ${number} ${route}`;
@@ -70,13 +70,14 @@ function pedidoDaNota(nota, db) {
   return achados.size === 1 ? [...achados.values()][0] : null;
 }
 
-function cargaDoPedido(pedido, db) {
-  const entregas = consultar(db, 'SELECT seq, name, city FROM deliveries WHERE order_id = ? ORDER BY seq', pedido.id).filter(
-    (e) => !ehEsc(e.name),
-  );
-  const n = paradasDaCarga({ type: pedido.type, deliveries: entregas }).length;
+/** "3 entregas": clientes que o caminhão visita, sem o escritório. */
+export function descreverCarga(entregas) {
+  const n = clientesDaCarga(entregas.filter((e) => !ehEsc(e.name))).length;
   return n ? `${n} ${n === 1 ? 'entrega' : 'entregas'}` : '';
 }
+
+const cargaDoPedido = (pedido, db) =>
+  descreverCarga(consultar(db, 'SELECT seq, name, city FROM deliveries WHERE order_id = ? ORDER BY seq', pedido.id));
 
 function notaDaAnomalia(anomalia, db) {
   const chave = consultar(db, 'SELECT chave_nf FROM anomalias WHERE id = ?', anomalia.id)[0]?.chave_nf;

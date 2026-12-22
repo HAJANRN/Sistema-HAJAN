@@ -6,7 +6,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
 
 process.env.FRIBOI_DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'ceauto-'));
-const { completarCe } = await import('../server/ceAutomatica.js');
+const { completarCe, descreverCarga, escreverPedido } = await import('../server/ceAutomatica.js');
 const { guardarArquivo, listarArquivos, acharArquivo, excluirArquivo } = await import('../server/anomaliasArquivos.js');
 
 const CHAVE = '15261002916265013733550010002311971000000000';
@@ -70,4 +70,11 @@ test('arquivo da anomalia: guarda, lista, não abre por outra anomalia e exclui'
   assert.throws(() => guardarArquivo(1, 'vazio.pdf', Buffer.alloc(0), db), /vazio/);
   excluirArquivo(1, a.id, db);
   assert.equal(listarArquivos(1, db).length, 0);
+});
+
+test('pedido e carga saem iguais por Cargas e pela nota: sem repetir cliente nem contar o escritório', () => {
+  assert.equal(escreverPedido({ type: 'PCS', number: 2658, route: 'TCM' }), '2658 TCM');
+  assert.equal(escreverPedido({ type: 'CHQ', number: 12, route: 'TCM' }), 'CHQ 12 TCM');
+  const linha = (seq: number, name: string) => ({ seq, name, city: 'Natal' });
+  assert.equal(descreverCarga([linha(1, 'A'), linha(2, 'B'), linha(3, 'A'), linha(4, 'ESC')]), '2 entregas');
 });
