@@ -799,7 +799,7 @@ router.get('/jbs/instrucao-recebida/:driveId', async (req, res) => {
 /**
  * Botão "Atualizar o pedido" (nº em `numero`): aplica ao pedido já feito o que a instrução escolhida
  * traz de novo. O PDF vem do corpo ou, com `driveId`, do que chegou pelo Gmail. Com `grupo`, o PDF é o
- * relatório "Pedido Comercial" e vale a carga com esse rótulo.
+ * relatório "Pedido Comercial" e valem a carga com esse rótulo e as outras do mesmo pedido.
  */
 router.post('/jbs/atualizar-pedido', corpoPdf, async (req, res) => {
   try {
@@ -815,9 +815,16 @@ router.post('/jbs/atualizar-pedido', corpoPdf, async (req, res) => {
     if (!grupo && automatico.pendentes.some((i) => i.instrucao === escolha.instrucao && i.instFilial === escolha.instFilial)) {
       throw erro400(avisosCadastroAutomatico(automatico, escolha).join(' '));
     }
-    const montado = grupo
-      ? analisarRelatorio(automatico.cadastro, pedidos, []).grupos.find((g) => g.rotulo === grupo)
-      : montarPedidoInstrucao(automatico.cadastro, pedidos, escolha);
+    let montado;
+    if (grupo) {
+      // todas as cargas do relatório que são deste pedido entram na mesma correção
+      const { grupos } = analisarRelatorio(automatico.cadastro, pedidos, await emitidosParaSituacao());
+      const clicada = grupos.find((g) => g.rotulo === grupo);
+      const irmas = grupos.filter((g) => g !== clicada && g.status.tipo === 'gerado' && g.status.numeros.includes(numero));
+      montado = clicada && [clicada, ...irmas];
+    } else {
+      montado = montarPedidoInstrucao(automatico.cadastro, pedidos, escolha);
+    }
     if (!montado) return res.status(404).json({ error: grupo ? 'essa carga não está no relatório' : 'essa instrução não está no PDF' });
     const { agentesReais } = await import('./pedidosRegerar.js');
     const { atualizarPedidoComMontado } = await import('./atualizarPedidoJbs.js');

@@ -500,11 +500,46 @@ export function alteracoesDoPedido(fonte, emitidos) {
   return alteracoes;
 }
 
+/**
+ * Várias cargas do relatório no mesmo pedido HAJAN viram um aviso só, igual em todas elas: data que
+ * bate com alguma das cargas não é mudança, e os produtos se comparam somando as cargas.
+ */
+function juntarAlteracoesPorPedido(grupos, emitidos) {
+  const porNumero = new Map();
+  for (const grupo of grupos) {
+    if (grupo.status.tipo !== 'gerado') continue;
+    for (const numero of grupo.status.numeros) porNumero.set(numero, [...(porNumero.get(numero) ?? []), grupo]);
+  }
+  const todos = juntarEmitidos(emitidos);
+  for (const [numero, cargas] of porNumero) {
+    if (cargas.length < 2) continue;
+    const feitos = todos.filter((e) => e.numero === numero);
+    const bate = { embarque: 'data_embarque', entrega: 'data_entrega' };
+    const itens = new Map();
+    for (const grupo of cargas) {
+      for (const item of grupo.status.alteracoes.filter((a) => a.numero === numero).flatMap((a) => a.itens)) {
+        if (item.tipo === 'produtos') continue;
+        if (bate[item.tipo] && cargas.some((c) => c[bate[item.tipo]] === item.antes)) continue;
+        itens.set(JSON.stringify([item.tipo, item.antes, item.depois, item.lista]), item);
+      }
+    }
+    const feito = feitos.find((e) => e.produtos.size)?.produtos;
+    const produtos = mudancasDeProdutos(produtosSomados(cargas.flatMap((c) => c.entregas)), feito);
+    if (produtos) itens.set('produtos', { tipo: 'produtos', rotulo: 'Produtos', lista: produtos.lista, texto: produtos.texto });
+    const juntos = [...itens.values()];
+    for (const grupo of cargas) {
+      const outras = grupo.status.alteracoes.filter((a) => a.numero !== numero);
+      grupo.status.alteracoes = juntos.length ? [...outras, { numero, itens: juntos }] : outras;
+      grupo.status.mudancas = grupo.status.alteracoes.map(textoDaMudanca);
+    }
+  }
+}
+
+const textoDaMudanca = ({ numero, itens }) => `Pedido nº ${numero}: mudou ${itens.map((i) => i.texto).join(' e ')}. Atualize o pedido.`;
+
 /** Um aviso em texto por pedido (o que o lote e o e-mail usam). */
 export function mudancasDoPedido(fonte, emitidos) {
-  return alteracoesDoPedido(fonte, emitidos).map(
-    ({ numero, itens }) => `Pedido nº ${numero}: mudou ${itens.map((i) => i.texto).join(' e ')}. Atualize o pedido.`,
-  );
+  return alteracoesDoPedido(fonte, emitidos).map(textoDaMudanca);
 }
 
 /** Próximo nº livre da série (CXS 3000–9999, PÇS 2000–2999, CHQ e SPG a partir de 1). */
@@ -709,6 +744,7 @@ export function analisarRelatorio(cadastro, pedidos, emitidos) {
       }
     }
   }
+  juntarAlteracoesPorPedido(gruposCaixaria, emitidos);
   return {
     total: pedidos.length,
     grupos: gruposCaixaria,
