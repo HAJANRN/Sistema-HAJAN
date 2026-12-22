@@ -11,7 +11,8 @@ import { gerarPdf, paradasDe } from './emissorPdf.js';
 import { normalizarClone } from './cloneAntigo.js';
 import { versaoDaBase } from './versaoBase.js';
 import { categoriaDoClone, nomeArquivoClone } from './emissorIdentidade.js';
-import { sincronizarCargas, temCartaoDoPedido } from './cargaDoPedido.js';
+import { sincronizarCargas, temCartaoDoPedido, cadastro as cadastroDasCargas } from './cargaDoPedido.js';
+import { previsaoDoEmail } from './previsaoDoEmail.js';
 import { diferencaPedido, listarCorrecoes, registrarCorrecao } from './correcoesPedido.js';
 import { pedidosJaFeitos, proximosNumeros as calcularProximosNumeros } from './emissorJbs.js';
 import { gravarTransporteDoPedido } from './transporteInstrucao.js';
@@ -558,6 +559,16 @@ router.post('/pedidos', async (req, res) => {
       }
     }
 
+    // a previsão só enfeita o e-mail: se falhar, o pedido já está gerado
+    let previsao = [];
+    if (resumo.categorias.includes('PÇS')) {
+      try {
+        previsao = previsaoDoEmail(payloadClone, cadastroDasCargas(db));
+      } catch (erro) {
+        console.error(`previsão do pedido ${numero}:`, erro);
+      }
+    }
+
     res.json({
       ok: true,
       correcao,
@@ -570,6 +581,7 @@ router.post('/pedidos', async (req, res) => {
         entregas: resumo.categorias.includes('PÇS') ? paradasDe(entregas).length : resumo.entregas,
         nfsRemessa: resumo.nfsRemessa,
         registradoNoHistorico,
+        previsao,
       },
       arquivo,
       salvoEm,

@@ -162,6 +162,7 @@ export function GerarPedido({ estado, corrigindo = null, onNovo, onGerado }: Pro
                 veiculo: resultado.pedido.veiculo,
                 entregas: resultado.pedido.entregas,
                 sigla: estado.dados.unidade,
+                previsao: resultado.pedido.previsao,
               }}
             />
           )}

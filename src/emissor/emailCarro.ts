@@ -12,7 +12,25 @@ export interface DadosEmailCarro {
   entregas: number;
   /** Unidade de embarque, usada quando o nome do arquivo não traz a sigla. */
   sigla?: string;
+  /** Uma linha por parada, na ordem do carro. */
+  previsao?: PrevisaoDeEntrega[];
 }
+
+export interface PrevisaoDeEntrega {
+  cliente: string;
+  cidade: string;
+  /** Data ISO prevista; null quando não dá para calcular. */
+  data: string | null;
+}
+
+const linhasDaPrevisao = (previsao: PrevisaoDeEntrega[]) =>
+  previsao.length
+    ? [
+        'Previsão de entrega',
+        ...previsao.map((p, i) => `${i + 1}ª - ${[p.cliente, p.cidade].filter(Boolean).join(' - ')}: ${p.data ? dataCurta(p.data) : 'a confirmar'}`),
+        '',
+      ]
+    : [];
 
 /** Código de vendedor da Hajan na JBS (o mesmo impresso no PDF do pedido). */
 const VENDEDOR_HAJAN = '1677169';
@@ -60,6 +78,7 @@ export function montarEmailCarro(dados: DadosEmailCarro): { assunto: string; cor
     `- Embarque: ${embarque.join(' - ')}`,
     `- Veículo: ${nomeVeiculo(dados.veiculo)} com ${entregas}`,
     '',
+    ...linhasDaPrevisao(dados.previsao ?? []),
     `Instruções de carregamento (${faixaEntregas(dados.entregas)})`,
     ...INSTRUCOES.map((linha) => `- ${linha}`),
     '',

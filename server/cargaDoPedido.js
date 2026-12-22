@@ -33,7 +33,7 @@ const isoDe = (texto) => {
 
 const semCodigo = (nome) => String(nome ?? '').replace(/\s*\(\d+\)\s*$/, '').trim();
 
-function cadastro(db) {
+export function cadastro(db) {
   return {
     categorias: new Map(db.prepare('SELECT codigo, categoria FROM emissor_produtos').all().map((p) => [String(p.codigo), p.categoria])),
     clientes: new Map(
