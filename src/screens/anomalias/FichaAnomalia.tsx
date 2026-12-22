@@ -5,7 +5,6 @@ import { comItens, daNota, deAnomalia, dosProdutos, fichaVazia, itensDoForm, par
 import { dataHoraBr, emAndamento, ROTULO_ETAPA } from '../../anomalias/rotulos';
 import { ETAPAS, proximaEtapa, TIPOS, type Anomalia } from '../../anomalias/regras';
 import { fmtMoney } from '../../utils';
-import { ArquivosDaEntrega } from './ArquivosDaEntrega';
 import { CancelarDialogo } from './CancelarDialogo';
 import { CeAnomalia, type CePendente } from './CeAnomalia';
 import { OkDaJbs } from './OkDaJbs';
@@ -124,7 +123,6 @@ export function FichaAnomalia({ id, onVoltar, onMudou, rotuloVoltar, irParaCe }:
       nf: nota.numero,
       chave_nf: nota.chave,
       cliente: nota.destinatario ?? f.cliente,
-      planta: nota.inst_filial ?? f.planta,
       placa: nota.placa ?? f.placa,
       ...daNota(nota),
       itens: itensDoForm(nota.itens),
@@ -367,10 +365,6 @@ export function FichaAnomalia({ id, onVoltar, onMudou, rotuloVoltar, irParaCe }:
             <span>Motorista</span>
             <input {...campo('motorista')} />
           </label>
-          <label>
-            <span>Rota</span>
-            <input {...campo('rota')} />
-          </label>
         </div>
         <label className="anomalia-obs">
           <span>Observações</span>
@@ -378,8 +372,6 @@ export function FichaAnomalia({ id, onVoltar, onMudou, rotuloVoltar, irParaCe }:
         </label>
         </fieldset>
       </details>
-
-      {atual && <ArquivosDaEntrega key={`arquivos-${atual.id}`} id={atual.id} />}
 
       {atual && (
         <div ref={blocoCe} className="anom-bloco-ce">

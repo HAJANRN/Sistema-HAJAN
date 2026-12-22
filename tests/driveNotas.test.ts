@@ -32,7 +32,7 @@ const xmlNota = (chave: string, { complementar = 'LACRE 123, PLACA ABC1D23' } = 
   <NFe><infNFe Id="NFe${chave}" versao="4.00">
     <ide><cUF>24</cUF><natOp>VENDA</natOp><mod>55</mod><serie>${Number(chave.slice(22, 25))}</serie><nNF>${Number(chave.slice(25, 34))}</nNF>
       <dhEmi>2026-12-01T08:15:00-03:00</dhEmi><tpNF>1</tpNF></ide>
-    <emit><CNPJ>02916265009209</CNPJ><xNome>EMITENTE EXEMPLO</xNome></emit>
+    <emit><CNPJ>02916265009209</CNPJ><xNome>EMITENTE EXEMPLO</xNome><enderEmit><xMun>REDENCAO</xMun><UF>PA</UF></enderEmit></emit>
     <dest><CNPJ>11222333000181</CNPJ><xNome>CLIENTE EXEMPLO</xNome><enderDest><xMun>Natal</xMun><UF>RN</UF></enderDest></dest>
     <det nItem="1"><prod><cProd>1</cProd><xProd>ITEM</xProd><uCom>KG</uCom><qCom>10.000</qCom><vUnCom>10.00</vUnCom><vProd>100.00</vProd></prod></det>
     <total><ICMSTot><vProd>100.00</vProd><vNF>100.00</vNF></ICMSTot></total>
@@ -124,6 +124,10 @@ test('sincroniza: XML com dados, DANFE pela chave do nome, cancelamento e só ar
     ],
   );
   assert.equal(pelaInst[0].destinatario, 'CLIENTE EXEMPLO');
+  assert.deepEqual(
+    { ...db.prepare("SELECT emit_cidade, emit_uf FROM notas_drive WHERE numero = '107096'").get() },
+    { emit_cidade: 'REDENCAO', emit_uf: 'PA' },
+  );
   assert.equal(pelaInst[0].valor, 100);
 
   // Só as notas com DANFE viram link: 107097 tem só XML.

@@ -604,6 +604,13 @@ export interface CargaHistorico {
   valor: number;
 }
 
+export interface AnomaliaArquivo {
+  id: string;
+  name: string;
+  mime: string;
+  bytes: number;
+}
+
 /** Nota sugerida na busca de NF da anomalia (GET /api/anomalias/notas). */
 export interface AnomaliaNotaBusca {
   itens?: ItemCe[];
@@ -1012,7 +1019,19 @@ export const api = {
   anomaliaSalvar: (id: number, dados: AnomaliaEnvio) =>
     request<Anomalia & { ceRepetida?: string[] }>(`/api/anomalias/${id}`, { method: 'PUT', body: JSON.stringify(dados) }),
   anomaliaArquivos: (id: number) =>
-    request<{ pedidoId: string; entregaSeq: number | null; arquivos: Attachment[] }>(`/api/anomalias/${id}/arquivos`),
+    request<{ pedidoId: string; entregaSeq: number | null; arquivos: Attachment[]; proprios: AnomaliaArquivo[] }>(`/api/anomalias/${id}/arquivos`),
+  // prazo de envio de arquivo: o padrão de 20 s cortaria uma foto grande no meio
+  anomaliaAnexar: async (id: number, file: File) =>
+    lerResposta<AnomaliaArquivo>(
+      await fetch(`/api/anomalias/${id}/arquivos?name=${encodeURIComponent(file.name)}`, {
+        method: 'POST',
+        headers: { 'content-type': file.type || 'application/octet-stream' },
+        body: file,
+        signal: AbortSignal.timeout(UPLOAD_TIMEOUT_MS),
+      }),
+    ),
+  anomaliaExcluirArquivo: (id: number, arquivo: string) =>
+    request<{ removido: boolean }>(`/api/anomalias/${id}/arquivos/${arquivo}`, { method: 'DELETE' }),
   anomaliaAvancar: (id: number) => request<Anomalia>(`/api/anomalias/${id}/avancar`, { method: 'POST' }),
   anomaliaCancelar: (id: number, motivo: string) =>
     request<Anomalia>(`/api/anomalias/${id}/cancelar`, { method: 'POST', body: JSON.stringify({ motivo }) }),

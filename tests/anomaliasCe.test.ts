@@ -78,6 +78,8 @@ test('anexos digitados valem', () => {
   assert.ok(montarCe({ ...completa, anexos: 'Só a foto' }).corpo.includes('Segue:\nSó a foto\n'));
 });
 
-test('embarque usa a praça de três letras quando a anomalia veio de uma entrega', () => {
-  assert.match(montarCe({ ...completa, rota: 'TCM' }).corpo, /Embarque TCM 28\/08\/2026\./);
+test('embarque sai com a planta, e os arquivos entram na lista de anexos', () => {
+  const { corpo } = montarCe({ ...completa, planta: 'RED', arquivos: ['Pesagem.pdf'] });
+  assert.match(corpo, /Embarque RED 28\/08\/2026\./);
+  assert.ok(corpo.includes('Registro de Pesagem\nPesagem.pdf\n'));
 });

@@ -85,6 +85,7 @@ const COLUNAS_TRANSPORTE = [
   'transportadora', 'cpf_motorista', 'placa_veiculo', 'instrucao',
   'transp_cnpj', 'transp_ie', 'transp_cidade', 'transp_uf',
   'itens',
+  'emit_cidade', 'emit_uf',
 ];
 
 /** Itens da nota em JSON [{codigo, quantidade}]: um por código (somados), sem código vazio nem quantidade 0. */
@@ -261,8 +262,9 @@ export async function sincronizarNotas(cliente, pastaRaiz, { db = banco(), log =
   const inserirXml = db.prepare(`
     INSERT INTO notas_drive (chave, numero, serie, casamento, inst_filial, pasta_id, emissao, natureza,
       destinatario, documento, cidade, uf, valor, peso_liquido, peso_bruto, placa, situacao, xml_id, atualizado_em,
-      transportadora, cpf_motorista, placa_veiculo, instrucao, transp_cnpj, transp_ie, transp_cidade, transp_uf, itens)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      transportadora, cpf_motorista, placa_veiculo, instrucao, transp_cnpj, transp_ie, transp_cidade, transp_uf, itens,
+      emit_cidade, emit_uf)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     ON CONFLICT(chave) DO UPDATE SET numero = excluded.numero, serie = excluded.serie,
       casamento = excluded.casamento, inst_filial = excluded.inst_filial, pasta_id = excluded.pasta_id,
       emissao = excluded.emissao, natureza = excluded.natureza, destinatario = excluded.destinatario,
@@ -274,7 +276,7 @@ export async function sincronizarNotas(cliente, pastaRaiz, { db = banco(), log =
       placa_veiculo = excluded.placa_veiculo, instrucao = excluded.instrucao,
       transp_cnpj = excluded.transp_cnpj, transp_ie = excluded.transp_ie,
       transp_cidade = excluded.transp_cidade, transp_uf = excluded.transp_uf,
-      itens = excluded.itens`);
+      itens = excluded.itens, emit_cidade = excluded.emit_cidade, emit_uf = excluded.emit_uf`);
   const inserirPdf = db.prepare(`
     INSERT INTO notas_drive (chave, numero, serie, casamento, inst_filial, pasta_id, pdf_id, atualizado_em)
     VALUES (?, ?, ?, ?, ?, ?, ?, ?)
@@ -326,6 +328,8 @@ export async function sincronizarNotas(cliente, pastaRaiz, { db = banco(), log =
         return;
       }
       const texto = bytes.toString('utf8');
+      // cidade de quem emitiu: diz de qual unidade a carga saiu
+      const emitente = /<enderEmit>([\s\S]*?)<\/enderEmit>/.exec(texto)?.[1] ?? '';
       const complementar = /<infCpl>([\s\S]*?)<\/infCpl>/.exec(texto)?.[1] ?? '';
       inserirXml.run(
         nota.chave,
@@ -356,6 +360,8 @@ export async function sincronizarNotas(cliente, pastaRaiz, { db = banco(), log =
         nota.transportadoraDados?.cidade ?? null,
         nota.transportadoraDados?.uf ?? null,
         itensDaNota(nota.itens),
+        /<xMun>([^<]*)<\/xMun>/.exec(emitente)?.[1] ?? null,
+        /<UF>([^<]*)<\/UF>/.exec(emitente)?.[1] ?? null,
       );
       resumo.xml += 1;
     } catch (erro) {

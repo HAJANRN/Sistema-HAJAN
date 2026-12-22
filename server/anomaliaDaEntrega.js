@@ -2,7 +2,8 @@
  * Anomalia salva numa entrega de Cargas vira anomalia de NF (uma por nota de venda da entrega).
  * Os arquivos ficam na entrega: a ficha da NF os lê de lá.
  */
-import { nomeDaEntrega, paradasDaCarga } from './paradas.js';
+import { nomeDaEntrega } from './paradas.js';
+import { descreverCarga, escreverPedido } from './ceAutomatica.js';
 import { invoiceKindOf, invoicesForDelivery } from '../src/types.ts';
 import { atualizarAnomalia, registrarAnomaliaDaEntrega } from './anomalias.js';
 import { REFUSAL_LABELS } from './reasons.js';
@@ -46,11 +47,6 @@ function itensDaEntrega(entrega, nota) {
   }));
 }
 
-const pedidoComoAEquipeEscreve = ({ type, number, route }) => {
-  if (!/^[A-Z]{3}$/.test(route ?? '')) return `${type} ${number}`;
-  return ['CXS', 'PÇS'].includes(type) ? `${number} ${route}` : `${type} ${number} ${route}`;
-};
-
 const motivoDe = (entrega) => (entrega.reason === 'outro' && String(entrega.note ?? '').trim()) || (REFUSAL_LABELS[entrega.reason] ?? '');
 
 /**
@@ -72,11 +68,11 @@ export function anomaliaDaEntrega(pedido, entrega, db) {
         entrega_desc: `${nomeDaEntrega(pedido, entrega)}: NF ${numero} (${[entrega.name, [entrega.city, entrega.uf].filter(Boolean).join('/')].filter(Boolean).join(', ')})`,
         ocorrido: String(entrega.observation ?? '').trim(),
         motivo_devolucao: motivoDe(entrega),
-        carga: `${paradasDaCarga(pedido).length} ${paradasDaCarga(pedido).length === 1 ? 'entrega' : 'entregas'}`,
+        carga: descreverCarga(pedido.deliveries),
         rota: pedido.route,
         // como a equipe escreve: "2577 TCM"; sem praça conhecida, o tipo e o número
         // caixaria e carne com osso saem só com o número; os demais (CHQ, SPG...) levam o tipo junto
-        pedido: pedidoComoAEquipeEscreve(pedido),
+        pedido: escreverPedido(pedido),
         placa: pedido.billing?.plates?.[0] ?? pedido.plates,
         transportadora: pedido.instrucaoTransporte?.transportadora,
         motorista: pedido.instrucaoTransporte?.motorista,

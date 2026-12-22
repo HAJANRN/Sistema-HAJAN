@@ -64,7 +64,7 @@ export const ORIGENS_PADRAO = {
   },
 };
 
-const DESTINOS_BACKUP = ['relatorios', 'pedidos-pdf', 'clones'];
+const DESTINOS_BACKUP = ['relatorios', 'pedidos-pdf', 'clones', 'anomalias-arquivos'];
 
 function lerConfig(arquivo) {
   if (!arquivo) throw new Error('informe --config <arquivo.json>');
@@ -263,7 +263,15 @@ async function espelharArquivos(config, log) {
   let baixados = 0;
   for (const destino of DESTINOS_BACKUP) {
     const base = path.join(config.backupDir, 'arquivos', destino);
-    const { arquivos } = await (await chamar(config, `/manifesto?destino=${destino}`)).json();
+    let arquivos;
+    try {
+      ({ arquivos } = await (await chamar(config, `/manifesto?destino=${destino}`)).json());
+    } catch (erro) {
+      // servidor ainda sem essa pasta (publicação atrasada): segue com o resto do backup
+      if (!erro.message.includes('HTTP 400')) throw erro;
+      log(`backup: o servidor não tem a pasta ${destino}`);
+      continue;
+    }
     for (const item of arquivos) {
       const partes = item.caminho.split('/');
       if (partes.some((parte) => !parte || parte === '.' || parte === '..')) continue;

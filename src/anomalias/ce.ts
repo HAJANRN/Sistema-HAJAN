@@ -26,8 +26,6 @@ export interface DadosCe {
   /** Momento do ok da JBS (ISO); vazio = o ok não chegou. */
   ok_jbs_em?: string;
   ce_destinatario?: string;
-  /** Praça de embarque da entrega ("TCM", "RED"). */
-  rota?: string;
   data_embarque?: string;
   carga?: string;
   motivo_devolucao?: string;
@@ -39,6 +37,8 @@ export interface DadosCe {
   revenda?: string;
   /** Uma linha por anexo; vazio usa a lista padrão. */
   anexos?: string;
+  /** Nomes dos arquivos anexados, que entram na lista padrão. */
+  arquivos?: string[];
 }
 
 const VAZIO = '___';
@@ -69,11 +69,9 @@ export function anexosPadrao(a: DadosCe): string {
     `NF Devolução nº ${ou(a.nf_devolucao)}`,
     `NF JBS nº ${ou(a.nf)}`,
     'Registro de Pesagem',
+    ...(a.arquivos ?? []),
   ].join('\n');
 }
-
-/** Praça como a equipe escreve: três letras. Rota digitada de outro jeito não entra no lugar da planta. */
-const PRACA = /^[A-Z]{3}$/;
 
 const valorItem = (i: ItemCe) => Math.round(num(i.quebra_kg) * num(i.preco) * 100) / 100;
 const percentual = (quebra: number, faturado: number) => (faturado > 0 ? Math.round((quebra / faturado) * 10000) / 100 : 0);
@@ -102,7 +100,7 @@ export function montarCe(a: DadosCe, agora = new Date()): { assunto: string; cor
     `Ref. Irregularidade NF JBS ${ou(a.nf)} (Pedido Hajan nº ${ou(a.pedido)})`,
     '',
     'Segue Irregularidade:',
-    `Embarque ${ou(PRACA.test(a.rota ?? '') ? a.rota : a.planta)} ${dataBr(a.data_embarque)}.`,
+    `Embarque ${ou(a.planta)} ${dataBr(a.data_embarque)}.`,
     `Placa ${ou(a.placa)} – ${ou(a.motorista)} (${ou(a.transportadora)})`,
     ou(a.carga),
     '',

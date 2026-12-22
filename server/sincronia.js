@@ -26,6 +26,7 @@ import {
   CLONES_DIR,
   CREDITO_JSON,
   DB_FILE,
+  DATA_DIR,
   FATURAMENTO_DIRS,
   PDF_DIRS,
   PDF_LOCAL_DIR,
@@ -48,6 +49,7 @@ export function destinosPadrao() {
     credito: { pasta: path.dirname(CREDITO_JSON), envio: true, nomes: [path.basename(CREDITO_JSON)] },
     relatorios: { pasta: ANEXO_ROOT, backup: true },
     clones: { pasta: CLONES_DIR, backup: true },
+    'anomalias-arquivos': { pasta: path.join(DATA_DIR, 'anomalias-arquivos'), backup: true },
   };
 }
 

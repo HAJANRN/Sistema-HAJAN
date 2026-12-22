@@ -34,6 +34,7 @@ function ambiente() {
     credito: { pasta: pasta('nuvem/credito'), envio: true, nomes: ['decisao_credito.json'] },
     relatorios: { pasta: pasta('nuvem/relatorios'), backup: true },
     clones: { pasta: pasta('nuvem/clones'), backup: true },
+    'anomalias-arquivos': { pasta: pasta('nuvem/anomalias-arquivos'), backup: true },
   };
   return { dir, pasta, banco, destinos };
 }
@@ -174,11 +175,13 @@ test('agente: envia só o novo/alterado (mais novo vence entre pastas), depois f
   assert.deepEqual(await agente.enviar(cfg, log), { enviados: 0, falhas: 0 });
 
   fs.writeFileSync(path.join(amb.destinos.clones.pasta, '123.json'), '{"clone":true}');
+  fs.writeFileSync(path.join(amb.destinos['anomalias-arquivos'].pasta, 'foto'), 'jpg');
   await agente.backup(cfg, log);
   const bancos = fs.readdirSync(path.join(cfg.backupDir, 'banco'));
   assert.equal(bancos.length, 1);
   assert.match(bancos[0], /^hajan-\d{4}-\d{2}-\d{2}_\d{4}\.db\.gz$/);
   assert.equal(fs.readFileSync(path.join(cfg.backupDir, 'arquivos', 'clones', '123.json'), 'utf8'), '{"clone":true}');
+  assert.equal(fs.readFileSync(path.join(cfg.backupDir, 'arquivos', 'anomalias-arquivos', 'foto'), 'utf8'), 'jpg');
   assert.ok(linhas.some((l) => /íntegro/.test(l)));
   await s.fechar();
 });
