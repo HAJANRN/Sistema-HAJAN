@@ -49,7 +49,7 @@ test('cria a partir de NF existente e herda dados da nota', () => {
   const r = a.criarAnomalia({ tipo: 'quebra_peso', chave_nf: CHAVE, peso_faltante: '15' }, db);
   assert.equal(r.nf, '1001');
   assert.equal(r.cliente, 'CLIENTE TESTE LTDA');
-  assert.equal(r.planta, 'PLANTA X');
+  assert.equal(r.planta, ''); // a instrução filial não é a planta: a ficha completa pela NF
   assert.equal(r.placa, 'ABC1D23');
   assert.equal(r.peso_faturado, 1000);
   assert.equal(r.valor_faturado, 5000);

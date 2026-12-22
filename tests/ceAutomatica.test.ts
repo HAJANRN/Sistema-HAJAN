@@ -1,0 +1,73 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
+import { test } from 'node:test';
+
+process.env.FRIBOI_DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'ceauto-'));
+const { completarCe } = await import('../server/ceAutomatica.js');
+const { guardarArquivo, listarArquivos, acharArquivo, excluirArquivo } = await import('../server/anomaliasArquivos.js');
+
+const CHAVE = '15261002916265013733550010002311971000000000';
+function banco(pedidos = 1) {
+  const db = new DatabaseSync(':memory:');
+  db.exec(`
+    CREATE TABLE anomalias (id INTEGER, chave_nf TEXT);
+    CREATE TABLE notas_drive (chave TEXT, numero TEXT, casamento TEXT, inst_filial TEXT, instrucao TEXT, emissao TEXT,
+      placa TEXT, placa_veiculo TEXT, transportadora TEXT, cpf_motorista TEXT, situacao TEXT, emit_cidade TEXT, emit_uf TEXT);
+    CREATE TABLE cad_unidades (sigla TEXT, nome TEXT, cnpj TEXT, cidade TEXT, uf TEXT);
+    CREATE TABLE cad_motoristas (nome TEXT, cpf TEXT);
+    CREATE TABLE orders (id TEXT, type TEXT, number INTEGER, route TEXT, branch_instruction TEXT);
+    CREATE TABLE deliveries (order_id TEXT, seq INTEGER, name TEXT, city TEXT);
+    INSERT INTO anomalias VALUES (1, '${CHAVE}');
+    INSERT INTO notas_drive VALUES ('${CHAVE}','231197','c','2614358220','358220','2026-10-19T15:34:23-03:00','QSH7E83','QSH7E83',
+      'GABRI TRANSPORTES','06848334332','autorizada','Redenção','PA');
+    INSERT INTO cad_unidades VALUES ('RED','REDENÇÃO',NULL,'REDENÇÃO','PA'), ('CGR','CAMPO GRANDE - CGR',NULL,'CAMPO GRANDE','MS'), ('CPG','CAMPO GRANDE',NULL,'CAMPO GRANDE','MS');
+    INSERT INTO cad_motoristas VALUES ('06848334332','06848334332');
+  `);
+  for (let i = 0; i < pedidos; i += 1) {
+    db.exec(`INSERT INTO orders VALUES ('p${i}','CXS',${3900 + i},'RED','358220');
+      INSERT INTO deliveries VALUES ('p${i}',1,'A','Natal'), ('p${i}',2,'B','Natal');`);
+  }
+  return db;
+}
+const vazia = { id: 1, nf: '231197', planta: '2614358220', placa: '', motorista: '', transportadora: '', pedido: '', carga: '', data_embarque: '', rota: '' };
+
+test('a nota e o pedido completam a CE, e a instrução filial sai do lugar da planta', () => {
+  const r = completarCe(vazia, banco());
+  assert.equal(r.planta, 'RED');
+  assert.equal(r.motorista, 'CPF 068.483.343-32');
+  assert.equal(r.transportadora, 'GABRI TRANSPORTES');
+  assert.equal(r.data_embarque, '2026-10-19');
+  assert.equal(r.pedido, '3900 RED');
+  assert.equal(r.carga, '2 entregas');
+});
+
+test('o que já foi preenchido fica', () => {
+  const r = completarCe({ ...vazia, planta: 'TCM', motorista: 'THIAGO', carga: 'Bitruck c/ 12 entregas' }, banco());
+  assert.deepEqual([r.planta, r.motorista, r.carga], ['TCM', 'THIAGO', 'Bitruck c/ 12 entregas']);
+});
+
+test('cidade com duas unidades fica por extenso, sem chutar a sigla', () => {
+  const db = banco();
+  db.exec("UPDATE notas_drive SET emit_cidade = 'Campo Grande', emit_uf = 'MS'");
+  assert.equal(completarCe(vazia, db).planta, 'CAMPO GRANDE/MS');
+});
+
+test('dois pedidos com a mesma instrução: pedido e carga ficam vazios', () => {
+  const r = completarCe(vazia, banco(2));
+  assert.deepEqual([r.pedido, r.carga], ['', '']);
+});
+
+test('arquivo da anomalia: guarda, lista, não abre por outra anomalia e exclui', () => {
+  const db = new DatabaseSync(':memory:');
+  const a = guardarArquivo(1, '../x/Pesagem.pdf', Buffer.from('%PDF'), db);
+  assert.equal(a.name, 'Pesagem.pdf');
+  assert.equal(listarArquivos(1, db).length, 1);
+  assert.throws(() => acharArquivo(2, a.id, db), /não encontrado/);
+  assert.throws(() => guardarArquivo(1, 'pagina.html', Buffer.from('<p>'), db), /não aceito/);
+  assert.throws(() => guardarArquivo(1, 'vazio.pdf', Buffer.alloc(0), db), /vazio/);
+  excluirArquivo(1, a.id, db);
+  assert.equal(listarArquivos(1, db).length, 0);
+});

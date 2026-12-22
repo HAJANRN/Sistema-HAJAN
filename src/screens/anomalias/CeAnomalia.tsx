@@ -1,5 +1,6 @@
 import { useEffect, useState, type KeyboardEvent, type MutableRefObject } from 'react';
 import { api, type AnomaliaEnvio } from '../../api';
+import { ArquivosDaAnomalia } from './ArquivosDaAnomalia';
 import { anexosPadrao, montarCe, totaisItens, type ItemCe } from '../../anomalias/ce';
 import type { Anomalia, TipoAnomalia } from '../../anomalias/regras';
 
@@ -62,6 +63,7 @@ export function CeAnomalia({ anomalia, tipo, produtos, invalido, onSalva, penden
   const [f, setF] = useState<CeForm>(() => deAnomalia(anomalia));
   const [aviso, setAviso] = useState<string | null>(null);
   const [ocupado, setOcupado] = useState(false);
+  const [arquivos, setArquivos] = useState<string[]>([]);
 
   // sem número de CE ou sem "At. Sr." ainda: sugere o próximo número do ano e o último destinatário (dá para trocar)
   useEffect(() => {
@@ -102,6 +104,7 @@ export function CeAnomalia({ anomalia, tipo, produtos, invalido, onSalva, penden
     valor_devolucao: num(f.valor_devolucao),
     itens_ce: itens,
     ok_jbs_em: anomalia.ok_jbs_em,
+    arquivos,
   });
 
   const dados: AnomaliaEnvio = {
@@ -210,12 +213,13 @@ export function CeAnomalia({ anomalia, tipo, produtos, invalido, onSalva, penden
           <input value={f.racc} onChange={(e) => mudar('racc', e.target.value)} />
         </label>
       </div>
+      <ArquivosDaAnomalia id={anomalia.id} onNomes={setArquivos} />
       <label className="anomalia-obs">
         <span>Anexos</span>
         <textarea
           value={f.anexos}
           onChange={(e) => mudar('anexos', e.target.value)}
-          placeholder={anexosPadrao({ ...anomalia, ...doTexto, nf_devolucao: f.nf_devolucao })}
+          placeholder={anexosPadrao({ ...anomalia, ...doTexto, nf_devolucao: f.nf_devolucao, arquivos })}
           rows={4}
         />
       </label>

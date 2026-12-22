@@ -221,7 +221,6 @@ export function criarAnomalia(entrada, db = banco(), em = null) {
   if (!nota) throw erro('escolha uma NF do banco');
   dados.nf = texto(nota.numero);
   dados.cliente = texto(nota.destinatario);
-  dados.planta = dados.planta || texto(nota.inst_filial);
   dados.placa = dados.placa || texto(nota.placa);
   dados.peso_faturado ??= Number.isFinite(nota.peso_liquido) ? nota.peso_liquido : null;
   dados.valor_faturado ??= Number.isFinite(nota.valor) ? nota.valor : null;

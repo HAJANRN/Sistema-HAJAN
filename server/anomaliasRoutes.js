@@ -33,6 +33,11 @@ import { estadoDaVarredura, iniciarVarredura } from './varreduraDeCes.js';
 import { avisoDaAnomalia } from './avisoAnomalias.js';
 import { arquivosDaAnomalia } from './anomaliaDaEntregaApoio.js';
 import { getOrder } from './store.js';
+import { completarCe } from './ceAutomatica.js';
+import { acharArquivo, excluirArquivo, guardarArquivo, listarArquivos } from './anomaliasArquivos.js';
+import { ANEXO_MAX_BYTES } from './config.js';
+import { gravar } from './emissorBanco.js';
+import fs from 'node:fs';
 import { criarNotificacao } from './notificacoes.js';
 import { bancoNotificacoes } from './notificacoesRoutes.js';
 
@@ -95,12 +100,39 @@ router.get('/ces-lidas', responder('CEs lidas', () => listarCesLidas()));
 router.get('/proxima-ce', responder('próxima CE', () => ({ ce: proximaNumeroCe(), destinatario: ultimoDestinatario() })));
 router.get('/da-entrega', responder('da entrega', (req) => daEntrega(req.query?.pedido, req.query?.seq)));
 router.get('/notas', responder('notas', (req) => buscarNotas(req.query?.q)));
-router.get('/:id/arquivos', responder('arquivos', (req) => arquivosDaAnomalia(obterAnomalia(id(req.params.id)), getOrder)));
-router.get('/:id', responder('abrir', (req) => comItensDaNota(obterAnomalia(id(req.params.id)))));
-router.post('/', responder('criar', (req) => avisar(criarAnomalia(req.body ?? {}), 'aviso')));
+/** O que vai para a ficha: campos vazios completados pela NF e pelo pedido. */
+const paraFicha = (anomalia) => completarCe(comItensDaNota(anomalia), gravar());
+router.get('/:id/arquivos', responder('arquivos', (req) => {
+  const anomalia = obterAnomalia(id(req.params.id));
+  return { ...arquivosDaAnomalia(anomalia, getOrder), proprios: listarArquivos(anomalia.id, gravar()) };
+}));
+router.post('/:id/arquivos', express.raw({ type: () => true, limit: ANEXO_MAX_BYTES }), responder('anexar', (req) => {
+  const { id: anomaliaId } = obterAnomalia(id(req.params.id));
+  return guardarArquivo(anomaliaId, req.query?.name, Buffer.isBuffer(req.body) ? req.body : null, gravar());
+}));
+router.get('/:id/arquivos/:arquivo', (req, res) => {
+  try {
+    const item = acharArquivo(id(req.params.id), req.params.arquivo, gravar());
+    const abre = /^(image\/|application\/pdf)/.test(item.mime) ? 'inline' : 'attachment';
+    res.set('Content-Type', item.mime);
+    res.set('X-Content-Type-Options', 'nosniff');
+    res.set('Content-Disposition', `${abre}; filename*=UTF-8''${encodeURIComponent(item.name)}`);
+    const leitura = fs.createReadStream(item.caminho).on('error', (erro) => falhar(res, erro, 'abrir arquivo'));
+    res.on('close', () => leitura.destroy());
+    leitura.pipe(res);
+  } catch (erro) {
+    falhar(res, erro, 'abrir arquivo');
+  }
+});
+router.delete('/:id/arquivos/:arquivo', responder('excluir arquivo', (req) => {
+  excluirArquivo(id(req.params.id), req.params.arquivo, gravar());
+  return { removido: true };
+}));
+router.get('/:id', responder('abrir', (req) => paraFicha(obterAnomalia(id(req.params.id)))));
+router.post('/', responder('criar', (req) => paraFicha(avisar(criarAnomalia(req.body ?? {}), 'aviso'))));
 router.put('/:id', responder('alterar', (req) => {
   const salva = atualizarAnomalia(id(req.params.id), req.body ?? {});
-  return { ...salva, ceRepetida: outrasNfsComACe(salva.ce, salva.id) };
+  return { ...paraFicha(salva), ceRepetida: outrasNfsComACe(salva.ce, salva.id) };
 }));
-router.post('/:id/avancar', responder('avançar', (req) => avisar(avancarEtapa(id(req.params.id)))));
-router.post('/:id/cancelar', responder('cancelar', (req) => cancelarAnomalia(id(req.params.id), req.body?.motivo)));
+router.post('/:id/avancar', responder('avançar', (req) => paraFicha(avisar(avancarEtapa(id(req.params.id))))));
+router.post('/:id/cancelar', responder('cancelar', (req) => paraFicha(cancelarAnomalia(id(req.params.id), req.body?.motivo))));
