@@ -73,7 +73,9 @@ export function cargasDoPedido(clone, { categorias, clientes }) {
   const tipoPadrao = caixaria ? doPedido[0] : 'PCS';
   (clone.entregas ?? []).forEach((e, indice) => {
     const esc = ehEsc(e.cliente) || ehEsc(e.destino);
-    const local = String(e.destino ?? '').trim() || String(e.cliente ?? '').trim();
+    // operação 3 "SEM DESTINO" descarrega no próprio cliente
+    const destino = String(e.destino ?? '').trim();
+    const local = (destino === 'SEM DESTINO' ? '' : destino) || String(e.cliente ?? '').trim();
     const dados = clientes.get(local) ?? clientes.get(e.cliente);
     const final = clienteFinalEsc(e);
     const produtos = (e.produtos ?? []).map((p) => produtoDoClone(p, categorias));

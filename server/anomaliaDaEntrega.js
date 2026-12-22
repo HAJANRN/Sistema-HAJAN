@@ -2,6 +2,7 @@
  * Anomalia salva numa entrega de Cargas vira anomalia de NF (uma por nota de venda da entrega).
  * Os arquivos ficam na entrega: a ficha da NF os lê de lá.
  */
+import { nomeDaEntrega, paradasDaCarga } from './paradas.js';
 import { invoiceKindOf, invoicesForDelivery } from '../src/types.ts';
 import { atualizarAnomalia, registrarAnomaliaDaEntrega } from './anomalias.js';
 import { REFUSAL_LABELS } from './reasons.js';
@@ -68,10 +69,10 @@ export function anomaliaDaEntrega(pedido, entrega, db) {
       entregaSeq: entrega.seq,
       observacao: observacaoDe(pedido, entrega, numeros.length),
       camposPorNf: (numero) => ({
-        entrega_desc: `${entrega.seq}ª entrega: NF ${numero} (${[entrega.name, [entrega.city, entrega.uf].filter(Boolean).join('/')].filter(Boolean).join(', ')})`,
+        entrega_desc: `${nomeDaEntrega(pedido, entrega)}: NF ${numero} (${[entrega.name, [entrega.city, entrega.uf].filter(Boolean).join('/')].filter(Boolean).join(', ')})`,
         ocorrido: String(entrega.observation ?? '').trim(),
         motivo_devolucao: motivoDe(entrega),
-        carga: `${pedido.deliveries.length} ${pedido.deliveries.length === 1 ? 'entrega' : 'entregas'}`,
+        carga: `${paradasDaCarga(pedido).length} ${paradasDaCarga(pedido).length === 1 ? 'entrega' : 'entregas'}`,
         rota: pedido.route,
         // como a equipe escreve: "2577 TCM"; sem praça conhecida, o tipo e o número
         // caixaria e carne com osso saem só com o número; os demais (CHQ, SPG...) levam o tipo junto

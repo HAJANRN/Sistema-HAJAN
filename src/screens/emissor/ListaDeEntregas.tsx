@@ -1,4 +1,5 @@
 import type { Dispatch } from 'react';
+import { ehEsc } from '../../emissor/calculo';
 import { paradasDoPedido, temPcs, type Acao, type Estado } from '../../emissor/estado';
 import type { BaseEmissor } from '../../emissor/tipos';
 import type { CadastroDoPedido } from '../../api';
@@ -27,12 +28,23 @@ export function ListaDeEntregas({ estado, base, dispatch, onCadastro }: Props) {
             total={ordem.length}
             titulo={notas.length > 1 ? `Nota ${n + 1} de ${notas.length}` : `Entrega ${i + 1}`}
             notas={pcs ? { atual: n, total: notas.length } : undefined}
+            semDadosDaParada={n > 0}
             base={base}
             dispatch={dispatch}
             onCadastro={onCadastro}
           />
         ));
-        if (notas.length === 1) return cartoes;
+        const outraNota = pcs && !ehEsc(notas[0].cliente) && !ehEsc(notas[0].destino) && notas[0].cliente !== '' && (
+          <button
+            key={`${notas[0].id}-nota`}
+            type="button"
+            className="btn ghost small emissor-outra-nota"
+            onClick={() => dispatch({ tipo: 'novaNota', entregaId: notas[0].id })}
+          >
+            + Outra nota fiscal
+          </button>
+        );
+        if (notas.length === 1) return [...cartoes, outraNota];
         return (
           <section className="emissor-parada" key={notas[0].id} aria-label={`Entrega ${i + 1}`}>
             <h3>
@@ -40,6 +52,7 @@ export function ListaDeEntregas({ estado, base, dispatch, onCadastro }: Props) {
               <em>{notas.length} notas fiscais</em>
             </h3>
             {cartoes}
+            {outraNota}
           </section>
         );
       })}

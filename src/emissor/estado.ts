@@ -37,6 +37,7 @@ export type Acao =
   | { tipo: 'duplicarEntrega'; id: string }
   | { tipo: 'removerEntrega'; id: string }
   | { tipo: 'moverEntrega'; id: string; direcao: -1 | 1 }
+  | { tipo: 'novaNota'; entregaId: string }
   | { tipo: 'moverProdutoDeNota'; entregaId: string; produtoId: string; destino: number | 'nova' }
   | { tipo: 'campoEntrega'; id: string; campo: 'cliente' | 'destino'; valor: string }
   | { tipo: 'operacao'; id: string; valor: 3 | 9 }
@@ -405,6 +406,23 @@ function moverNaRota(estado: Estado, id: string, direcao: -1 | 1): EntregaForm[]
   return mover(paradas, i, direcao).flat();
 }
 
+/** Outra nota fiscal da mesma parada: mesmo cliente, destino e operação, com uma linha em branco. */
+function novaNota(estado: Estado, entregaId: string): Estado {
+  const notas = paradasDoPedido(estado).find((grupo) => grupo.some((e) => e.id === entregaId));
+  if (!notas) return estado;
+  const [primeira] = notas;
+  const vazia = entregaVazia(estado.base);
+  const prazo = prazoDoCliente(estado.base, primeira.cliente);
+  const nova: EntregaForm = {
+    ...primeira,
+    id: vazia.id,
+    pesoManual: null,
+    produtos: vazia.produtos.map((p) => ({ ...p, prazo })),
+  };
+  const ultima = notas[notas.length - 1];
+  return { ...estado, entregas: estado.entregas.flatMap((e) => (e === ultima ? [e, nova] : [e])) };
+}
+
 function moverProdutoDeNota(estado: Estado, acao: Extract<Acao, { tipo: 'moverProdutoDeNota' }>): Estado {
   const notas = paradasDoPedido(estado).find((grupo) => grupo.some((e) => e.id === acao.entregaId));
   const origem = notas?.find((e) => e.id === acao.entregaId);
@@ -468,7 +486,15 @@ function cadastroAlterado(estado: Estado, acao: Extract<Acao, { tipo: 'cadastroA
   return { ...estado, base, entregas: estado.entregas.map((e) => ({ ...e, produtos: e.produtos.map(atualizar) })) };
 }
 
+/** Cliente, destino e operação são da parada: a mudança vale para todas as notas dela. */
 export function reduzir(estado: Estado, acao: Acao): Estado {
+  if (acao.tipo !== 'campoEntrega' && acao.tipo !== 'operacao') return reduzirUma(estado, acao);
+  const notas = paradasDoPedido(estado).find((grupo) => grupo.some((e) => e.id === acao.id));
+  if (!notas || notas.length === 1) return reduzirUma(estado, acao);
+  return notas.reduce((atual, nota) => reduzirUma(atual, { ...acao, id: nota.id }), estado);
+}
+
+function reduzirUma(estado: Estado, acao: Acao): Estado {
   switch (acao.tipo) {
     case 'campo':
       return { ...estado, dados: { ...estado.dados, [acao.campo]: acao.valor } };
@@ -493,6 +519,8 @@ export function reduzir(estado: Estado, acao: Acao): Estado {
     }
     case 'moverEntrega':
       return { ...estado, entregas: moverNaRota(estado, acao.id, acao.direcao) };
+    case 'novaNota':
+      return atualizarNumeroSugerido(estado, novaNota(estado, acao.entregaId));
     case 'moverProdutoDeNota':
       return atualizarNumeroSugerido(estado, moverProdutoDeNota(estado, acao));
     case 'campoEntrega': {

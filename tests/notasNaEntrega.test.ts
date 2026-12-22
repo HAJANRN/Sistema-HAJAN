@@ -1,4 +1,7 @@
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import { test } from 'node:test';
 import { PDFParse } from 'pdf-parse';
 import { gerarPdf } from '../server/emissorPdf.js';
@@ -82,4 +85,42 @@ test('"+ Entrega" não vira nota de uma entrega que já existe', () => {
   const estado = reduzir(estadoInicial(comCliente), { tipo: 'novaEntrega' });
   assert.equal(estado.entregas[1].cliente, '');
   assert.equal(gruposDeNotas(estado.entregas).length, 2);
+});
+
+const destino = (seq: number, name: string, city: string) => ({ seq, name, city, uf: 'RN', status: 'pendente', scheduledAt: null });
+const carga = (deliveries: object[]) => ({ type: 'PCS', route: 'TCM', deliveryDate: '2026-12-23', deliveries });
+
+test('as notas da mesma parada chegam no mesmo horário e não atrasam a parada seguinte', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'notas-'));
+  process.env.FRIBOI_DB = path.join(dir, 't.db');
+  process.env.FRIBOI_BACKUP_DIR = path.join(dir, 'b');
+  (await import('../server/store.js' as string)).initStore();
+  const { estimateDeliveries } = await import('../server/estimates.js' as string);
+  const config = { speedKmh: 60, stopMinutes: 300 };
+  const horas = (lista: object[]) => estimateDeliveries(carga(lista), config).map((e: { eta: string }) => e.eta);
+  const [a, b] = horas([destino(1, 'FILIAL', 'PARNAMIRIM'), destino(2, 'OUTRO', 'CAICO')]);
+  assert.deepEqual(horas([destino(1, 'FILIAL', 'PARNAMIRIM'), destino(2, 'FILIAL', 'PARNAMIRIM'), destino(3, 'OUTRO', 'CAICO')]), [a, a, b]);
+});
+
+test('na CE o número é o da parada, com a nota quando há mais de uma', async () => {
+  const { nomeDaEntrega, paradasDaCarga } = await import('../server/paradas.js' as string);
+  const pedido = carga([destino(1, 'MATRIZ', 'P'), destino(2, 'FILIAL', 'P'), destino(3, 'FILIAL', 'P'), destino(4, 'HB', 'P')]);
+  assert.equal(paradasDaCarga(pedido).length, 3);
+  assert.deepEqual(pedido.deliveries.map((d) => nomeDaEntrega(pedido, d as { seq: number })), ['1ª entrega', '2ª entrega, nota 1', '2ª entrega, nota 2', '3ª entrega']);
+});
+
+test('operação 3 "SEM DESTINO" vai para a carga com o nome do cliente', async () => {
+  const { cargasDoPedido } = await import('../server/cargaDoPedido.js' as string);
+  const clone = { numero: '2668', categoria: 'PÇS', unidade: 'TCM - TUCUMA', data_entrega: '23/12/2026', data_embarque: '22/12/2026', entregas: [{ cliente: 'FILIAL (2)', destino: 'SEM DESTINO', operacao: 3, produtos: [{ codigo: '1', descricao: 'X', qtd: 1, unidade: 'kg', peso: 1 }] }] };
+  const [cargaPcs] = cargasDoPedido(clone, { categorias: new Map(), clientes: new Map() });
+  assert.equal(cargaPcs.deliveries[0].name, 'FILIAL');
+});
+
+test('"+ Outra nota fiscal" cria a nota na parada, e trocar o cliente leva todas', () => {
+  const clientes = ['Cliente A', 'Cliente B'].map((nome, i) => ({ codigo: String(i), nome, cnpj: '', cidade: '', uf: '', prazo: '30', codigoCentralizador: '', centralizador: '', statusCliente: '', limite: 0, disponivel: 0 }));
+  const inicial = estadoInicial({ ...base, clientes });
+  const duas = reduzir(inicial, { tipo: 'novaNota', entregaId: inicial.entregas[0].id });
+  assert.deepEqual(gruposDeNotas(duas.entregas).map((g) => g.length), [2]);
+  const trocado = reduzir(duas, { tipo: 'campoEntrega', id: duas.entregas[0].id, campo: 'cliente', valor: 'Cliente B' });
+  assert.deepEqual(trocado.entregas.map((e) => e.cliente), ['Cliente B', 'Cliente B']);
 });

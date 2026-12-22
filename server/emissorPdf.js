@@ -175,7 +175,7 @@ function cabecalho(doc, pedido) {
 }
 
 /** Mesma conta de src/emissor/notas.ts: mesmo cliente, destino e operação; a ESC fica de fora. */
-function paradasDe(entregas) {
+export function paradasDe(entregas) {
   const grupos = new Map();
   entregas.forEach((e, i) => {
     const sozinha = ehEsc(e.cliente) || ehEsc(e.destino) || !texto(e.cliente);

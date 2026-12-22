@@ -1032,7 +1032,7 @@ function OrderCard({
         {/* com todas as entregas com nota, o selo "faturado" já diz */}
         {!soRetorno && emNota.comNota > 0 && !(billing && emNota.comNota === emNota.total) && (
           <span className="billing-flag" title="Entregas que já têm nota fiscal de venda">
-            NF em {emNota.comNota}/{emNota.total} entregas
+            NF em {emNota.comNota}/{emNota.total} {paradas < total ? 'notas' : 'entregas'}
           </span>
         )}
         {faltaPedirDados(order) && (
@@ -1096,7 +1096,7 @@ function OrderCard({
         <div className="order-progress">
           <div className="order-progress-head">
             <span>
-              <strong>{entregues}</strong>/{controlaveis.length} entregues
+              <strong>{entregues}</strong>/{controlaveis.length} {paradas < total ? 'notas entregues' : 'entregues'}
             </span>
             <span className={`order-percent ${percent === 100 ? 'completo' : ''}`}>{percent}%</span>
           </div>
@@ -1104,7 +1104,7 @@ function OrderCard({
           <div
             className="order-segments"
             role="img"
-            aria-label={`${finalizadas} de ${controlaveis.length} entregas finalizadas`}
+            aria-label={`${finalizadas} de ${controlaveis.length} ${paradas < total ? 'notas finalizadas' : 'entregas finalizadas'}`}
           >
             {controlaveis.map((delivery) => (
               <i

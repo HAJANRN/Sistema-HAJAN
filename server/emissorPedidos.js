@@ -7,7 +7,7 @@ import { gravar, ler, responderSemBanco } from './emissorBanco.js';
 import { lerDestinatarios, prepararEmailCarro, salvarDestinatarios } from './emailCarroDestinatarios.js';
 import { carteira } from './emissorCarteira.js';
 import { cartoesParecidos, mensagemCartoesParecidos } from './cartoesParecidos.js';
-import { gerarPdf } from './emissorPdf.js';
+import { gerarPdf, paradasDe } from './emissorPdf.js';
 import { normalizarClone } from './cloneAntigo.js';
 import { versaoDaBase } from './versaoBase.js';
 import { categoriaDoClone, nomeArquivoClone } from './emissorIdentidade.js';
@@ -566,7 +566,8 @@ router.post('/pedidos', async (req, res) => {
         pesoTotal: resumo.pesoTotal,
         valor: resumo.valor,
         veiculo: resumo.veiculo,
-        entregas: resumo.entregas,
+        // em PÇS o e-mail do carro fala em paradas, não em notas
+        entregas: resumo.categorias.includes('PÇS') ? paradasDe(entregas).length : resumo.entregas,
         nfsRemessa: resumo.nfsRemessa,
         registradoNoHistorico,
       },

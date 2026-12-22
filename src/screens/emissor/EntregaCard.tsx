@@ -17,6 +17,8 @@ interface Props {
   titulo: string;
   /** Só em PÇS: em qual das notas da entrega este bloco está. */
   notas?: { atual: number; total: number };
+  /** Nota 2 em diante: cliente, destino e operação já aparecem na primeira. */
+  semDadosDaParada?: boolean;
 }
 
 /**
@@ -69,7 +71,7 @@ function CampoNumero({
   );
 }
 
-export function EntregaCard({ entrega, indice, total, base, dispatch, onCadastro, titulo, notas }: Props) {
+export function EntregaCard({ entrega, indice, total, base, dispatch, onCadastro, titulo, notas, semDadosDaParada }: Props) {
   const codigoDoCliente = (nome: string) => base.clientes.find((c) => c.nome === nome)?.codigo ?? '';
   const esc = ehEsc(entrega.cliente) || ehEsc(entrega.destino);
   // Mesma regra do produto: nome de clone antigo que saiu da base continua visível.
@@ -133,6 +135,8 @@ export function EntregaCard({ entrega, indice, total, base, dispatch, onCadastro
         </p>
       )}
 
+      {!semDadosDaParada && (
+        <>
       <div className="emissor-grade">
         <label>
           <span>Cliente de faturamento</span>
@@ -207,6 +211,8 @@ export function EntregaCard({ entrega, indice, total, base, dispatch, onCadastro
           </span>
         )}
       </div>
+        </>
+      )}
 
       {esc ? (
         <p className="hint">Entrega ESC: sem produtos, o PDF imprime só a linha de peso.</p>
