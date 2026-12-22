@@ -1,0 +1,57 @@
+/* Barra de filtros das Cargas: busca e seletores em cima, tipo e situação embaixo. */
+.cargas-tela .toolbar.barra-cargas { gap: 10px; padding: 12px; }
+.barra-cargas .search-campo { flex: 1 1 360px; }
+.barra-cargas .search-campo .search { max-width: none; width: 100%; padding-right: 40px; }
+.cargas-tela .barra-cargas .search-campo .search,
+.cargas-tela .barra-cargas .filtro-mes-botao,
+.cargas-tela .barra-cargas .filtro-pesquisa { height: 42px; border-radius: 999px; }
+.barra-cargas .filtro-pesquisa { padding-left: 16px; }
+.barra-cargas .filtro-pesquisa-campo input { width: 140px; }
+.cargas-tela .barra-cargas .filtro-mes-botao { padding: 0 16px; }
+.barra-cargas kbd { position: absolute; right: 14px; padding: 1px 7px; border: 1px solid var(--line-strong); border-bottom-width: 2px; border-radius: 6px; font: 600 11px var(--font-ui); color: var(--muted); background: var(--surface); pointer-events: none; }
+.barra-cargas .search-campo:focus-within kbd { display: none; }
+
+.barra-cargas .toolbar-filtros { border-top: 0; padding-top: 0; }
+.cargas-tela .barra-cargas .segmented { height: auto; padding: 0; gap: 6px; background: none; border: 0; flex-wrap: wrap; }
+.cargas-tela .barra-cargas .segmented + .segmented { padding-left: 12px; border-left: 1px solid var(--line-strong); border-radius: 0; }
+.cargas-tela .barra-cargas .segmented button { display: inline-flex; align-items: center; gap: 7px; height: 34px; padding: 0 14px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); box-shadow: none; color: var(--ink); transition: background 0.18s var(--ease), border-color 0.18s var(--ease), transform 0.12s var(--ease); }
+.cargas-tela .barra-cargas .segmented button:hover { border-color: var(--muted); }
+.cargas-tela .barra-cargas .segmented button:active { transform: scale(0.97); }
+.cargas-tela .barra-cargas .segmented button.active { background: var(--pine); border-color: var(--pine); color: #fff; }
+
+.barra-cargas .ponto { width: 8px; height: 8px; border-radius: 999px; background: var(--muted); }
+.barra-cargas .ponto.tipo-pcs { background: var(--osso); }
+.barra-cargas .ponto.tipo-cxs { background: var(--caixaria); }
+.barra-cargas .ponto.tipo-chq { background: var(--charque); }
+.barra-cargas .ponto.tipo-spg { background: var(--spg); }
+.barra-cargas .ponto.sit-nao-faturado, .barra-cargas .ponto.sit-nao_faturado { background: var(--warn); }
+.barra-cargas .ponto.sit-faturado { background: var(--blue); }
+.barra-cargas .ponto.sit-finalizado { background: var(--ok); }
+.barra-cargas .segmented button.active .ponto { box-shadow: 0 0 0 2px #fff; }
+.barra-cargas .limpar-filtros { margin-left: auto; }
+
+/* Baixar notas do pedido */
+.cargas-tela .order-notas { display: flex; flex-direction: column; gap: 6px; }
+.cargas-tela .order-notas button { display: flex; align-items: center; gap: 10px; width: 100%; padding: 6px 8px 6px 6px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface-2); color: var(--ink); font-weight: 600; font-size: 13px; cursor: pointer; transition: border-color 0.18s var(--ease), background 0.18s var(--ease), box-shadow 0.18s var(--ease); }
+.cargas-tela .order-notas button:hover:not(:disabled) { background: var(--surface); border-color: var(--blue); box-shadow: 0 4px 14px -6px rgba(11, 99, 168, 0.45); }
+.cargas-tela .order-notas button:disabled { cursor: progress; background: linear-gradient(90deg, var(--blue-soft) var(--andamento), var(--surface-2) var(--andamento)); }
+.cargas-tela .order-notas button.pronto { background: var(--ok-soft); border-color: var(--ok); }
+.order-notas-icone { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 999px; background: var(--blue); color: #fff; }
+.pronto .order-notas-icone { background: var(--ok); }
+.order-notas-texto { flex: 1; text-align: left; }
+.order-notas-conta { padding: 3px 9px; border-radius: 999px; background: var(--surface); border: 1px solid var(--line); font-size: 11.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.order-notas-faltam { display: flex; align-items: flex-start; gap: 6px; margin: 0; padding: 6px 10px; border-radius: var(--radius-sm); background: var(--warn-soft); color: #8a5309; font-size: 12px; }
+.order-notas-faltam svg { flex: none; margin-top: 2px; }
+.order-notas .gira { animation: gira 0.9s linear infinite; }
+@keyframes gira { to { transform: rotate(360deg); } }
+
+@media (max-width: 900px) {
+  .barra-cargas .search-campo { flex-basis: 100%; }
+  .barra-cargas .filtro-pesquisa-campo input { width: 100%; }
+  .cargas-tela .barra-cargas .segmented { flex: 1 1 100%; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+  .cargas-tela .barra-cargas .segmented + .segmented { padding-left: 0; border-left: 0; }
+  .cargas-tela .barra-cargas .segmented button { flex: 0 0 auto; white-space: nowrap; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .order-notas .gira { animation: none; }
+}
