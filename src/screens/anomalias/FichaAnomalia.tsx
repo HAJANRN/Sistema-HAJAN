@@ -320,7 +320,7 @@ export function FichaAnomalia({ id, onVoltar, onMudou, rotuloVoltar, irParaCe }:
 
       <fieldset className="card anomalia-bloco" disabled={ocupado}>
         <legend>Pesos e valores</legend>
-        <TabelaProdutos itens={form.itens} onMudar={(itens) => setForm((f) => comItens(f, itens))} />
+        <TabelaProdutos jaLancado={form.peso_faltante} itens={form.itens} onMudar={(itens) => setForm((f) => comItens(f, itens))} />
         <div className="anomalia-grade">
           <label>
             <span>Valor faturado (R$)</span>
@@ -385,7 +385,8 @@ export function FichaAnomalia({ id, onVoltar, onMudou, rotuloVoltar, irParaCe }:
         <div ref={blocoCe} className="anom-bloco-ce">
           <CeAnomalia
             tipo={form.tipo}
-            produtos={dosProdutos(form)} key={atual.id} anomalia={atual} onSalva={ceGravada} pendente={cePendente} />
+            produtos={dosProdutos(form)}
+            invalido={primeiroNumeroInvalido(form)} key={atual.id} anomalia={atual} onSalva={ceGravada} pendente={cePendente} />
         </div>
       )}
 

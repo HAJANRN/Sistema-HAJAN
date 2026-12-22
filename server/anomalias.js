@@ -215,6 +215,7 @@ export function criarAnomalia(entrada, db = banco(), em = null) {
   for (const campo of NUMEROS) dados[campo] = validarCampo(campo, entrada?.[campo]);
   dados.vencimento_titulo = validarCampo('vencimento_titulo', entrada?.vencimento_titulo);
   dados.observacoes = validarCampo('observacoes', entrada?.observacoes);
+  if (entrada?.itens_ce?.length) validarCampo('itens_ce', entrada.itens_ce); // antes do INSERT: item ruim não deixa anomalia pela metade
 
   // NF e cliente vêm sempre do banco: sem nota importada não há anomalia.
   if (!nota) throw erro('escolha uma NF do banco');
@@ -351,7 +352,7 @@ function camposDoQuadro(anomalia, quadro) {
   const quebra = quadro.total?.quebra_kg ?? (itens.length ? arredondar(itens.reduce((soma, i) => soma + i.quebra_kg, 0)) : null);
   if (anomalia.peso_faltante == null && quebra != null) campos.peso_faltante = quebra;
   // produtos só trazidos da nota (sem quebra) não seguram o quadro do e-mail
-  if (!anomalia.itens_ce?.some((i) => i.quebra_kg != null) && itens.length) campos.itens_ce = itens;
+  if (!anomalia.itens_ce?.some((i) => i.quebra_kg != null || i.preco != null) && itens.length) campos.itens_ce = itens;
   for (const campo of ['placa', 'motorista', 'transportadora']) {
     if (!anomalia[campo] && quadro[campo]) campos[campo] = quadro[campo];
   }
@@ -630,13 +631,17 @@ function itensDaNf(gravados, db) {
   } catch {
     return [];
   }
+  // Cadastros base manda; o cadastro do emissor cobre o que ainda não está lá
   const nomeDe = (codigo) => {
-    try {
-      return db.prepare('SELECT descricao FROM emissor_produtos WHERE codigo = ?').get(codigo)?.descricao ?? '';
-    } catch (e) {
-      if (/no such table/i.test(String(e?.message))) return '';
-      throw e;
+    for (const tabela of ['cad_produtos', 'emissor_produtos']) {
+      try {
+        const achado = db.prepare(`SELECT descricao FROM ${tabela} WHERE codigo = ?`).get(codigo)?.descricao;
+        if (achado) return achado;
+      } catch (e) {
+        if (!/no such table/i.test(String(e?.message))) throw e;
+      }
     }
+    return '';
   };
   return (Array.isArray(lista) ? lista : []).map((i) => ({
     produto: [i.codigo, nomeDe(String(i.codigo))].filter(Boolean).join(' '),

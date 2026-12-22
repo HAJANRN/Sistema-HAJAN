@@ -30,10 +30,9 @@ export type CampoTexto = Exclude<keyof FichaForm, 'itens'>;
 
 export const itemVazio = (): ItemForm => ({ produto: '', faturado_kg: '', quebra_kg: '', preco: '' });
 
-const decimal = (s: string) => {
-  const t = s.trim().replace(',', '.');
-  return t === '' || !Number.isFinite(Number(t)) ? null : Number(t);
-};
+/** Mesma leitura dos outros campos da ficha (ponto é milhar); inválido é barrado antes de gravar. */
+const decimal = (s: string) => numeroParaCalculo(s);
+const COLUNAS_NUMERICAS = [['faturado_kg', 'Faturado'], ['quebra_kg', 'Faltante'], ['preco', 'Preço']] as const;
 
 export const paraItens = (itens: ItemForm[]): ItemCe[] =>
   itens
@@ -133,6 +132,12 @@ export const primeiroNumeroInvalido = (f: FichaForm): string | null => {
   for (const campo of CAMPOS_NUMERICOS) {
     const n = lerNumero(f[campo]);
     if (n !== null && !Number.isFinite(n)) return `${ROTULO_NUMERO[campo]}: informe um número válido.`;
+  }
+  for (const [i, item] of f.itens.entries()) {
+    for (const [campo, rotulo] of COLUNAS_NUMERICAS) {
+      const n = lerNumero(item[campo]);
+      if (n !== null && !Number.isFinite(n)) return `${rotulo} do produto ${i + 1}: informe um número válido.`;
+    }
   }
   return null;
 };

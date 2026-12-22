@@ -8,6 +8,8 @@ type Props = {
   /** Tipo e produtos como estão na ficha, mesmo antes de salvar. */
   tipo: TipoAnomalia;
   produtos: { itens_ce: ItemCe[]; peso_faltante: number | null };
+  /** Número inválido na ficha: não grava. */
+  invalido: string | null;
   onSalva: (a: Anomalia) => void;
   /** O que está na CE, para o "Salvar alterações" da ficha gravar junto. */
   pendente: MutableRefObject<CePendente | null>;
@@ -56,7 +58,7 @@ function deAnomalia(a: Anomalia): CeForm {
 const kg = (n: number) => n.toLocaleString('pt-BR', { maximumFractionDigits: 3 });
 
 /** Monta o e-mail de CE para a JBS e registra a resposta (RA) dela. */
-export function CeAnomalia({ anomalia, tipo, produtos, onSalva, pendente }: Props) {
+export function CeAnomalia({ anomalia, tipo, produtos, invalido, onSalva, pendente }: Props) {
   const [f, setF] = useState<CeForm>(() => deAnomalia(anomalia));
   const [aviso, setAviso] = useState<string | null>(null);
   const [ocupado, setOcupado] = useState(false);
@@ -104,6 +106,7 @@ export function CeAnomalia({ anomalia, tipo, produtos, onSalva, pendente }: Prop
 
   const dados: AnomaliaEnvio = {
     ...doTexto,
+    tipo,
     ce: f.ce,
     pedido: f.pedido,
     transportadora: f.transportadora,
@@ -122,6 +125,7 @@ export function CeAnomalia({ anomalia, tipo, produtos, onSalva, pendente }: Prop
   });
 
   async function salvar() {
+    if (invalido) return setAviso(invalido);
     setOcupado(true);
     setAviso(null);
     try {

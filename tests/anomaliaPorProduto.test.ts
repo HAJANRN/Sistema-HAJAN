@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
-import { deAnomalia, fichaVazia, itensDoForm, paraEnvio } from '../src/anomalias/formulario.ts';
+import { deAnomalia, fichaVazia, itensDoForm, paraEnvio, primeiroNumeroInvalido } from '../src/anomalias/formulario.ts';
 import type { Anomalia } from '../src/anomalias/regras.ts';
 
 const a = await import('../server/anomalias.js' as string);
@@ -44,4 +44,22 @@ test('os produtos da nota vêm com nome, e a anomalia nova já grava os itens', 
   const salva = a.criarAnomalia({ tipo: 'quebra_peso', chave_nf: 'CH1', itens_ce: [{ ...nota.itens[0], quebra_kg: 12.5 }] }, db);
   assert.equal(salva.itens_ce.length, 1);
   assert.equal(a.comItensDaNota({ ...salva, itens_ce: [] }, db).itens_nota.length, 2);
+});
+
+test('ponto é milhar nos produtos, e texto que não é número é recusado', () => {
+  const com = (quebra_kg: string) => ({ ...fichaVazia(), itens: [{ ...linha, faturado_kg: '1.288,35', quebra_kg }] });
+  const envio = paraEnvio(com('1.288'), false);
+  assert.equal(envio.itens_ce?.[0].faturado_kg, 1288.35);
+  assert.equal(envio.peso_faltante, 1288);
+  assert.equal(primeiroNumeroInvalido(com('1.288')), null);
+  assert.match(primeiroNumeroInvalido(com('abc')) ?? '', /Faltante do produto 1/);
+});
+
+test('item inválido não deixa anomalia pela metade', () => {
+  const db = new DatabaseSync(':memory:');
+  drive.prepararTabelas(db);
+  a.prepararAnomalias(db);
+  db.prepare('INSERT INTO notas_drive (chave, numero, destinatario, atualizado_em) VALUES (?, ?, ?, ?)').run('CH1', '1001', 'CLIENTE', 'x');
+  assert.throws(() => a.criarAnomalia({ tipo: 'quebra_peso', chave_nf: 'CH1', itens_ce: [{ produto: 'P', quebra_kg: -1, faturado_kg: 'x' }] }, db));
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM anomalias').get()?.n, 0);
 });
