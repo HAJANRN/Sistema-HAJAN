@@ -10,6 +10,7 @@ import { CesLidas } from './anomalias/CesLidas';
 import { ImportarAppSheet } from './anomalias/ImportarAppSheet';
 import { avisarPendencias } from './anomalias/pendencias';
 import { FichaAnomalia } from './anomalias/FichaAnomalia';
+import { acharAnomalia, type AnomaliaDoAviso } from '../notificacoes/anomalia';
 import { PainelAnomalias } from './anomalias/PainelAnomalias';
 import { PrazosAnomalias } from './anomalias/PrazosAnomalias';
 import '../vendas.css';
@@ -38,7 +39,7 @@ const ABAS: { valor: Aba; rotulo: string }[] = [
 ];
 
 /** Anomalias ligadas a uma NF: da primeira comunicação ao boleto corrigido. */
-export function AnomaliasNfScreen() {
+export function AnomaliasNfScreen({ abrirAlvo, aoAbrirAlvo }: { abrirAlvo?: AnomaliaDoAviso | null; aoAbrirAlvo?: () => void }) {
   const [lista, setLista] = useState<Anomalia[] | null>(null);
   const [prazos, setPrazos] = useState<AnomaliaPrazos | null>(null);
   const [erro, setErro] = useState<string | null>(null);
@@ -82,10 +83,30 @@ export function AnomaliasNfScreen() {
       .catch((cause) => setErroPrazos(mensagem(cause, 'não consegui carregar os prazos')));
   }, []);
 
+  // clique num aviso: abre a anomalia de que ele fala; se não houver, fica na lista
+  useEffect(() => {
+    if (!abrirAlvo) return;
+    let ativo = true;
+    api
+      .anomalias({ etapa: '', tipo: '', q: '' })
+      .then((todas) => {
+        if (!ativo) return;
+        const achada = acharAnomalia(todas, abrirAlvo);
+        setAberta(achada ? { id: achada.id } : null);
+        aoAbrirAlvo?.();
+      })
+      .catch((cause) => {
+        if (ativo) setErro(mensagem(cause, 'não consegui abrir a anomalia do aviso'));
+      });
+    return () => {
+      ativo = false;
+    };
+  }, [abrirAlvo, aoAbrirAlvo]);
+
   if (aberta) {
     return (
       <section className="vendas-screen">
-        <FichaAnomalia id={aberta.id} onVoltar={() => setAberta(null)} onMudou={() => { void carregar(); avisarPendencias(); }} />
+        <FichaAnomalia key={aberta.id ?? 'nova'} id={aberta.id} onVoltar={() => setAberta(null)} onMudou={() => { void carregar(); avisarPendencias(); }} />
       </section>
     );
   }
