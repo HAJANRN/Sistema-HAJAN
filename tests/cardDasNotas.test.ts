@@ -28,13 +28,19 @@ test('cria o card com uma entrega por cliente e a instrução das notas', () => 
   const { ids } = criarCardDasNotas(carga);
   const pedido = store.getOrder(ids[0]);
   assert.equal(pedido.type, 'CXS');
-  assert.equal(pedido.number, 26650559);
+  assert.equal(pedido.number, 364876);
   assert.equal(pedido.shipDate, '2026-12-19');
   assert.equal(pedido.branchInstruction, '364876');
   assert.deepEqual(pedido.deliveries.map((d: { name: string; weightKg: number }) => [d.name, d.weightKg]), [
     ['MERCADO UM', 300.5],
     ['MERCADO DOIS', 50],
   ]);
+});
+
+test('com duas filiais, cada card leva o número da sua', () => {
+  const { ids, numero } = criarCardDasNotas({ ...carga, filiais: [{ instFilial: '364900', unidade: 'RED' }, { instFilial: '364901', unidade: 'ATO' }], notas: [] });
+  assert.deepEqual(ids.map((id: string) => [store.getOrder(id).number, store.getOrder(id).route]), [[364900, 'RED'], [364901, 'ATO']]);
+  assert.equal(numero, '364900, 364901');
 });
 
 test('não cria o mesmo card duas vezes', () => {
