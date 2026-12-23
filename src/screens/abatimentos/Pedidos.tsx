@@ -45,7 +45,7 @@ export function Pedidos({ pedidos, onMudou, onErro }: { pedidos: Pedido[]; onMud
                 Desconto no boleto da nota {p.nf}, que vence em {dataBr(p.vencimento)}
               </small>
               <small>
-                Enviado em {new Date(p.criadoEm).toLocaleDateString('pt-BR')} por {p.por}
+                Enviado em {new Date(p.criadoEm).toLocaleDateString('pt-BR')} {p.foraDoSistema ? 'fora do sistema' : `por ${p.por}`}
               </small>
             </span>
             <strong>{dinheiro(p.total)}</strong>

@@ -59,11 +59,18 @@ export function guardar(db, tipo, novas, agora = new Date()) {
 const cnpjDaLoja = (db, codigo) =>
   db.prepare("SELECT cnpj FROM cad_clientes_lojas WHERE codigo = ? AND COALESCE(cnpj, '') <> '' LIMIT 1").get(codigo)?.cnpj ?? '';
 
+/** AP anotada sem a parcela (como vem no formulário por e-mail) vale para todas as parcelas dela. */
+const semParcela = (titulo) => titulo.split('-')[0];
+function conjuntoDeAps(titulos) {
+  const exatos = new Set(titulos);
+  return { has: (titulo) => exatos.has(titulo) || exatos.has(semParcela(titulo)) };
+}
+
 /** AP de pedido não cancelado não volta a ficar livre; título só enquanto o pedido está aberto. */
 function reservados(db) {
   const vivos = pedidos(db).filter((p) => p.situacao !== 'cancelado');
   return {
-    aps: new Set(vivos.flatMap((p) => p.aps.map((a) => a.titulo))),
+    aps: conjuntoDeAps(vivos.flatMap((p) => p.aps.map((a) => a.titulo))),
     titulos: new Set(vivos.filter((p) => ABERTOS.includes(p.situacao)).map((p) => p.titulo)),
   };
 }
@@ -133,6 +140,39 @@ export function criarPedido(db, selecao, por, agora = new Date()) {
   const { lastInsertRowid } = db.prepare('INSERT INTO abat_pedidos (dados) VALUES (?)').run(JSON.stringify(pedido));
   return { id: Number(lastInsertRowid), ...pedido };
 }
+
+/**
+ * Pedido que a equipe mandou à JBS por fora. Não repete um que já exista (mesma nota e alguma AP
+ * igual), nem um cancelado: cancelar tem de continuar valendo.
+ */
+export function registrarPedidoDeFora(db, { nf, titulo, vencimento, cliente, aps }, em = new Date()) {
+  const novas = new Set(aps.map((a) => semParcela(a.titulo)));
+  if (pedidos(db).some((p) => p.nf === nf && p.aps.some((a) => novas.has(semParcela(a.titulo))))) return null;
+  const boleto = linhas(db, 'titulos').find((t) => t.titulo === titulo);
+  const doPainel = linhas(db, 'ap');
+  const pedido = {
+    titulo: titulo || `NF ${nf}`,
+    nf,
+    vencimento: vencimento || boleto?.vencimento || '',
+    grupoNome: boleto?.grupoNome ?? '',
+    cliente,
+    aps,
+    total: aps.reduce((soma, a) => soma + a.valor, 0),
+    situacao: 'pedido',
+    quitadoBase: boleto?.quitado ?? 0,
+    saldoBase: boleto?.saldo ?? 0,
+    // sem o nome do grupo na tela: o da AP, quando ela ainda está na planilha
+    ...(boleto ? {} : { grupoNome: doPainel.find((a) => novas.has(semParcela(a.titulo)))?.grupoNome ?? '' }),
+    posicaoEm: importadaEm(db, 'titulos'),
+    criadoEm: em.toISOString(),
+    por: 'e-mail',
+    foraDoSistema: true,
+  };
+  const { lastInsertRowid } = db.prepare('INSERT INTO abat_pedidos (dados) VALUES (?)').run(JSON.stringify(pedido));
+  return { id: Number(lastInsertRowid), ...pedido };
+}
+
+export const pedidosDoEmailEmAberto = (db, nf) => pedidos(db).filter((p) => p.nf === nf && ABERTOS.includes(p.situacao));
 
 function mudarSituacao(db, id, situacao) {
   const pedido = pedidos(db).find((p) => p.id === id);

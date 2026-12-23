@@ -371,6 +371,16 @@ function parseProductCell(raw, boxes) {
   });
 }
 
+/** Junta os produtos de outra linha da mesma entrega; o mesmo código soma as caixas. */
+function juntarProdutos(atuais, novos) {
+  return novos.reduce((lista, novo) => {
+    const i = lista.findIndex((item) => (novo.code ? item.code === novo.code : item.name === novo.name));
+    if (i < 0) return [...lista, novo];
+    const boxes = lista[i].boxes == null && novo.boxes == null ? null : (lista[i].boxes ?? 0) + (novo.boxes ?? 0);
+    return lista.map((item, n) => (n === i ? { ...item, boxes } : item));
+  }, atuais);
+}
+
 export function parseOrderXlsx(file) {
   const fileName = path.basename(file);
   if (isChqFileName(fileName)) return parseChq(file, fileName);
@@ -416,7 +426,7 @@ export function parseOrderXlsx(file) {
 
   let footer = null;
   const deliveries = [];
-  const seen = new Set();
+  const seen = new Map();
   const colunas = productColumns(rows);
   let depoisDoRodape = false;
 
@@ -440,8 +450,6 @@ export function parseOrderXlsx(file) {
     }
     const parsed = parseRow(a, b);
     if (!parsed) continue;
-    if (seen.has(parsed.seq)) continue;
-    seen.add(parsed.seq);
     const items =
       colunas && !depoisDoRodape
         ? parseProductCell(
@@ -449,7 +457,15 @@ export function parseOrderXlsx(file) {
             colunas.qtd >= 0 ? toBoxes(row?.[colunas.qtd]) : null,
           )
         : [];
-    deliveries.push({ ...parsed, weightKg: null, items });
+    const anterior = seen.get(parsed.seq);
+    if (anterior) {
+      // a mesma entrega em várias linhas, um produto em cada (outra empresa com o número repetido não entra)
+      if (anterior.name === parsed.name) anterior.items = juntarProdutos(anterior.items, items);
+      continue;
+    }
+    const entrega = { ...parsed, weightKg: null, items };
+    seen.set(parsed.seq, entrega);
+    deliveries.push(entrega);
   }
 
   if (!deliveries.length) return { ok: false, reason: 'nenhuma entrega encontrada' };
