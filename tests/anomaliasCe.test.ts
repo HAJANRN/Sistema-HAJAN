@@ -89,8 +89,8 @@ test('tirar um produto desconta o valor dele na nota; sem o valor, o faturado n√
   const a = { produto: '355856 Dianteiro', faturado_kg: '385,8', quebra_kg: '', preco: '' };
   const b = { produto: '371842 P. Agulha', faturado_kg: '145,975', quebra_kg: '', preco: '' };
   const valores = { '355856': 9259.2, '371842': 2533.7 };
-  assert.equal(tirarDoValor('11792,9', [a, b], [a], valores), '9259,2');
-  assert.equal(tirarDoValor('11792,9', [a, b], [], valores), '0');
+  assert.equal(tirarDoValor('11792,9', [a, b], [a], valores), '9.259,20');
+  assert.equal(tirarDoValor('11792,9', [a, b], [], valores), '0,00');
   assert.equal(tirarDoValor('11792,9', [a, b], [a], {}), '11792,9');
   assert.equal(tirarDoValor('11792,9', [a], [a, b], valores), '11792,9'); // adicionar n√£o mexe
 });

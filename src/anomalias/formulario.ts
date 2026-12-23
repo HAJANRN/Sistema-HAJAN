@@ -86,17 +86,25 @@ export const fichaVazia = (): FichaForm => ({
   valores: {},
 });
 
-// vírgula decimal: "1.234" seria relido como mil duzentos e trinta e quatro
-const textoNumero = (n: number | null): string => (n === null ? '' : String(n).replace('.', ','));
+// pt-BR, com ponto de milhar e vírgula decimal (a leitura entende os dois)
+const textoNumero = (n: number | null, casas = 0): string =>
+  n == null ? '' : n.toLocaleString('pt-BR', { minimumFractionDigits: casas, maximumFractionDigits: 6 });
+const textoDinheiro = (n: number | null): string => textoNumero(n, 2);
+
+/** O que foi digitado, arrumado ao sair do campo; o que não é número fica como está. */
+export const arrumarNumero = (texto: string, casas = 0): string => {
+  const n = converterNumero(texto);
+  return n === null ? texto : textoNumero(n, casas);
+};
 
 /** Peso e valor da NF escolhida, no formato que a ficha lê de volta; sem dado, não mexe no campo. */
 export const daNota = (nota: { peso_liquido: number | null; valor: number | null }): Partial<FichaForm> => ({
   ...(nota.peso_liquido === null ? {} : { peso_faturado: textoNumero(nota.peso_liquido) }),
-  ...(nota.valor === null ? {} : { valor_faturado: textoNumero(nota.valor) }),
+  ...(nota.valor === null ? {} : { valor_faturado: textoDinheiro(nota.valor) }),
 });
 
 export const itensDoForm = (itens: ItemCe[] | undefined): ItemForm[] =>
-  (itens ?? []).map((i) => ({ produto: i.produto, faturado_kg: textoNumero(i.faturado_kg), quebra_kg: textoNumero(i.quebra_kg), preco: textoNumero(i.preco) }));
+  (itens ?? []).map((i) => ({ produto: i.produto, faturado_kg: textoNumero(i.faturado_kg), quebra_kg: textoNumero(i.quebra_kg), preco: textoDinheiro(i.preco) }));
 
 export const deAnomalia = (a: Anomalia): FichaForm => ({
   nf: a.nf,
@@ -105,7 +113,7 @@ export const deAnomalia = (a: Anomalia): FichaForm => ({
   tipo: a.tipo,
   peso_faturado: textoNumero(a.peso_faturado),
   peso_faltante: textoNumero(a.peso_faltante),
-  valor_faturado: textoNumero(a.valor_faturado),
+  valor_faturado: textoDinheiro(a.valor_faturado),
   ce: a.ce,
   ra: a.ra,
   ap: a.ap,
@@ -124,7 +132,7 @@ export function tirarDoValor(faturado: string, antes: ItemForm[], depois: ItemFo
   if (depois.length >= antes.length) return faturado;
   const tirado = antes.filter((i) => !depois.includes(i)).reduce((s, i) => s + (valores[i.produto.split(' ')[0]] ?? 0), 0);
   const atual = numeroParaCalculo(faturado);
-  return atual === null || !tirado ? faturado : textoNumero(Math.max(0, Math.round((atual - tirado) * 100) / 100));
+  return atual === null || !tirado ? faturado : textoDinheiro(Math.max(0, Math.round((atual - tirado) * 100) / 100));
 }
 
 /** Vazio vira null; texto que não é número finito vira NaN (a ficha recusa antes de enviar). */
