@@ -4,10 +4,11 @@ import { pecasNoCarro, textoDaContagem } from '../montagem/pecasNoCarro';
 import { CASADAS, PECAS_POR_CASADA, produtosDaCasada, type TipoCasada } from '../montagem/casada';
 import { clienteDaLoja } from '../montagem/clienteDaLoja';
 import { completarPeso, META_KG } from '../montagem/completarPeso';
-import { exigeSemFralda, quantidadeFixa, type RegraCliente } from '../montagem/regrasClientes';
+import { exigeSemFralda, quantidadeFixa, regraDeSeparacao, type RegraCliente } from '../montagem/regrasClientes';
+import { dividirFaturamento } from '../montagem/faturarSeparado';
 import { RegrasClientesPainel } from './montagem/RegrasClientesPainel';
 import '../montagem-pcs.css';
-import { agulhaDeVaca, aplicarSemFralda } from '../montagem/semFralda';
+import { agulhaDeVaca, aplicarSemFralda, ehPontaDeAgulha } from '../montagem/semFralda';
 import { BotaoCadastro, usePodeGerir } from './EditarCadastro';
 import { filtrarLojas, lojasDoCadastro } from '../montagem/lojasDoCadastro';
 import { moverParaPosicao, passoDeRolagem, posicaoPeloPonteiro } from '../montagem/arrastarParada';
@@ -592,10 +593,14 @@ export function MontagemPcsScreen({ pedidoInicial, onPedidoAberto, onGerarPedido
 
   // "Completar 16.000 kg": guarda o antes para desfazer, enquanto nada mais mudar
   const [ajuste, setAjuste] = useState<{ antes: ParadaPcs[]; depois: ParadaPcs[] } | null>(null);
-  const faltaParaMeta = total > 0 && total < META_KG ? META_KG - total : 0;
+  const [metaDigitada, setMetaDigitada] = useState(String(META_KG));
+  // vazio volta para a base
+  const meta = Number(metaDigitada) || META_KG;
+  const faltaParaMeta = total > 0 && total < meta ? meta - total : 0;
   const completar = () => {
     // o cliente sugerido também vale para a lista dos que não mudam
-    const { paradas, acrescentado } = completarPeso(carga.paradas, (p) => quantidadeFixa(regras, p.nome, p.cliente, clienteDa(p)));
+    if (!faltaParaMeta) return;
+    const { paradas, acrescentado } = completarPeso(carga.paradas, (p) => quantidadeFixa(regras, p.nome, p.cliente, clienteDa(p)), meta);
     if (!acrescentado) {
       setAviso('Nada para ajustar: só há quantidades que não podem mudar, ou nenhum produto foi posto.');
       return;
@@ -664,6 +669,10 @@ export function MontagemPcsScreen({ pedidoInicial, onPedidoAberto, onGerarPedido
     if (exigeSemFralda(regras, p.nome, cliente) && produtos.some((item) => agulhaDeVaca(item, base?.produtos ?? []))) {
       lista.push('só aceita ponta de agulha sem fralda: troque a de vaca');
     }
+    const regra = regraDeSeparacao(regras, p.nome, cliente);
+    for (const lugar of [regra?.fatQuartos, regra?.fatAgulha]) {
+      if (lugar && base && !clientePorNome.has(lugar)) lista.push(`regra manda faturar em "${lugar}", que não está no cadastro`);
+    }
     return lista;
   };
 
@@ -706,13 +715,23 @@ export function MontagemPcsScreen({ pedidoInicial, onPedidoAberto, onGerarPedido
       return setErro(`Antes de gerar o pedido: ${pendencias.join('; ')}.`);
     }
     setErro(null);
+    // só há lojas com regra de faturamento (ou escritórios): não há o que perguntar
+    if (!paradasSemRegra().length) return void concluirPedido(new Map());
     setOperacoes(true);
   };
+
+  const regraDaParada = (p: ParadaPcs) => regraDeSeparacao(regras, p.nome, clienteDa(p));
+  /** Lojas em que o faturamento ainda é escolhido na pergunta das operações. */
+  const paradasSemRegra = () => carga.paradas.filter((p) => !ehEscritorio(p.nome) && !ehEscritorio(clienteDa(p)) && !regraDaParada(p));
 
   /** Depois da pergunta das operações: grava o faturamento escolhido e abre o Novo pedido. */
   const concluirPedido = async (faturamentoPorChave: Map<string, string>) => {
     if (!onGerarPedido) return;
-    const paradas = carga.paradas.map((p) => ({ ...p, faturamento: faturamentoPorChave.get(p.chave) ?? null }));
+    const paradas = carga.paradas.map((p) => {
+      const regra = regraDaParada(p);
+      // com regra, o faturamento sai dela; fica gravado o de dianteiro e traseiro
+      return { ...p, faturamento: regra ? regra.fatQuartos || null : (faturamentoPorChave.get(p.chave) ?? null) };
+    });
     const salva = await gravarMontagem(paradas);
     if (!salva) return;
     setOperacoes(false);
@@ -731,27 +750,25 @@ export function MontagemPcsScreen({ pedidoInicial, onPedidoAberto, onGerarPedido
       data_entrega: salva.data_entrega,
       // Como nos pedidos emitidos: operação 9 fatura na própria loja (sem destino); operação 3
       // fatura no cliente escolhido e a loja vai como destino (remessa).
-      entregas: salva.paradas.map((p) => {
+      entregas: salva.paradas.flatMap((p) => {
         const cliente = p.cliente ?? '';
         if (ehEscritorio(p.nome) || ehEscritorio(cliente)) {
-          return { cliente, destino: '', operacao: 9, peso_manual: p.kg, produtos: [] };
+          return [{ cliente, destino: '', operacao: 9 as const, peso_manual: p.kg, produtos: [] }];
         }
+        const produtos = (p.produtos ?? []).map((item) => ({
+          codigo: item.codigo,
+          descricao: item.descricao,
+          qtd: item.qtd,
+          unidade: item.unidade,
+          peso: item.peso,
+          preco: item.preco,
+          // Vazio: o Novo pedido usa o prazo do cadastro do cliente.
+          prazo: '',
+        }));
+        const regra = regraDeSeparacao(regras, p.nome, cliente);
+        if (regra) return dividirFaturamento(produtos, cliente, regra, (item) => ehPontaDeAgulha(item, base?.produtos ?? []));
         const op3 = Boolean(p.faturamento);
-        return {
-          cliente: op3 ? p.faturamento! : cliente,
-          destino: op3 ? cliente : '',
-          operacao: op3 ? 3 : 9,
-          produtos: (p.produtos ?? []).map((item) => ({
-            codigo: item.codigo,
-            descricao: item.descricao,
-            qtd: item.qtd,
-            unidade: item.unidade,
-            peso: item.peso,
-            preco: item.preco,
-            // Vazio: o Novo pedido usa o prazo do cadastro do cliente.
-            prazo: '',
-          })),
-        };
+        return [{ cliente: op3 ? p.faturamento! : cliente, destino: op3 ? cliente : '', operacao: op3 ? (3 as const) : (9 as const), produtos }];
       }),
     });
   };
@@ -1264,11 +1281,17 @@ export function MontagemPcsScreen({ pedidoInicial, onPedidoAberto, onGerarPedido
                         {[parada.cidade, parada.uf].filter(Boolean).join('/') || 'cidade não informada'}
                         {grupo ? ` · ${grupo.nome}` : ''}
                         {parada.origem_kg ? ` · peso: ${ORIGEM[parada.origem_kg]}${parada.rateio_de ? ` de ${parada.rateio_de}` : ''}` : ''}
-                        {parada.faturamento ? ` · op. 3: fatura em ${parada.faturamento}` : ''}
+                        {parada.faturamento && !regraDeSeparacao(regras, parada.nome, cliente) ? ` · op. 3: fatura em ${parada.faturamento}` : ''}
                       </span>
                       {clientePorNome.has(cliente) && <span className="mpcs-cliente-linha">Cliente: {cliente}</span>}
                       {quantidadeFixa(regras, parada.nome, cliente) && <span className="mpcs-cliente-linha">Quantidade fixa: não entra no ajuste de peso</span>}
                       {exigeSemFralda(regras, parada.nome, cliente) && <span className="mpcs-cliente-linha">Ponta de agulha: só sem fralda</span>}
+                      {((regra) =>
+                        regra && (
+                          <span className="mpcs-cliente-linha">
+                            Ponta de agulha fatura em {regra.fatAgulha || 'própria loja'} · demais em {regra.fatQuartos || 'própria loja'}
+                          </span>
+                        ))(regraDeSeparacao(regras, parada.nome, cliente))}
                       <span className={`mpcs-situacao ${falta.length ? 'falta' : semPreco ? 'aviso' : 'pronta'}`}>
                         {falta.length ? `Falta: ${falta.join(', ')}` : semPreco ? 'Pronta, mas há produto sem preço' : 'Pronta para o pedido'}
                       </span>
@@ -1441,7 +1464,7 @@ export function MontagemPcsScreen({ pedidoInicial, onPedidoAberto, onGerarPedido
                 <span>
                   <strong>{fmtKg(total)}</strong> {veiculo.toLowerCase()}
                 </span>
-                {faltaParaMeta > 0 && <span>faltam {fmtKg(faltaParaMeta)} para {fmtKg(META_KG)}</span>}
+                {faltaParaMeta > 0 && <span>faltam {fmtKg(faltaParaMeta)} para {fmtKg(meta)}</span>}
                 {comItens > 0 && (
                   <span>
                     <strong>{fmtMoney(valorTotal)}</strong> em produtos
@@ -1458,10 +1481,27 @@ export function MontagemPcsScreen({ pedidoInicial, onPedidoAberto, onGerarPedido
                 )}
               </div>
               <div className="mpcs-barra-acoes">
-                {faltaParaMeta > 0 && (
-                  <button type="button" className="btn ghost" onClick={completar} title={`Faltam ${fmtKg(faltaParaMeta)} para ${fmtKg(META_KG)}`}>
-                    <Scale size={14} aria-hidden="true" /> Completar {fmtKg(META_KG)}
-                  </button>
+                {total > 0 && (
+                  <>
+                    <label className="mpcs-meta">
+                      Meta (kg)
+                      <input
+                        inputMode="numeric"
+                        value={metaDigitada}
+                        placeholder={String(META_KG)}
+                        onChange={(e) => setMetaDigitada(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                        onKeyDown={(e) => {
+                          // Enter completa; sem isto salvaria a montagem
+                          if (e.key !== 'Enter') return;
+                          e.preventDefault();
+                          completar();
+                        }}
+                      />
+                    </label>
+                    <button type="button" className="btn ghost" disabled={!faltaParaMeta} onClick={completar}>
+                      <Scale size={14} aria-hidden="true" /> Completar {fmtKg(meta)}
+                    </button>
+                  </>
                 )}
                 {ajuste && ajuste.depois === carga.paradas && (
                   <button type="button" className="btn ghost small" onClick={desfazerAjuste}>
@@ -1489,7 +1529,7 @@ export function MontagemPcsScreen({ pedidoInicial, onPedidoAberto, onGerarPedido
 
       {operacoes && (
         <PerguntaOperacoes
-          paradas={carga.paradas.filter((p) => !ehEscritorio(p.nome) && !ehEscritorio(clienteDa(p)))}
+          paradas={paradasSemRegra()}
           clienteDa={clienteDa}
           sugerido={faturamentoSugerido}
           clienteValido={(nome) => clientePorNome.has(nome)}
@@ -1517,6 +1557,7 @@ export function MontagemPcsScreen({ pedidoInicial, onPedidoAberto, onGerarPedido
       {verRegras && (
         <RegrasClientesPainel
           regras={regras}
+          clientes={(base?.clientes ?? []).map((c) => c.nome)}
           nomes={[...new Set([...(dados?.lojas ?? []).map((l) => l.nome), ...(base?.clientes ?? []).map((c) => c.nome.replace(/\s*\(\d+\)\s*$/, ''))])].sort((a, b) => a.localeCompare(b, 'pt-BR'))}
           onFechar={fecharRegras}
           onMudou={recarregar}

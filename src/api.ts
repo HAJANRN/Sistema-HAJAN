@@ -957,7 +957,7 @@ export const api = {
       body: JSON.stringify(dados),
     }),
   montagemPcsGrupoRemover: (id: number) => request<{ ok: boolean }>(`/api/montagem-pcs/grupos/${id}`, { method: 'DELETE' }),
-  montagemPcsRegraSalvar: (dados: { nome: string; semFralda: boolean; qtdFixa: boolean }, id?: number) =>
+  montagemPcsRegraSalvar: (dados: Omit<RegraCliente, 'id' | 'atualizadoPor' | 'atualizadoEm'>, id?: number) =>
     request<RegraCliente>(id ? `/api/montagem-pcs/regras/${id}` : '/api/montagem-pcs/regras', {
       method: id ? 'PUT' : 'POST',
       body: JSON.stringify(dados),

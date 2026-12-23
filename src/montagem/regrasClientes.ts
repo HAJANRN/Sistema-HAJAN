@@ -7,6 +7,11 @@ export interface RegraCliente {
   nome: string;
   semFralda: boolean;
   qtdFixa: boolean;
+  /** Dianteiro e traseiro são faturados num lugar e a ponta de agulha em outro. */
+  separaAgulha: boolean;
+  /** Clientes de faturamento do cadastro; vazio = a própria loja. */
+  fatQuartos: string;
+  fatAgulha: string;
   atualizadoPor: string | null;
   atualizadoEm: string;
 }
@@ -50,6 +55,10 @@ export const exigeSemFralda = (regras: RegraCliente[], ...nomes: Nomes) =>
 /** A quantidade não pode ser ajustada no "Completar 16.000 kg". */
 export const quantidadeFixa = (regras: RegraCliente[], ...nomes: Nomes) =>
   algumaVale(regras.filter((r) => r.qtdFixa), nomes);
+
+/** A regra de faturar a ponta de agulha separada que vale para a loja, se houver. */
+export const regraDeSeparacao = (regras: RegraCliente[], ...nomes: Nomes) =>
+  regras.find((r) => r.separaAgulha && algumaVale([r], nomes));
 
 /** Lojas e clientes em que a regra vale, para conferir antes de salvar. */
 export const lojasDaRegra = (regra: string, nomes: Nomes): string[] =>
