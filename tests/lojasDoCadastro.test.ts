@@ -61,3 +61,11 @@ test('lojas com histórico também são achadas pelo código do cliente e sem ac
   assert.deepEqual(filtrarLojas(historico, 'macaiba', codigoDa).map((l) => l.chave), ['MERCADO TESTE LOJA 2']);
   assert.equal(filtrarLojas(historico, '', codigoDa).length, 2);
 });
+
+test('cliente novo com código de zeros provisório aparece; o "0" dos escritórios continua fora', () => {
+  const clientes = [
+    { codigo: '0000000', nome: 'MERCADO PROVISORIO (0000000)' },
+    { codigo: '0', nome: 'JBS GPE (0)' },
+  ];
+  assert.deepEqual(lojasDoCadastro(clientes, [], '').map((x) => x.cliente), ['MERCADO PROVISORIO (0000000)']);
+});
