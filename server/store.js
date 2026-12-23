@@ -1,4 +1,5 @@
 import { clientesDaCarga, ordemDeEntrega } from './paradas.js';
+import { pesoDoPedido } from './pesoDoPedido.js';
 import fs from 'node:fs';
 import { cidadesPorCodigo, comCidade } from './cidadeDoCliente.js';
 import { lerTransporte, transporteDoPedido } from './transporteInstrucao.js';
@@ -1155,7 +1156,7 @@ function mapOrder(row, deliveries, attachments = [], billing = null, instrucaoTr
     shipDate: row.ship_date,
     deliveryDate: row.delivery_date_override ?? row.delivery_date,
     client: row.client,
-    totalKg: row.total_kg,
+    totalKg: pesoDoPedido(row.total_kg, list),
     sourceFile: row.source_file,
     pdfFile: row.pdf_file,
     plates: row.plates ?? null,
