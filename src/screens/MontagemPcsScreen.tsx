@@ -12,7 +12,7 @@ import { agulhaDeVaca, aplicarSemFralda, ehPontaDeAgulha } from '../montagem/sem
 import { BotaoCadastro, usePodeGerir } from './EditarCadastro';
 import { filtrarLojas, lojasDoCadastro } from '../montagem/lojasDoCadastro';
 import { moverParaPosicao, passoDeRolagem, posicaoPeloPonteiro } from '../montagem/arrastarParada';
-import { ChevronDown, FilePlus2, GripVertical, Layers, Package, Pencil, Plus, Repeat, Save, Scale, Search, Sparkles, Trash2, Truck, Undo2, X, ListChecks } from 'lucide-react';
+import { Check, ChevronDown, FilePlus2, GripVertical, Layers, ListChecks, Package, Pencil, Plus, Repeat, Save, Scale, Search, Sparkles, Trash2, Truck, Undo2, X } from 'lucide-react';
 import {
   api,
   type CadastroDoPedido,
@@ -181,16 +181,28 @@ function Etapa({ numero, titulo, children }: { numero: number; titulo: string; c
 /** Total de cada produto no carro, para conferir o carregamento. */
 function PecasNoCarro({ contagens }: { contagens: ReturnType<typeof pecasNoCarro> }) {
   if (!contagens.length) return null;
+  const total = contagens.reduce((soma, c) => soma + c.kg, 0);
   return (
     <section className="mpcs-pecas" aria-label="Peças no carro">
       <h4>Peças no carro</h4>
       <ul>
         {contagens.map((c) => (
           <li key={c.codigo}>
-            <strong>{textoDaContagem(c)}</strong>
-            <span>
-              {c.descricao} · {fmtKg(c.kg)}
-            </span>
+            <span className="mpcs-pecas-nome">{c.descricao}</span>
+            {c.quantidade === null ? (
+              <strong>{fmtKg(c.kg)}</strong>
+            ) : (
+              <>
+                <strong>
+                  {c.aproximado && <span title="cerca de">≈ </span>}
+                  {c.quantidade}
+                  <small> {textoDaContagem({ ...c, aproximado: false }).replace(/^\d+ /, '')}</small>
+                </strong>
+                <span className="mpcs-pecas-kg">{fmtKg(c.kg)}</span>
+              </>
+            )}
+            {/* quanto do peso da carga é deste produto */}
+            <i aria-hidden="true" style={{ width: `${total ? (c.kg / total) * 100 : 0}%` }} />
           </li>
         ))}
       </ul>
@@ -1458,15 +1470,20 @@ export function MontagemPcsScreen({ pedidoInicial, onPedidoAberto, onGerarPedido
 
             <div className="mpcs-barra" role="region" aria-label="Resumo e ações da carga">
               <div className="mpcs-barra-numeros">
-                <span>
+                <div className="mpcs-barra-peso">
+                  <span>
+                    <strong>{fmtKg(total)}</strong> {veiculo.toLowerCase()}
+                  </span>
+                  <span className={faltaParaMeta > 0 ? 'mpcs-barra-trilho' : 'mpcs-barra-trilho cheio'} aria-hidden="true">
+                    <i style={{ width: `${Math.min(100, (total / meta) * 100)}%` }} />
+                  </span>
+                  {total > 0 && <small>{faltaParaMeta > 0 ? `faltam ${fmtKg(faltaParaMeta)}` : 'meta atingida'}</small>}
+                </div>
+                <span className="mpcs-barra-dado">
                   <strong>{carga.paradas.length}</strong> {carga.paradas.length === 1 ? 'parada' : 'paradas'}
                 </span>
-                <span>
-                  <strong>{fmtKg(total)}</strong> {veiculo.toLowerCase()}
-                </span>
-                {faltaParaMeta > 0 && <span>faltam {fmtKg(faltaParaMeta)} para {fmtKg(meta)}</span>}
                 {comItens > 0 && (
-                  <span>
+                  <span className="mpcs-barra-dado">
                     <strong>{fmtMoney(valorTotal)}</strong> em produtos
                   </span>
                 )}
@@ -1476,19 +1493,22 @@ export function MontagemPcsScreen({ pedidoInicial, onPedidoAberto, onGerarPedido
                       {paradasComFalta === 1 ? '1 parada com pendência' : `${paradasComFalta} paradas com pendência`}: ver
                     </button>
                   ) : (
-                    <span className="mpcs-barra-situacao pronta">Tudo pronto para o pedido</span>
+                    <span className="mpcs-barra-situacao pronta">
+                      <Check size={13} aria-hidden="true" /> Tudo pronto para o pedido
+                    </span>
                   )
                 )}
               </div>
               <div className="mpcs-barra-acoes">
                 {total > 0 && (
-                  <>
-                    <label className="mpcs-meta">
-                      Meta (kg)
+                  <div className="mpcs-meta">
+                    <label>
+                      Meta
                       <input
+                        aria-label="Meta (kg)"
                         inputMode="numeric"
-                        value={metaDigitada}
-                        placeholder={String(META_KG)}
+                        value={metaDigitada && Number(metaDigitada).toLocaleString('pt-BR')}
+                        placeholder={META_KG.toLocaleString('pt-BR')}
                         onChange={(e) => setMetaDigitada(e.target.value.replace(/\D/g, '').slice(0, 6))}
                         onKeyDown={(e) => {
                           // Enter completa; sem isto salvaria a montagem
@@ -1497,11 +1517,12 @@ export function MontagemPcsScreen({ pedidoInicial, onPedidoAberto, onGerarPedido
                           completar();
                         }}
                       />
+                      kg
                     </label>
-                    <button type="button" className="btn ghost" disabled={!faltaParaMeta} onClick={completar}>
-                      <Scale size={14} aria-hidden="true" /> Completar {fmtKg(meta)}
+                    <button type="button" disabled={!faltaParaMeta} onClick={completar}>
+                      <Scale size={14} aria-hidden="true" /> Completar
                     </button>
-                  </>
+                  </div>
                 )}
                 {ajuste && ajuste.depois === carga.paradas && (
                   <button type="button" className="btn ghost small" onClick={desfazerAjuste}>
