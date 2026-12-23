@@ -56,3 +56,4 @@
 @media (prefers-reduced-motion: reduce) {
   .order-notas .gira { animation: none; }
 }
+.romaneio-completo { align-self: flex-start; }

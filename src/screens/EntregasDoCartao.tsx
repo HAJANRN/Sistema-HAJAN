@@ -13,6 +13,7 @@ import {
 } from '../types';
 import { fmtDate, fmtEta, fmtMoney } from '../utils';
 import { linkDanfe, usePdfsDrive } from './NotasDrive';
+import { useRomaneios } from './useRomaneios';
 
 interface Props {
   order: Order;
@@ -31,6 +32,8 @@ const resumoDosItens = (entregas: Delivery[]) => {
 /** Lista de entregas do cartão; o cliente que se repete vira uma linha só, que abre no detalhe. */
 export function EntregasDoCartao({ order, product, productName }: Props) {
   const pdfs = usePdfsDrive();
+  const romaneios = useRomaneios();
+  const comRomaneio = order.type === 'PCS' ? (romaneios[order.number] ?? []) : [];
   const [abertos, setAbertos] = useState<Record<string, boolean>>({});
 
   /** Botões das notas, sem repetir a nota que cobre mais de uma entrega. */
@@ -89,6 +92,14 @@ export function EntregasDoCartao({ order, product, productName }: Props) {
           </span>
           {/* Linha própria: com venda e remessa, os dois botões não cabem ao lado do nome. */}
           {!semNotas && botoesDeNota([delivery])}
+          {comRomaneio.includes(delivery.seq) && (
+            <span className="mini-notas">
+              <a className="mini-nf venda com-danfe" href={`/api/romaneios/${order.number}/${delivery.seq}`} target="_blank" rel="noreferrer" title="Abrir as páginas deste cliente no romaneio">
+                <FileDown size={11} aria-hidden="true" />
+                Romaneio
+              </a>
+            </span>
+          )}
           {(delivery.scheduledAt ||
             delivery.reason ||
             delivery.resale === true ||
