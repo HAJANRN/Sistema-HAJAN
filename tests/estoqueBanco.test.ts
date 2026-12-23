@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
 
-const { prepararEstoque, salvarEstoque, estoqueAtual } = await import('../server/estoqueBanco.js' as string);
+const { prepararEstoque, salvarEstoque, estoqueAtual } = await import('../server/vendas/estoqueBanco.js' as string);
 
 const linha = (data: string, unidade: string, temperatura: string, codigo: string, disponibilidade = 10) => ({
   data,
@@ -98,12 +98,12 @@ const tabelaPrecos = (vigencia = 'Vigencia: 03 a 07/11') => ({
 });
 
 test('precosAtuais devolve null sem tabela', async () => {
-  const { precosAtuais } = await import('../server/estoqueBanco.js' as string);
+  const { precosAtuais } = await import('../server/vendas/estoqueBanco.js' as string);
   assert.equal(precosAtuais(banco()), null);
 });
 
 test('guarda a tabela de preços por código e substitui a anterior', async () => {
-  const { salvarPrecos, precosAtuais } = await import('../server/estoqueBanco.js' as string);
+  const { salvarPrecos, precosAtuais } = await import('../server/vendas/estoqueBanco.js' as string);
   const db = banco();
   salvarPrecos(db, tabelaPrecos(), 'a');
   salvarPrecos(db, { ...tabelaPrecos('Vigencia: 10 a 14/11'), itens: [{ codigo: '5', comercial: 7, regua: 6 }] }, 'b');
@@ -114,7 +114,7 @@ test('guarda a tabela de preços por código e substitui a anterior', async () =
 });
 
 test('precosAtuais traz régua nula e validaAte', async () => {
-  const { salvarPrecos, precosAtuais } = await import('../server/estoqueBanco.js' as string);
+  const { salvarPrecos, precosAtuais } = await import('../server/vendas/estoqueBanco.js' as string);
   const db = banco();
   salvarPrecos(db, tabelaPrecos(), 'a');
   const r = precosAtuais(db);
@@ -123,7 +123,7 @@ test('precosAtuais traz régua nula e validaAte', async () => {
 });
 
 test('produtosDisponiveis junta as unidades com estoque e o preço pelo código', async () => {
-  const { produtosDisponiveis, salvarPrecos } = await import('../server/estoqueBanco.js' as string);
+  const { produtosDisponiveis, salvarPrecos } = await import('../server/vendas/estoqueBanco.js' as string);
   const db = banco();
   salvarEstoque(
     db,
@@ -154,7 +154,7 @@ test('produtosDisponiveis junta as unidades com estoque e o preço pelo código'
 });
 
 test('produtosDisponiveis: filtro inválido volta ao padrão, sem planilha dá null e sem tabela não tem vigência', async () => {
-  const { produtosDisponiveis } = await import('../server/estoqueBanco.js' as string);
+  const { produtosDisponiveis } = await import('../server/vendas/estoqueBanco.js' as string);
   assert.equal(produtosDisponiveis(banco()), null);
   const db = banco();
   salvarEstoque(db, planilha('2026-12-10'), 'a');

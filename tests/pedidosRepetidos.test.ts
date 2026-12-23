@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { after, test } from 'node:test';
-import { instrucoesPelasNotas } from '../server/instrucaoDasNotas.js';
+import { instrucoesPelasNotas } from '../server/faturamento/instrucaoDasNotas.js';
 import { notasUnicas, titulosDe } from '../src/financeiro.ts';
 
 const casar = (nomes: string[], pool: string[]) => nomes.filter((n) => pool.includes(n));
@@ -52,7 +52,7 @@ test('financeiro conta cada nota uma vez, mesmo ligada a duas revisões', () => 
 // --- faturamento: planilha mais nova não empurra a instrução para outro pedido
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hajan-teste-fat-'));
 process.env.FRIBOI_DB = path.join(dir, 'hajan.db');
-const store = await import('../server/store.js' as string);
+const store = await import('../server/base/store.js' as string);
 store.initStore();
 after(() => {
   try {

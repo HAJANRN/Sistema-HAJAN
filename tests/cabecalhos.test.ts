@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-const { cabecalhosDeSeguranca, CSP_RELATORIO } = await import('../server/cabecalhos.js' as string);
+const { cabecalhosDeSeguranca, CSP_RELATORIO } = await import('../server/base/cabecalhos.js' as string);
 
 function executar(nuvem: boolean) {
   const cabecalhos: Record<string, string> = {};

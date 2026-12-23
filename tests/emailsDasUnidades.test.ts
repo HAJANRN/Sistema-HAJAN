@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
 import vm from 'node:vm';
-import { atualizar, criar, listar, obter, prepararCadastros } from '../server/cadastros.js';
+import { atualizar, criar, listar, obter, prepararCadastros } from '../server/cadastros/cadastros.js';
 
 test('unidade guarda vários e-mails, sem repetir, e é achada por eles', () => {
   const db = new DatabaseSync(':memory:');

@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import { DatabaseSync } from 'node:sqlite';
 import express from 'express';
 
-const { criarRouterPiCarteira } = await import('../server/piCarteiraRoutes.js' as string);
+const { criarRouterPiCarteira } = await import('../server/vendas/piCarteiraRoutes.js' as string);
 
 const pedido = (numero: string, rua: string) => ({
   numero,

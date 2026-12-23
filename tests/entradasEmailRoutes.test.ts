@@ -3,9 +3,9 @@ import { after, test } from 'node:test';
 import { DatabaseSync } from 'node:sqlite';
 import express from 'express';
 
-const { criarRouterEntradasEmail } = await import('../server/entradasEmailRoutes.js' as string);
-const { prepararEntradas, registrarTentativa } = await import('../server/entradasEmail.js' as string);
-const { podeAcessarApi } = await import('../server/equipes.js' as string);
+const { criarRouterEntradasEmail } = await import('../server/email/entradasEmailRoutes.js' as string);
+const { prepararEntradas, registrarTentativa } = await import('../server/email/entradasEmail.js' as string);
+const { podeAcessarApi } = await import('../server/usuarios/equipes.js' as string);
 
 const db = prepararEntradas(new DatabaseSync(':memory:'));
 let rodadas = 0;

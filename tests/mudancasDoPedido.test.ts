@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-const { emitidoDoPayload, mudancasDoPedido } = await import('../server/emissorJbsMontagem.js' as string);
+const { emitidoDoPayload, mudancasDoPedido } = await import('../server/emissor/emissorJbsMontagem.js' as string);
 
 const entrega = (over: Record<string, unknown> = {}) => ({
   pedido_jbs: '1',
@@ -78,7 +78,7 @@ test('vários motivos juntos saem num aviso só', () => {
   assert.match(aviso, /carro .* e entregas que faltam: pedido JBS 5 e data de entrega de 17\/12\/2026 para 18\/12\/2026/);
 });
 
-const { montarPedidoInstrucao } = await import('../server/emissorJbsMontagem.js' as string);
+const { montarPedidoInstrucao } = await import('../server/emissor/emissorJbsMontagem.js' as string);
 
 test('pedido com duas cargas na mesma instrução avisa que só a primeira entrou', () => {
   const cadastro = { clientes: [], produtos: [], unidades: [] };
@@ -88,7 +88,7 @@ test('pedido com duas cargas na mesma instrução avisa que só a primeira entro
   assert.ok(montado.avisos.some((a: string) => /Pedido JBS 77 tem 2 cargas/.test(a)));
 });
 
-const { descricaoDaTroca } = await import('../server/transporteInstrucao.js' as string);
+const { descricaoDaTroca } = await import('../server/cargas/transporteInstrucao.js' as string);
 
 test('troca de carro vinda de PDF de instrução novo é descrita; igual não é', () => {
   const antes = { placas: ['AAA1A11'], motoristas: ['JOAO'], transportadoras: ['ALFA'] };
@@ -98,7 +98,7 @@ test('troca de carro vinda de PDF de instrução novo é descrita; igual não é
   assert.match(descricaoDaTroca(antes, { placas: ['AAA1A11'], motoristas: ['PEDRO'], transportadoras: ['BETA'] }), /motorista JOAO → PEDRO; transportadora ALFA → BETA/);
 });
 
-const { alteracoesDoPedido } = await import('../server/emissorJbsMontagem.js' as string);
+const { alteracoesDoPedido } = await import('../server/emissor/emissorJbsMontagem.js' as string);
 
 test('alterações vêm separadas por assunto, com antes e depois, e batem com o aviso em texto', () => {
   const f = fonte({ placas: ['ZZZ9Z99'], motoristas: ['PEDRO LIMA'], pedidosJbs: ['1', '2', '5'] });

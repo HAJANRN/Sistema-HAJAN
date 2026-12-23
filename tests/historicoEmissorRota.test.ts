@@ -8,7 +8,7 @@ import { montarApi } from './helpers.ts';
 
 const api = await montarApi();
 after(() => api.fechar());
-const { podeAcessarApi } = await import('../server/equipes.js' as string);
+const { podeAcessarApi } = await import('../server/usuarios/equipes.js' as string);
 
 const ROTA = '/api/emissor/importar/historico';
 /** Envia como a tela: o banco e, se houver, os arquivos de pedido da pasta da rede. */
@@ -84,8 +84,8 @@ test('pedido importado não cria carga quando o servidor sobe', async () => {
   db.close();
   await enviar('?confirmar=1', fs.readFileSync(arquivo));
 
-  const { gravar } = await import('../server/emissorBanco.js' as string);
-  const { trazerPedidosGerados } = await import('../server/cargaDoPedido.js' as string);
+  const { gravar } = await import('../server/emissor/emissorBanco.js' as string);
+  const { trazerPedidosGerados } = await import('../server/cargas/cargaDoPedido.js' as string);
   const site = gravar();
   trazerPedidosGerados(site);
   assert.equal(site.prepare('SELECT COUNT(*) AS n FROM orders WHERE number = 9900002').get()?.n, 0);

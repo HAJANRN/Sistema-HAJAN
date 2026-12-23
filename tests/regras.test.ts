@@ -8,7 +8,7 @@ import {
   nomeArquivoPdf,
   pesoEntrega,
   resumoPedido,
-} from '../server/emissorRegras.js';
+} from '../server/emissor/emissorRegras.js';
 
 const produto = (over = {}) => ({
   codigo: '1000',

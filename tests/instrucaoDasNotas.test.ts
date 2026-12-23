@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { instrucoesPelasNotas } from '../server/instrucaoDasNotas.js';
+import { instrucoesPelasNotas } from '../server/faturamento/instrucaoDasNotas.js';
 
 // Casamento de nomes simples para o teste: igual depois de tirar espaços e caixa.
 const casar = (nomes: string[], pool: string[]) =>

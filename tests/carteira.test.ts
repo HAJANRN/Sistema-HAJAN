@@ -9,7 +9,7 @@ const api = await montarApi();
 after(() => api.fechar());
 
 // Import dinâmico, depois do `montarApi()`: `config.js` congela `CARTEIRA_DIR` no import.
-const { limparCache } = await import('../server/emissorCarteira.js');
+const { limparCache } = await import('../server/emissor/emissorCarteira.js');
 
 /**
  * A carteira memoriza assinatura e resultado por 60 s; sem o reset, um teste herda a

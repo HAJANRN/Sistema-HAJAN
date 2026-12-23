@@ -3,7 +3,7 @@ import { after, test } from 'node:test';
 import { PDFParse } from 'pdf-parse';
 import { montarApi } from './helpers.ts';
 import { extrairPedidos } from '../server/parsers/pedidoJbs.js';
-import { analisarRelatorio } from '../server/emissorJbsMontagem.js';
+import { analisarRelatorio } from '../server/emissor/emissorJbsMontagem.js';
 import { instrucoesAPedir, instrucoesMarcadas, textoDaSolicitacao } from '../src/emissor/solicitacao.ts';
 import { cadastro, montarPdf, paginaPedido, pedidoNosso } from './jbsPdf.ts';
 

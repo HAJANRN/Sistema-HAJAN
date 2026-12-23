@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
 
-const { refazerCarros, confirmarEntregas, avisoDeTroca, trocasRecentes } = await import('../server/trocasDeCarro.js' as string);
+const { refazerCarros, confirmarEntregas, avisoDeTroca, trocasRecentes } = await import('../server/cargas/trocasDeCarro.js' as string);
 
 const futuro = (dias: number) => {
   const d = new Date(Date.now() + dias * 86_400_000);

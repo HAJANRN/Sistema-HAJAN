@@ -1,5 +1,5 @@
 import { exec, spawn } from 'node:child_process';
-import { LIMITE_HISTORICO } from './historicoPedido.js';
+import { LIMITE_HISTORICO } from './cargas/historicoPedido.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import express from 'express';
@@ -23,10 +23,10 @@ import {
   GMAIL_EQUIPE,
   GMAIL_REMETENTES,
 } from './config.js';
-import { problemaDaSenha } from './politicaSenha.js';
-import { renovarAposTroca } from './sessoes.js';
-import { cabecalhosDeSeguranca } from './cabecalhos.js';
-import { papelDoToken } from './firebaseAuth.js';
+import { problemaDaSenha } from './usuarios/politicaSenha.js';
+import { renovarAposTroca } from './usuarios/sessoes.js';
+import { cabecalhosDeSeguranca } from './base/cabecalhos.js';
+import { papelDoToken } from './usuarios/firebaseAuth.js';
 import {
   bloqueado,
   chaveDeLogin,
@@ -54,68 +54,68 @@ import {
   usuarioDaSessao,
   usarArmazemDeTentativas,
   usuarioOk,
-} from './acesso.js';
-import { router as emissorRouter } from './emissor.js';
-import { router as emissorPedidosRouter } from './emissorPedidos.js';
-import { backupDoBanco, router as emissorImportarRouter } from './emissorImportar.js';
-import { aceitarSolicitacaoGrande, router as emissorJbsRouter } from './emissorJbs.js';
-import { router as notasRouter } from './notasRoutes.js';
-import { router as cadastrosRouter } from './cadastrosRoutes.js';
-import { router as montagemPcsRouter } from './montagemPcsRoutes.js';
-import { router as gestaoRouter } from './gestaoRoutes.js';
-import { trazerPedidosGerados } from './cargaDoPedido.js';
-import { gravar as bancoDosPedidos } from './emissorBanco.js';
-import { criarRouterEstoqueScript, criarRouterPrecosScript, router as estoqueRouter } from './estoqueRoutes.js';
-import { criarRouterPedidosScript, router as pedidosMtzRouter } from './pedidosMtzRoutes.js';
-import { router as vendasJbsRouter } from './vendasJbsRoutes.js';
-import { router as piCarteiraRouter } from './piCarteiraRoutes.js';
-import { definirVarredor, router as anomaliasRouter } from './anomaliasRoutes.js';
-import { router as abatimentosRouter } from './abatimentosRoutes.js';
-import { criarRouterAbatimentosScript } from './abatimentosGmailRoutes.js';
-import { criarRouterConferencia } from './conferenciaFaturamentoRoutes.js';
-import { definirAposRelatorio } from './conferenciaFaturamento.js';
-import { clonesEmAndamento } from './cadastroNosPedidos.js';
-import { atualizarPedidoComMontado } from './atualizarPedidoJbs.js';
-import { router as usoDoDiscoRouter } from './usoDoDisco.js';
-import { armazemDeSessoes, bancoUsuarios, contaAtiva, router as usuariosRouter } from './usuariosRoutes.js';
-import { criarArmazemNoBanco } from './tentativasLogin.js';
-import { bancoNotificacoes, garantirAvisoTrocaSenha, router as notificacoesRouter } from './notificacoesRoutes.js';
-import { criarNotificacao, criarNotificacaoUmaVez } from './notificacoes.js';
-import { anomaliaDaEntrega } from './anomaliaDaEntrega.js';
-import { avisarCriadas, resumoDaAnomaliaNf } from './anomaliaDaEntregaApoio.js';
-import { atualizarPedidosPelasInstrucoes } from './pedidoAtualizadoPelaJbs.js';
-import { agentesReais } from './pedidosRegerar.js';
-import { avisoDeTroca, confirmarEntregas, refazerCarros } from './trocasDeCarro.js';
-import { montadosGuardados } from './montadosGuardados.js';
-import { criarRouterTrocas } from './trocasDeCarroRoutes.js';
-import { observadosDasNotas, observadosDoRelatorio } from './trocasObservadores.js';
-import { bancoProrrogacoes, definirLeitor, router as prorrogacoesRouter } from './prorrogacoesRoutes.js';
-import { criarAoReceber } from './avisoAnomalias.js';
-import { aplicarRaEApDoBanco, listarAnomalias, registrarAnomaliaDeEmail, registrarOkDaJbs } from './anomalias.js';
-import { criarLeitorGmail, notificadorDoBanco } from './leitorGmail.js';
-import { criarBuscadorDeAnexos } from './anexosGmail.js';
-import { criarBuscadorDeRomaneios } from './romaneiosGmail.js';
-import { criarBuscadorDeAbatimentos } from './abatimentosDoEmail.js';
-import { prepararAbatimentos } from './abatimentos.js';
-import { arquivoDoRelatorio, prepararConferencia } from './conferenciaFaturamento.js';
-import { aplicarFaturamentoDoEmail } from './faturamentoDoEmail.js';
-import { router as romaneiosRouter } from './romaneiosRoutes.js';
-import { criarRouterEntradasEmail } from './entradasEmailRoutes.js';
-import { prepararEntradas } from './entradasEmail.js';
-import { abrirCaixaImap } from './gmailImap.js';
-import { router as chatRouter } from './chat.js';
-import { depsReais as depsPrevisaoMaps, router as previsaoMapsRouter } from './previsaoMapsRoutes.js';
-import { prepararPrevisaoMaps, recalcularPendentes } from './previsaoMaps.js';
-import { preencherOrigemDasUnidades } from './origemUnidade.js';
-import { quemFez, registrarAtividade, router as registroRouter } from './registroRoutes.js';
-import { autenticarUsuario, marcarSenhaAtualizada, senhaExpirada, trocarPropriaSenha } from './usuarios.js';
-import { ehEquipe, podeAcessarApi } from './equipes.js';
-import { criarRouterSincronia } from './sincronia.js';
-import { iniciarCadastros } from './cadastros.js';
-import { alinharUmaVez } from './alinharComCadastro.js';
-import { conciliarAoLigar } from './cadastroParaPedido.js';
-import { reativarAgulhaBoiInativada } from './reparoPontaDeAgulha.js';
-import { gravar as gravarEmissor } from './emissorBanco.js';
+} from './usuarios/acesso.js';
+import { router as emissorRouter } from './emissor/emissor.js';
+import { router as emissorPedidosRouter } from './emissor/emissorPedidos.js';
+import { backupDoBanco, router as emissorImportarRouter } from './emissor/emissorImportar.js';
+import { aceitarSolicitacaoGrande, router as emissorJbsRouter } from './emissor/emissorJbs.js';
+import { router as notasRouter } from './faturamento/notasRoutes.js';
+import { router as cadastrosRouter } from './cadastros/cadastrosRoutes.js';
+import { router as montagemPcsRouter } from './montagem/montagemPcsRoutes.js';
+import { router as gestaoRouter } from './emissor/gestaoRoutes.js';
+import { trazerPedidosGerados } from './cargas/cargaDoPedido.js';
+import { gravar as bancoDosPedidos } from './emissor/emissorBanco.js';
+import { criarRouterEstoqueScript, criarRouterPrecosScript, router as estoqueRouter } from './vendas/estoqueRoutes.js';
+import { criarRouterPedidosScript, router as pedidosMtzRouter } from './montagem/pedidosMtzRoutes.js';
+import { router as vendasJbsRouter } from './vendas/vendasJbsRoutes.js';
+import { router as piCarteiraRouter } from './vendas/piCarteiraRoutes.js';
+import { definirVarredor, router as anomaliasRouter } from './anomalias/anomaliasRoutes.js';
+import { router as abatimentosRouter } from './abatimentos/abatimentosRoutes.js';
+import { criarRouterAbatimentosScript } from './abatimentos/abatimentosGmailRoutes.js';
+import { criarRouterConferencia } from './faturamento/conferenciaFaturamentoRoutes.js';
+import { definirAposRelatorio } from './faturamento/conferenciaFaturamento.js';
+import { clonesEmAndamento } from './cadastros/cadastroNosPedidos.js';
+import { atualizarPedidoComMontado } from './emissor/atualizarPedidoJbs.js';
+import { router as usoDoDiscoRouter } from './base/usoDoDisco.js';
+import { armazemDeSessoes, bancoUsuarios, contaAtiva, router as usuariosRouter } from './usuarios/usuariosRoutes.js';
+import { criarArmazemNoBanco } from './usuarios/tentativasLogin.js';
+import { bancoNotificacoes, garantirAvisoTrocaSenha, router as notificacoesRouter } from './notificacoes/notificacoesRoutes.js';
+import { criarNotificacao, criarNotificacaoUmaVez } from './notificacoes/notificacoes.js';
+import { anomaliaDaEntrega } from './anomalias/anomaliaDaEntrega.js';
+import { avisarCriadas, resumoDaAnomaliaNf } from './anomalias/anomaliaDaEntregaApoio.js';
+import { atualizarPedidosPelasInstrucoes } from './emissor/pedidoAtualizadoPelaJbs.js';
+import { agentesReais } from './emissor/pedidosRegerar.js';
+import { avisoDeTroca, confirmarEntregas, refazerCarros } from './cargas/trocasDeCarro.js';
+import { montadosGuardados } from './montagem/montadosGuardados.js';
+import { criarRouterTrocas } from './cargas/trocasDeCarroRoutes.js';
+import { observadosDasNotas, observadosDoRelatorio } from './cargas/trocasObservadores.js';
+import { bancoProrrogacoes, definirLeitor, router as prorrogacoesRouter } from './faturamento/prorrogacoesRoutes.js';
+import { criarAoReceber } from './notificacoes/avisoAnomalias.js';
+import { aplicarRaEApDoBanco, listarAnomalias, registrarAnomaliaDeEmail, registrarOkDaJbs } from './anomalias/anomalias.js';
+import { criarLeitorGmail, notificadorDoBanco } from './email/leitorGmail.js';
+import { criarBuscadorDeAnexos } from './email/anexosGmail.js';
+import { criarBuscadorDeRomaneios } from './cargas/romaneiosGmail.js';
+import { criarBuscadorDeAbatimentos } from './abatimentos/abatimentosDoEmail.js';
+import { prepararAbatimentos } from './abatimentos/abatimentos.js';
+import { arquivoDoRelatorio, prepararConferencia } from './faturamento/conferenciaFaturamento.js';
+import { aplicarFaturamentoDoEmail } from './faturamento/faturamentoDoEmail.js';
+import { router as romaneiosRouter } from './cargas/romaneiosRoutes.js';
+import { criarRouterEntradasEmail } from './email/entradasEmailRoutes.js';
+import { prepararEntradas } from './email/entradasEmail.js';
+import { abrirCaixaImap } from './email/gmailImap.js';
+import { router as chatRouter } from './base/chat.js';
+import { depsReais as depsPrevisaoMaps, router as previsaoMapsRouter } from './cargas/previsaoMapsRoutes.js';
+import { prepararPrevisaoMaps, recalcularPendentes } from './cargas/previsaoMaps.js';
+import { preencherOrigemDasUnidades } from './cadastros/origemUnidade.js';
+import { quemFez, registrarAtividade, router as registroRouter } from './base/registroRoutes.js';
+import { autenticarUsuario, marcarSenhaAtualizada, senhaExpirada, trocarPropriaSenha } from './usuarios/usuarios.js';
+import { ehEquipe, podeAcessarApi } from './usuarios/equipes.js';
+import { criarRouterSincronia } from './base/sincronia.js';
+import { iniciarCadastros } from './cadastros/cadastros.js';
+import { alinharUmaVez } from './cadastros/alinharComCadastro.js';
+import { conciliarAoLigar } from './cadastros/cadastroParaPedido.js';
+import { reativarAgulhaBoiInativada } from './montagem/reparoPontaDeAgulha.js';
+import { gravar as gravarEmissor } from './emissor/emissorBanco.js';
 import {
   aplicarPesosNasMontagens,
   aplicarPesosPadrao,
@@ -123,14 +123,14 @@ import {
   paresDePecas,
   pecasSoEmKg,
   unificarPecas,
-} from './pesoPecas.js';
-import { iniciarNotasDrive } from './driveNotas.js';
-import { iniciarInstrucoesDrive } from './driveInstrucoes.js';
-import { gravar as bancoDoEmissor } from './emissorBanco.js';
-import { pedidosEmitidos } from './emissorJbs.js';
-import { atualizarTransporte, instrucoesGuardadas } from './transporteInstrucao.js';
-import { getScanState, scanAll, startWatch } from './importer.js';
-import { getBillingState, startBillingWatch, syncBilling } from './billing.js';
+} from './montagem/pesoPecas.js';
+import { iniciarNotasDrive } from './faturamento/driveNotas.js';
+import { iniciarInstrucoesDrive } from './email/driveInstrucoes.js';
+import { gravar as bancoDoEmissor } from './emissor/emissorBanco.js';
+import { pedidosEmitidos } from './emissor/emissorJbs.js';
+import { atualizarTransporte, instrucoesGuardadas } from './cargas/transporteInstrucao.js';
+import { getScanState, scanAll, startWatch } from './base/importer.js';
+import { getBillingState, startBillingWatch, syncBilling } from './faturamento/billing.js';
 import {
   FolderUnavailable,
   attachmentRoot,
@@ -142,9 +142,9 @@ import {
   storeAttachment,
   storedPath,
   writeSummary,
-} from './attachments.js';
-import { withEstimates } from './estimates.js';
-import { fillMissingDistances } from './routing.js';
+} from './base/attachments.js';
+import { withEstimates } from './cargas/estimates.js';
+import { fillMissingDistances } from './cargas/routing.js';
 import {
   REFUSAL_REASONS,
   STATUSES,
@@ -164,7 +164,7 @@ import {
   updateDelivery,
   updateOrderFields,
   marcarDadosFaturamento,
-} from './store.js';
+} from './base/store.js';
 
 async function alreadyRunning() {
   try {

@@ -9,7 +9,7 @@ interface ComCliente {
 /**
  * Entregas no mesmo cliente, destino e operação são uma parada só do caminhão, cada uma com a
  * sua nota fiscal. A ESC fica de fora: o mesmo escritório recebe para clientes finais diferentes.
- * A ordem é a da primeira entrega de cada parada. (O PDF faz a mesma conta em server/emissorPdf.js.)
+ * A ordem é a da primeira entrega de cada parada. (O PDF faz a mesma conta em server/emissor/emissorPdf.js.)
  */
 export function gruposDeNotas<T extends ComCliente>(entregas: T[]): T[][] {
   const grupos = new Map<string, T[]>();

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-const { anexosDe } = await import('../server/gmailImap.js' as string);
+const { anexosDe } = await import('../server/email/gmailImap.js' as string);
 
 const arvore = {
   type: 'multipart/mixed',

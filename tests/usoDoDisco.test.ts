@@ -5,8 +5,8 @@ import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
 
-const { tabelasDoBanco, tamanhoDaPasta, backupsDoDisco } = await import('../server/usoDoDisco.js' as string);
-const { podeAcessarApi } = await import('../server/equipes.js' as string);
+const { tabelasDoBanco, tamanhoDaPasta, backupsDoDisco } = await import('../server/base/usoDoDisco.js' as string);
+const { podeAcessarApi } = await import('../server/usuarios/equipes.js' as string);
 
 test('mede a tabela com PDFs incluindo os índices dela, da maior para a menor', () => {
   const db = new DatabaseSync(':memory:');

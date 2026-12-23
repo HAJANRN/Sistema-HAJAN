@@ -4,9 +4,9 @@ import express from 'express';
 import XLSX from 'xlsx';
 import { after, test } from 'node:test';
 
-const m = await import('../server/conferenciaFaturamento.js' as string);
-const { criarRouterAbatimentosScript } = await import('../server/abatimentosGmailRoutes.js' as string);
-const { criarRouterConferencia } = await import('../server/conferenciaFaturamentoRoutes.js' as string);
+const m = await import('../server/faturamento/conferenciaFaturamento.js' as string);
+const { criarRouterAbatimentosScript } = await import('../server/abatimentos/abatimentosGmailRoutes.js' as string);
+const { criarRouterConferencia } = await import('../server/faturamento/conferenciaFaturamentoRoutes.js' as string);
 
 type Linha = { pedido: string; filial?: string; instrucao?: string; placa?: string; empresa?: string };
 const planilha = (linhas: Linha[]) => {

@@ -3,7 +3,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
 
 const { aplicarInstrucaoAoClone, atualizarPedidosPelasInstrucoes } = await import(
-  '../server/pedidoAtualizadoPelaJbs.js' as string
+  '../server/emissor/pedidoAtualizadoPelaJbs.js' as string
 );
 
 const amanha = new Date(Date.now() + 5 * 86_400_000);

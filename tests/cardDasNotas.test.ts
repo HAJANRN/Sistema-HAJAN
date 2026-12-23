@@ -7,8 +7,8 @@ import { test } from 'node:test';
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hajan-card-nota-'));
 process.env.FRIBOI_DB = path.join(dir, 'hajan.db');
 process.env.FRIBOI_BACKUP_DIR = path.join(dir, 'b');
-const store = await import('../server/store.js' as string);
-const { criarCardDasNotas } = await import('../server/cardDasNotas.js' as string);
+const store = await import('../server/base/store.js' as string);
+const { criarCardDasNotas } = await import('../server/faturamento/cardDasNotas.js' as string);
 store.initStore();
 
 const carga = {

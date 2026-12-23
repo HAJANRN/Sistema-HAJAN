@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { avisarAgendamento } from '../server/avisoAgendamento.js';
+import { avisarAgendamento } from '../server/notificacoes/avisoAgendamento.js';
 
 type Dados = { titulo: string; mensagem: string; equipes: string[]; rota: string };
 const HOJE = '2026-12-09';

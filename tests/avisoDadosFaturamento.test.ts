@@ -3,8 +3,8 @@ import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
 import { entrega, pedido } from './fixturasCargas.ts';
 
-const { avisarDadosFaturamento, QUEM_PEDE_OS_DADOS } = await import('../server/avisoDadosFaturamento.js' as string);
-const { criarNotificacaoUmaVez, listarNotificacoes, prepararNotificacoes } = await import('../server/notificacoes.js' as string);
+const { avisarDadosFaturamento, QUEM_PEDE_OS_DADOS } = await import('../server/notificacoes/avisoDadosFaturamento.js' as string);
+const { criarNotificacaoUmaVez, listarNotificacoes, prepararNotificacoes } = await import('../server/notificacoes/notificacoes.js' as string);
 
 const nota = { number: '100', series: '1', date: '2026-12-20', client: 'LOJA UM', city: null, kg: 1, value: 1 };
 const osso = pedido({ id: 'o', type: 'PCS', number: 77, route: 'RED', deliveries: [entrega({ name: 'LOJA UM', notasDrive: [nota] })] });

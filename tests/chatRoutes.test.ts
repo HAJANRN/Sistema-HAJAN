@@ -14,11 +14,11 @@ process.env.FRIBOI_TOKEN_VISITA = 'chave-de-teste-para-assinar-sessoes-chat';
 process.env.FRIBOI_TUNEL_TAILSCALE = 'off';
 delete process.env.FRIBOI_AUTH;
 
-const acesso = await import('../server/acesso.js' as string);
-const usuarios = await import('../server/usuarios.js' as string);
-const sessoes = await import('../server/sessoes.js' as string);
-const banco = await import('../server/emissorBanco.js' as string);
-const chat = await import('../server/chat.js' as string);
+const acesso = await import('../server/usuarios/acesso.js' as string);
+const usuarios = await import('../server/usuarios/usuarios.js' as string);
+const sessoes = await import('../server/usuarios/sessoes.js' as string);
+const banco = await import('../server/emissor/emissorBanco.js' as string);
+const chat = await import('../server/base/chat.js' as string);
 
 const db = banco.gravar();
 usuarios.prepararUsuarios(db);

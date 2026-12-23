@@ -6,7 +6,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { after, test } from 'node:test';
 
 const { lerHistorico, juntarPasta, planejarImportacao, importarHistorico } = await import(
-  '../server/historicoEmissor.js' as string
+  '../server/emissor/historicoEmissor.js' as string
 );
 
 const pasta = fs.mkdtempSync(path.join(os.tmpdir(), 'hist-'));

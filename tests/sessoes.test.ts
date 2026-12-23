@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
 import { describe, it } from 'node:test';
-import { criarArmazemDeSessoes, renovarAposTroca } from '../server/sessoes.js';
+import { criarArmazemDeSessoes, renovarAposTroca } from '../server/usuarios/sessoes.js';
 
 const OCIOSA = 2 * 3_600_000;
 const TETO = 12 * 3_600_000;

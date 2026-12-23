@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { DatabaseSync } from 'node:sqlite';
-import { cidadesPorCodigo, comCidade } from '../server/cidadeDoCliente.js';
+import { cidadesPorCodigo, comCidade } from '../server/cadastros/cidadeDoCliente.js';
 
 test('código no lugar da cidade vira a cidade do cadastro', () => {
   const db = new DatabaseSync(':memory:');

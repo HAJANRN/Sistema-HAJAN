@@ -6,7 +6,7 @@ import {
   linhaHistorico,
   mudancasEntrega,
   mudancasPedido,
-} from '../server/historicoPedido.js';
+} from '../server/cargas/historicoPedido.js';
 
 // 17:20 UTC = 14:20 em Brasília
 const AGORA = new Date('2026-12-07T17:20:00Z');

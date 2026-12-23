@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { DatabaseSync } from 'node:sqlite';
-import { casarResposta, criarLeitorGmail, inicioDaBusca } from '../server/leitorGmail.js';
+import { casarResposta, criarLeitorGmail, inicioDaBusca } from '../server/email/leitorGmail.js';
 import { listaDoAmbiente, milissegundosDoAmbiente } from '../server/config.js';
-import { abertas, cancelarProrrogacao, marcarRespondida, prepararProrrogacoes, registrarProrrogacao } from '../server/prorrogacoes.js';
+import { abertas, cancelarProrrogacao, marcarRespondida, prepararProrrogacoes, registrarProrrogacao } from '../server/faturamento/prorrogacoes.js';
 
 const CONTA = 'logistica@example.com';
 const SENHA = 'senha-de-app-inventada';

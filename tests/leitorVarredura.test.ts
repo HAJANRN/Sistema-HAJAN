@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-const { criarLeitorGmail } = await import('../server/leitorGmail.js' as string);
+const { criarLeitorGmail } = await import('../server/email/leitorGmail.js' as string);
 
 const msg = (n: number, dia: string) => ({ chave: `m${n}`, assunto: `CE ${n}/26`, recebidaEm: new Date(`2026-${dia}T12:00:00Z`) });
 

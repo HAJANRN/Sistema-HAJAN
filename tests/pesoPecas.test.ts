@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
 
-const { pesoPadraoDaPeca, aplicarPesosPadrao, aplicarPesosNasMontagens } = await import('../server/pesoPecas.js' as string);
+const { pesoPadraoDaPeca, aplicarPesosPadrao, aplicarPesosNasMontagens } = await import('../server/montagem/pesoPecas.js' as string);
 
 test('montagens salvas: peça ganha o peso padrão e o kg da loja é recalculado; kg e loja sem produto não mudam', () => {
   const db = new DatabaseSync(':memory:');

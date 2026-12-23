@@ -3,9 +3,9 @@ import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
 
 const { emitidoDoPayload, mudancasDoPedido, statusPedidoHajan } = await import(
-  '../server/emissorJbsMontagem.js' as string
+  '../server/emissor/emissorJbsMontagem.js' as string
 );
-const { emitidosDasCargas } = await import('../server/emissorJbs.js' as string);
+const { emitidosDasCargas } = await import('../server/emissor/emissorJbs.js' as string);
 
 const DIA = 86_400_000;
 const iso = (dias: number) => new Date(Date.now() - dias * DIA).toISOString().slice(0, 10);

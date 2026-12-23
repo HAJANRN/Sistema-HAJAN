@@ -5,8 +5,8 @@ import { test } from 'node:test';
 process.env.FRIBOI_AUTH = 'firebase';
 process.env.FRIBOI_TOKEN_VISITA = 'chave-de-teste-para-assinar-cookies';
 
-const acesso = await import('../server/acesso.js' as string);
-const firebase = await import('../server/firebaseAuth.js' as string);
+const acesso = await import('../server/usuarios/acesso.js' as string);
+const firebase = await import('../server/usuarios/firebaseAuth.js' as string);
 
 const TOKEN = 'x'.repeat(40);
 

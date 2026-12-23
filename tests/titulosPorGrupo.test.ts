@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
 
-const { titulosEmAbertoPorGrupo } = await import('../server/titulosPorGrupo.js' as string);
+const { titulosEmAbertoPorGrupo } = await import('../server/abatimentos/titulosPorGrupo.js' as string);
 
 const comPosicao = () => {
   const db = new DatabaseSync(':memory:');

@@ -3,8 +3,8 @@ import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
 import { cadastro, pedidoNosso } from './jbsPdf.ts';
 
-const { converterPecasSoEmKg, paresDePecas, pecasSoEmKg, unificarPecas } = await import('../server/pesoPecas.js' as string);
-const { entregaDePedidoJbs } = await import('../server/emissorJbsMontagem.js' as string);
+const { converterPecasSoEmKg, paresDePecas, pecasSoEmKg, unificarPecas } = await import('../server/montagem/pesoPecas.js' as string);
+const { entregaDePedidoJbs } = await import('../server/emissor/emissorJbsMontagem.js' as string);
 
 function bancoComDuplicatas() {
   const db = new DatabaseSync(':memory:');

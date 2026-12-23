@@ -4,9 +4,9 @@ import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
 import express from 'express';
 
-const { criarRouterPedidosMtz, criarRouterPedidosScript } = await import('../server/pedidosMtzRoutes.js' as string);
-const { prepararPedidosMtz } = await import('../server/pedidosMtzBanco.js' as string);
-const { prepararEstoque, salvarEstoque } = await import('../server/estoqueBanco.js' as string);
+const { criarRouterPedidosMtz, criarRouterPedidosScript } = await import('../server/montagem/pedidosMtzRoutes.js' as string);
+const { prepararPedidosMtz } = await import('../server/montagem/pedidosMtzBanco.js' as string);
+const { prepararEstoque, salvarEstoque } = await import('../server/vendas/estoqueBanco.js' as string);
 
 const TOKEN = 'token-de-teste-do-estoque-com-32-caracteres-ou-mais';
 

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-const { iniciarVarredura, estadoDaVarredura } = await import('../server/varreduraDeCes.js' as string);
+const { iniciarVarredura, estadoDaVarredura } = await import('../server/anomalias/varreduraDeCes.js' as string);
 const esperar = () => new Promise((r) => setTimeout(r, 20));
 
 test('roda uma vez por vez e guarda o resultado', async () => {

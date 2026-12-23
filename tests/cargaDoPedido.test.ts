@@ -9,11 +9,11 @@ import { montarApi, tirarCartoesSemInstrucao } from './helpers.ts';
 const api = await montarApi();
 after(() => api.fechar());
 
-const cargas = await import('../server/gestaoCargas.js' as string);
-const doPedido = await import('../server/cargaDoPedido.js' as string);
-const banco = await import('../server/emissorBanco.js' as string);
-const { ingestFile } = await import('../server/importer.js' as string);
-const { forgetFile, listOrders, updateOrderFields } = await import('../server/store.js' as string);
+const cargas = await import('../server/cargas/gestaoCargas.js' as string);
+const doPedido = await import('../server/cargas/cargaDoPedido.js' as string);
+const banco = await import('../server/emissor/emissorBanco.js' as string);
+const { ingestFile } = await import('../server/base/importer.js' as string);
+const { forgetFile, listOrders, updateOrderFields } = await import('../server/base/store.js' as string);
 
 const hoje = new Date().toLocaleDateString('sv-SE');
 const produto = (categoria: string) => ({ codigo: `T-${categoria}`, descricao: 'TESTE', qtd: 100, unidade: 'kg', peso: 1, preco: 5, prazo: '7', categoria });
@@ -289,7 +289,7 @@ test('carga renumerada em Cargas não é recriada com o número antigo', async (
 });
 
 test('pedido de caixaria nunca vira carga de PÇS', async () => {
-  const { cargasDoPedido: montar } = await import('../server/cargaDoPedido.js' as string);
+  const { cargasDoPedido: montar } = await import('../server/cargas/cargaDoPedido.js' as string);
   const cargas = montar(
     {
       numero: '3845',

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
-import { avisarFaturados } from '../server/avisoFaturamento.js';
+import { avisarFaturados } from '../server/notificacoes/avisoFaturamento.js';
 import { juntarAvisos, resumirNotificacao } from '../src/notificacoes/resumo.ts';
 import { entrega, pedido } from './fixturasCargas.ts';
 

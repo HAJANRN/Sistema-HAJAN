@@ -5,12 +5,12 @@ import { montarApi } from './helpers.ts';
 const api = await montarApi();
 after(() => api.fechar());
 
-const { gravar } = await import('../server/emissorBanco.js' as string);
-const { atualizarTransporte } = await import('../server/transporteInstrucao.js' as string);
-const { refreshAutoFields, updateOrderFields } = (await import('../server/store.js' as string)) as Record<string, any>;
+const { gravar } = await import('../server/emissor/emissorBanco.js' as string);
+const { atualizarTransporte } = await import('../server/cargas/transporteInstrucao.js' as string);
+const { refreshAutoFields, updateOrderFields } = (await import('../server/base/store.js' as string)) as Record<string, any>;
 
 // o banco de desenvolvimento pode ser antigo: o servidor completa estas colunas ao subir
-const { prepararTabelas } = await import('../server/driveNotas.js' as string);
+const { prepararTabelas } = await import('../server/faturamento/driveNotas.js' as string);
 prepararTabelas(gravar());
 
 const produto = (categoria: string) => ({

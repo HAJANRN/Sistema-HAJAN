@@ -5,8 +5,8 @@ import { test } from 'node:test';
 import express from 'express';
 import * as XLSX from 'xlsx';
 
-const { criarRouterEstoque, criarRouterEstoqueScript, criarRouterPrecosScript } = await import('../server/estoqueRoutes.js' as string);
-const { prepararEstoque } = await import('../server/estoqueBanco.js' as string);
+const { criarRouterEstoque, criarRouterEstoqueScript, criarRouterPrecosScript } = await import('../server/vendas/estoqueRoutes.js' as string);
+const { prepararEstoque } = await import('../server/vendas/estoqueBanco.js' as string);
 
 const TOKEN = 'token-de-teste-do-estoque-com-32-caracteres-ou-mais';
 

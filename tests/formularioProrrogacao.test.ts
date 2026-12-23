@@ -19,12 +19,12 @@ delete process.env.FRIBOI_AUTH;
 
 type Parcela = { nota: string; valor: number; vencimento: string; dias: number; novaData: string };
 type Dados = { data: string; unidade: string; cliente: string; divisao: number; parcelas: Parcela[] };
-const formulario = await import('../server/formularioProrrogacao.js' as string);
-const acesso = await import('../server/acesso.js' as string);
-const usuarios = await import('../server/usuarios.js' as string);
-const sessoes = await import('../server/sessoes.js' as string);
-const banco = await import('../server/emissorBanco.js' as string);
-const rotas = await import('../server/prorrogacoesRoutes.js' as string);
+const formulario = await import('../server/faturamento/formularioProrrogacao.js' as string);
+const acesso = await import('../server/usuarios/acesso.js' as string);
+const usuarios = await import('../server/usuarios/usuarios.js' as string);
+const sessoes = await import('../server/usuarios/sessoes.js' as string);
+const banco = await import('../server/emissor/emissorBanco.js' as string);
+const rotas = await import('../server/faturamento/prorrogacoesRoutes.js' as string);
 
 const parcela = (nota: string, valor: number): Parcela => ({ nota, valor, vencimento: '2026-12-20', dias: 10, novaData: '2026-12-30' });
 const dadosBase = (parcelas: Parcela[] = [parcela('3001', 1234.5), parcela('3002', 99)]): Dados => ({

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { notasSemPedido } from '../server/notasSemPedido.js';
+import { notasSemPedido } from '../server/faturamento/notasSemPedido.js';
 
 const nota = (chave: string, extra: Record<string, unknown> = {}) => ({
   chave,
@@ -45,7 +45,7 @@ test('nota sem Inst. Filial fica separada, uma por nota', () => {
   assert.equal(lista[0].instFilial, null);
 });
 
-const { cargasDeCaixaria } = await import('../server/notasSemPedido.js' as string);
+const { cargasDeCaixaria } = await import('../server/faturamento/notasSemPedido.js' as string);
 const { textoDasCargasSemPedido } = await import('../src/emissor/solicitacao.ts' as string);
 
 const grupo = (instFilial: string | null, numero: string, cliente: string) => ({ instFilial, data: '2026-12-17', kg: 10, valor: 100, clientes: [cliente], notas: [{ chave: numero, numero }] });

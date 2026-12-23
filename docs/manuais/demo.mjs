@@ -6,7 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { fileURLToPath } from 'node:url';
-import { marcarSenhaAtualizada, prepararUsuarios } from '../../server/usuarios.js';
+import { marcarSenhaAtualizada, prepararUsuarios } from '../../server/usuarios/usuarios.js';
 
 const RAIZ = fileURLToPath(new URL('../..', import.meta.url));
 /** Banco do PC do escritório, lido só para copiar a estrutura das tabelas (nenhuma linha). */

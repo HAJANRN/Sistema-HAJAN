@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
-import { cartoesParecidos } from '../server/cartoesParecidos.js';
+import { cartoesParecidos } from '../server/cargas/cartoesParecidos.js';
 
 function banco({ comAuxiliares = true } = {}) {
   const db = new DatabaseSync(':memory:');

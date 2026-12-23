@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { zipSync } from 'fflate';
 
-const { lerBaseEstoque } = await import('../server/estoqueBase.js' as string);
+const { lerBaseEstoque } = await import('../server/vendas/estoqueBase.js' as string);
 
 // ── Codificador mínimo do formato binário (BIFF12) do cache da tabela dinâmica ──
 const u32 = (n: number) => Buffer.from(new Uint32Array([n]).buffer);

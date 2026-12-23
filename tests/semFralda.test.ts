@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { exigeSemFralda, quantidadeFixa } from '../src/montagem/regrasClientes.ts';
 import { agulhaDeVaca, aplicarSemFralda } from '../src/montagem/semFralda.ts';
 
-const s = await import('../server/regrasClientesPcs.js' as string);
+const s = await import('../server/montagem/regrasClientesPcs.js' as string);
 const { DatabaseSync } = await import('node:sqlite');
 const db = new DatabaseSync(':memory:');
 s.prepararRegras(db);

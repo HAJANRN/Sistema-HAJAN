@@ -10,7 +10,7 @@ import {
   marcarRespondida,
   prepararProrrogacoes,
   registrarProrrogacao,
-} from '../server/prorrogacoes.js';
+} from '../server/faturamento/prorrogacoes.js';
 
 const base = { tipo: 'CHQ', numero: '9001', rota: 'ROTA TESTE', cliente: 'Cliente Teste', etapa: 'pedido', notas: ['1001', '1002'], assunto: 'Prorrogação teste' };
 const novoBanco = () => prepararProrrogacoes(new DatabaseSync(':memory:'));

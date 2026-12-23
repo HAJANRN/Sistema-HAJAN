@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { classificarEmail } from '../server/emailsAnomalia.js';
-import { avisoDaAnomalia, criarAoReceber } from '../server/avisoAnomalias.js';
+import { classificarEmail } from '../server/anomalias/emailsAnomalia.js';
+import { avisoDaAnomalia, criarAoReceber } from '../server/notificacoes/avisoAnomalias.js';
 
 const CONTA = 'hajan.rn.equipe@gmail.com';
 const msg = (assunto: string, de: string, chave = 'm1', autenticacao = '') => ({ chave, de, assunto, recebidaEm: new Date(), autenticacao });
@@ -81,8 +81,8 @@ test('avisos das etapas da anomalia vão para todas as equipes e abrem Anomalias
 
 test('o leitor do Gmail avisa as anomalias mesmo sem nenhuma prorrogação aberta', async () => {
   const { DatabaseSync } = await import('node:sqlite');
-  const { criarLeitorGmail } = await import('../server/leitorGmail.js');
-  const { prepararProrrogacoes } = await import('../server/prorrogacoes.js');
+  const { criarLeitorGmail } = await import('../server/email/leitorGmail.js');
+  const { prepararProrrogacoes } = await import('../server/faturamento/prorrogacoes.js');
   const avisos: { titulo: string; chave: string; rota?: string }[] = [];
   const agora = new Date('2026-12-17T12:00:00Z');
   const buscas: Date[] = [];
@@ -147,7 +147,7 @@ test('sem autenticação do Gmail o e-mail só avisa, não cadastra nada', () =>
 });
 
 test('remetenteAutenticado: só o cabeçalho do Gmail, no topo, com o domínio exato do "De"', async () => {
-  const { remetenteAutenticado } = await import('../server/emailsAnomalia.js');
+  const { remetenteAutenticado } = await import('../server/anomalias/emailsAnomalia.js');
   const m = (de: string, autenticacao: string) => ({ de, autenticacao });
   const gmail = (resto: string) => `Authentication-Results: mx.google.com; ${resto}`;
   assert.equal(remetenteAutenticado(m('a@friboi.com.br', AUTENTICADA)), true);

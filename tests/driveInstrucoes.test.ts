@@ -7,7 +7,7 @@ import {
   recebidasPorInstrucao,
   recebidosComErro,
   sincronizarInstrucoes,
-} from '../server/driveInstrucoes.js';
+} from '../server/email/driveInstrucoes.js';
 
 const DIA = 86_400_000;
 const AGORA = Date.parse('2026-12-04T12:00:00Z');

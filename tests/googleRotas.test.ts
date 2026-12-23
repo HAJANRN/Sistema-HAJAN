@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 process.env.TZ = 'America/Sao_Paulo';
-const { ErroGoogle, saidaFutura, temposDosTrechos } = await import('../server/googleRotas.js');
+const { ErroGoogle, saidaFutura, temposDosTrechos } = await import('../server/cargas/googleRotas.js');
 
 type Corpo = { origin: { address: string }; destination: { address: string }; intermediates?: Array<{ address: string }>; departureTime: string; routingPreference: string };
 const origem = { cidade: 'Araguaina', uf: 'TO' };

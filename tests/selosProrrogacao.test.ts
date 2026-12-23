@@ -3,8 +3,8 @@ import { test } from 'node:test';
 import { DatabaseSync } from 'node:sqlite';
 import XLSX from 'xlsx';
 import { estadoDoSelo } from '../src/cargas/selosProrrogacao.ts';
-import { prepararProrrogacoes, registrarProrrogacao } from '../server/prorrogacoes.js';
-import { concluirProrrogacao, guardarPlanilha, lerPlanilhaDevolucoes, listarSelos, marcaDoPedido, marcarEtapa, prepararSelos } from '../server/selosProrrogacao.js';
+import { prepararProrrogacoes, registrarProrrogacao } from '../server/faturamento/prorrogacoes.js';
+import { concluirProrrogacao, guardarPlanilha, lerPlanilhaDevolucoes, listarSelos, marcaDoPedido, marcarEtapa, prepararSelos } from '../server/faturamento/selosProrrogacao.js';
 
 const CABECALHO = ['NF JBS', 'UND', 'VALOR NOTA', 'VENC DUPLICATA', 'NOTA DEV', 'VALOR DEV', 'G', 'CLIENTE', 'CE', 'RACC', 'AP', 'Status'];
 const linha = (nf: unknown, und: string, pedido: unknown, status: string, obs = '') => [nf, und, pedido, '', '', '', '', 'Cliente Teste', '', obs, '', status];

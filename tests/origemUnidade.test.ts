@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
-import { origemDaUnidade, preencherOrigemDasUnidades } from '../server/origemUnidade.js';
+import { origemDaUnidade, preencherOrigemDasUnidades } from '../server/cadastros/origemUnidade.js';
 
 test('acha cidade e UF pelo nome da unidade', () => {
   assert.deepEqual(origemDaUnidade('ATO', 'ARAGUAINA'), { cidade: 'ARAGUAINA', uf: 'TO' });

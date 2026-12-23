@@ -9,8 +9,8 @@ const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hajan-prorrogacoes-'));
 process.env.FRIBOI_DATA_DIR = dir;
 process.env.FRIBOI_DB = path.join(dir, 'prorrogacoes.db');
 
-const banco = await import('../server/emissorBanco.js' as string);
-const rotas = await import('../server/prorrogacoesRoutes.js' as string);
+const banco = await import('../server/emissor/emissorBanco.js' as string);
+const rotas = await import('../server/faturamento/prorrogacoesRoutes.js' as string);
 
 const app = express();
 app.use(express.json({ limit: '64kb' }));

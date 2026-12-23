@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { DatabaseSync } from 'node:sqlite';
-import { historicoCargas, prepararTabelas, sincronizarNotas, transportePorInstFilial } from '../server/driveNotas.js';
+import { historicoCargas, prepararTabelas, sincronizarNotas, transportePorInstFilial } from '../server/faturamento/driveNotas.js';
 
 /** Chave com dígito verificador (dados fictícios). */
 function chave(numero: number) {

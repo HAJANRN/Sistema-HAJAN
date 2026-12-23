@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
-import { vigiarPasta } from '../server/vigia.js';
+import { vigiarPasta } from '../server/base/vigia.js';
 
 const esperar = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 

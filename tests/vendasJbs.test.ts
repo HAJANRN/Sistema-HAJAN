@@ -3,8 +3,8 @@ import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
 import XLSX from 'xlsx';
 
-const v = await import('../server/vendasJbs.js' as string);
-const p = await import('../server/planilhaGrandesContas.js' as string);
+const v = await import('../server/vendas/vendasJbs.js' as string);
+const p = await import('../server/vendas/planilhaGrandesContas.js' as string);
 
 /** Venda fictícia: códigos e nomes inventados. */
 const venda = () => ({

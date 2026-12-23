@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
 
-const m = await import('../server/instrucoesDoRelatorio.js' as string);
+const m = await import('../server/faturamento/instrucoesDoRelatorio.js' as string);
 
 const banco = () => {
   const db = new DatabaseSync(':memory:');

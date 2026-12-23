@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { DatabaseSync } from 'node:sqlite';
-import { REGRAS } from '../server/anexosRegras.js';
-import { estadoDasEntradas, jaTratada, limitarErro, prepararEntradas, registrarTentativa } from '../server/entradasEmail.js';
+import { REGRAS } from '../server/email/anexosRegras.js';
+import { estadoDasEntradas, jaTratada, limitarErro, prepararEntradas, registrarTentativa } from '../server/email/entradasEmail.js';
 
 const banco = () => prepararEntradas(new DatabaseSync(':memory:'));
 const dia = (iso: string) => new Date(`${iso}T12:00:00Z`);

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 process.env.TZ = 'America/Sao_Paulo';
-const { saidaDoCarro } = await import('../server/saidaDoCarro.js');
+const { saidaDoCarro } = await import('../server/cargas/saidaDoCarro.js');
 
 const nota = (emissao: string | null, situacao: string | null = 'autorizada') => ({ emissao, situacao });
 const pedido = { shipDate: '2026-12-02', deliveryDate: '2026-12-05' };

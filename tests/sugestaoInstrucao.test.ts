@@ -8,8 +8,8 @@ import { test } from 'node:test';
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sugestao-'));
 process.env.FRIBOI_DB = path.join(dir, 't.db');
 process.env.FRIBOI_BACKUP_DIR = path.join(dir, 'b');
-const store = await import('../server/store.js' as string);
-const { sugerirInstrucoes } = await import('../server/sugestaoInstrucao.js' as string);
+const store = await import('../server/base/store.js' as string);
+const { sugerirInstrucoes } = await import('../server/emissor/sugestaoInstrucao.js' as string);
 store.initStore();
 
 const casar = (nomes: string[], pool: string[]) => nomes.filter((n) => pool.includes(n));

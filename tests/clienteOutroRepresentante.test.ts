@@ -10,10 +10,10 @@ import { invoicesForDelivery, type Delivery, type Order } from '../src/types.ts'
 // o banco é escolhido quando o servidor é carregado: por isso as importações vêm depois
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hajan-teste-esc-'));
 process.env.FRIBOI_DB = path.join(dir, 'hajan.db');
-const store = await import('../server/store.js' as string);
-const { cargasDoPedido } = await import('../server/cargaDoPedido.js' as string);
-const { gerarPdf } = await import('../server/emissorPdf.js' as string);
-const { linhasHistorico } = await import('../server/emissorRegras.js' as string);
+const store = await import('../server/base/store.js' as string);
+const { cargasDoPedido } = await import('../server/cargas/cargaDoPedido.js' as string);
+const { gerarPdf } = await import('../server/emissor/emissorPdf.js' as string);
+const { linhasHistorico } = await import('../server/emissor/emissorRegras.js' as string);
 store.initStore();
 after(() => {
   try {

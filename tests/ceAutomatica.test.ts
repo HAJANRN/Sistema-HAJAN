@@ -6,8 +6,8 @@ import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
 
 process.env.FRIBOI_DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'ceauto-'));
-const { completarCe, descreverCarga, escreverPedido } = await import('../server/ceAutomatica.js');
-const { guardarArquivo, listarArquivos, acharArquivo, excluirArquivo } = await import('../server/anomaliasArquivos.js');
+const { completarCe, descreverCarga, escreverPedido } = await import('../server/anomalias/ceAutomatica.js');
+const { guardarArquivo, listarArquivos, acharArquivo, excluirArquivo } = await import('../server/anomalias/anomaliasArquivos.js');
 
 const CHAVE = '15261002916265013733550010002311971000000000';
 function banco(pedidos = 1) {

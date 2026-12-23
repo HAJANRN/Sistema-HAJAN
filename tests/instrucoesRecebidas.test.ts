@@ -7,7 +7,7 @@ import { montarPdf, paginaPedido, pedidoNosso } from './jbsPdf.ts';
 const api = await montarApi();
 after(() => api.fechar());
 
-const { prepararTabelasInstrucoes } = await import('../server/driveInstrucoes.js' as string);
+const { prepararTabelasInstrucoes } = await import('../server/email/driveInstrucoes.js' as string);
 
 // PDF fictício com duas instruções e um registro com erro, gravados direto na cópia do banco.
 const pdf = montarPdf([

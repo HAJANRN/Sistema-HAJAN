@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
-import { deveRegistrar, gravarRegistro, listarRegistro, prepararRegistro } from '../server/registro.js';
+import { deveRegistrar, gravarRegistro, listarRegistro, prepararRegistro } from '../server/base/registro.js';
 
 const banco = () => prepararRegistro(new DatabaseSync(':memory:'));
 const base = { quem: 'maria', papel: 'vendas', metodo: 'POST', caminho: '/api/vendas-jbs', status: 201, ip: '10.0.0.1', ms: 12 };
@@ -42,7 +42,7 @@ test('registra alterações, logins e acessos negados; ignora leituras comuns', 
 });
 
 test('envio da planilha de estoque: script do Gmail ou token inválido, sem conteúdo', async () => {
-  const { quemFez } = (await import('../server/registroRoutes.js' as string)) as {
+  const { quemFez } = (await import('../server/base/registroRoutes.js' as string)) as {
     quemFez: (req: object, res: object, papel: string) => string;
   };
   const req = { originalUrl: '/api/estoque/planilha', headers: {} };
@@ -52,7 +52,7 @@ test('envio da planilha de estoque: script do Gmail ou token inválido, sem cont
 });
 
 test('envio da tabela de preços também aparece como estoque (script do Gmail)', async () => {
-  const { quemFez } = (await import('../server/registroRoutes.js' as string)) as {
+  const { quemFez } = (await import('../server/base/registroRoutes.js' as string)) as {
     quemFez: (req: object, res: object, papel: string) => string;
   };
   const req = { originalUrl: '/api/estoque/precos', headers: {} };
@@ -61,7 +61,7 @@ test('envio da tabela de preços também aparece como estoque (script do Gmail)'
 });
 
 test('envio do PDF de pedidos: script do Gmail ou token inválido', async () => {
-  const { quemFez } = (await import('../server/registroRoutes.js' as string)) as {
+  const { quemFez } = (await import('../server/base/registroRoutes.js' as string)) as {
     quemFez: (req: object, res: object, papel: string) => string;
   };
   const req = { originalUrl: '/api/pedidos-mtz/pdf', headers: {} };
