@@ -112,9 +112,11 @@ interface Props {
   /** Só quem pode gerar pedido vê o botão. */
   podeCorrigir: (tipo: string) => boolean;
   onCorrigir: (alvo: CorrecaoAlvo) => void;
+  /** O selo "Corrigido" é só da TI. */
+  verCorrecoes: boolean;
 }
 
-export function PedidosScreen({ podeCorrigir, onCorrigir }: Props) {
+export function PedidosScreen({ podeCorrigir, onCorrigir, verCorrecoes }: Props) {
   const [periodo, setPeriodo] = useState<Periodo | null>('30d');
   const inicial = limitesDosPedidos('30d', todayISO());
   const [de, setDe] = useState(inicial.de);
@@ -376,7 +378,7 @@ export function PedidosScreen({ podeCorrigir, onCorrigir }: Props) {
                             <span className="pedido-num">{pedido.numero}</span>
                           </button>{' '}
                           <TipoPill categoria={pedido.tipo} />
-                          <SeloCorrigido numero={pedido.numero} categoria={pedido.tipo} />
+                          {verCorrecoes && <SeloCorrigido numero={pedido.numero} categoria={pedido.tipo} />}
                         </td>
                         <td className="pedido-unidade">{pedido.unidade || '—'}</td>
                         <td className="pedido-data">{fmtDate(diaDaEmissao(pedido.criadoEm)) || '—'}</td>
