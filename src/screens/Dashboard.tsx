@@ -2,7 +2,7 @@ import { SeloCorrigido } from './SeloCorrigido';
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { TransporteCartao, ouDaInstrucao } from './TransporteCartao';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { CalendarDays, ChevronDown, ChevronRight, MapPin, Search, Truck, Weight, X } from 'lucide-react';
+import { CalendarDays, ChevronDown, ChevronRight, MapPin, Truck, Weight } from 'lucide-react';
 import { db } from '../db';
 import { useTransporteNotas } from '../cargas/transporte';
 import {
@@ -10,7 +10,6 @@ import {
   REASON_LABEL,
   STATUS_LABEL,
   TYPE_CLASS,
-  TYPE_LABEL,
   TYPE_ORDER,
   TYPE_SOURCE,
   deliveryHasProduct,
@@ -42,11 +41,8 @@ import '../cargas-barra.css';
 import { AvisoFaturamento } from './AvisoFaturamento';
 import { SemInstrucao } from './SemInstrucao';
 import { mesDe, mesesComPedidos, rotuloMes } from '../filtros';
-import { FiltroMes } from './FiltroMes';
-import { FiltroPesquisavel } from './FiltroPesquisavel';
+import { BarraCargas } from './cargas/BarraCargas';
 import {
-  SITUACAO_FATURAMENTO_LABEL,
-  SITUACOES_FATURAMENTO,
   contarParadas,
   faturamentoDasEntregas,
   situacaoDaEntrega,
@@ -54,6 +50,7 @@ import {
   type SituacaoFaturamento,
 } from '../cargas/faturamento';
 import { BaixarNotas } from './BaixarNotas';
+import { useRomaneios } from './useRomaneios';
 import { EntregasDoCartao } from './EntregasDoCartao';
 import { ImportarDevolucoes, SeloProrrogacao } from './SeloProrrogacao';
 
@@ -149,18 +146,6 @@ export function Dashboard({ date, onDateChange, onOpenOrder, onShowImport, offli
 
   /** Escolher um mês mostra o mês inteiro (visão "Tudo"); Semana e Dia limpam o mês. */
   /** Quantos filtros estão ligados (tipo, situação, mês, cliente, produto, pesquisa). */
-  // "/" leva direto à pesquisa, menos quando já se está digitando em outro campo
-  const campoBusca = useRef<HTMLInputElement>(null);
-  useEffect(() => {
-    const atalho = (evento: KeyboardEvent) => {
-      if (evento.key !== '/' || (evento.target as HTMLElement).closest('input, textarea, select, [contenteditable]')) return;
-      if (!campoBusca.current?.offsetParent) return;
-      evento.preventDefault();
-      campoBusca.current.focus();
-    };
-    document.addEventListener('keydown', atalho);
-    return () => document.removeEventListener('keydown', atalho);
-  }, []);
   const filtrosAtivos = [filter !== 'all', situation !== null, mes !== null, client !== null, product !== null, query.trim() !== '', soSemInstrucao].filter(Boolean).length;
   const totalSemInstrucao = useMemo(() => contarSemInstrucao(allOrders ?? []), [allOrders]);
 
@@ -632,112 +617,49 @@ export function Dashboard({ date, onDateChange, onOpenOrder, onShowImport, offli
       </section>
 
       <ImportarDevolucoes />
-      <section className="toolbar barra-cargas">
-        <div className="toolbar-linha">
-          <label className="search-campo">
-            <Search size={16} aria-hidden="true" />
-            <input
-              ref={campoBusca}
-              type="search"
-              className="search"
-              aria-label="Pesquisar pedidos"
-              placeholder="Pedido, placa, cliente ou produto"
-              value={query}
-              onChange={(event) => setQuery(event.target.value)}
-            />
-            {!query && <kbd aria-hidden="true">/</kbd>}
-          </label>
-          <FiltroMes meses={meses} valor={mes} onChange={escolherMes} />
-          <FiltroPesquisavel
-            className="client-jump"
-            rotulo="Cliente"
-            todos="Todos os clientes"
-            ariaLabel="Filtrar por cliente"
-            valor={client}
-            onChange={setClient}
-            opcoes={clientOptions.map((name) => ({
-              valor: name,
-              texto: name,
-              contagem: clientNames.get(name) ?? 0,
-            }))}
-          />
-          <FiltroPesquisavel
-            className="product-jump"
-            rotulo="Produto"
-            todos="Todos os produtos"
-            ariaLabel="Filtrar por produto"
-            valor={product}
-            onChange={setProduct}
-            opcoes={productList.map((option) => ({
-              valor: option.key,
-              texto: option.label,
-              contagem: option.count,
-            }))}
-          />
-        </div>
-        <div className="toolbar-linha toolbar-filtros">
-          <div className="segmented" role="group" aria-label="Filtrar tipo de carne">
-            {(['all', 'PCS', 'CXS', 'CHQ', 'SPG'] as Filter[]).map((option) => (
-              <button
-                key={option}
-                type="button"
-                className={filter === option ? 'active' : ''}
-                onClick={() => setFilter(option)}
-              >
-                {option !== 'all' && <i className={`ponto tipo-${option.toLowerCase()}`} aria-hidden="true" />}
-                {option === 'all' ? 'Todos' : TYPE_LABEL[option]}
-              </button>
-            ))}
-          </div>
-          <div className="segmented" role="group" aria-label="Filtrar situação do pedido">
-            {SITUACOES_FATURAMENTO.map((option) => (
-              <button
-                key={option}
-                type="button"
-                className={situation === option ? 'active' : ''}
-                aria-pressed={situation === option}
-                onClick={() => setSituation(situation === option ? null : option)}
-              >
-                <i className={`ponto sit-${option}`} aria-hidden="true" />
-                {SITUACAO_FATURAMENTO_LABEL[option]}
-              </button>
-            ))}
-          </div>
-          {(totalSemInstrucao > 0 || soSemInstrucao) && (
-            <button
-              type="button"
-              className="filtro-sem-instrucao"
-              aria-pressed={soSemInstrucao}
-              onClick={() => {
-                // eles podem estar em qualquer data: mostra tudo
-                if (!soSemInstrucao) escolherVisao('all');
-                if (!soSemInstrucao) setMes(null);
-                setSoSemInstrucao(!soSemInstrucao);
-              }}
-            >
-              Sem instrução ({totalSemInstrucao})
-            </button>
-          )}
-          {filtrosAtivos > 0 && (
-            <button
-              type="button"
-              className="limpar-filtros"
-              onClick={() => {
-                setFilter('all');
-                setSituation(null);
-                setMes(null);
-                setClient(null);
-                setProduct(null);
-                setQuery('');
-                setSoSemInstrucao(false);
-              }}
-            >
-              <X size={14} aria-hidden="true" />
-              Limpar filtros ({filtrosAtivos})
-            </button>
-          )}
-        </div>
-      </section>
+      <BarraCargas
+        query={query}
+        onQuery={setQuery}
+        meses={meses}
+        mes={mes}
+        onMes={escolherMes}
+        clientes={clientOptions.map((nome) => ({ nome, contagem: clientNames.get(nome) ?? 0 }))}
+        cliente={client}
+        onCliente={setClient}
+        produtos={productList}
+        produto={product}
+        onProduto={setProduct}
+        tipo={filter}
+        onTipo={setFilter}
+        situacao={situation}
+        onSituacao={setSituation}
+        filtrosAtivos={filtrosAtivos}
+        onLimpar={() => {
+          setFilter('all');
+          setSituation(null);
+          setMes(null);
+          setClient(null);
+          setProduct(null);
+          setQuery('');
+          setSoSemInstrucao(false);
+        }}
+      >
+        {(totalSemInstrucao > 0 || soSemInstrucao) && (
+          <button
+            type="button"
+            className="filtro-sem-instrucao"
+            aria-pressed={soSemInstrucao}
+            onClick={() => {
+              // eles podem estar em qualquer data: mostra tudo
+              if (!soSemInstrucao) escolherVisao('all');
+              if (!soSemInstrucao) setMes(null);
+              setSoSemInstrucao(!soSemInstrucao);
+            }}
+          >
+            Sem instrução ({totalSemInstrucao})
+          </button>
+        )}
+      </BarraCargas>
 
       {loading ? (
         <section className="empty">
@@ -993,6 +915,7 @@ function OrderCard({
   const expandido = aberto ?? Boolean(productName);
   const alternar = () => setAberto(!expandido);
 
+  const romaneios = useRomaneios();
   return (
     <article
       className={`order-card recolhivel ${TYPE_CLASS[order.type]}`}
@@ -1146,6 +1069,11 @@ function OrderCard({
       {expandido && <EntregasDoCartao order={order} product={product} productName={productName} />}
 
       <BaixarNotas order={order} />
+      {order.type === 'PCS' && romaneios[order.number] && (
+        <a className="mini-nf venda com-danfe romaneio-completo" href={`/api/romaneios/${order.number}`} target="_blank" rel="noreferrer">
+          Romaneio completo
+        </a>
+      )}
 
       <footer>
         <button type="button" className="order-toggle" aria-expanded={expandido} onClick={alternar}>

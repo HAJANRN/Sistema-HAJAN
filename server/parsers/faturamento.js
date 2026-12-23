@@ -175,7 +175,7 @@ function finalize(group) {
 export function parseFaturamentoFile(file, { knownNumbers = new Set(), knownRoutes = new Set() } = {}) {
   let workbook;
   try {
-    workbook = XLSX.readFile(file, { cellDates: false });
+    workbook = Buffer.isBuffer(file) ? XLSX.read(file, { cellDates: false }) : XLSX.readFile(file, { cellDates: false });
   } catch (error) {
     return { ok: false, reason: `não consegui abrir a planilha: ${error.message}` };
   }
@@ -347,7 +347,7 @@ export function parseFaturamentoFile(file, { knownNumbers = new Set(), knownRout
 
   return {
     ok: true,
-    file: path.basename(file),
+    file: Buffer.isBuffer(file) ? null : path.basename(file),
     rows: totalRows,
     dataDate,
     groups: [...groups.values()].map((group) => ({

@@ -93,6 +93,10 @@ import { criarAoReceber } from './avisoAnomalias.js';
 import { aplicarRaEApDoBanco, listarAnomalias, registrarAnomaliaDeEmail, registrarOkDaJbs } from './anomalias.js';
 import { criarLeitorGmail, notificadorDoBanco } from './leitorGmail.js';
 import { criarBuscadorDeAnexos } from './anexosGmail.js';
+import { criarBuscadorDeRomaneios } from './romaneiosGmail.js';
+import { arquivoDoRelatorio, prepararConferencia } from './conferenciaFaturamento.js';
+import { aplicarFaturamentoDoEmail } from './faturamentoDoEmail.js';
+import { router as romaneiosRouter } from './romaneiosRoutes.js';
 import { criarRouterEntradasEmail } from './entradasEmailRoutes.js';
 import { prepararEntradas } from './entradasEmail.js';
 import { abrirCaixaImap } from './gmailImap.js';
@@ -489,6 +493,11 @@ const buscadorDeAnexos = criarBuscadorDeAnexos({
   notificar: notificadorDoBanco(bancoNotificacoes()),
   precosRemetente: GMAIL_PRECOS_REMETENTE,
 });
+const buscadorDeRomaneios = criarBuscadorDeRomaneios({
+  db: gravarEmissor(),
+  abrirCaixa: gmailConfigurado ? () => abrirCaixaImap({ usuario: GMAIL_USUARIO, senha: GMAIL_SENHA_APP }) : undefined,
+});
+app.use('/api/romaneios', romaneiosRouter);
 app.use('/api/gestao/entradas-email', criarRouterEntradasEmail({ banco: () => prepararEntradas(gravarEmissor()), buscador: buscadorDeAnexos }));
 app.use('/api/gestao', gestaoRouter);
 
@@ -1028,6 +1037,10 @@ const server = app.listen(PORT, HOST, () => {
   }
   try {
     buscadorDeAnexos.iniciar();
+    buscadorDeRomaneios.iniciar();
+    // o relatório que já tinha chegado por e-mail entra nos pedidos (aplicar de novo não muda nada)
+    const relatorio = arquivoDoRelatorio(prepararConferencia(gravarEmissor()));
+    if (relatorio) aplicarFaturamentoDoEmail(relatorio.xlsx, relatorio.nome);
   } catch (erro) {
     console.error('busca de anexos do Gmail não iniciou:', erro.message);
   }

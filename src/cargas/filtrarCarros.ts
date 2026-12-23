@@ -1,6 +1,8 @@
 /** Filtro, período e ordem dos carros (pedidos) nas visões de cargas. */
 import { combina } from '../filtros.ts';
-import { TYPE_ORDER, type Order, type OrderType } from '../types.ts';
+import { mesDe } from '../filtros.ts';
+import { TYPE_ORDER, deliveryHasProduct, type Order, type OrderType } from '../types.ts';
+import { situacaoDoPedido, type SituacaoFaturamento } from './faturamento.ts';
 import { mondayOf, shiftISO } from '../utils.ts';
 import { situacaoDoCarro, type Situacao } from './visoes.ts';
 
@@ -13,6 +15,10 @@ export interface FiltroCarros {
   periodo: Periodo;
   /** Data (AAAA-MM-DD) que ancora o período "dia" e "semana". */
   data: string;
+  mes?: string | null;
+  cliente?: string | null;
+  produto?: string | null;
+  faturamento?: SituacaoFaturamento | null;
 }
 
 const textoDoPedido = (pedido: Order) =>
@@ -21,7 +27,10 @@ const textoDoPedido = (pedido: Order) =>
     pedido.route,
     pedido.client,
     pedido.plates,
+    pedido.branchInstruction,
+    ...(pedido.billing?.invoices ?? []).map((nota) => nota.number),
     ...pedido.deliveries.map((entrega) => `${entrega.name} ${entrega.city}`),
+    ...pedido.deliveries.flatMap((entrega) => (entrega.products ?? []).map((item) => `${item.code} ${item.name}`)),
   ].join(' ');
 
 function dentroDoPeriodo(pedido: Order, { periodo, data }: FiltroCarros): boolean {
@@ -49,6 +58,10 @@ export function filtrarCarros(pedidos: Order[], filtro: FiltroCarros): Order[] {
     .filter((pedido) => filtro.tipo === 'todos' || pedido.type === filtro.tipo)
     .filter((pedido) => filtro.situacao === 'todas' || situacaoDoCarro(pedido) === filtro.situacao)
     .filter((pedido) => dentroDoPeriodo(pedido, filtro))
+    .filter((pedido) => !filtro.mes || mesDe(pedido.deliveryDate) === filtro.mes)
+    .filter((pedido) => !filtro.cliente || pedido.deliveries.some((e) => e.name.trim() === filtro.cliente))
+    .filter((pedido) => !filtro.produto || pedido.deliveries.some((e) => deliveryHasProduct(e, filtro.produto!)))
+    .filter((pedido) => !filtro.faturamento || situacaoDoPedido(pedido) === filtro.faturamento)
     .filter((pedido) => combina(textoDoPedido(pedido), filtro.pesquisa))
     .sort(compararCarros);
 }

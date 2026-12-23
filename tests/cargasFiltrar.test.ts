@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { filtrarCarros, type FiltroCarros } from '../src/cargas/filtrarCarros.ts';
 import { mondayOf } from '../src/utils.ts';
+import { productKey } from '../src/types.ts';
 import { entrega, pedido } from './fixturasCargas.ts';
 
 const base: FiltroCarros = { tipo: 'todos', situacao: 'todas', pesquisa: '', periodo: 'tudo', data: '2026-12-09' };
@@ -94,4 +95,18 @@ test('não muda a lista recebida', () => {
   const copia = structuredClone(lista);
   filtrarCarros(lista, base);
   assert.deepEqual(lista, copia);
+});
+
+test('filtra por mês, cliente, produto e situação do faturamento; a pesquisa acha produto', () => {
+  const item = { code: '10', name: 'ALCATRA' } as never;
+  const lista = [
+    pedido({ id: 'a', number: 1, deliveryDate: '2026-11-30', deliveries: [entrega({ name: 'MERCADO UM', products: [item] })] }),
+    pedido({ id: 'b', number: 2, deliveryDate: '2026-12-09', deliveries: [entrega({ name: 'MERCADO DOIS', status: 'entregue' })] }),
+  ];
+  const com = (extra: Partial<FiltroCarros>) => numeros(filtrarCarros(lista, { ...base, ...extra }));
+  assert.deepEqual(com({ mes: '2026-11' }), [1]);
+  assert.deepEqual(com({ cliente: 'MERCADO DOIS' }), [2]);
+  assert.deepEqual(com({ produto: productKey(item) }), [1]);
+  assert.deepEqual(com({ faturamento: 'finalizado' }), [2]);
+  assert.deepEqual(com({ pesquisa: 'alcatra' }), [1]);
 });
