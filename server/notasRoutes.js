@@ -13,6 +13,7 @@
  * - GET  /api/notas/:chave/titulos  valores e vencimentos das duplicatas do XML
  * - GET  /api/notas/:chave/pdf|xml  abre o DANFE/XML (o servidor baixa do Drive e repassa)
  */
+import { criarCardDasNotas } from './cardDasNotas.js';
 import express from 'express';
 import {
   arquivoDaNota,
@@ -97,6 +98,19 @@ router.get('/sem-pedido/caixaria', (req, res) => {
   } catch (erro) {
     console.error('notas sem pedido (caixaria):', erro);
     return res.status(500).json({ error: 'não consegui listar as notas sem pedido' });
+  }
+});
+
+router.post('/sem-pedido/card', (req, res) => {
+  if (!gereSistema(papel(req))) return res.status(403).json({ error: 'somente Administração e TI' });
+  try {
+    const carga = notasCaixariaSemPedido().find((c) => String(c.instrucao) === String(req.body?.instrucao ?? ''));
+    if (!carga) return res.status(404).json({ error: 'essa instrução não está mais em Notas sem pedido' });
+    return res.json(criarCardDasNotas(carga));
+  } catch (erro) {
+    if (erro.status) return res.status(erro.status).json({ error: erro.message });
+    console.error('criar card das notas:', erro);
+    return res.status(500).json({ error: 'não consegui criar o card' });
   }
 });
 

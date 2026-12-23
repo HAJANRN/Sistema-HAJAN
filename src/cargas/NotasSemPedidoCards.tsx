@@ -59,6 +59,14 @@ export function NotasSemPedidoCards({ abrirChave, aoFechar }: { abrirChave: stri
 
   const escolhidas = pedindo === TODAS ? cargas : cargas.filter((c) => c.instrucao === pedindo);
   const texto = escolhidas.length ? textoDasCargasSemPedido(escolhidas, { hora: new Date().getHours(), assinatura }) : '';
+  const criarCard = (instrucao: string) =>
+    api
+      .criarCardDasNotas(instrucao)
+      .then(() => {
+        setAviso(`Card ${instrucao} criado em Cargas.`);
+        recarregar();
+      })
+      .catch((erro) => setAviso(erro instanceof Error ? erro.message : 'Não consegui criar o card.'));
   const pedir = (chave: string) => {
     setPedindo(chave);
     setAviso('');
@@ -122,6 +130,9 @@ export function NotasSemPedidoCards({ abrirChave, aoFechar }: { abrirChave: stri
               </p>
             </div>
             <div className="nsp-acoes">
+              <button type="button" className="nsp-acao" onClick={() => void criarCard(c.instrucao)}>
+                Criar card
+              </button>
               <button type="button" className="nsp-acao" onClick={() => pedir(c.instrucao)}>
                 Pedir instrução
               </button>
