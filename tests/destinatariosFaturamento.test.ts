@@ -3,7 +3,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
 import { unidadeDoPedido } from '../src/cargas/dadosFaturamento.ts';
 
-const { prepararCadastros } = await import('../server/cadastros/cadastros.js' as string);
+const { iniciarCadastros, prepararCadastros } = await import('../server/cadastros/cadastros.js' as string);
 const { semearDestinatarios } = await import('../server/cadastros/destinatariosFaturamento.js' as string);
 
 const banco = () => {
@@ -42,4 +42,15 @@ test('o e-mail dos dados usa os campos do faturamento e, sem eles, o e-mail da u
   const com = [{ sigla: 'RED', emails: 'a@x.com', emails_faturamento: 'f@x.com', copia_faturamento: 'c@x.com' }];
   assert.deepEqual(unidadeDoPedido(com, 'RED'), { sigla: 'RED', emails: 'f@x.com', copia: 'c@x.com' });
   assert.deepEqual(unidadeDoPedido([{ sigla: 'RED', emails: 'a@x.com' }], 'RED'), { sigla: 'RED', emails: 'a@x.com', copia: '' });
+});
+
+test('a partida preenche os destinatários mesmo se a carga dos dados existentes falhar', () => {
+  const db = banco();
+  const falha = () => {
+    throw new Error('fonte quebrada');
+  };
+
+  iniciarCadastros({ log: () => {}, db, importar: falha });
+
+  assert.match(String(red(db).emails_faturamento), /faturamento\.red/);
 });
