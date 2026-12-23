@@ -62,8 +62,8 @@ export function NotasSemPedidoCards({ abrirChave, aoFechar }: { abrirChave: stri
   const criarCard = (instrucao: string) =>
     api
       .criarCardDasNotas(instrucao)
-      .then(() => {
-        setAviso(`Card ${instrucao} criado em Cargas.`);
+      .then(({ numero }) => {
+        setAviso(`Card ${numero} criado em Cargas.`);
         recarregar();
       })
       .catch((erro) => setAviso(erro instanceof Error ? erro.message : 'Não consegui criar o card.'));

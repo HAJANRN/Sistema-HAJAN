@@ -1,6 +1,6 @@
 /**
- * Cria em Cargas o cartão de uma carga de "Notas sem pedido": um por Inst. Filial, numerado pela
- * instrução, com uma entrega por cliente das notas. Sem planilha no S:, o importador não mexe nele.
+ * Cria em Cargas o cartão de uma carga de "Notas sem pedido": um por Inst. Filial, numerado por
+ * ela, com uma entrega por cliente das notas. Sem planilha no S:, o importador não mexe nele.
  */
 import { orderIdOf } from '../parsers/orderXlsx.js';
 import { definirInstrucaoDoCard, getOrder, upsertOrder } from '../base/store.js';
@@ -20,15 +20,16 @@ function entregasDas(notas, carga) {
 }
 
 export function criarCardDasNotas(carga) {
-  const numero = Number(soDigitos(carga?.instrucao));
-  if (!numero || !carga.filiais?.length) throw erro('essa carga não tem instrução para virar card');
+  if (!carga?.filiais?.length || carga.filiais.some((f) => !Number(soDigitos(f.instFilial)))) {
+    throw erro('essa carga não tem instrução filial para virar card');
+  }
   const pedidos = carga.filiais.map(({ instFilial, unidade }) => {
     const filial = soDigitos(instFilial);
-    const route = String(unidade || 'NF').trim().toUpperCase() + (carga.filiais.length > 1 ? `-${filial}` : '');
+    const route = String(unidade || 'NF').trim().toUpperCase();
     const notas = carga.notas.filter((n) => !n.inst_filial || soDigitos(n.inst_filial) === filial);
     const pedido = {
       type: 'CXS',
-      number: numero,
+      number: Number(filial),
       revision: 'R0',
       route,
       shipDate: carga.data,
@@ -43,5 +44,5 @@ export function criarCardDasNotas(carga) {
     upsertOrder(pedido, { file: null, mtime: 0 });
     definirInstrucaoDoCard(pedido.id, filial);
   }
-  return { ids: pedidos.map((p) => p.id), numero };
+  return { ids: pedidos.map((p) => p.id), numero: pedidos.map((p) => p.number).join(', ') };
 }
