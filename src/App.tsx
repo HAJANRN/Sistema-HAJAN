@@ -528,6 +528,7 @@ export default function App() {
           )}
           {rota === 'pedidos-emitidos' && (
             <PedidosScreen
+              verCorrecoes={sessao.papel === 'ti'}
               podeCorrigir={(tipo) => podeAbrir(sessao.papel, telaDaCorrecao(tipo))}
               onCorrigir={(alvo) => {
                 setCorrecao(alvo);
