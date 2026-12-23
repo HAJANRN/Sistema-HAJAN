@@ -24,9 +24,10 @@ export function montarFila(lista: Anomalia[], { etapa, soAtrasadas, buscando }: 
 
 /** O que costuma ser preenchido em cada etapa. Só orienta: nada é obrigatório. */
 const CAMPOS: Partial<Record<EtapaAnomalia, CampoTexto[]>> = {
-  aviso: ['ce', 'vencimento_titulo'],
+  aviso: ['ce'],
   ce_enviada: ['ra'],
   ra_recebida: ['ap'],
+  ap_recebida: ['vencimento_titulo'],
 };
 
 /** Campos esperados até a etapa atual que continuam vazios. */

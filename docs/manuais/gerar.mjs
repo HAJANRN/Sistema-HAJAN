@@ -26,7 +26,7 @@ export function montarHtml(id, { pasta = path.join(AQUI, 'capitulos'), soDe } = 
   const corpo = capitulos.map((c) => `<section class="capitulo" id="${c.cap}">${c.html}</section>`).join('\n');
   return `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>${manual.titulo}</title>
 <style>${fs.readFileSync(path.join(AQUI, 'estilo.css'), 'utf8')}</style></head><body>
-<header class="capa"><p class="marca">Sistemas HAJAN</p><h1>${manual.titulo}</h1><h3>O que tem aqui</h3><ol>${sumario}</ol></header>
+${capitulos.length > 1 ? `<header class="capa"><p class="marca">Sistemas HAJAN</p><h1>${manual.titulo}</h1><h3>O que tem aqui</h3><ol>${sumario}</ol></header>` : ''}
 ${corpo}
 </body></html>`;
 }

@@ -1,3 +1,4 @@
+import { numeroParaCalculo } from '../../anomalias/formulario';
 import { useEffect, useState, type KeyboardEvent, type MutableRefObject } from 'react';
 import { api, type AnomaliaEnvio } from '../../api';
 import { ArquivosDaAnomalia } from './ArquivosDaAnomalia';
@@ -9,19 +10,21 @@ type Props = {
   /** Tipo e produtos como estão na ficha, mesmo antes de salvar. */
   tipo: TipoAnomalia;
   produtos: { itens_ce: ItemCe[]; peso_faltante: number | null };
-  /** Número inválido na ficha: não grava. */
-  invalido: string | null;
-  onSalva: (a: Anomalia) => void;
-  /** O que está na CE, para o "Salvar alterações" da ficha gravar junto. */
+  /** Editada no bloco "Entrega" da ficha; entra no texto do e-mail. */
+  transportadora: string;
+  /** O número da CE é um só: o que se digita aqui vale para a ficha. */
+  onCe: (ce: string) => void;
+  /** A ficha está cobrando o número da CE. */
+  faltaCe: boolean;
+  /** O que está na CE, para o "Salvar" da ficha gravar junto. */
   pendente: MutableRefObject<CePendente | null>;
 };
 
-export type CePendente = { editado: boolean; dados: AnomaliaEnvio };
+export type CePendente = { dados: AnomaliaEnvio; usouCe: boolean; invalido: string | null };
 
 type CeForm = {
   ce: string;
   pedido: string;
-  transportadora: string;
   nf_devolucao: string;
   data_devolucao: string;
   valor_devolucao: string;
@@ -33,10 +36,7 @@ type CeForm = {
 };
 
 const txt = (n: number | null | undefined) => (typeof n === 'number' ? String(n).replace('.', ',') : '');
-const num = (s: string) => {
-  const t = s.trim().replace(',', '.');
-  return t === '' || !Number.isFinite(Number(t)) ? null : Number(t);
-};
+const num = numeroParaCalculo;
 /** Campos que só o texto da CE usa, na ordem em que aparecem nele. */
 const DO_TEXTO = ['ce_destinatario', 'data_embarque', 'carga', 'racc', 'anexos'] as const;
 
@@ -45,7 +45,6 @@ function deAnomalia(a: Anomalia): CeForm {
     ...(Object.fromEntries(DO_TEXTO.map((c) => [c, a[c] ?? ''])) as Pick<CeForm, (typeof DO_TEXTO)[number]>),
     ce: a.ce,
     pedido: a.pedido ?? '',
-    transportadora: a.transportadora ?? '',
     nf_devolucao: a.nf_devolucao ?? '',
     data_devolucao: a.data_devolucao ?? '',
     valor_devolucao: txt(a.valor_devolucao),
@@ -53,10 +52,9 @@ function deAnomalia(a: Anomalia): CeForm {
 }
 
 /** Monta o e-mail de CE para a JBS. */
-export function CeAnomalia({ anomalia, tipo, produtos, invalido, onSalva, pendente }: Props) {
+export function CeAnomalia({ anomalia, tipo, produtos, transportadora, onCe, faltaCe, pendente }: Props) {
   const [f, setF] = useState<CeForm>(() => deAnomalia(anomalia));
   const [aviso, setAviso] = useState<string | null>(null);
-  const [ocupado, setOcupado] = useState(false);
   const [arquivos, setArquivos] = useState<string[]>([]);
 
   // sem número de CE ou sem "At. Sr." ainda: sugere o próximo número do ano e o último destinatário (dá para trocar)
@@ -75,12 +73,9 @@ export function CeAnomalia({ anomalia, tipo, produtos, invalido, onSalva, penden
     };
   }, [anomalia.ce, anomalia.ce_destinatario]);
 
-  const [editado, setEditado] = useState(false);
-  const editar = (mudanca: (v: CeForm) => CeForm) => {
-    setEditado(true);
-    setF(mudanca);
-  };
-  const mudar = (campo: keyof CeForm, valor: string) => editar((v) => ({ ...v, [campo]: valor }));
+  // o número sugerido só é gravado quando usado (digitar, copiar, abrir o e-mail ou avançar): salvar à toa não gasta número
+  const [usouCe, setUsouCe] = useState(false);
+  const mudar = (campo: keyof CeForm, valor: string) => setF((v) => ({ ...v, [campo]: valor }));
 
   const itens = produtos.itens_ce;
   const doTexto = Object.fromEntries(DO_TEXTO.map((c) => [c, f[c]])) as Pick<CeForm, (typeof DO_TEXTO)[number]>;
@@ -90,7 +85,7 @@ export function CeAnomalia({ anomalia, tipo, produtos, invalido, onSalva, penden
     ...doTexto,
     ce: f.ce,
     pedido: f.pedido,
-    transportadora: f.transportadora,
+    transportadora,
     nf_devolucao: f.nf_devolucao,
     data_devolucao: f.data_devolucao,
     valor_devolucao: num(f.valor_devolucao),
@@ -104,38 +99,22 @@ export function CeAnomalia({ anomalia, tipo, produtos, invalido, onSalva, penden
     tipo,
     ce: f.ce,
     pedido: f.pedido,
-    transportadora: f.transportadora,
+    transportadora,
     nf_devolucao: f.nf_devolucao,
     data_devolucao: f.data_devolucao,
     valor_devolucao: num(f.valor_devolucao),
     ...produtos,
   };
   useEffect(() => {
-    pendente.current = { editado, dados };
+    const invalido = f.valor_devolucao.trim() && num(f.valor_devolucao) === null ? 'Valor da devolução: informe um número válido.' : null;
+    pendente.current = { dados, usouCe, invalido };
     return () => {
       pendente.current = null;
     };
   });
 
-  async function salvar() {
-    if (invalido) return setAviso(invalido);
-    setOcupado(true);
-    setAviso(null);
-    try {
-      const { ceRepetida = [], ...salva } = await api.anomaliaSalvar(anomalia.id, dados);
-      setEditado(false);
-      onSalva(salva);
-      setAviso(
-        ceRepetida.length ? `Gravado. Atenção: o número ${salva.ce} já está na NF ${ceRepetida.join(', ')}.` : 'Dados da CE gravados.',
-      );
-    } catch (cause) {
-      setAviso(cause instanceof Error ? cause.message : 'não consegui gravar a CE');
-    } finally {
-      setOcupado(false);
-    }
-  }
-
   async function copiar(texto: string, nome: string) {
+    setUsouCe(true);
     try {
       await navigator.clipboard.writeText(texto);
       setAviso(`${nome} copiado.`);
@@ -150,15 +129,19 @@ export function CeAnomalia({ anomalia, tipo, produtos, invalido, onSalva, penden
   };
 
   return (
-    <fieldset className="card anomalia-bloco" disabled={ocupado} onKeyDown={semEnter}>
+    <fieldset className="card anomalia-bloco" onKeyDown={semEnter}>
       <legend>CE e resposta da JBS</legend>
       <div className="anomalia-grade">
         <label>
           <span>Nº da CE</span>
           <input
+            name="ce"
+            className={faltaCe ? 'anom-agora' : undefined}
             value={f.ce}
             onChange={(e) => {
+              setUsouCe(true);
               mudar('ce', e.target.value);
+              onCe(e.target.value);
             }}
             placeholder="ex.: 1077/26"
           />
@@ -166,10 +149,6 @@ export function CeAnomalia({ anomalia, tipo, produtos, invalido, onSalva, penden
         <label>
           <span>Pedido Hajan</span>
           <input value={f.pedido} onChange={(e) => mudar('pedido', e.target.value)} />
-        </label>
-        <label>
-          <span>Transportadora</span>
-          <input value={f.transportadora} onChange={(e) => mudar('transportadora', e.target.value)} />
         </label>
         <label>
           <span>NF de devolução</span>
@@ -229,16 +208,11 @@ export function CeAnomalia({ anomalia, tipo, produtos, invalido, onSalva, penden
         <button type="button" className="btn ghost" onClick={() => void copiar(email.corpo, 'Texto')}>
           Copiar texto
         </button>
-        <a className="btn ghost" href={mailto}>
+        <a className="btn ghost" href={mailto} onClick={() => setUsouCe(true)}>
           Abrir no e-mail
         </a>
       </div>
 
-      <div className="emissor-acoes">
-        <button type="button" className="btn" onClick={() => void salvar()}>
-          {ocupado ? 'Gravando…' : 'Gravar CE'}
-        </button>
-      </div>
       {aviso && (
         <p className="hint" role="status">
           {aviso}

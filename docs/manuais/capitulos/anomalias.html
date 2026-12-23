@@ -1,0 +1,66 @@
+<h2>Anomalias</h2>
+<p>Uma anomalia é um problema numa nota fiscal: faltou peso, veio peça trocada, sobrou caixa. Aqui você registra o problema, manda a <b>CE</b> para a JBS e acompanha até encerrar. O caminho é este:</p>
+<p><b>Aviso</b> → <b>CE enviada</b> → <b>RA recebida</b> → <b>AP recebida</b> → <b>Desconto solicitado</b> → <b>Boleto corrigido enviado</b> → <b>Encerrada</b></p>
+
+<h3>Antes de criar: veja se ela já existe</h3>
+<figure><img src="FOTOS/anom-lista.png" style="max-height:80mm"></figure>
+<p>No menu, abra <b>Anomalias</b> e fique em <b>Notas fiscais</b>. Digite o número da NF ou o cliente na busca. Muitas anomalias o sistema cria sozinho (veja o fim deste manual). Se já existir, abra a que está lá e não crie outra.</p>
+<ol class="passos">
+  <li><span class="n">1</span> <b>Nova anomalia</b> começa uma do zero.</li>
+  <li><span class="n">2</span> As <b>etapas</b> mostram quantas anomalias há em cada uma. Clique para ver só aquelas.</li>
+</ol>
+
+<h3>1. Criar a anomalia</h3>
+<figure><img src="FOTOS/anom-nova.png" style="max-height:190mm"></figure>
+<ol class="passos">
+  <li><span class="n">1</span> Digite o número da <b>NF</b> e <b>clique na nota</b> que aparece na lista. Sem clicar na lista, o sistema não deixa criar. Cliente, placa, peso, valor e produtos vêm da nota.</li>
+  <li><span class="n">2</span> Escolha o <b>tipo de anomalia</b>.</li>
+  <li><span class="n">3</span> Em cada produto com problema, preencha o <b>faltante</b> em kg e o <b>preço por kg</b>. A soma e o valor saem sozinhos. Pode deixar os outros produtos em branco ou remover.</li>
+  <li><span class="n">4</span> Clique em <b>Criar anomalia</b>.</li>
+</ol>
+
+<h3>2. Esperar o ok da JBS</h3>
+<figure><img src="FOTOS/anom-topo.png" style="max-height:110mm"></figure>
+<ol class="passos">
+  <li><span class="n">1</span> A <b>linha do tempo</b> mostra em que etapa está e quando passou por cada uma.</li>
+  <li><span class="n">2</span> <b>Falta preencher</b> é o que se espera nesta etapa. Clique no nome para ir até o campo.</li>
+  <li><span class="n">3</span> A CE só sai depois do ok. Quando o ok chega por e-mail, o sistema marca sozinho. Se chegou por outro caminho, clique em <b>Marcar ok recebido</b>.</li>
+</ol>
+<p>Passadas 44 horas sem o ok, pode mandar a CE assim mesmo: o sino avisa e o texto da CE já diz que o ok não chegou.</p>
+
+<h3>3. Fazer e enviar a CE</h3>
+<p>Abra a anomalia e desça até <b>CE e resposta da JBS</b>. Confira antes, na parte de cima, <b>placa, motorista e transportadora</b> (em <b>Entrega e observações</b>): eles entram no texto.</p>
+<figure><img src="FOTOS/anom-ce.png" style="max-height:170mm"></figure>
+<ol class="passos">
+  <li><span class="n">1</span> O <b>número da CE</b> já vem sugerido. Ele só é gravado quando você usa o texto (copiar ou abrir no e-mail) ou avança a etapa. Se a última CE foi feita fora do sistema, troque pelo número certo. Preencha também o que souber: pedido, devolução, At. Sr., embarque, carga e RACC.</li>
+  <li><span class="n">2</span> <b>Anexar arquivos</b>: notas, registro de pesagem e fotos.</li>
+  <li>Clique em <b>Salvar</b> no fim da tela.</li>
+  <li><span class="n">5</span> <b>Abrir no e-mail</b> cria a mensagem com assunto e texto. Se o texto não vier, use <b>Copiar assunto</b> <span class="n">3</span> e <b>Copiar texto</b> <span class="n">4</span> e cole.</li>
+</ol>
+<p class="aviso">O destinatário e os anexos <b>não</b> vão sozinhos. Coloque o e-mail da JBS e anexe os arquivos no próprio e-mail antes de enviar.</p>
+
+<h3>4. Acompanhar até encerrar</h3>
+<figure><img src="FOTOS/anom-botoes.png"></figure>
+<ol class="passos">
+  <li><span class="n">1</span> <b>Salvar</b> grava tudo o que está na tela, sem mudar de etapa.</li>
+  <li><span class="n">2</span> <b>Avançar para…</b> grava e passa para a próxima etapa. Só clique quando aquilo já aconteceu.</li>
+  <li><span class="n">3</span> <b>Cancelar anomalia</b> serve para a que foi criada por engano ou repetida. O sistema pede o motivo. Ela não é apagada.</li>
+</ol>
+<table style="break-inside:avoid">
+  <tr><th>Quando acontecer</th><th>O que fazer</th></tr>
+  <tr><td>Você enviou o e-mail da CE</td><td><b>Avançar para CE enviada</b></td></tr>
+  <tr><td>A JBS respondeu com o RA</td><td>Preencha <b>RA</b> e avance para <b>RA recebida</b></td></tr>
+  <tr><td>Saiu a AP</td><td>Preencha <b>AP</b> e o <b>vencimento do título</b> e avance para <b>AP recebida</b></td></tr>
+  <tr><td>Você pediu o desconto</td><td>Avance para <b>Desconto solicitado</b></td></tr>
+  <tr><td>Você mandou o boleto corrigido ao cliente</td><td>Avance para <b>Boleto corrigido enviado</b></td></tr>
+  <tr><td>Não falta mais nada</td><td>Avance para <b>Encerrada</b></td></tr>
+</table>
+
+<p class="aviso">O sistema às vezes muda a etapa sozinho, lendo os e-mails. Se a etapa já mudou, <b>não</b> clique em Avançar de novo.</p>
+
+<h3>O que o sistema faz sozinho</h3>
+<ul>
+  <li><b>E-mails:</b> os avisos de anomalia e as CEs que passam pelo e-mail da equipe viram anomalia, e o ok da JBS é marcado. Em <b>CEs lidas dos e-mails</b>, no fim da lista, dá para ver o que foi lido.</li>
+  <li><b>Cargas:</b> na entrega, clique em <b>Recusado</b> ou <b>Anomalia</b>, escolha o motivo e clique em <b>Salvar e abrir CE</b>. A anomalia da nota é criada aqui.</li>
+  <li><b>Sino:</b> avisa quando uma anomalia passa de 44 horas sem o ok.</li>
+</ul>

@@ -245,8 +245,10 @@ export function criarAnomalia(entrada, db = banco(), em = null) {
       dados.ce, dados.ra, dados.ap, dados.vencimento_titulo, JSON.stringify({ aviso: quando }), dados.observacoes, quando,
     );
   const id = Number(lastInsertRowid);
-  if (entrada?.itens_ce?.length) return atualizarAnomalia(id, { itens_ce: entrada.itens_ce }, db);
-  return obterAnomalia(id, db);
+  const depois = {};
+  if (dados.transportadora) depois.transportadora = dados.transportadora;
+  if (entrada?.itens_ce?.length) depois.itens_ce = entrada.itens_ce;
+  return atualizarAnomalia(id, depois, db);
 }
 
 /** Com `cliente`, só vale a nota de mesmo número que seja dele. */
