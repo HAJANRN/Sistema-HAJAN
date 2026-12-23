@@ -55,6 +55,13 @@
 .emitidos-destino-texto strong { font-size: 13px; font-weight: 600; overflow-wrap: anywhere; }
 .emitidos-entrega-em { font-size: 12px; color: var(--muted); }
 .emitidos-cidade { flex: none; display: inline-flex; align-items: center; gap: 4px; font-size: 12px; color: var(--muted); }
+.emitidos-acoes {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 12px; padding: 10px 12px;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 10px;
+}
+.emitidos-acoes .pedido-acoes { margin: 0; }
+.emitidos-acoes .pedido-admin { margin-left: auto; }
+.emitidos-acoes .perigo { color: var(--bad); }
 .emitidos-sem-destino { margin: 0; color: var(--muted); font-size: 12.5px; }
 
 @media (max-width: 640px) {

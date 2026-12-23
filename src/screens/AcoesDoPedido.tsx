@@ -40,11 +40,11 @@ export function AcoesDoPedido({ numero, categoria = '', onRenumerar, onExcluir }
   };
 
   return (
-    <div className="pedido-acoes">
+    <div className="pedido-acoes pedido-admin">
       <button type="button" className="btn ghost small" disabled={ocupado} onClick={renumerar}>
         <Hash size={13} aria-hidden="true" /> Alterar número
       </button>
-      <button type="button" className="btn ghost small" disabled={ocupado} onClick={excluir}>
+      <button type="button" className="btn ghost small perigo" disabled={ocupado} onClick={excluir}>
         <Trash2 size={13} aria-hidden="true" /> Excluir pedido
       </button>
       {erro && <p className="alert">{erro}</p>}
