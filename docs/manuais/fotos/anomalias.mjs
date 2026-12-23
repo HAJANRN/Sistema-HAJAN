@@ -9,7 +9,7 @@ const abrir = (nf) => async (page) => {
 };
 
 export default [
-  { ...base, nome: 'anom-lista', altura: 620, recorte: null, pronto: 'table', marcar: ['button:has-text("Nova anomalia")', '.anom-etapas'] },
+  { ...base, nome: 'anom-lista', altura: 760, recorte: null, pronto: 'table', marcar: ['button:has-text("Nova anomalia")', '.anom-etapas', '.anom-chips'] },
   {
     ...base,
     nome: 'anom-nova',
