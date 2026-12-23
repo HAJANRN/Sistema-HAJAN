@@ -109,3 +109,18 @@
 @media (max-width: 640px) { .anomalia-ficha .emissor-acoes { position: static; } .anomalia-ficha .emissor-acoes .btn { flex: 1 1 100%; justify-content: center; } }
 @media (max-width: 640px) { .vendas-lista td[data-rotulo] { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; text-align: right; } .vendas-lista td[data-rotulo]::before { content: attr(data-rotulo); flex: none; margin-right: auto; color: var(--muted); font-size: 12px; } }
 .anomalia-itens th:first-child { width: 40%; }
+
+/* Pesos e valores: um só tamanho de letra, números alinhados e a unidade dentro do campo */
+.anomalia-itens th { font-size: 12px; color: var(--muted); }
+.anomalia-itens th:not(:first-child) { text-align: right; }
+.anomalia-itens input, .anomalia-num input { font-size: 14px; font-variant-numeric: tabular-nums; }
+.anomalia-num { display: flex; align-items: center; gap: 6px; padding: 0 12px; border: 1px solid var(--line-strong); border-radius: var(--radius-sm); background: var(--surface); }
+.anomalia-num:focus-within { border-color: var(--blue); box-shadow: 0 0 0 3px var(--blue-ring); }
+.anomalia-num small { font-size: 12px; color: var(--muted); }
+.anomalia-ficha .anomalia-num input { flex: 1; min-width: 0; padding-left: 0; padding-right: 0; border: 0; background: none; box-shadow: none; text-align: right; font-weight: 600; color: var(--ink); }
+.anomalia-num.anom-agora { border-color: var(--blue); box-shadow: 0 0 0 3px var(--blue-soft); }
+.anomalia-totais { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 24px; margin: 6px 4px 14px; padding-bottom: 14px; border-bottom: 1px solid var(--line); }
+.anomalia-totais dl { display: flex; flex-wrap: wrap; gap: 8px 32px; margin: 0; text-align: right; }
+.anomalia-totais dt { font-size: 12px; color: var(--muted); }
+.anomalia-totais dd { margin: 0; font-size: 16px; font-weight: 700; font-variant-numeric: tabular-nums; color: var(--ink); }
+.anomalia-totais dd small { font-size: 12px; font-weight: 500; color: var(--muted); }

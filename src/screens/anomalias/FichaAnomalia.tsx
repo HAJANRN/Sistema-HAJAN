@@ -8,7 +8,7 @@ import { fmtMoney } from '../../utils';
 import { CancelarDialogo } from './CancelarDialogo';
 import { CeAnomalia, type CePendente } from './CeAnomalia';
 import { OkDaJbs } from './OkDaJbs';
-import { TabelaProdutos } from './TabelaProdutos';
+import { CampoNumero, TabelaProdutos } from './TabelaProdutos';
 
 interface Props {
   /** null abre a ficha em branco para uma nova anomalia. */
@@ -322,8 +322,8 @@ export function FichaAnomalia({ id, onVoltar, onMudou, rotuloVoltar, irParaCe }:
         <TabelaProdutos jaLancado={form.peso_faltante} itens={form.itens} onMudar={(itens) => setForm((f) => ({ ...comItens(f, itens), valor_faturado: tirarDoValor(f.valor_faturado, f.itens, itens, f.valores) }))} />
         <div className="anomalia-grade">
           <label>
-            <span>Valor faturado (R$)</span>
-            <input {...campo('valor_faturado')} inputMode="decimal" />
+            <span>Valor faturado</span>
+            <CampoNumero {...campo('valor_faturado')} dinheiro onArrumar={(texto) => mudar('valor_faturado', texto)} />
           </label>
         </div>
       </fieldset>
