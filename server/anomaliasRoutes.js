@@ -28,6 +28,8 @@ import {
   salvarPrazos,
 } from './anomalias.js';
 import { papel } from './acesso.js';
+import { importarCes } from './importarAppSheet.js';
+import { backupDoBanco } from './emissorImportar.js';
 import { gereSistema } from './equipes.js';
 import { estadoDaVarredura, iniciarVarredura } from './varreduraDeCes.js';
 import { avisoDaAnomalia } from './avisoAnomalias.js';
@@ -94,6 +96,22 @@ router.post('/varredura-ces', (req, res) => {
     falhar(res, erro, 'varredura');
   }
 });
+/** CEs lidas do AppSheet (JSON no corpo); sem ?gravar=1 só mostra o que seria feito. */
+router.post('/importar-appsheet', express.raw({ type: () => true, limit: '5mb' }), responder('importar', (req) => {
+  soGestao(req);
+  let arquivo = null;
+  try {
+    arquivo = JSON.parse(req.body.toString('utf8'));
+  } catch {
+    // importarCes recusa com 400
+  }
+  const gravarDeFato = req.query?.gravar === '1';
+  if (gravarDeFato) {
+    importarCes(arquivo, { gravarDeFato: false }, gravar()); // arquivo ruim não gasta a cópia do banco
+    backupDoBanco(gravar());
+  }
+  return importarCes(arquivo, { gravarDeFato }, gravar());
+}));
 router.get('/prazos', responder('prazos', () => lerPrazos()));
 router.put('/prazos', responder('salvar prazos', (req) => salvarPrazos(req.body ?? {})));
 router.get('/ces-lidas', responder('CEs lidas', () => listarCesLidas()));

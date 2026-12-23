@@ -98,13 +98,15 @@ test('vencimento_titulo é validado inteiro antes de truncar', () => {
   assert.equal(a.criarAnomalia(entradaMinima({ vencimento_titulo: ' 2026-12-09 ' }), db).vencimento_titulo, '2026-12-09');
 });
 
-test('lista traz no máximo 500, mais recentes primeiro', () => {
+test('lista traz no máximo 500 encerradas, mais recentes primeiro, e nunca perde uma aberta', () => {
   const db = banco();
   const ids: number[] = [];
   for (let i = 1; i <= 502; i += 1) ids.push(a.criarAnomalia(entradaMinima(), db).id);
+  db.prepare("UPDATE anomalias SET etapa = 'encerrada' WHERE id > ?").run(ids[0]);
   const lista = a.listarAnomalias({}, db);
-  assert.equal(lista.length, 500);
+  assert.equal(lista.length, 501);
   assert.equal(lista[0].id, ids[501]);
+  assert.equal(lista.at(-1)?.id, ids[0]);
 });
 
 test('avançar grava a data da nova etapa e respeita a ordem', () => {
