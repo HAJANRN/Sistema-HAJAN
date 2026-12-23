@@ -7,6 +7,7 @@ import { prepararAbatimentos } from './abatimentos.js';
 import { receberAbatimento } from './abatimentosGmailRoutes.js';
 import { prepararConferencia, receberRelatorio } from './conferenciaFaturamento.js';
 import { gravar } from './emissorBanco.js';
+import { aplicarFaturamentoDoEmail } from './faturamentoDoEmail.js';
 import { prepararEstoque } from './estoqueBanco.js';
 import { guardarInstrucoesDoAnexo } from './instrucoesDoEmail.js';
 import { billingTargets } from './store.js';
@@ -39,6 +40,14 @@ export function entregarAnexo(tipo, buffer, { dataEmail, nome }, db = gravar()) 
     // as cargas sem pedido nascem do mesmo relatório, mesmo que ele nunca passe pela pasta do S:
     const instrucoes = guardarInstrucoesDoAnexo(db, buffer, alvosDoFaturamento());
     if (instrucoes.motivo) console.error('instruções do relatório (e-mail):', instrucoes.motivo);
+    if (!detalhe?.ignorada) {
+      try {
+        aplicarFaturamentoDoEmail(buffer, nome);
+      } catch (erro) {
+        // a conferência já entrou: a falha nos cartões fica no registro e o próximo relatório corrige
+        console.error('faturamento do e-mail nos pedidos:', erro.message);
+      }
+    }
   } else {
     throw Object.assign(new Error(`tipo de anexo desconhecido: ${tipo}`), { status: 400 });
   }

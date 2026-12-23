@@ -94,6 +94,8 @@ import { aplicarRaEApDoBanco, listarAnomalias, registrarAnomaliaDeEmail, registr
 import { criarLeitorGmail, notificadorDoBanco } from './leitorGmail.js';
 import { criarBuscadorDeAnexos } from './anexosGmail.js';
 import { criarBuscadorDeRomaneios } from './romaneiosGmail.js';
+import { arquivoDoRelatorio, prepararConferencia } from './conferenciaFaturamento.js';
+import { aplicarFaturamentoDoEmail } from './faturamentoDoEmail.js';
 import { router as romaneiosRouter } from './romaneiosRoutes.js';
 import { criarRouterEntradasEmail } from './entradasEmailRoutes.js';
 import { prepararEntradas } from './entradasEmail.js';
@@ -1036,6 +1038,9 @@ const server = app.listen(PORT, HOST, () => {
   try {
     buscadorDeAnexos.iniciar();
     buscadorDeRomaneios.iniciar();
+    // o relatório que já tinha chegado por e-mail entra nos pedidos (aplicar de novo não muda nada)
+    const relatorio = arquivoDoRelatorio(prepararConferencia(gravarEmissor()));
+    if (relatorio) aplicarFaturamentoDoEmail(relatorio.xlsx, relatorio.nome);
   } catch (erro) {
     console.error('busca de anexos do Gmail não iniciou:', erro.message);
   }
