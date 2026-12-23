@@ -19,6 +19,7 @@ export interface FichaForm {
   planta: string;
   placa: string;
   motorista: string;
+  transportadora: string;
   rota: string;
   observacoes: string;
   /** Um por produto da nota: é o que vai para o e-mail de CE. */
@@ -80,6 +81,7 @@ export const fichaVazia = (): FichaForm => ({
   planta: '',
   placa: '',
   motorista: '',
+  transportadora: '',
   rota: '',
   observacoes: '',
   itens: [],
@@ -121,6 +123,7 @@ export const deAnomalia = (a: Anomalia): FichaForm => ({
   planta: a.planta,
   placa: a.placa,
   motorista: a.motorista,
+  transportadora: a.transportadora ?? '',
   rota: a.rota,
   observacoes: a.observacoes,
   itens: itensDoForm(a.itens_ce?.length ? a.itens_ce : a.itens_nota),
@@ -176,6 +179,7 @@ export function paraEnvio(f: FichaForm, novo: boolean): AnomaliaEnvio {
     planta: f.planta,
     placa: f.placa,
     motorista: f.motorista,
+    transportadora: f.transportadora,
     rota: f.rota,
     observacoes: f.observacoes,
   };

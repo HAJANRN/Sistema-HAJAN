@@ -45,7 +45,7 @@ export function FichaAnomalia({ id, onVoltar, onMudou, rotuloVoltar, irParaCe }:
   /** CE e RA também estão na ficha: copia só esses dois para não desfazer edições em aberto. */
   function ceGravada(salva: Anomalia) {
     setAtual(salva);
-    setForm((f) => ({ ...f, ce: salva.ce, ra: salva.ra }));
+    setForm((f) => ({ ...f, ce: salva.ce || f.ce, ra: salva.ra }));
     onMudou();
   }
 
@@ -141,7 +141,7 @@ export function FichaAnomalia({ id, onVoltar, onMudou, rotuloVoltar, irParaCe }:
       setErro('Escolha a NF na lista de notas do banco.');
       return null;
     }
-    const invalido = primeiroNumeroInvalido(form);
+    const invalido = primeiroNumeroInvalido(form) ?? cePendente.current?.invalido;
     if (invalido) {
       setErro(invalido);
       return null;
@@ -150,12 +150,9 @@ export function FichaAnomalia({ id, onVoltar, onMudou, rotuloVoltar, irParaCe }:
     try {
       if (!atual) return await api.anomaliaCriar(paraEnvio(form, true));
       const envio = paraEnvio(form, false);
-      const ce = cePendente.current;
-      // a CE editada (ou a que vai ser enviada) vai no mesmo pedido; CE e RA mexidos em cima valem sobre a sugestão de baixo
-      if (ce && (ce.editado || comCe)) {
-        const emCima = { ...(form.ce !== atual.ce ? { ce: form.ce } : {}), ...(form.ra !== atual.ra ? { ra: form.ra } : {}) };
-        Object.assign(envio, ce.dados, emCima);
-      }
+      // um só "Salvar": o que está no bloco da CE vai no mesmo pedido
+      const bloco = cePendente.current;
+      if (bloco) Object.assign(envio, bloco.dados, comCe || bloco.usouCe || atual.ce.trim() ? {} : { ce: '' });
       const { ceRepetida = [], ...salva } = await api.anomaliaSalvar(atual.id, envio);
       if (ceRepetida.length) setErro(`Atenção: o número ${salva.ce} já está na NF ${ceRepetida.join(', ')}.`);
       return salva;
@@ -332,10 +329,6 @@ export function FichaAnomalia({ id, onVoltar, onMudou, rotuloVoltar, irParaCe }:
         <legend>Documentos e título</legend>
         <div className="anomalia-grade">
           <label>
-            <span>CE</span>
-            <input {...campo('ce')} />
-          </label>
-          <label>
             <span>RA</span>
             <input {...campo('ra')} />
           </label>
@@ -366,6 +359,10 @@ export function FichaAnomalia({ id, onVoltar, onMudou, rotuloVoltar, irParaCe }:
             <span>Motorista</span>
             <input {...campo('motorista')} />
           </label>
+          <label>
+            <span>Transportadora</span>
+            <input {...campo('transportadora')} />
+          </label>
         </div>
         <label className="anomalia-obs">
           <span>Observações</span>
@@ -379,13 +376,18 @@ export function FichaAnomalia({ id, onVoltar, onMudou, rotuloVoltar, irParaCe }:
           <CeAnomalia
             tipo={form.tipo}
             produtos={dosProdutos(form)}
-            invalido={primeiroNumeroInvalido(form)} key={atual.id} anomalia={atual} onSalva={ceGravada} pendente={cePendente} />
+            key={atual.id}
+            anomalia={atual}
+            transportadora={form.transportadora}
+            onCe={(ce) => mudar('ce', ce)}
+            faltaCe={faltando.includes('ce')}
+            pendente={cePendente} />
         </div>
       )}
 
       <div className="emissor-acoes">
         <button type="submit" className={`btn${atual && proxima && !faltando.length ? ' ghost' : ''}`} disabled={ocupado}>
-          {ocupado ? 'Gravando…' : atual ? 'Salvar alterações' : 'Criar anomalia'}
+          {ocupado ? 'Gravando…' : atual ? 'Salvar' : 'Criar anomalia'}
         </button>
         {atual && proxima && (
           <button type="button" className={`btn${faltando.length ? ' ghost' : ''}`} onClick={() => void avancar()} disabled={ocupado}>

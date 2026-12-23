@@ -90,4 +90,48 @@ export async function popularDemo(demo) {
   const { id } = await json('/api/chat/conversas', vera, { pessoaId: leo.id });
   await json(`/api/chat/conversas/${id}/mensagens`, vera, { texto: 'Bom dia! O pedido 101 já saiu?' });
   await json(`/api/chat/conversas/${id}/mensagens`, cookie, { texto: 'Saiu cedo, está em rota para Campinas.' });
+
+  await popularAnomalias(demo, cookie, json);
+}
+
+/** NFs do "Drive" e duas anomalias de exemplo, para o manual de anomalias. */
+async function popularAnomalias(demo, cookie, json) {
+  const ler = async (caminho) => {
+    const r = await fetch(`${demo.url}${caminho}`, { headers: { cookie } });
+    if (!r.ok) throw new Error(`${caminho}: ${r.status} ${await r.text()}`);
+    return r.json();
+  };
+  await ler('/api/anomalias/notas?q=90'); // o servidor cria a tabela das notas no primeiro uso
+  const itens = JSON.stringify(PRODUTOS.slice(0, 2).map(([codigo], i) => ({ codigo, quantidade: 900 - i * 300 })));
+  const db = new DatabaseSync(demo.banco);
+  try {
+    db.exec('PRAGMA busy_timeout = 5000');
+    const nota = db.prepare(
+      "INSERT INTO notas_drive (chave, numero, destinatario, valor, peso_liquido, placa, itens, atualizado_em) VALUES (?, ?, ?, ?, ?, 'ABC1D23', ?, ?)",
+    );
+    for (const [numero, i] of [['900101', 0], ['900102', 1], ['900103', 2]])
+      nota.run(numero.padEnd(44, '0'), numero, CLIENTES[i][1], 31500 - i * 4000, 1500 - i * 200, itens, new Date().toISOString());
+  } finally {
+    db.close();
+  }
+  const criar = (numero, i, extra) =>
+    json('/api/anomalias', cookie, {
+      nf: numero,
+      chave_nf: numero.padEnd(44, '0'),
+      cliente: CLIENTES[i][1],
+      tipo: 'quebra_peso',
+      placa: 'ABC1D23',
+      motorista: 'MOTORISTA EXEMPLO',
+      transportadora: 'TRANSPORTES EXEMPLO',
+      peso_faturado: 1500,
+      valor_faturado: 31500,
+      itens_ce: [
+        { produto: PRODUTOS[0][1], faturado_kg: 900, quebra_kg: 18.5, preco: 24.9 },
+        { produto: PRODUTOS[1][1], faturado_kg: 600, quebra_kg: null, preco: 17.5 },
+      ],
+      ...extra,
+    });
+  await criar('900102', 1, {});
+  const andando = await criar('900103', 2, { ce: '12/26' });
+  await json(`/api/anomalias/${andando.id}/avancar`, cookie, {});
 }

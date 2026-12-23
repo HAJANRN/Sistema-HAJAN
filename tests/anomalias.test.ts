@@ -235,3 +235,14 @@ test('editar não troca NF nem cliente vindos do banco', () => {
   assert.equal(r.cliente, 'CLIENTE TESTE LTDA');
   assert.equal(r.ce, 'CE-9');
 });
+
+test('a transportadora digitada na criação fica gravada', () => {
+  assert.equal(a.criarAnomalia(entradaMinima({ transportadora: 'TRANSP X' }), banco()).transportadora, 'TRANSP X');
+});
+
+test('a ficha lê e devolve a transportadora', async () => {
+  const { deAnomalia, paraEnvio } = await import('../src/anomalias/formulario.ts' as string);
+  const db = banco();
+  const salva = a.criarAnomalia(entradaMinima({ transportadora: 'TRANSP X' }), db);
+  assert.equal(paraEnvio(deAnomalia(salva), false).transportadora, 'TRANSP X');
+});
