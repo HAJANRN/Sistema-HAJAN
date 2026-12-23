@@ -44,17 +44,6 @@ function clonesDe(db, numero) {
   return db.prepare('SELECT categoria, payload FROM emissor_pedidos_clonagem WHERE numero = ?').all(numero);
 }
 
-function cloneDe(db, numero, categoria) {
-  const candidatos = clonesDe(db, numero).filter((linha) => linha.categoria === categoria);
-  const linha = candidatos[0];
-  if (!linha) return null;
-  try {
-    return JSON.parse(linha.payload);
-  } catch {
-    return null;
-  }
-}
-
 const brParaIso = (texto) => {
   const achado = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(String(texto ?? ''));
   return achado ? `${achado[3]}-${achado[2]}-${achado[1]}` : '';

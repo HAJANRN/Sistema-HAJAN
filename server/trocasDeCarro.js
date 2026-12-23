@@ -125,7 +125,7 @@ export async function refazerCarros(db, montados, agir, { avisar = () => {}, ago
 
   // 1) sai do carro o cliente que a instrução não traz mais, se há para onde ele ir
   const saidas = [];
-  for (const { clone: original, filial, assinatura } of mudaram) {
+  for (const { clone: original, filial } of mudaram) {
     const origem = trabalho.get(chaveDe(original));
     const feito = aplicarMontadoAoClone(origem, porFilial.get(filial), new Set(), {
       soRemover: true,

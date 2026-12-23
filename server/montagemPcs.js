@@ -309,8 +309,6 @@ export function historicoPcs(db = banco()) {
   return { lojas: listaLojas, faturados: listaFaturados, pesos, pedidos, porPedido };
 }
 
-export const lojasPcs = (db = banco()) => historicoPcs(db).lojas;
-
 function grupoCompleto(db, grupo, lojasPorChave) {
   const membros = db
     .prepare('SELECT chave_loja, nome FROM pcs_grupo_lojas WHERE grupo_id = ? ORDER BY nome')

@@ -106,7 +106,6 @@
 .vendas-abas button { white-space: nowrap; }
 .vendas-acoes a.btn { text-decoration: none; }
 .vendas-abas button:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
-.vendas-abas-total { font-size: 11.5px; padding: 1px 7px; border-radius: 999px; background: var(--surface-3); color: var(--ink-2); font-variant-numeric: tabular-nums; }
 .vendas-registradas { display: flex; flex-direction: column; gap: 14px; }
 .vendas-registradas[hidden] { display: none; }
 
