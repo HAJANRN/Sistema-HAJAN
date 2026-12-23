@@ -188,6 +188,32 @@ export function scheduleIngest(file, kind) {
   );
 }
 
+/**
+ * O leitor antigo guardava só o primeiro produto de uma entrega escrita em várias linhas. Como a
+ * planilha parada não é relida, completa uma vez os produtos dos pedidos que já entraram.
+ */
+export function completarProdutosAntigos() {
+  if (getMeta('produtosPorEntrega') === '1') return 0;
+  let completados = 0;
+  for (const dir of XLSX_DIRS) {
+    for (const file of listOrderFiles(dir, 'xlsx')) {
+      try {
+        const lido = parseOrderXlsx(file);
+        const parsed = lido.ok ? ajusteDoArquivo(lido) : null;
+        // só o arquivo que de fato alimenta o cartão (revisão antiga fica de fora)
+        if (!parsed || getFile(file)?.order_id !== parsed.id) continue;
+        const deliveries = parsed.deliveries.filter((d) => d.items?.length > 1);
+        if (deliveries.length && applyProducts({ ...parsed, deliveries }).action === 'produtos') completados += 1;
+      } catch (error) {
+        console.error(`produtos de ${path.basename(file)}: ${error.message}`);
+      }
+    }
+  }
+  // pasta fora do ar: tenta de novo na próxima leitura
+  if (XLSX_DIRS.some((dir) => fs.existsSync(dir))) setMeta('produtosPorEntrega', '1');
+  return completados;
+}
+
 export async function scanAll({ force = false } = {}) {
   if (state.scanning) return getScanState();
   state.scanning = true;
@@ -250,6 +276,7 @@ export async function scanAll({ force = false } = {}) {
     dirsCache = null;
   }
 
+  completarProdutosAntigos();
   // a rede pode ter voltado depois do início do programa: completa os watchers que faltam
   startWatch();
   return getScanState();

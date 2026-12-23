@@ -18,6 +18,7 @@ import {
   GMAIL_USUARIO,
   GMAIL_SENHA_APP,
   GMAIL_PRECOS_REMETENTE,
+  GMAIL_ABATIMENTO_REMETENTES,
   GMAIL_INTERVALO_MS,
   GMAIL_EQUIPE,
   GMAIL_REMETENTES,
@@ -94,6 +95,8 @@ import { aplicarRaEApDoBanco, listarAnomalias, registrarAnomaliaDeEmail, registr
 import { criarLeitorGmail, notificadorDoBanco } from './leitorGmail.js';
 import { criarBuscadorDeAnexos } from './anexosGmail.js';
 import { criarBuscadorDeRomaneios } from './romaneiosGmail.js';
+import { criarBuscadorDeAbatimentos } from './abatimentosDoEmail.js';
+import { prepararAbatimentos } from './abatimentos.js';
 import { arquivoDoRelatorio, prepararConferencia } from './conferenciaFaturamento.js';
 import { aplicarFaturamentoDoEmail } from './faturamentoDoEmail.js';
 import { router as romaneiosRouter } from './romaneiosRoutes.js';
@@ -496,6 +499,11 @@ const buscadorDeAnexos = criarBuscadorDeAnexos({
 const buscadorDeRomaneios = criarBuscadorDeRomaneios({
   db: gravarEmissor(),
   abrirCaixa: gmailConfigurado ? () => abrirCaixaImap({ usuario: GMAIL_USUARIO, senha: GMAIL_SENHA_APP }) : undefined,
+});
+const buscadorDeAbatimentos = criarBuscadorDeAbatimentos({
+  db: prepararAbatimentos(gravarEmissor()),
+  abrirCaixa: gmailConfigurado ? () => abrirCaixaImap({ usuario: GMAIL_USUARIO, senha: GMAIL_SENHA_APP }) : undefined,
+  remetentes: [GMAIL_USUARIO, ...GMAIL_ABATIMENTO_REMETENTES],
 });
 app.use('/api/romaneios', romaneiosRouter);
 app.use('/api/gestao/entradas-email', criarRouterEntradasEmail({ banco: () => prepararEntradas(gravarEmissor()), buscador: buscadorDeAnexos }));
@@ -1038,6 +1046,7 @@ const server = app.listen(PORT, HOST, () => {
   try {
     buscadorDeAnexos.iniciar();
     buscadorDeRomaneios.iniciar();
+    buscadorDeAbatimentos.iniciar();
     // o relatório que já tinha chegado por e-mail entra nos pedidos (aplicar de novo não muda nada)
     const relatorio = arquivoDoRelatorio(prepararConferencia(gravarEmissor()));
     if (relatorio) aplicarFaturamentoDoEmail(relatorio.xlsx, relatorio.nome);

@@ -58,6 +58,8 @@ export interface Pedido {
   situacao: 'pedido' | 'entrou' | 'conferir' | 'cancelado';
   criadoEm: string;
   por: string;
+  /** Pedido mandado por e-mail, sem passar pela tela. */
+  foraDoSistema?: boolean;
 }
 
 export type TipoPlanilha = 'ap' | 'titulos' | 'ra';
