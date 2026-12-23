@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, useSyncExternalStore, type ChangeEvent, createContext, useContext } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { Container, FileDown } from 'lucide-react';
+import { ChevronDown, Container, FileDown } from 'lucide-react';
 import { api, attachmentUrl } from '../api';
 import { AcoesDoPedido } from './AcoesDoPedido';
 import { SeloCorrigido } from './SeloCorrigido';
@@ -870,9 +870,24 @@ function ObservationField({ order, linhas }: { order: Order; linhas: Delivery[] 
 function RefusalField({ order, delivery, titulo }: { order: Order; delivery: Delivery; titulo: string | null }) {
   const patch = (changes: DeliveryPatch) => void patchDelivery(order, delivery.seq, changes);
 
+  // com o motivo já marcado, o cartão mostra só o resumo; abre no clique
+  const [aberto, setAberto] = useState(!delivery.reason);
+  const arquivos = (delivery.attachments ?? []).filter((item) => item.kind === 'arquivo').length;
+  const resumo = [
+    delivery.reason ? REASON_LABEL[delivery.reason] : 'sem motivo',
+    arquivos ? `${arquivos} arquivo${arquivos === 1 ? '' : 's'}` : '',
+    delivery.resale ? 'revenda' : '',
+  ].filter(Boolean);
+
   return (
     <div className="field refusal">
-      <span className="field-label">Motivo da anomalia{titulo ? ` · ${titulo}` : ''}</span>
+      <button type="button" className="recolhe" aria-expanded={aberto} onClick={() => setAberto(!aberto)}>
+        <span className="recolhe-titulo">Anomalia{titulo ? ` · ${titulo}` : ''}</span>
+        <span className="recolhe-resumo">{resumo.join(' · ')}</span>
+        <ChevronDown size={16} aria-hidden="true" />
+      </button>
+      {aberto && (
+        <div className="refusal-corpo">
       <div className="reason-row">
         <select
           className="reason-select"
@@ -953,6 +968,8 @@ function RefusalField({ order, delivery, titulo }: { order: Order; delivery: Del
       </div>
 
       <AttachmentField order={order} delivery={delivery} />
+        </div>
+      )}
     </div>
   );
 }
@@ -1043,7 +1060,6 @@ function AttachmentField({ order, delivery }: { order: Order; delivery: Delivery
 
   return (
     <div className="attachments">
-      <span className="field-label">Arquivos da anomalia</span>
       <div className="attach-actions">
         <label className="btn ghost small file-btn">
           Anexar fotos, PDF, planilha
@@ -1074,12 +1090,6 @@ function AttachmentField({ order, delivery }: { order: Order; delivery: Delivery
       </div>
       {feedback && <p className="attach-error">{feedback}</p>}
       {saveMsg && <p className="attach-save-msg">{saveMsg}</p>}
-
-      {files.length === 0 && queued.length === 0 && (
-        <p className="field-hint">
-          Nenhum arquivo ainda — anexe a foto da balança, a nota ou a planilha da conferência.
-        </p>
-      )}
 
       <ul className="attach-list">
         {files.map((item) => (

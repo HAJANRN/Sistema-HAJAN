@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from 'react';
+import { ChevronDown } from 'lucide-react';
 import { patchOrderFields } from '../sync';
 import type { Order } from '../types';
 import { LIMITE_HISTORICO, lerHistorico, quemAssina } from './historicoTexto';
@@ -10,6 +11,7 @@ export function OrderHistory({ order }: { order: Order }) {
   const salvo = order.history ?? '';
   const registros = lerHistorico(salvo);
   const [nota, setNota] = useState('');
+  const [aberto, setAberto] = useState(false);
   const [editando, setEditando] = useState(false);
   const [rascunho, setRascunho] = useState(salvo);
 
@@ -35,19 +37,18 @@ export function OrderHistory({ order }: { order: Order }) {
 
   return (
     <section className="historico" aria-labelledby={`historico-${order.id}`}>
-      <header className="historico-topo">
-        <h3 id={`historico-${order.id}`}>
-          Histórico
-          {registros.length > 0 && <span className="historico-conta">{registros.length}</span>}
-        </h3>
-        {!editando && (
-          <button type="button" className="historico-editar" onClick={abrirEdicao}>
-            Editar
-          </button>
-        )}
-      </header>
+      <h3 id={`historico-${order.id}`}>
+        <button type="button" className="recolhe" aria-expanded={aberto} onClick={() => setAberto(!aberto)}>
+          <span className="recolhe-titulo">
+            Histórico
+            {registros.length > 0 && <span className="historico-conta">{registros.length}</span>}
+          </span>
+          <span className="recolhe-resumo">{registros[0]?.texto}</span>
+          <ChevronDown size={16} aria-hidden="true" />
+        </button>
+      </h3>
 
-      {editando ? (
+      {!aberto ? null : editando ? (
         <div className="historico-edicao">
           <textarea
             className="historico-texto"
@@ -84,6 +85,12 @@ export function OrderHistory({ order }: { order: Order }) {
               </button>
             )}
           </form>
+
+          {salvo && (
+            <button type="button" className="historico-editar" onClick={abrirEdicao}>
+              Editar
+            </button>
+          )}
 
           {registros.length === 0 ? (
             <p className="historico-vazio">Sem registros.</p>
