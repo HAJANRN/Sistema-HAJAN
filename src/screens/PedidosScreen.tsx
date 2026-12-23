@@ -390,30 +390,32 @@ export function PedidosScreen({ podeCorrigir, onCorrigir }: Props) {
                         <tr className="emitidos-detalhe" id={idDetalhe(chave)}>
                           <td colSpan={COLUNAS}>
                             <DestinosDoPedido pedido={pedido} />
-                            <BaixarPdf pedido={pedido} />
-                            {podeCorrigir(pedido.tipo) && (
-                              <button
-                                type="button"
-                                className="btn small"
-                                onClick={() => onCorrigir({ numero: pedido.numero, tipo: pedido.tipo })}
-                              >
-                                Corrigir pedido
-                              </button>
-                            )}
-                            <AcoesDoPedido
-                              numero={pedido.numero}
-                              categoria={pedido.tipo}
-                              onRenumerar={async (novo) => {
-                                const { avisos } = await api.renumerarEmitido(pedido.numero, pedido.tipo, novo);
-                                setRecarga((n) => n + 1);
-                                return avisos;
-                              }}
-                              onExcluir={async () => {
-                                const { avisos } = await api.excluirEmitido(pedido.numero, pedido.tipo);
-                                setRecarga((n) => n + 1);
-                                return avisos;
-                              }}
-                            />
+                            <div className="emitidos-acoes">
+                              <BaixarPdf pedido={pedido} />
+                              {podeCorrigir(pedido.tipo) && (
+                                <button
+                                  type="button"
+                                  className="btn ghost small"
+                                  onClick={() => onCorrigir({ numero: pedido.numero, tipo: pedido.tipo })}
+                                >
+                                  Corrigir pedido
+                                </button>
+                              )}
+                              <AcoesDoPedido
+                                numero={pedido.numero}
+                                categoria={pedido.tipo}
+                                onRenumerar={async (novo) => {
+                                  const { avisos } = await api.renumerarEmitido(pedido.numero, pedido.tipo, novo);
+                                  setRecarga((n) => n + 1);
+                                  return avisos;
+                                }}
+                                onExcluir={async () => {
+                                  const { avisos } = await api.excluirEmitido(pedido.numero, pedido.tipo);
+                                  setRecarga((n) => n + 1);
+                                  return avisos;
+                                }}
+                              />
+                            </div>
                           </td>
                         </tr>
                       )}
