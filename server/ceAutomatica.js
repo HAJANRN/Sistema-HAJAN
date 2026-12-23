@@ -4,6 +4,7 @@
  */
 import { ehEsc } from './emissorRegras.js';
 import { clientesDaCarga } from './paradas.js';
+import { mesmoCliente } from './mesmoCliente.js';
 
 const digitos = (v) => String(v ?? '').replace(/\D/g, '');
 const normalizar = (v) =>
@@ -100,14 +101,13 @@ function notaDaAnomalia(anomalia, db) {
   if (porChave) return porChave;
   const numero = digitos(anomalia.nf);
   if (!numero) return null;
-  return (
-    consultar(
-      db,
-      "SELECT * FROM notas_drive WHERE numero IN (?, ?) AND COALESCE(situacao, '') <> 'cancelada' ORDER BY emissao DESC LIMIT 1",
-      numero,
-      String(Number(numero)),
-    )[0] ?? null
+  const notas = consultar(
+    db,
+    "SELECT * FROM notas_drive WHERE numero IN (?, ?) AND COALESCE(situacao, '') <> 'cancelada' ORDER BY emissao DESC",
+    numero,
+    String(Number(numero)),
   );
+  return notas.find((nota) => mesmoCliente(nota.destinatario, anomalia.cliente)) ?? null;
 }
 
 export function completarCe(anomalia, db) {

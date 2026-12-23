@@ -7,6 +7,7 @@
  * src/anomalias/regras.ts.
  */
 import { gravar } from './emissorBanco.js';
+import { mesmoCliente } from './mesmoCliente.js';
 
 export const ETAPAS = ['aviso', 'ce_enviada', 'ra_recebida', 'ap_recebida', 'desconto_solicitado', 'boleto_enviado', 'encerrada'];
 export const TIPOS = [
@@ -39,6 +40,7 @@ const PRAZOS_PADRAO = {
 const CHAVE_ALERTA = 'alerta_titulo_dias';
 const ALERTA_PADRAO_DIAS = 3;
 const MAX_NOTAS_BUSCA = 20;
+/** Teto das encerradas e canceladas na lista; as abertas aparecem sempre. */
 const LIMITE_LISTA = 500;
 const LIMITE_TEXTO = 120;
 const LIMITE_OBSERVACOES = 2000;
@@ -66,6 +68,8 @@ const COLUNAS_NOVAS = {
   /** Entrega de Cargas de onde a anomalia nasceu (os arquivos da ficha vêm dela). */
   pedido_id: "TEXT NOT NULL DEFAULT ''",
   entrega_seq: 'INTEGER',
+  /** Linha do AppSheet de onde a anomalia veio (importar de novo não duplica). */
+  appsheet_id: "TEXT NOT NULL DEFAULT ''",
 };
 
 export function prepararAnomalias(db) {
@@ -245,14 +249,14 @@ export function criarAnomalia(entrada, db = banco(), em = null) {
   return obterAnomalia(id, db);
 }
 
-function notaPeloNumero(numero, db) {
+/** Com `cliente`, só vale a nota de mesmo número que seja dele. */
+export function notaPeloNumero(numero, db, cliente = null) {
   const n = String(numero).replace(/\D/g, '');
   if (!n) return null;
-  return (
-    db
-      .prepare("SELECT * FROM notas_drive WHERE numero IN (?, ?) AND COALESCE(situacao, '') <> 'cancelada' ORDER BY emissao DESC LIMIT 1")
-      .get(n, String(Number(n))) ?? null
-  );
+  const notas = db
+    .prepare("SELECT * FROM notas_drive WHERE numero IN (?, ?) AND COALESCE(situacao, '') <> 'cancelada' ORDER BY emissao DESC")
+    .all(n, String(Number(n)));
+  return notas.find((nota) => cliente === null || mesmoCliente(nota.destinatario, cliente)) ?? null;
 }
 
 /**
@@ -522,7 +526,9 @@ export function listarAnomalias(filtros = {}, db = banco()) {
     valores.push(padrao, padrao, padrao);
   }
   const onde = condicoes.length ? `WHERE ${condicoes.join(' AND ')}` : '';
-  return db.prepare(`SELECT * FROM anomalias ${onde} ORDER BY id DESC LIMIT ${LIMITE_LISTA}`).all(...valores).map(deLinha);
+  const recentes = `SELECT id FROM anomalias ${onde} ORDER BY id DESC LIMIT ${LIMITE_LISTA}`;
+  const abertas = `SELECT id FROM anomalias ${onde ? `${onde} AND` : 'WHERE'} etapa NOT IN ('encerrada', 'cancelada')`;
+  return db.prepare(`SELECT * FROM anomalias WHERE id IN (${recentes}) OR id IN (${abertas}) ORDER BY id DESC`).all(...valores, ...valores).map(deLinha);
 }
 
 const NUMERO_DE_CE = /^(\d{1,6})\s*\/\s*(\d{2})$/;
@@ -661,7 +667,7 @@ function itensDaNf(gravados, db) {
 /** Anomalia sem itens abre com os produtos da NF dela. */
 export function comItensDaNota(anomalia, db = banco()) {
   const chave = db.prepare('SELECT chave_nf FROM anomalias WHERE id = ?').get(anomalia.id)?.chave_nf;
-  const nota = notaDaChave(chave, db) ?? notaPeloNumero(anomalia.nf, db);
+  const nota = notaDaChave(chave, db) ?? notaPeloNumero(anomalia.nf, db, anomalia.cliente);
   if (!nota) return anomalia;
   const comValores = { ...anomalia, valores_nota: valoresGravados(nota.itens_valor) };
   return anomalia.itens_ce?.length ? comValores : { ...comValores, itens_nota: itensDaNf(nota.itens, db) };

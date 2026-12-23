@@ -6,6 +6,7 @@ import { emAndamento, ROTULO_ETAPA, rotuloTipo } from '../anomalias/rotulos';
 import { fmtMoney } from '../utils';
 import { CabecalhoAba } from './anomalias/CabecalhoAba';
 import { CesLidas } from './anomalias/CesLidas';
+import { ImportarAppSheet } from './anomalias/ImportarAppSheet';
 import { avisarPendencias } from './anomalias/pendencias';
 import { FichaAnomalia } from './anomalias/FichaAnomalia';
 import { PainelAnomalias } from './anomalias/PainelAnomalias';
@@ -254,6 +255,7 @@ export function AnomaliasNfScreen() {
         </div>
       )}
       <CesLidas aoAbrir={(id) => setAberta({ id })} aoMudar={() => { void carregar(); avisarPendencias(); }} />
+      <ImportarAppSheet aoMudar={() => { void carregar(); avisarPendencias(); }} />
       </>
       )}
     </section>

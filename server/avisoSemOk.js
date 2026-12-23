@@ -15,7 +15,8 @@ const JANELA_MAXIMA_HORAS = 24 * 10;
 export function avisarSemOk({ anomalias, prazoHoras, agora, criarUmaVez }) {
   if (!Number.isFinite(prazoHoras) || prazoHoras <= 0) return;
   for (const a of anomalias) {
-    if (a.etapa !== 'aviso' || a.ok_jbs_em) continue;
+    // importada do AppSheet é história antiga: não toca o sino
+    if (a.etapa !== 'aviso' || a.ok_jbs_em || a.appsheet_id) continue;
     const horas = (agora.getTime() - new Date(a.criado_em).getTime()) / MS_POR_HORA;
     if (!Number.isFinite(horas) || horas < prazoHoras || horas > JANELA_MAXIMA_HORAS) continue;
     criarUmaVez(`anomalia-sem-ok-${a.id}`, {

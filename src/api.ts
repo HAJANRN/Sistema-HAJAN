@@ -561,6 +561,9 @@ export interface VinculoManual {
 }
 
 /** Cargas de caixaria sem pedido, juntas por instrução. */
+type ItemImportado = { ce: string; nf: string; cliente: string; motivo?: string };
+export type ResumoImportacao = { criar: ItemImportado[]; completar: ItemImportado[]; ignorar: ItemImportado[] };
+
 /** Estado da varredura única das CEs dos últimos dias (Administração e TI). */
 export interface VarreduraCes {
   rodando: boolean;
@@ -1040,6 +1043,8 @@ export const api = {
     request<{ ce: string; assunto: string; vistoEm: string; motivo: string; anomalias: { id: number; nf: string; cliente: string }[] }[]>(
       '/api/anomalias/ces-lidas',
     ),
+  anomaliaImportarAppSheet: (arquivo: File, gravar: boolean) =>
+    requestPlanilha<ResumoImportacao>(`/api/anomalias/importar-appsheet?gravar=${gravar ? 1 : 0}`, arquivo),
   anomaliaVarreduraCes: () => request<VarreduraCes>('/api/anomalias/varredura-ces'),
   anomaliaIniciarVarreduraCes: () => request<VarreduraCes>('/api/anomalias/varredura-ces', { method: 'POST' }),
   anomaliaProximaCe: () => request<{ ce: string; destinatario: string }>('/api/anomalias/proxima-ce'),
