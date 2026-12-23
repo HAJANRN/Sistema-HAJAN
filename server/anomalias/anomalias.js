@@ -6,6 +6,7 @@
  * repetidos aqui; tests/anomalias.test.ts confere que continuam iguais aos de
  * src/anomalias/regras.ts.
  */
+import { comPreco, completarPelaNota } from './produtosDaNota.js';
 import { gravar } from '../emissor/emissorBanco.js';
 import { mesmoCliente } from '../cadastros/mesmoCliente.js';
 
@@ -666,11 +667,15 @@ function itensDaNf(gravados, db) {
   }));
 }
 
-/** Anomalia sem itens abre com os produtos da NF dela. */
+/** Os produtos vêm da NF: anomalia sem itens abre com os dela, e linha incompleta é completada por ela. */
 export function comItensDaNota(anomalia, db = banco()) {
   const chave = db.prepare('SELECT chave_nf FROM anomalias WHERE id = ?').get(anomalia.id)?.chave_nf;
   const nota = notaDaChave(chave, db) ?? notaPeloNumero(anomalia.nf, db, anomalia.cliente);
   if (!nota) return anomalia;
-  const comValores = { ...anomalia, valores_nota: valoresGravados(nota.itens_valor) };
-  return anomalia.itens_ce?.length ? comValores : { ...comValores, itens_nota: itensDaNf(nota.itens, db) };
+  const valores = valoresGravados(nota.itens_valor);
+  const daNota = comPreco(itensDaNf(nota.itens, db), valores);
+  const comValores = { ...anomalia, valores_nota: valores };
+  return anomalia.itens_ce?.length
+    ? { ...comValores, itens_ce: completarPelaNota(anomalia.itens_ce, daNota) }
+    : { ...comValores, itens_nota: daNota };
 }
