@@ -72,9 +72,9 @@ test('veículo: o que a instrução diz vale mais que o peso', () => {
 
 test('acha a unidade pela sigla ou pelo nome escrito na rota', () => {
   const unidades = [{ sigla: 'AAA', nome: 'CIDADE ÁGUA', emails: 'a@exemplo.com' }];
-  assert.deepEqual(unidadeDoPedido(unidades, 'aaa'), { sigla: 'AAA', emails: 'a@exemplo.com' });
-  assert.deepEqual(unidadeDoPedido(unidades, 'Cidade Agua'), { sigla: 'AAA', emails: 'a@exemplo.com' });
-  assert.deepEqual(unidadeDoPedido(unidades, 'ZZZ'), { sigla: 'ZZZ', emails: '' });
+  assert.deepEqual(unidadeDoPedido(unidades, 'aaa'), { sigla: 'AAA', emails: 'a@exemplo.com', copia: '' });
+  assert.deepEqual(unidadeDoPedido(unidades, 'Cidade Agua'), { sigla: 'AAA', emails: 'a@exemplo.com', copia: '' });
+  assert.deepEqual(unidadeDoPedido(unidades, 'ZZZ'), { sigla: 'ZZZ', emails: '', copia: '' });
 });
 
 test('monta o e-mail no texto que a equipe usa', () => {

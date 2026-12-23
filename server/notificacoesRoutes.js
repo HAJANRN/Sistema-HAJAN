@@ -1,5 +1,6 @@
 import express from 'express';
 import { papel, usuarioDaSessao } from './acesso.js';
+import { avisarDadosFaturamento } from './avisoDadosFaturamento.js';
 import { avisarFaturados } from './avisoFaturamento.js';
 import { listarAnomalias, lerPrazos } from './anomalias.js';
 import { avisarNotasSemPedido } from './avisoNotasSemPedido.js';
@@ -7,6 +8,8 @@ import { avisarSemOk } from './avisoSemOk.js';
 import { gravar } from './emissorBanco.js';
 import { criarNotificacao, criarNotificacaoUmaVez, listarNotificacoes, marcarLidas, prepararNotificacoes } from './notificacoes.js';
 import { listOrders, notasCaixariaSemPedido } from './store.js';
+import { usuarioDeId } from './usuarios.js';
+import { bancoUsuarios } from './usuariosRoutes.js';
 
 export const router = express.Router();
 
@@ -27,6 +30,11 @@ const leitorDe = (req) => {
   return id === null ? 'admin' : `u-${id}`;
 };
 
+const loginDe = (req) => {
+  const id = usuarioDaSessao(req);
+  return id === null ? null : usuarioDeId(bancoUsuarios(), id);
+};
+
 /** O sino é consultado a cada minuto por aparelho; a conferência do faturamento, bem menos. */
 const INTERVALO_FATURADOS = 2 * 60_000;
 const DIAS_CONFERIDOS = 30;
@@ -40,7 +48,9 @@ function conferirFaturados() {
   try {
     const from = new Date(Date.now() - DIAS_CONFERIDOS * 86_400_000).toISOString().slice(0, 10);
     const db = bancoNotificacoes();
-    avisarFaturados(db, listOrders({ from }), (dados) => criarNotificacao(db, dados));
+    const pedidos = listOrders({ from });
+    avisarFaturados(db, pedidos, (dados) => criarNotificacao(db, dados));
+    avisarDadosFaturamento(pedidos, (chave, dados) => criarNotificacaoUmaVez(db, chave, dados));
   } catch (erro) {
     // o sino continua respondendo mesmo se a conferência falhar
     console.error('aviso de faturamento:', erro);
@@ -84,7 +94,7 @@ router.get('/', (req, res) => {
     conferirFaturados();
     conferirNotasSemPedido();
     conferirAnomaliasSemOk();
-    res.json(listarNotificacoes(bancoNotificacoes(), { papel: papel(req), leitor: leitorDe(req) }));
+    res.json(listarNotificacoes(bancoNotificacoes(), { papel: papel(req), leitor: leitorDe(req), usuario: loginDe(req) }));
   } catch (erro) {
     console.error('notificações:', erro);
     res.status(500).json({ error: 'não consegui ler as notificações' });
@@ -94,8 +104,8 @@ router.get('/', (req, res) => {
 router.post('/lidas', (req, res) => {
   const ids = Array.isArray(req.body?.ids) ? req.body.ids.slice(0, 500) : null;
   try {
-    marcarLidas(bancoNotificacoes(), leitorDe(req), ids, papel(req));
-    res.json(listarNotificacoes(bancoNotificacoes(), { papel: papel(req), leitor: leitorDe(req) }));
+    marcarLidas(bancoNotificacoes(), leitorDe(req), ids, papel(req), loginDe(req));
+    res.json(listarNotificacoes(bancoNotificacoes(), { papel: papel(req), leitor: leitorDe(req), usuario: loginDe(req) }));
   } catch (erro) {
     console.error('notificações:', erro);
     res.status(500).json({ error: 'não consegui marcar como lidas' });

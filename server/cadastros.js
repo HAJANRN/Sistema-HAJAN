@@ -9,6 +9,7 @@
  * preenchido na tela. A carga é idempotente: cada registro importado guarda a sua chave de origem
  * e uma nova carga só acrescenta o que ainda não existe, sem desfazer edições.
  */
+import { semearDestinatarios } from './destinatariosFaturamento.js';
 import { gravar } from './emissorBanco.js';
 import { salvarCadastroDoPedido } from './cadastroPedido.js';
 import { conciliarCadastros } from './cadastroParaPedido.js';
@@ -263,6 +264,8 @@ export const ENTIDADES = {
       { nome: 'uf', rotulo: 'UF', tipo: 'uf' },
       texto('critica', 'Crítica (Emissor)', { max: 10 }),
       { nome: 'emails', rotulo: 'E-mails (separe por ; ou um por linha)', tipo: 'emails', max: 1000 },
+      { nome: 'emails_faturamento', rotulo: 'Dados do faturamento: Para', tipo: 'emails', max: 1000 },
+      { nome: 'copia_faturamento', rotulo: 'Dados do faturamento: Cc', tipo: 'emails', max: 1000 },
       texto('observacao', 'Observação', { max: 500 }),
     ],
     busca: ['sigla', 'nome', 'cidade', 'emails'],
@@ -827,6 +830,7 @@ export function resumoCadastros(db = banco()) {
 export function iniciarCadastros({ log = console.log } = {}) {
   try {
     const resumo = importarDadosExistentes(banco());
+    semearDestinatarios(banco());
     const novos = Object.entries(resumo).filter(([, n]) => n > 0);
     if (novos.length) log(`Cadastros: ${novos.map(([nome, n]) => `${n} ${nome}`).join(', ')} acrescentados dos dados existentes.`);
   } catch (erro) {

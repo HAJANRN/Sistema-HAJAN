@@ -32,12 +32,13 @@ export function BotaoDadosFaturamento({ order }: { order: Order }) {
 
 function EmailDadosFaturamento({ order, onFechar }: { order: Order; onFechar: () => void }) {
   const dialogo = useRef<HTMLDialogElement>(null);
-  const [unidade, setUnidade] = useState({ sigla: order.route, emails: '' });
+  const [unidade, setUnidade] = useState({ sigla: order.route, emails: '', copia: '' });
   const [veiculo, setVeiculo] = useState(() => veiculoDoPedido(order));
   const [instrucao, setInstrucao] = useState(() => instrucaoDoPedido(order));
   const [nfs, setNfs] = useState(() => String(notasDeVenda(order).length || ''));
   /** null enquanto a pessoa não mexeu: o campo acompanha o que o sistema sabe. */
   const [para, setPara] = useState<string | null>(null);
+  const [cc, setCc] = useState<string | null>(null);
   const [editado, setEditado] = useState<{ assunto?: string; corpo?: string }>({});
   const [aviso, setAviso] = useState('');
   const [copiado, setCopiado] = useState(false);
@@ -76,6 +77,7 @@ function EmailDadosFaturamento({ order, onFechar }: { order: Order; onFechar: ()
   const assunto = editado.assunto ?? pronto.assunto;
   const corpo = editado.corpo ?? pronto.corpo;
   const destinatarios = para ?? unidade.emails;
+  const copias = cc ?? unidade.copia;
 
   const copiar = async () => {
     try {
@@ -149,6 +151,10 @@ function EmailDadosFaturamento({ order, onFechar }: { order: Order; onFechar: ()
           <span>Para</span>
           <input value={destinatarios} onChange={(event) => setPara(event.target.value)} />
         </label>
+        <label>
+          <span>Cc</span>
+          <input value={copias} onChange={(event) => setCc(event.target.value)} />
+        </label>
         {aviso && <p className="hint" role="status">{aviso}</p>}
         <label>
           <span>Assunto</span>
@@ -159,7 +165,7 @@ function EmailDadosFaturamento({ order, onFechar }: { order: Order; onFechar: ()
           <textarea rows={14} value={corpo} onChange={(event) => setEditado((e) => ({ ...e, corpo: event.target.value }))} />
         </label>
         <div className="emissor-acoes">
-          <a className="btn" href={linkGmail({ para: destinatarios, cc: '', assunto, corpo })} target="_blank" rel="noreferrer" onClick={registrar}>
+          <a className="btn" href={linkGmail({ para: destinatarios, cc: copias, assunto, corpo })} target="_blank" rel="noreferrer" onClick={registrar}>
             Abrir no Gmail
           </a>
           <button type="button" className="btn ghost" onClick={() => void copiar()}>

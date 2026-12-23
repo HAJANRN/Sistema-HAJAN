@@ -33,10 +33,17 @@ export function veiculoDoPedido(pedido: Order): string {
 }
 
 /** A rota da carne com osso pode ser a sigla ou o nome da unidade digitado. */
-export function unidadeDoPedido(unidades: Record<string, unknown>[], rota: string): { sigla: string; emails: string } {
+export function unidadeDoPedido(
+  unidades: Record<string, unknown>[],
+  rota: string,
+): { sigla: string; emails: string; copia: string } {
   const busca = normalizarBusca(rota);
   const achada = unidades.find((u) => [u.sigla, u.nome].some((t) => normalizarBusca(String(t ?? '')) === busca));
-  return { sigla: String(achada?.sigla ?? rota), emails: String(achada?.emails ?? '') };
+  return {
+    sigla: String(achada?.sigla ?? rota),
+    emails: String(achada?.emails_faturamento || achada?.emails || ''),
+    copia: String(achada?.copia_faturamento ?? ''),
+  };
 }
 
 const comMilhar = (numero: string) => numero.replace(/\B(?=(\d{3})+$)/g, '.');
