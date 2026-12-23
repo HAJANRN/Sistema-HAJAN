@@ -6,7 +6,7 @@ import { montarApi } from './helpers.ts';
 const api = await montarApi();
 after(() => api.fechar());
 
-const { getOrder, updateOrderFields } = await import('../server/store.js' as string);
+const { getOrder, updateOrderFields } = await import('../server/base/store.js' as string);
 
 const ID = 'cxs-9700-r0-tst';
 const banco = new DatabaseSync(api.db);

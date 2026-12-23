@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { lerPaginasPi } from '../server/parsers/pedidosPi.js';
-import { gerarPisDaCarteira, marcarRepetidos, resumoDaCarteira } from '../server/piCarteira.js';
+import { gerarPisDaCarteira, marcarRepetidos, resumoDaCarteira } from '../server/vendas/piCarteira.js';
 
 /* Dados inventados, no mesmo desenho do texto que sai do PDF. */
 type Opcoes = {

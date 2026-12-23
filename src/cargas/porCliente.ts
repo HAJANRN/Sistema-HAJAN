@@ -1,4 +1,4 @@
-/** O pedido aberto mostra um bloco por cliente. A mesma regra no servidor: server/paradas.js. */
+/** O pedido aberto mostra um bloco por cliente. A mesma regra no servidor: server/cargas/paradas.js. */
 import {
   FINAL_STATUSES,
   invoicesForProduct,

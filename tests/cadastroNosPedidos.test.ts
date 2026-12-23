@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { DatabaseSync } from 'node:sqlite';
-import { aplicarAoClone, aplicarNosPedidos, clonesEmAndamento } from '../server/cadastroNosPedidos.js';
-import { salvarCadastroDoPedido, trocarAgentes } from '../server/cadastroPedido.js';
+import { aplicarAoClone, aplicarNosPedidos, clonesEmAndamento } from '../server/cadastros/cadastroNosPedidos.js';
+import { salvarCadastroDoPedido, trocarAgentes } from '../server/cadastros/cadastroPedido.js';
 
 const ANTES = { descricao: 'P. Agulha', unidade: 'pç', peso: 15, categoria: 'PÇS' };
 const DEPOIS = { descricao: 'P. Agulha S/ Fralda', unidade: 'pç', peso: 12, categoria: 'PÇS' };

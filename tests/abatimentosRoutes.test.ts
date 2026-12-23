@@ -15,9 +15,9 @@ process.env.FRIBOI_TOKEN_VISITA = 'chave-de-teste-para-assinar-sessoes-abatiment
 process.env.FRIBOI_TUNEL_TAILSCALE = 'off';
 delete process.env.FRIBOI_AUTH;
 
-const { podeAcessarApi } = await import('../server/equipes.js' as string);
-const banco = await import('../server/emissorBanco.js' as string);
-const rotas = await import('../server/abatimentosRoutes.js' as string);
+const { podeAcessarApi } = await import('../server/usuarios/equipes.js' as string);
+const banco = await import('../server/emissor/emissorBanco.js' as string);
+const rotas = await import('../server/abatimentos/abatimentosRoutes.js' as string);
 
 const app = express();
 app.use(express.json({ limit: '64kb' }));

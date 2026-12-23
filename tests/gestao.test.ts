@@ -10,11 +10,11 @@ import { montarApi } from './helpers.ts';
 const api = await montarApi();
 after(() => api.fechar());
 
-const { initStore } = await import('../server/store.js' as string);
+const { initStore } = await import('../server/base/store.js' as string);
 initStore();
-const cargas = await import('../server/gestaoCargas.js' as string);
-const cadastro = await import('../server/cadastroPedido.js' as string);
-const { podeAcessarApi } = await import('../server/equipes.js' as string);
+const cargas = await import('../server/cargas/gestaoCargas.js' as string);
+const cadastro = await import('../server/cadastros/cadastroPedido.js' as string);
+const { podeAcessarApi } = await import('../server/usuarios/equipes.js' as string);
 
 const produto = (categoria: string) => ({ codigo: `T-${categoria}`, descricao: 'TESTE', qtd: 2, unidade: 'cx', peso: 10, preco: 5, prazo: '7', categoria });
 const corpo = (numero: string, categoria = 'PÇS', over: Record<string, unknown> = {}) => ({
@@ -173,7 +173,7 @@ const planilha = (numero: number) => {
 };
 
 test('planilha reenviada não traz de volta pedido excluído nem o número antigo', async () => {
-  const { ingestFile } = await import('../server/importer.js' as string);
+  const { ingestFile } = await import('../server/base/importer.js' as string);
   const numeros = () => consultar('SELECT number FROM orders WHERE number IN (66001, 66002)').map((l) => l.number);
   const arquivo = planilha(66001);
   await ingestFile(arquivo, 'xlsx', { force: true });

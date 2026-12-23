@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { zipSync } from 'fflate';
 import { planilhaAp, planilhaRa, planilhaTitulos } from './fixturaAbatimento.ts';
 
-const { lerPlanilha } = await import('../server/abatimentosPlanilhas.js' as string);
+const { lerPlanilha } = await import('../server/abatimentos/abatimentosPlanilhas.js' as string);
 
 test('AP: lê pelo grupo e nome, em centavos, e descarta outro representante', () => {
   const { linhas, descartadas } = lerPlanilha(planilhaAp([

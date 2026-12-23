@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-const { lerQuadroDoEmail } = await import('../server/quadroDoEmail.js' as string);
+const { lerQuadroDoEmail } = await import('../server/email/quadroDoEmail.js' as string);
 
 const celula = (t: string, extra = '') => `<td${extra}>${t}</td>`;
 const linha = (...c: string[]) => `<tr>${c.join('')}</tr>`;

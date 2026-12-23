@@ -7,8 +7,8 @@ import XLSX from 'xlsx';
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hajan-teste-fat-'));
 process.env.FRIBOI_DB = path.join(dir, 'hajan.db');
-const store = await import('../server/store.js' as string);
-const { aplicarFaturamentoDoEmail } = await import('../server/faturamentoDoEmail.js' as string);
+const store = await import('../server/base/store.js' as string);
+const { aplicarFaturamentoDoEmail } = await import('../server/faturamento/faturamentoDoEmail.js' as string);
 store.initStore();
 
 const planilha = (kg: number) => {

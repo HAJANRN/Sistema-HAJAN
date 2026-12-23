@@ -16,7 +16,7 @@ interface Props {
   onGerado?: () => void;
 }
 
-/** Começo da mensagem do servidor quando a instrução já tem pedido (`server/emissorPedidos.js`). */
+/** Começo da mensagem do servidor quando a instrução já tem pedido (`server/emissor/emissorPedidos.js`). */
 const AVISO_INSTRUCAO_JA_TEM_PEDIDO = 'a instrução já tem o pedido nº';
 /** Começo da mensagem quando há cartão da mesma unidade sem instrução ligada (pode ser a mesma carga). */
 const AVISO_CARTAO_PARECIDO = 'há pedido(s) da mesma unidade sem instrução ligada';

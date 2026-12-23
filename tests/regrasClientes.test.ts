@@ -3,7 +3,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
 import { casaRegra, exigeSemFralda, lojasDaRegra, quantidadeFixa } from '../src/montagem/regrasClientes.ts';
 
-const s = await import('../server/regrasClientesPcs.js' as string);
+const s = await import('../server/montagem/regrasClientesPcs.js' as string);
 
 function banco() {
   const db = new DatabaseSync(':memory:');

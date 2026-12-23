@@ -4,8 +4,8 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { describe, it } from 'node:test';
-import { bloqueado, registrarFalta, usarArmazemDeTentativas } from '../server/acesso.js';
-import { criarArmazemEmMemoria, criarArmazemNoBanco } from '../server/tentativasLogin.js';
+import { bloqueado, registrarFalta, usarArmazemDeTentativas } from '../server/usuarios/acesso.js';
+import { criarArmazemEmMemoria, criarArmazemNoBanco } from '../server/usuarios/tentativasLogin.js';
 
 const JANELA = 15 * 60 * 1000;
 

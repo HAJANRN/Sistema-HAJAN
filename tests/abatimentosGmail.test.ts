@@ -6,9 +6,9 @@ import express from 'express';
 import { after, test } from 'node:test';
 import { planilhaAp, planilhaTitulos } from './fixturaAbatimento.ts';
 
-const { prepararAbatimentos, painel } = await import('../server/abatimentos.js' as string);
-const { prepararCadastros } = await import('../server/cadastros.js' as string);
-const { criarRouterAbatimentosScript } = await import('../server/abatimentosGmailRoutes.js' as string);
+const { prepararAbatimentos, painel } = await import('../server/abatimentos/abatimentos.js' as string);
+const { prepararCadastros } = await import('../server/cadastros/cadastros.js' as string);
+const { criarRouterAbatimentosScript } = await import('../server/abatimentos/abatimentosGmailRoutes.js' as string);
 
 const TOKEN = 'x'.repeat(32);
 const db = prepararAbatimentos(prepararCadastros(new DatabaseSync(':memory:')));

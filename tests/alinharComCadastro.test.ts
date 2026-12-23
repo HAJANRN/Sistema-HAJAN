@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { DatabaseSync } from 'node:sqlite';
-import { alinharPedidoComCadastro, alinharUmaVez } from '../server/alinharComCadastro.js';
-import { criar, importarDadosExistentes, prepararCadastros } from '../server/cadastros.js';
+import { alinharPedidoComCadastro, alinharUmaVez } from '../server/cadastros/alinharComCadastro.js';
+import { criar, importarDadosExistentes, prepararCadastros } from '../server/cadastros/cadastros.js';
 
 function banco() {
   const db = new DatabaseSync(':memory:');

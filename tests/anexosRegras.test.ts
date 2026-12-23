@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { REGRAS, escolherAnexos, normalizarNome } from '../server/anexosRegras.js';
+import { REGRAS, escolherAnexos, normalizarNome } from '../server/email/anexosRegras.js';
 
 const AUTENTICADA =
   'Authentication-Results: mx.google.com;\r\n       dkim=pass header.i=@friboi.com.br header.s=s1;\r\n       dmarc=pass (p=REJECT sp=REJECT dis=NONE) header.from=friboi.com.br';

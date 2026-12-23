@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
 
-const d = await import('../server/emailCarroDestinatarios.js' as string);
+const d = await import('../server/cadastros/emailCarroDestinatarios.js' as string);
 
 /** Endereços fictícios: o repositório é público. */
 function banco() {

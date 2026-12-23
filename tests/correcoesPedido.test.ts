@@ -7,7 +7,7 @@ import {
   listarCorrecoes,
   registrarCorrecao,
   renumerarCorrecoes,
-} from '../server/correcoesPedido.js';
+} from '../server/cargas/correcoesPedido.js';
 
 const produto = (codigo: string, qtd: number, preco = 10) => ({ codigo, descricao: `Produto ${codigo}`, qtd, unidade: 'kg', preco });
 const entrega = (pedidoJbs: string, cliente: string, extra = {}) => ({

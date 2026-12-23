@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
-import { categoriaDoClone, prepararClonesPorCategoria } from '../server/emissorIdentidade.js';
-import { emitidoDe } from '../server/gestaoEmitidos.js';
+import { categoriaDoClone, prepararClonesPorCategoria } from '../server/emissor/emissorIdentidade.js';
+import { emitidoDe } from '../server/emissor/gestaoEmitidos.js';
 
 test('migra clones antigos e permite repetir número em outra categoria', () => {
   const db = new DatabaseSync(':memory:');

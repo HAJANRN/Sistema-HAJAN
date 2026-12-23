@@ -7,7 +7,7 @@ import { test } from 'node:test';
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dadosfat-'));
 process.env.FRIBOI_DB = path.join(dir, 't.db');
 process.env.FRIBOI_BACKUP_DIR = path.join(dir, 'b');
-const store = await import('../server/store.js');
+const store = await import('../server/base/store.js');
 store.initStore();
 
 const gravar = (id: string, revision: string) =>

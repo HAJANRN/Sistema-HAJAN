@@ -3,8 +3,8 @@ import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
 import { ETAPAS, proximaEtapa, TIPOS } from '../src/anomalias/regras.ts';
 
-const a = await import('../server/anomalias.js' as string);
-const drive = await import('../server/driveNotas.js' as string);
+const a = await import('../server/anomalias/anomalias.js' as string);
+const drive = await import('../server/faturamento/driveNotas.js' as string);
 
 const CHAVE = '35000000000000000000550010000000011000000011';
 

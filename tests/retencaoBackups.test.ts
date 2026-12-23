@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-const { backupsParaApagar, backupRecente, momentoDoBackup } = await import('../server/retencaoBackups.js' as string);
+const { backupsParaApagar, backupRecente, momentoDoBackup } = await import('../server/base/retencaoBackups.js' as string);
 const n = (dia: string, hora: string, sufixo = 'aaaaaa') => `hajan-2026-12-${dia}T${hora}-00-000Z-${sufixo}.db`;
 
 test('a rajada de 17/12 vira só a cópia mais nova; a cópia manual fica', () => {

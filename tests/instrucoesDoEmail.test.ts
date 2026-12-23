@@ -7,7 +7,7 @@ import { createRequire } from 'node:module';
 import { test } from 'node:test';
 
 const XLSX = createRequire(import.meta.url)('xlsx');
-const { guardarInstrucoesDoAnexo } = await import('../server/instrucoesDoEmail.js' as string);
+const { guardarInstrucoesDoAnexo } = await import('../server/email/instrucoesDoEmail.js' as string);
 
 const CABECALHO = [
   'Pedido', 'Nome Instrução', 'Código Instrução', 'Código Instrução Filial', 'Peso Embarcado', 'Total',

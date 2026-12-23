@@ -4,8 +4,8 @@ import { test } from 'node:test';
 import { etapasDaProrrogacao, resumoDasLinhas } from '../src/cargas/etapasProrrogacao.ts';
 import { estadoDoSelo } from '../src/cargas/selosProrrogacao.ts';
 
-const { prepararProrrogacoes, registrarProrrogacao, marcarRespondida, listarDoPedido } = await import('../server/prorrogacoes.js' as string);
-const { prepararSelos, listarSelos, marcarEtapa, concluirProrrogacao, linhasDoPedidoComMarcas } = await import('../server/selosProrrogacao.js' as string);
+const { prepararProrrogacoes, registrarProrrogacao, marcarRespondida, listarDoPedido } = await import('../server/faturamento/prorrogacoes.js' as string);
+const { prepararSelos, listarSelos, marcarEtapa, concluirProrrogacao, linhasDoPedidoComMarcas } = await import('../server/faturamento/selosProrrogacao.js' as string);
 
 const PEDIDO = { tipo: 'CHQ', numero: '900', rota: 'AAA' };
 const selo = { type: 'CHQ', number: 900, route: 'AAA' };

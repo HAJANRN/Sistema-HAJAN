@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
 
-const { aplicarMontadoAoClone, atualizarPedidoComMontado } = await import('../server/atualizarPedidoJbs.js' as string);
+const { aplicarMontadoAoClone, atualizarPedidoComMontado } = await import('../server/emissor/atualizarPedidoJbs.js' as string);
 
 const amanha = new Date(Date.now() + 5 * 86_400_000);
 const br = (d: Date) => `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}/${d.getFullYear()}`;

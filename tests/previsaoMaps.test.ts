@@ -3,7 +3,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { beforeEach, test } from 'node:test';
 
 process.env.TZ = 'America/Sao_Paulo';
-const maps = await import('../server/previsaoMaps.js');
+const maps = await import('../server/cargas/previsaoMaps.js');
 
 const NOTAS = [{ emissao: '2026-12-02T10:00:00-03:00', situacao: 'autorizada' }];
 const pedidoBase = (extra: Record<string, unknown> = {}) => ({

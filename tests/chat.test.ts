@@ -8,7 +8,7 @@ import {
   listarMensagens,
   marcarMensagensLidas,
   prepararChat,
-} from '../server/chat.js';
+} from '../server/base/chat.js';
 
 const db = () => prepararChat(new DatabaseSync(':memory:'));
 const ana = { id: 'u:1', nome: 'Ana', papel: 'vendas' };

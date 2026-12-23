@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-const { problemaDaSenha, SENHA_MIN } = await import('../server/politicaSenha.js' as string);
+const { problemaDaSenha, SENHA_MIN } = await import('../server/usuarios/politicaSenha.js' as string);
 
 test('o mínimo é 10 caracteres', () => {
   assert.equal(SENHA_MIN, 10);

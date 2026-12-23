@@ -7,9 +7,9 @@ delete process.env.FRIBOI_PROXY_CONFIAVEL;
 process.env.FRIBOI_TOKEN_VISITA = 'chave-de-teste-para-assinar-cookies-cookieSemSeguro';
 delete process.env.FRIBOI_AUTH;
 
-const acesso = await import('../server/acesso.js' as string);
+const acesso = await import('../server/usuarios/acesso.js' as string);
 
-const { criarArmazemDeSessoes } = await import('../server/sessoes.js' as string);
+const { criarArmazemDeSessoes } = await import('../server/usuarios/sessoes.js' as string);
 const armazem = criarArmazemDeSessoes(new DatabaseSync(':memory:'));
 acesso.definirArmazemDeSessoes(() => armazem);
 const entrar = (usuarioId: number | null) =>

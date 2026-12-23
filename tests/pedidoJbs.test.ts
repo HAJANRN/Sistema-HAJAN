@@ -23,7 +23,7 @@ import {
   rotuloCategorias,
   serieDoPedido,
   statusPedidoHajan,
-} from '../server/emissorJbsMontagem.js';
+} from '../server/emissor/emissorJbsMontagem.js';
 import { aplicarJbs, estadoInicial, paraPayloadApi, pedidoDe, reduzir } from '../src/emissor/estado.ts';
 import type { BaseEmissor, PedidoJbs } from '../src/emissor/tipos.ts';
 
@@ -454,7 +454,7 @@ test('PDF com duas instruções: lista as duas e monta cada uma sem avisos da ou
 });
 
 test('botão "Atualizar o pedido" na carga do relatório deixa o pedido feito igual a ela', async () => {
-  const { aplicarMontadoAoClone } = await import('../server/atualizarPedidoJbs.js' as string);
+  const { aplicarMontadoAoClone } = await import('../server/emissor/atualizarPedidoJbs.js' as string);
   const cadastroCxs = { ...cadastro, produtos: cadastro.produtos.map((produto) => ({ ...produto, categoria: 'CXS' })) };
   const [grupo] = analisarRelatorio(cadastroCxs, extrairPedidos(montarPdf([paginaPedido(pedidoNosso)])), []).grupos;
   const antigo = {
@@ -505,10 +505,10 @@ test('Inst. Filial trocada de verdade (a antiga sumiu do relatório) continua av
 });
 
 test('"Atualizar o pedido" não passa a entrega de uma carga para a outra metade dela', async () => {
-  const { aplicarMontadoAoClone } = await import('../server/atualizarPedidoJbs.js' as string);
+  const { aplicarMontadoAoClone } = await import('../server/emissor/atualizarPedidoJbs.js' as string);
   const clone = { numero: '3884', data_embarque: '18/12/2026', data_entrega: '25/12/2026', unidade: 'ARA', entregas: [entregaFeita] };
   const montado = { instFilial: '600002', outrasCargas: { 80000001: ['500001'] }, unidade: 'ARA', data_embarque: '26/12/2026', data_entrega: '02/01/2027', entregas: [{ ...entregaFeita, inst_filial: '600002' }] };
-  const { entregasDaInstrucao } = await import('../server/pedidoAtualizadoPelaJbs.js' as string);
+  const { entregasDaInstrucao } = await import('../server/emissor/pedidoAtualizadoPelaJbs.js' as string);
   assert.equal(entregasDaInstrucao(clone, { instFilial: '600002', pedidosJbs: ['80000001'], outrasCargas: montado.outrasCargas }).size, 0);
   assert.equal(aplicarMontadoAoClone(clone, montado).clone.entregas[0].inst_filial, '500001');
 });
@@ -532,7 +532,7 @@ const montadoDaCarga = (instFilial: string, outra: string, qtd: number, entrega:
 });
 
 test('a correção junta as cargas do pedido de uma vez, sem trocar uma pela outra', async () => {
-  const { aplicarMontadosAoClone } = await import('../server/atualizarPedidoJbs.js' as string);
+  const { aplicarMontadosAoClone } = await import('../server/emissor/atualizarPedidoJbs.js' as string);
   const clone = { numero: '3884', unidade: 'ARA - ARAPUTANGA', data_embarque: '18/12/2026', data_entrega: '25/12/2026', entregas: [entregaDaCarga('600002', 9600, 'RQE4C92')] };
   const montados = [montadoDaCarga('500001', '600002', 8400, '25/12/2026'), montadoDaCarga('600002', '500001', 9600, '02/01/2027')];
   const r = aplicarMontadosAoClone(clone, montados);

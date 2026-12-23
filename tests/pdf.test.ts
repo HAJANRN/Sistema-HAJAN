@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import zlib from 'node:zlib';
 import { PDFParse } from 'pdf-parse';
-import { gerarPdf } from '../server/emissorPdf.js';
+import { gerarPdf } from '../server/emissor/emissorPdf.js';
 
 const CLIENTE = 'MERCADO CENTRAL LTDA';
 

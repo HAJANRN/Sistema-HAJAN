@@ -12,7 +12,7 @@ import {
   placaDasObservacoes,
   prepararTabelas,
   sincronizarNotas,
-} from '../server/driveNotas.js';
+} from '../server/faturamento/driveNotas.js';
 
 /** Chave com dígito verificador calculado aqui (dados fictícios). */
 function montarChave({ serie = 1, numero = 12345 } = {}) {

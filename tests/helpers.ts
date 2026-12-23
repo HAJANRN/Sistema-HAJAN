@@ -46,7 +46,7 @@ export function copiarBanco(origem: string, destino: string): void {
  * devolveria sempre o primeiro banco temporário.
  */
 /**
- * A emissão avisa quando há cartão de caixaria da mesma unidade sem instrução ligada (`server/cartoesParecidos.js`).
+ * A emissão avisa quando há cartão de caixaria da mesma unidade sem instrução ligada (`server/cargas/cartoesParecidos.js`).
  * A cópia de dados reais tem alguns (e os da MRB, que os testes usam): sem tirá-los, um teste que emite pela MRB passa ou falha conforme o backup usado.
  * Só a cópia temporária é alterada.
  */
@@ -86,13 +86,13 @@ export async function montarApi(): Promise<Api> {
   process.env.FRIBOI_CREDITO_JSON = path.join(carteira, 'media_compras.json');
   process.env.FRIBOI_BACKUP_DIR = backups;
 
-  const { router: emissor } = await import('../server/emissor.js');
-  const { router: emissorPedidos } = await import('../server/emissorPedidos.js');
-  const { router: emissorImportar } = await import('../server/emissorImportar.js');
-  const { router: emissorJbs, aceitarSolicitacaoGrande } = await import('../server/emissorJbs.js');
-  const { router: gestao } = await import('../server/gestaoRoutes.js' as string);
+  const { router: emissor } = await import('../server/emissor/emissor.js');
+  const { router: emissorPedidos } = await import('../server/emissor/emissorPedidos.js');
+  const { router: emissorImportar } = await import('../server/emissor/emissorImportar.js');
+  const { router: emissorJbs, aceitarSolicitacaoGrande } = await import('../server/emissor/emissorJbs.js');
+  const { router: gestao } = await import('../server/emissor/gestaoRoutes.js' as string);
   // as tabelas de Cargas existem desde a partida, como no servidor
-  ((await import('../server/store.js' as string)) as { initStore: () => void }).initStore();
+  ((await import('../server/base/store.js' as string)) as { initStore: () => void }).initStore();
   const app = express();
   aceitarSolicitacaoGrande(app);
   app.use(express.json({ limit: '64kb' }));
@@ -130,7 +130,7 @@ export async function montarApi(): Promise<Api> {
     },
     fechar: async () => {
       await new Promise((ok) => servidor.close(ok));
-      const banco = await import('../server/emissorBanco.js' as string);
+      const banco = await import('../server/emissor/emissorBanco.js' as string);
       banco.fechar();
     },
   };

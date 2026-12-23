@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { DatabaseSync as Database } from 'node:sqlite';
-import { prepararTabelas } from '../server/driveNotas.js';
-import { cadastrosDasNotas } from '../server/cadastrosDasNotas.js';
+import { prepararTabelas } from '../server/faturamento/driveNotas.js';
+import { cadastrosDasNotas } from '../server/cadastros/cadastrosDasNotas.js';
 
 // Dados fictícios: CNPJ e CPFs válidos de teste, sem relação com pessoas reais.
 const CNPJ = '11222333000181';

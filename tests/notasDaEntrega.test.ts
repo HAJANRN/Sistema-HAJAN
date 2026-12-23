@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { anotarDestinoDasNotasFaturadas, comoNotaDoFaturamento, notasDasEntregas } from '../server/notasDaEntrega.js';
+import { anotarDestinoDasNotasFaturadas, comoNotaDoFaturamento, notasDasEntregas } from '../server/faturamento/notasDaEntrega.js';
 import { invoicesForProduct } from '../src/types.ts';
 
 const cadastro = [

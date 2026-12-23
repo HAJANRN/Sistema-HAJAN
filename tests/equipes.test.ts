@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { ehEquipe, podeAcessarApi } from '../server/equipes.js';
+import { ehEquipe, podeAcessarApi } from '../server/usuarios/equipes.js';
 
 const casos: [string, string, string, boolean][] = [
   ['vendas', 'GET', '/vendas-jbs', true],

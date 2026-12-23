@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
-import { avisarNotasSemPedido } from '../server/avisoNotasSemPedido.js';
+import { avisarNotasSemPedido } from '../server/notificacoes/avisoNotasSemPedido.js';
 
 const HORA = 60 * 60_000;
 const AGORA = Date.parse('2026-12-17T12:00:00Z');

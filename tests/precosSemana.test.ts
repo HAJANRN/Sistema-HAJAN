@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import * as XLSX from 'xlsx';
 
-const { lerTabelaPrecos } = await import('../server/precosSemana.js' as string);
+const { lerTabelaPrecos } = await import('../server/vendas/precosSemana.js' as string);
 
 const HOJE = new Date('2026-12-09T12:00:00Z');
 const CABECALHO = ['PRODUTO CÓDIGO', 'PRODUTO', 'LINHA', 'PREÇO COMERCIAL', 'PREÇO RÉGUA', 'VAR SEM ANT'];

@@ -2,9 +2,9 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { DatabaseSync } from 'node:sqlite';
 import PDFDocument from 'pdfkit';
-import { agruparPaginas, escolherRomaneios, lerPaginas, paginasDaEntrega, recortar } from '../server/romaneio.js';
-import { criarBuscadorDeRomaneios, listarRomaneios, lerRomaneio } from '../server/romaneiosGmail.js';
-import { entregasComRomaneio, paginasDoPedido } from '../server/romaneiosRoutes.js';
+import { agruparPaginas, escolherRomaneios, lerPaginas, paginasDaEntrega, recortar } from '../server/cargas/romaneio.js';
+import { criarBuscadorDeRomaneios, listarRomaneios, lerRomaneio } from '../server/cargas/romaneiosGmail.js';
+import { entregasComRomaneio, paginasDoPedido } from '../server/cargas/romaneiosRoutes.js';
 
 const cabecalho = (codigo: string, nome: string, cidade: string) =>
   `Romaneio\nInstrução: 1\nTerceiro Entrega \tCidade \tTerceiro Cobrança \tCidade\n${codigo} \t${nome} \t999 \tCD\n${cidade}/RN\n`;

@@ -2,9 +2,9 @@ import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
 
-const a = await import('../server/anomalias.js' as string);
-const drive = await import('../server/driveNotas.js' as string);
-const { importarCes } = await import('../server/importarAppSheet.js' as string);
+const a = await import('../server/anomalias/anomalias.js' as string);
+const drive = await import('../server/faturamento/driveNotas.js' as string);
+const { importarCes } = await import('../server/anomalias/importarAppSheet.js' as string);
 
 function banco() {
   const db = new DatabaseSync(':memory:');
@@ -181,7 +181,7 @@ test('motivos do AppSheet viram os tipos do HAJAN', () => {
   }
 });
 
-const { completarCe } = await import('../server/ceAutomatica.js' as string);
+const { completarCe } = await import('../server/anomalias/ceAutomatica.js' as string);
 
 test('sem nota ligada, a ficha não puxa a NF de mesmo número de outro cliente', () => {
   const db = banco();

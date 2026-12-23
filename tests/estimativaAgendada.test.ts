@@ -7,9 +7,9 @@ import { test } from 'node:test';
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'estimativa-'));
 process.env.FRIBOI_DB = path.join(dir, 't.db');
 process.env.FRIBOI_BACKUP_DIR = path.join(dir, 'b');
-const store = await import('../server/store.js');
+const store = await import('../server/base/store.js');
 store.initStore();
-const { estimateDeliveries } = await import('../server/estimates.js');
+const { estimateDeliveries } = await import('../server/cargas/estimates.js');
 
 const settings = { speedKmh: 60, stopMinutes: 60 };
 const pedido = (agendas: Array<string | null>) => ({

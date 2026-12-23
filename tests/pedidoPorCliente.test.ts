@@ -9,9 +9,9 @@ import type { Delivery, DeliveryStatus } from '../src/types.ts';
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'porcliente-'));
 process.env.FRIBOI_DB = path.join(dir, 't.db');
 process.env.FRIBOI_BACKUP_DIR = path.join(dir, 'b');
-const store = await import('../server/store.js');
+const store = await import('../server/base/store.js');
 store.initStore();
-const { estimateDeliveries } = await import('../server/estimates.js');
+const { estimateDeliveries } = await import('../server/cargas/estimates.js');
 
 const NOMES = ['SUPERCOP', 'AGIL', 'AGIL', 'SUPERCOP', 'RODRIGUES'];
 const linhas = (status: DeliveryStatus[] = []) =>

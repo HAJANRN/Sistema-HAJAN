@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-const { sugerirCargas } = await import('../server/cargasSugeridas.js' as string);
+const { sugerirCargas } = await import('../server/cargas/cargasSugeridas.js' as string);
 
 let seq = 0;
 const pedido = (itens: [string, number, string?][], extra: Record<string, unknown> = {}) => {

@@ -4,8 +4,8 @@ import { test } from 'node:test';
 import { deAnomalia, fichaVazia, itensDoForm, paraEnvio, primeiroNumeroInvalido } from '../src/anomalias/formulario.ts';
 import type { Anomalia } from '../src/anomalias/regras.ts';
 
-const a = await import('../server/anomalias.js' as string);
-const drive = await import('../server/driveNotas.js' as string);
+const a = await import('../server/anomalias/anomalias.js' as string);
+const drive = await import('../server/faturamento/driveNotas.js' as string);
 
 const linha = { produto: '384046 Capa', faturado_kg: '600', quebra_kg: '12,5', preco: '31,5' };
 

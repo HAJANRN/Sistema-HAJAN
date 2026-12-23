@@ -16,8 +16,8 @@ process.env.FRIBOI_SENHA_ARQUIVO = arquivo;
 process.env.FRIBOI_TOKEN_VISITA = SEGREDO;
 delete process.env.FRIBOI_AUTH;
 
-const acesso = await import('../server/acesso.js' as string);
-const { criarArmazemDeSessoes } = await import('../server/sessoes.js' as string);
+const acesso = await import('../server/usuarios/acesso.js' as string);
+const { criarArmazemDeSessoes } = await import('../server/usuarios/sessoes.js' as string);
 
 const armazem = criarArmazemDeSessoes(new DatabaseSync(':memory:'));
 let obter: () => unknown = () => armazem;

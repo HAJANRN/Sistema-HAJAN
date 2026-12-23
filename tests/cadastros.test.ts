@@ -14,9 +14,9 @@ import {
   obter,
   prepararCadastros,
   resumoCadastros,
-} from '../server/cadastros.js';
-import { reaplicarAjustes } from '../server/cadastroPedido.js';
-import { conciliarCadastros } from '../server/cadastroParaPedido.js';
+} from '../server/cadastros/cadastros.js';
+import { reaplicarAjustes } from '../server/cadastros/cadastroPedido.js';
+import { conciliarCadastros } from '../server/cadastros/cadastroParaPedido.js';
 
 /** Banco com as tabelas de origem do Emissor e dos pedidos, só com dados fictícios. */
 function bancoDeOrigem() {

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import XLSX from 'xlsx';
 
-const { montarFormulario, nomeDoFormulario } = await import('../server/formularioAbatimento.js' as string);
+const { montarFormulario, nomeDoFormulario } = await import('../server/abatimentos/formularioAbatimento.js' as string);
 
 const ap = (n: number) => ({ titulo: `010000000${n}-001`, nfd: `1111${n}`, ocorrencia: `100000${n}`, lancamento: '2026-12-01', valor: n === 1 ? 10000 : 20000 });
 const dados = (quantas = 2) => ({

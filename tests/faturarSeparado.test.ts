@@ -5,7 +5,7 @@ import { dividirFaturamento } from '../src/montagem/faturarSeparado.ts';
 import { regraDeSeparacao } from '../src/montagem/regrasClientes.ts';
 import { ehPontaDeAgulha } from '../src/montagem/semFralda.ts';
 
-const s = await import('../server/regrasClientesPcs.js' as string);
+const s = await import('../server/montagem/regrasClientesPcs.js' as string);
 
 const CD = 'CD EXEMPLO (10)';
 const MATRIZ = 'MATRIZ EXEMPLO (20)';
@@ -62,7 +62,7 @@ test('a tabela que já existe ganha as colunas novas e guarda os dois lugares', 
 });
 
 test('o costume da loja junta as duas entregas do mesmo pedido', async () => {
-  const { costumePorLoja, chaveCliente } = await import('../server/montagemPcs.js' as string);
+  const { costumePorLoja, chaveCliente } = await import('../server/montagem/montagemPcs.js' as string);
   const db = new DatabaseSync(':memory:');
   db.exec(`CREATE TABLE emissor_produtos (codigo TEXT, categoria TEXT);
     CREATE TABLE emissor_pedidos_clonagem (numero TEXT, criado_em TEXT, payload TEXT);

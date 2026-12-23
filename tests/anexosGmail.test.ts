@@ -2,9 +2,9 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { DatabaseSync } from 'node:sqlite';
 
-const { criarBuscadorDeAnexos } = await import('../server/anexosGmail.js' as string);
-const { prepararEntradas, estadoDasEntradas } = await import('../server/entradasEmail.js' as string);
-const { REGRAS } = await import('../server/anexosRegras.js' as string);
+const { criarBuscadorDeAnexos } = await import('../server/email/anexosGmail.js' as string);
+const { prepararEntradas, estadoDasEntradas } = await import('../server/email/entradasEmail.js' as string);
+const { REGRAS } = await import('../server/email/anexosRegras.js' as string);
 
 const AUTENTICADA =
   'Authentication-Results: mx.google.com;\r\n       dkim=pass header.i=@friboi.com.br header.s=s1;\r\n       dmarc=pass (p=REJECT sp=REJECT dis=NONE) header.from=friboi.com.br';

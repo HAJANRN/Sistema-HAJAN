@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { produtosForaDeCaixaria } from '../server/emissorRegras.js';
+import { produtosForaDeCaixaria } from '../server/emissor/emissorRegras.js';
 
 const produto = (codigo: string, categoria: string, descricao = `PRODUTO ${codigo}`) => ({ codigo, descricao, categoria });
 const entrega = (cliente: string, produtos: ReturnType<typeof produto>[]) => ({ cliente, destino: '', produtos });

@@ -3,9 +3,9 @@ import { test } from 'node:test';
 import { DatabaseSync } from 'node:sqlite';
 import { planilhaTitulos } from './fixturaAbatimento.ts';
 
-const { entregarAnexo } = await import('../server/anexosEntrega.js' as string);
-const { importadaEm, prepararAbatimentos } = await import('../server/abatimentos.js' as string);
-const { prepararCadastros } = await import('../server/cadastros.js' as string);
+const { entregarAnexo } = await import('../server/cargas/anexosEntrega.js' as string);
+const { importadaEm, prepararAbatimentos } = await import('../server/abatimentos/abatimentos.js' as string);
+const { prepararCadastros } = await import('../server/cadastros/cadastros.js' as string);
 
 const linha = { saldo: 10 };
 const titulos = () => planilhaTitulos([linha]);

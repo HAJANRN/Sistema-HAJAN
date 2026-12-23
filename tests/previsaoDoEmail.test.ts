@@ -8,9 +8,9 @@ import { montarEmailCarro } from '../src/emissor/emailCarro.ts';
 const pasta = fs.mkdtempSync(path.join(os.tmpdir(), 'previsao-email-'));
 process.env.FRIBOI_DB = path.join(pasta, 'teste.db');
 process.env.FRIBOI_DATA_DIR = pasta;
-const { initStore } = await import('../server/store.js');
+const { initStore } = await import('../server/base/store.js');
 initStore();
-const { previsaoDoEmail } = await import('../server/previsaoDoEmail.js');
+const { previsaoDoEmail } = await import('../server/email/previsaoDoEmail.js');
 
 const cadastro = {
   categorias: new Map(),

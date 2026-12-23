@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-const apoio = await import('../server/anomaliaDaEntregaApoio.js' as string);
+const apoio = await import('../server/anomalias/anomaliaDaEntregaApoio.js' as string);
 
 const anexo = (id: string, seq: number, kind = 'arquivo') => ({ id, seq, name: `${id}.jpg`, kind });
 const pedido = {

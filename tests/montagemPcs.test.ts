@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
 
-const m = await import('../server/montagemPcs.js' as string);
+const m = await import('../server/montagem/montagemPcs.js' as string);
 
 /** Banco em memória só com o necessário e nomes fictícios. */
 function banco() {

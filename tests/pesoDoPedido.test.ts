@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { pesoDoPedido } from '../server/pesoDoPedido.js';
+import { pesoDoPedido } from '../server/cargas/pesoDoPedido.js';
 
 const entregas = [{ weightKg: 900 }, { weightKg: 7800.25 }, { weightKg: null }];
 

@@ -8,9 +8,9 @@ import { test } from 'node:test';
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'transporte-'));
 process.env.FRIBOI_DB = path.join(dir, 't.db');
 process.env.FRIBOI_BACKUP_DIR = path.join(dir, 'b');
-const store = await import('../server/store.js' as string);
-const m = await import('../server/transporteInstrucao.js' as string);
-const { prepararTabelasInstrucoes } = await import('../server/driveInstrucoes.js' as string);
+const store = await import('../server/base/store.js' as string);
+const m = await import('../server/cargas/transporteInstrucao.js' as string);
+const { prepararTabelasInstrucoes } = await import('../server/email/driveInstrucoes.js' as string);
 store.initStore();
 
 const jbs = (numero: string, extra = {}) => ({

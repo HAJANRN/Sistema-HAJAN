@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import * as XLSX from 'xlsx';
 
-const { lerPlanilhaEstoque } = await import('../server/estoqueDisponivel.js' as string);
+const { lerPlanilhaEstoque } = await import('../server/vendas/estoqueDisponivel.js' as string);
 
 const CABECALHO = [
   'Produto Código',
@@ -95,7 +95,7 @@ test('recusa data muito à frente de hoje (não trava a planilha mais recente)',
   assert.equal(lerPlanilhaEstoque(arquivo, new Date('2030-12-09T12:00:00Z')).data, '2030-12-10');
 });
 
-const { lerEstoque } = await import('../server/estoqueDisponivel.js' as string);
+const { lerEstoque } = await import('../server/vendas/estoqueDisponivel.js' as string);
 const HOJE = new Date('2026-12-10T12:00:00Z');
 
 test('lerEstoque sem base da tabela dinâmica usa a aba (AFT, congelado)', () => {

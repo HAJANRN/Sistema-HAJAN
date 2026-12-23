@@ -5,7 +5,7 @@ import express from 'express';
 
 process.env.FRIBOI_TOKEN_VISITA = 'chave-de-teste-para-assinar-cookies';
 
-const { configurarProxy, ipDoCliente } = await import('../server/acesso.js' as string);
+const { configurarProxy, ipDoCliente } = await import('../server/usuarios/acesso.js' as string);
 
 const servidores: Server[] = [];
 

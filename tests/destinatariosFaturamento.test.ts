@@ -3,8 +3,8 @@ import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
 import { unidadeDoPedido } from '../src/cargas/dadosFaturamento.ts';
 
-const { prepararCadastros } = await import('../server/cadastros.js' as string);
-const { semearDestinatarios } = await import('../server/destinatariosFaturamento.js' as string);
+const { prepararCadastros } = await import('../server/cadastros/cadastros.js' as string);
+const { semearDestinatarios } = await import('../server/cadastros/destinatariosFaturamento.js' as string);
 
 const banco = () => {
   const db = new DatabaseSync(':memory:');

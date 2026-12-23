@@ -1,4 +1,4 @@
-/** Formas devolvidas por /api/anomalias/abatimentos (ver server/abatimentos.js). Dinheiro em centavos. */
+/** Formas devolvidas por /api/anomalias/abatimentos (ver server/abatimentos/abatimentos.js). Dinheiro em centavos. */
 export interface Ap {
   titulo: string;
   loja: string;

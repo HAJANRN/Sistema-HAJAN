@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { montarPis } from '../server/piVendas.js';
+import { montarPis } from '../server/vendas/piVendas.js';
 
 // Dados fictícios.
 const venda = {

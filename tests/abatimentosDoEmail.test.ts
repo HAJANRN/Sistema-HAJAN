@@ -3,8 +3,8 @@ import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
 import XLSX from 'xlsx';
 
-const { prepararAbatimentos, painel } = await import('../server/abatimentos.js' as string);
-const { lerFormulario, acatou, criarBuscadorDeAbatimentos } = await import('../server/abatimentosDoEmail.js' as string);
+const { prepararAbatimentos, painel } = await import('../server/abatimentos/abatimentos.js' as string);
+const { lerFormulario, acatou, criarBuscadorDeAbatimentos } = await import('../server/abatimentos/abatimentosDoEmail.js' as string);
 
 const formulario = () => {
   const linhas = [

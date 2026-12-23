@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 import { PDFParse } from 'pdf-parse';
-import { gerarPdf } from '../server/emissorPdf.js';
+import { gerarPdf } from '../server/emissor/emissorPdf.js';
 import { gruposDeNotas } from '../src/emissor/notas.ts';
 import { estadoInicial, reduzir } from '../src/emissor/estado.ts';
 import type { BaseEmissor } from '../src/emissor/tipos.ts';
@@ -94,8 +94,8 @@ test('as notas da mesma parada chegam no mesmo horário e não atrasam a parada 
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'notas-'));
   process.env.FRIBOI_DB = path.join(dir, 't.db');
   process.env.FRIBOI_BACKUP_DIR = path.join(dir, 'b');
-  (await import('../server/store.js' as string)).initStore();
-  const { estimateDeliveries } = await import('../server/estimates.js' as string);
+  (await import('../server/base/store.js' as string)).initStore();
+  const { estimateDeliveries } = await import('../server/cargas/estimates.js' as string);
   const config = { speedKmh: 60, stopMinutes: 300 };
   const horas = (lista: object[]) => estimateDeliveries(carga(lista), config).map((e: { eta: string }) => e.eta);
   const [a, b] = horas([destino(1, 'FILIAL', 'PARNAMIRIM'), destino(2, 'OUTRO', 'CAICO')]);
@@ -103,14 +103,14 @@ test('as notas da mesma parada chegam no mesmo horário e não atrasam a parada 
 });
 
 test('na CE o número é o da parada, com a nota quando há mais de uma', async () => {
-  const { nomeDaEntrega, paradasDaCarga } = await import('../server/paradas.js' as string);
+  const { nomeDaEntrega, paradasDaCarga } = await import('../server/cargas/paradas.js' as string);
   const pedido = carga([destino(1, 'MATRIZ', 'P'), destino(2, 'FILIAL', 'P'), destino(3, 'FILIAL', 'P'), destino(4, 'HB', 'P')]);
   assert.equal(paradasDaCarga(pedido).length, 3);
   assert.deepEqual(pedido.deliveries.map((d) => nomeDaEntrega(pedido, d as { seq: number })), ['1ª entrega', '2ª entrega, nota 1', '2ª entrega, nota 2', '3ª entrega']);
 });
 
 test('operação 3 "SEM DESTINO" vai para a carga com o nome do cliente', async () => {
-  const { cargasDoPedido } = await import('../server/cargaDoPedido.js' as string);
+  const { cargasDoPedido } = await import('../server/cargas/cargaDoPedido.js' as string);
   const clone = { numero: '2668', categoria: 'PÇS', unidade: 'TCM - TUCUMA', data_entrega: '23/12/2026', data_embarque: '22/12/2026', entregas: [{ cliente: 'FILIAL (2)', destino: 'SEM DESTINO', operacao: 3, produtos: [{ codigo: '1', descricao: 'X', qtd: 1, unidade: 'kg', peso: 1 }] }] };
   const [cargaPcs] = cargasDoPedido(clone, { categorias: new Map(), clientes: new Map() });
   assert.equal(cargaPcs.deliveries[0].name, 'FILIAL');

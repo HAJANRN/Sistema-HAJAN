@@ -7,7 +7,7 @@ import {
   listarNotificacoes,
   marcarLidas,
   prepararNotificacoes,
-} from '../server/notificacoes.js';
+} from '../server/notificacoes/notificacoes.js';
 
 const banco = () => prepararNotificacoes(new DatabaseSync(':memory:'));
 

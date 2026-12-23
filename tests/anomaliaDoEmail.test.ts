@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
-import { classificarEmail, tipoDoAssunto } from '../server/emailsAnomalia.js';
+import { classificarEmail, tipoDoAssunto } from '../server/anomalias/emailsAnomalia.js';
 
-const a = await import('../server/anomalias.js' as string);
-const drive = await import('../server/driveNotas.js' as string);
+const a = await import('../server/anomalias/anomalias.js' as string);
+const drive = await import('../server/faturamento/driveNotas.js' as string);
 
 function banco() {
   const db = new DatabaseSync(':memory:');
@@ -110,7 +110,7 @@ test('tipo exato não confunde com outro tipo da mesma NF', () => {
 });
 
 test('RA no assunto não é lido como NF', async () => {
-  const { classificarEmail } = await import('../server/emailsAnomalia.js' as string);
+  const { classificarEmail } = await import('../server/anomalias/emailsAnomalia.js' as string);
   const c = classificarEmail(
     { de: 'x <hajan.rn.logistica1@gmail.com>', assunto: 'CE nº 1105/26 - Irregularidade NF JBS 76454 (Pedido Hajan nº 2650 TCM) RA: 3471112', chave: '1' },
     'hajan.rn.equipe@gmail.com',

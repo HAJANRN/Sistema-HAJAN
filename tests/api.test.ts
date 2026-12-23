@@ -22,7 +22,7 @@ test('o harness responde /api/emissor/saude com o banco copiado', async () => {
 test('conexões do emissor: banco copiado, WAL e read-only', async () => {
   // A config já foi lida no import acima (montarApi definiu FRIBOI_DB antes),
   // então o import dinâmico aqui reaproveita o mesmo DB_FILE temporário.
-  const banco = await import('../server/emissorBanco.js' as string);
+  const banco = await import('../server/emissor/emissorBanco.js' as string);
 
   // `gravar()` liga WAL e o timeout de lock na conexão de escrita.
   const escrita = banco.gravar();

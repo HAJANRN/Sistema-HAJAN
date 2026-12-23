@@ -2,8 +2,8 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { DatabaseSync } from 'node:sqlite';
 
-const { prepararCadastros } = await import('../server/cadastros.js' as string);
-const { prepararAbatimentos, guardar, painel, criarPedido, cancelarPedido, marcarEntrou, dadosDoPedido } = await import('../server/abatimentos.js' as string);
+const { prepararCadastros } = await import('../server/cadastros/cadastros.js' as string);
+const { prepararAbatimentos, guardar, painel, criarPedido, cancelarPedido, marcarEntrou, dadosDoPedido } = await import('../server/abatimentos/abatimentos.js' as string);
 
 const T = '0200000001-001';
 const T2 = '0200000002-001';

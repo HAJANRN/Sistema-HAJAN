@@ -11,8 +11,8 @@ process.env.FRIBOI_DB = path.join(dir, 'hajan.db');
 process.env.FRIBOI_DATA_DIR = dir;
 process.env.FRIBOI_FATURAMENTO_DIRS = pasta;
 
-const store = await import('../server/store.js');
-const { syncBilling } = await import('../server/billing.js');
+const store = await import('../server/base/store.js');
+const { syncBilling } = await import('../server/faturamento/billing.js');
 store.initStore();
 
 const arquivo = path.join(pasta, 'FATURAMENTO TESTE.xlsx');

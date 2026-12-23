@@ -3,12 +3,12 @@ import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
 import { montarCe } from '../src/anomalias/ce.ts';
 
-const a = await import('../server/anomalias.js' as string);
-const drive = await import('../server/driveNotas.js' as string);
-const { okDaJbs, ehAprovacao } = await import('../server/emailsAnomalia.js' as string);
-const { inicioDoTexto } = await import('../server/quadroDoEmail.js' as string);
-const { avisarSemOk } = await import('../server/avisoSemOk.js' as string);
-const { criarAoReceber } = await import('../server/avisoAnomalias.js' as string);
+const a = await import('../server/anomalias/anomalias.js' as string);
+const drive = await import('../server/faturamento/driveNotas.js' as string);
+const { okDaJbs, ehAprovacao } = await import('../server/anomalias/emailsAnomalia.js' as string);
+const { inicioDoTexto } = await import('../server/email/quadroDoEmail.js' as string);
+const { avisarSemOk } = await import('../server/notificacoes/avisoSemOk.js' as string);
+const { criarAoReceber } = await import('../server/notificacoes/avisoAnomalias.js' as string);
 
 const AUTENTICADA = 'Authentication-Results: mx.google.com; dkim=pass header.i=@friboi.com.br; dmarc=pass header.from=friboi.com.br';
 const CONTA = 'hajan.rn.equipe@gmail.com';

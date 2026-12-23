@@ -4,8 +4,8 @@ import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
 import express from 'express';
 
-const { criarRouterTrocas } = await import('../server/trocasDeCarroRoutes.js' as string);
-const { prepararTrocas } = await import('../server/trocasDeCarro.js' as string);
+const { criarRouterTrocas } = await import('../server/cargas/trocasDeCarroRoutes.js' as string);
+const { prepararTrocas } = await import('../server/cargas/trocasDeCarro.js' as string);
 
 const subir = async (conferir: () => Promise<unknown[]>) => {
   const db = new DatabaseSync(':memory:');

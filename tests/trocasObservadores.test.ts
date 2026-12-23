@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
 
-const { observadosDoRelatorio, observadosDasNotas } = await import('../server/trocasObservadores.js' as string);
+const { observadosDoRelatorio, observadosDasNotas } = await import('../server/cargas/trocasObservadores.js' as string);
 
 test('relatório: cada Inst. Filial em que o pedido foi faturado vira confirmação', () => {
   const pedidos = [

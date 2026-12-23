@@ -61,8 +61,8 @@ for (const nome of [
   fs.utimesSync(arquivo, antigo, antigo);
 }
 
-const { proximosNumeros } = await import('../server/emissorJbs.js' as string);
-const { fechar } = await import('../server/emissorBanco.js' as string);
+const { proximosNumeros } = await import('../server/emissor/emissorJbs.js' as string);
+const { fechar } = await import('../server/emissor/emissorBanco.js' as string);
 
 after(() => {
   fechar();

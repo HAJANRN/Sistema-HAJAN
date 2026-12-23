@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { DatabaseSync } from 'node:sqlite';
-import { atualizar, criar, inativar, prepararCadastros } from '../server/cadastros.js';
-import { conciliarAoLigar, conciliarCadastros } from '../server/cadastroParaPedido.js';
-import { reativarAgulhaBoiInativada } from '../server/reparoPontaDeAgulha.js';
+import { atualizar, criar, inativar, prepararCadastros } from '../server/cadastros/cadastros.js';
+import { conciliarAoLigar, conciliarCadastros } from '../server/cadastros/cadastroParaPedido.js';
+import { reativarAgulhaBoiInativada } from '../server/montagem/reparoPontaDeAgulha.js';
 
 function banco() {
   const db = new DatabaseSync(':memory:');

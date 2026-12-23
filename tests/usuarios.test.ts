@@ -12,7 +12,7 @@ import {
   prepararUsuarios,
   senhaExpirada,
   trocarPropriaSenha,
-} from '../server/usuarios.js';
+} from '../server/usuarios/usuarios.js';
 
 const banco = () => prepararUsuarios(new DatabaseSync(':memory:'));
 const novo = { usuario: 'Maria.Vendas', nome: 'Pessoa Teste', senha: 'Senha-Forte-123', papel: 'vendas' };

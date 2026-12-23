@@ -1,6 +1,6 @@
 import path from 'node:path';
 import XLSX from 'xlsx';
-import { officialClientName } from '../clientes.js';
+import { officialClientName } from '../cadastros/clientes.js';
 
 /**
  * Faturamento do ERP (FATURAMENTO HAJAN ...xlsx): uma linha por item vendido, com o número do

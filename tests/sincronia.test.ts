@@ -8,7 +8,7 @@ import { test } from 'node:test';
 import { gunzipSync } from 'node:zlib';
 import express from 'express';
 
-const { criarRouterSincronia, nomeSeguro } = await import('../server/sincronia.js' as string);
+const { criarRouterSincronia, nomeSeguro } = await import('../server/base/sincronia.js' as string);
 const agente = await import('../scripts/sincronia-railway.mjs' as string);
 
 const TOKEN = 'token-de-teste-da-sincronia-com-32-caracteres-ou-mais';
