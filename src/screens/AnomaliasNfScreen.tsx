@@ -1,6 +1,7 @@
+import { ArrowDown, ArrowUp } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api, type AnomaliaPrazos } from '../api';
-import { montarFila } from '../anomalias/fila';
+import { ORDENS, montarFila, ordenarFila, type Ordem } from '../anomalias/fila';
 import { alertaTitulo, atrasada, diaBrasil, diasParada, ETAPAS, TIPOS, type Anomalia, type EtapaAnomalia } from '../anomalias/regras';
 import { emAndamento, ROTULO_ETAPA, rotuloTipo } from '../anomalias/rotulos';
 import { fmtMoney } from '../utils';
@@ -45,6 +46,7 @@ export function AnomaliasNfScreen() {
   const [etapa, setEtapa] = useState<EtapaAnomalia | ''>('');
   const [soAtrasadas, setSoAtrasadas] = useState(false);
   const [tipo, setTipo] = useState('');
+  const [ordem, setOrdem] = useState<Ordem>({ campo: 'parada', inverso: false });
   const [texto, setTexto] = useState('');
   const [busca, setBusca] = useState('');
   const [aberta, setAberta] = useState<Aberta | null>(null);
@@ -59,7 +61,7 @@ export function AnomaliasNfScreen() {
   const carregar = useCallback(async () => {
     const pedido = ++ultimoPedido.current;
     try {
-      const dados = await api.anomalias({ etapa: '', tipo, q: busca });
+      const dados = await api.anomalias({ etapa: '', tipo: '', q: busca });
       if (pedido !== ultimoPedido.current) return;
       setLista(dados);
       setErro(null);
@@ -67,7 +69,7 @@ export function AnomaliasNfScreen() {
       if (pedido !== ultimoPedido.current) return;
       setErro(mensagem(cause, 'não consegui carregar as anomalias'));
     }
-  }, [tipo, busca]);
+  }, [busca]);
 
   useEffect(() => {
     void carregar();
@@ -90,7 +92,7 @@ export function AnomaliasNfScreen() {
 
   const agora = new Date();
   const diasAlerta = prazos?.alerta_titulo_dias ?? DIAS_ALERTA_PADRAO;
-  const fila = montarFila(lista ?? [], { etapa, soAtrasadas, buscando: Boolean(busca) }, prazos ?? {}, agora);
+  const fila = montarFila((lista ?? []).filter((a) => !tipo || a.tipo === tipo), { etapa, soAtrasadas, buscando: Boolean(busca) }, prazos ?? {}, agora);
   const filtrando = Boolean(tipo || busca || etapa || soAtrasadas);
   const limparFiltros = () => {
     setTipo('');
@@ -159,20 +161,30 @@ export function AnomaliasNfScreen() {
 
       <section className="toolbar anomalia-filtros">
         <label>
-          <span>Tipo</span>
-          <select value={tipo} onChange={(event) => setTipo(event.target.value)}>
-            <option value="">Todos</option>
-            {TIPOS.map((t) => (
-              <option key={t.valor} value={t.valor}>
-                {t.rotulo}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label>
           <span>Cliente, NF ou CE</span>
           <input type="search" value={texto} onChange={(event) => setTexto(event.target.value)} />
         </label>
+        <div className="anom-chips" role="group" aria-label="Filtrar pelo tipo">
+          <b>Tipo</b>
+          {[{ valor: '', rotulo: 'Todos' }, ...TIPOS].map((t) => (
+            <button key={t.valor} type="button" aria-pressed={tipo === t.valor} onClick={() => setTipo(t.valor)}>
+              {t.rotulo}
+              <em>{t.valor ? (lista ?? []).filter((a) => a.tipo === t.valor).length : (lista ?? []).length}</em>
+            </button>
+          ))}
+        </div>
+        <div className="anom-chips" role="group" aria-label="Ordenar">
+          <b>Ordenar</b>
+          {ORDENS.map((o) => {
+            const ativo = ordem.campo === o.campo;
+            return (
+              <button key={o.campo} type="button" aria-pressed={ativo} onClick={() => setOrdem({ campo: o.campo, inverso: ativo && !ordem.inverso })}>
+                {o.rotulo}
+                {ativo && (ordem.inverso ? <ArrowUp size={12} aria-label="invertido" /> : <ArrowDown size={12} aria-hidden="true" />)}
+              </button>
+            );
+          })}
+        </div>
       </section>
 
       {erro && (
@@ -219,7 +231,7 @@ export function AnomaliasNfScreen() {
               </tr>
             </thead>
             <tbody>
-              {fila.linhas.map((a) => {
+              {ordenarFila(fila.linhas, ordem).map((a) => {
                 const andamento = emAndamento(a);
                 const vermelha = andamento && atrasada(a, prazos ?? {}, agora);
                 const alerta = alertaTitulo(a, diasAlerta, agora);

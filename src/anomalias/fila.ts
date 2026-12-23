@@ -22,6 +22,44 @@ export function montarFila(lista: Anomalia[], { etapa, soAtrasadas, buscando }: 
   return { linhas, porEtapa, emAndamento: lista.filter(aberta).length, atrasadas: vencidas.size };
 }
 
+export const ORDENS = [
+  { campo: 'parada', rotulo: 'Parada há mais tempo' },
+  { campo: 'cliente', rotulo: 'Cliente' },
+  { campo: 'nf', rotulo: 'NF' },
+  { campo: 'ce', rotulo: 'CE' },
+  { campo: 'valor', rotulo: 'Valor' },
+  { campo: 'vencimento', rotulo: 'Vencimento' },
+] as const;
+export type Ordem = { campo: (typeof ORDENS)[number]['campo']; inverso: boolean };
+
+/** "1130/26" vira um número que ordena por ano e depois pela CE. */
+const chaveCe = (ce: string) => {
+  const [numero, ano] = ce.split('/');
+  return Number(ano ?? 0) * 1e6 + Number(numero.replace(/\D/g, ''));
+};
+
+// sentido natural de cada botão: nome de A a Z, números do maior para o menor, vencimento mais próximo primeiro
+const CHAVES: Record<Exclude<Ordem['campo'], 'parada'>, [(a: Anomalia) => string | number | null, number]> = {
+  cliente: [(a) => a.cliente || null, 1],
+  nf: [(a) => Number(a.nf) || null, -1],
+  ce: [(a) => (a.ce ? chaveCe(a.ce) : null), -1],
+  valor: [(a) => a.valor_faturado, -1],
+  vencimento: [(a) => a.vencimento_titulo || null, 1],
+};
+
+/** 'parada' é a ordem em que a fila chega (atrasadas e mais paradas primeiro). */
+export function ordenarFila(linhas: Anomalia[], { campo, inverso }: Ordem): Anomalia[] {
+  if (campo === 'parada') return inverso ? [...linhas].reverse() : linhas;
+  const [chave, natural] = CHAVES[campo];
+  const sentido = inverso ? -natural : natural;
+  return [...linhas].sort((a, b) => {
+    const x = chave(a);
+    const y = chave(b);
+    if (x === null || y === null) return Number(x === null) - Number(y === null);
+    return sentido * (typeof x === 'string' ? x.localeCompare(String(y), 'pt-BR', { sensitivity: 'base' }) : x - Number(y));
+  });
+}
+
 /** O que costuma ser preenchido em cada etapa. Só orienta: nada é obrigatório. */
 const CAMPOS: Partial<Record<EtapaAnomalia, CampoTexto[]>> = {
   aviso: ['ce'],

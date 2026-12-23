@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { camposFaltando, montarFila } from '../src/anomalias/fila.ts';
+import { camposFaltando, montarFila, ordenarFila } from '../src/anomalias/fila.ts';
 import type { Anomalia, EtapaAnomalia } from '../src/anomalias/regras.ts';
 
 const AGORA = new Date('2026-12-22T12:00:00Z');
@@ -47,4 +47,25 @@ test('lista o que ainda está vazio até a etapa atual', () => {
   assert.deepEqual(camposFaltando('ap_recebida', { ...vazio, ce: '12/26', ra: '1', ap: '2' }), ['vencimento_titulo']);
   assert.deepEqual(camposFaltando('encerrada', vazio), []);
   assert.deepEqual(camposFaltando('cancelada', vazio), []);
+});
+
+test('ordena por cliente, NF, CE, valor ou vencimento, com o vazio sempre no fim', () => {
+  const a = (id: number, cliente: string, nf: string, ce: string, valor: number | null, venc: string) =>
+    ({ id, cliente, nf, ce, valor_faturado: valor, vencimento_titulo: venc });
+  const linhas = [
+    a(1, 'Beta', '900', '2/27', 10, '2026-12-30'),
+    a(2, 'alfa', '1000', '1130/26', null, ''),
+    a(3, 'Gama', '80', '', 50, '2026-12-01'),
+    a(4, 'Álamo', '950', '99/26', 30, ''),
+  ] as never[];
+  const ids = (campo: Parameters<typeof ordenarFila>[1]['campo'], inverso = false) =>
+    ordenarFila(linhas, { campo, inverso }).map((x: { id: number }) => x.id);
+  assert.deepEqual(ids('parada'), [1, 2, 3, 4]);
+  assert.deepEqual(ids('parada', true), [4, 3, 2, 1]);
+  assert.deepEqual(ids('cliente'), [4, 2, 1, 3]);
+  assert.deepEqual(ids('nf'), [2, 4, 1, 3]);
+  assert.deepEqual(ids('ce'), [1, 2, 4, 3]);
+  assert.deepEqual(ids('valor'), [3, 4, 1, 2]);
+  assert.deepEqual(ids('vencimento'), [3, 1, 2, 4]);
+  assert.deepEqual(ids('valor', true), [1, 4, 3, 2]);
 });
