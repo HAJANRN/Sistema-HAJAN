@@ -2,7 +2,7 @@ import { numeroParaCalculo } from '../../anomalias/formulario';
 import { useEffect, useState, type KeyboardEvent, type MutableRefObject } from 'react';
 import { api, type AnomaliaEnvio } from '../../api';
 import { ArquivosDaAnomalia } from './ArquivosDaAnomalia';
-import { anexosPadrao, montarCe, type ItemCe } from '../../anomalias/ce';
+import { anexosPadrao, montarCe, type ItemCe, devolucaoDigitada, totaisItens } from '../../anomalias/ce';
 import type { Anomalia, TipoAnomalia } from '../../anomalias/regras';
 
 type Props = {
@@ -27,18 +27,19 @@ type CeForm = {
   pedido: string;
   nf_devolucao: string;
   data_devolucao: string;
-  valor_devolucao: string;
+  /** Null = automático (soma da quebra). */
+  valor_devolucao: string | null;
   ce_destinatario: string;
   data_embarque: string;
-  carga: string;
   racc: string;
   anexos: string;
 };
 
 const txt = (n: number | null | undefined) => (typeof n === 'number' ? String(n).replace('.', ',') : '');
 const num = numeroParaCalculo;
+const RACC = ['Embarque', 'Comercial', 'Transporte', 'Indústria'];
 /** Campos que só o texto da CE usa, na ordem em que aparecem nele. */
-const DO_TEXTO = ['ce_destinatario', 'data_embarque', 'carga', 'racc', 'anexos'] as const;
+const DO_TEXTO = ['ce_destinatario', 'data_embarque', 'racc', 'anexos'] as const;
 
 function deAnomalia(a: Anomalia): CeForm {
   return {
@@ -47,7 +48,7 @@ function deAnomalia(a: Anomalia): CeForm {
     pedido: a.pedido ?? '',
     nf_devolucao: a.nf_devolucao ?? '',
     data_devolucao: a.data_devolucao ?? '',
-    valor_devolucao: txt(a.valor_devolucao),
+    valor_devolucao: txt(devolucaoDigitada(a.valor_devolucao, a.itens_ce ?? [])) || null,
   };
 }
 
@@ -78,6 +79,8 @@ export function CeAnomalia({ anomalia, tipo, produtos, transportadora, onCe, fal
   const mudar = (campo: keyof CeForm, valor: string) => setF((v) => ({ ...v, [campo]: valor }));
 
   const itens = produtos.itens_ce;
+  const somaQuebra = totaisItens(itens ?? []).valor;
+  const devolucao = f.valor_devolucao ?? (somaQuebra > 0 ? txt(somaQuebra) : '');
   const doTexto = Object.fromEntries(DO_TEXTO.map((c) => [c, f[c]])) as Pick<CeForm, (typeof DO_TEXTO)[number]>;
   const email = montarCe({
     ...anomalia,
@@ -88,7 +91,7 @@ export function CeAnomalia({ anomalia, tipo, produtos, transportadora, onCe, fal
     transportadora,
     nf_devolucao: f.nf_devolucao,
     data_devolucao: f.data_devolucao,
-    valor_devolucao: num(f.valor_devolucao),
+    valor_devolucao: num(devolucao),
     itens_ce: itens,
     ok_jbs_em: anomalia.ok_jbs_em,
     arquivos,
@@ -102,11 +105,12 @@ export function CeAnomalia({ anomalia, tipo, produtos, transportadora, onCe, fal
     transportadora,
     nf_devolucao: f.nf_devolucao,
     data_devolucao: f.data_devolucao,
-    valor_devolucao: num(f.valor_devolucao),
+    // automático não é gravado: o valor da planilha ainda pode preencher depois
+    valor_devolucao: f.valor_devolucao === null ? null : num(devolucao),
     ...produtos,
   };
   useEffect(() => {
-    const invalido = f.valor_devolucao.trim() && num(f.valor_devolucao) === null ? 'Valor da devolução: informe um número válido.' : null;
+    const invalido = devolucao.trim() && num(devolucao) === null ? 'Valor da devolução: informe um número válido.' : null;
     pendente.current = { dados, usouCe, invalido };
     return () => {
       pendente.current = null;
@@ -160,7 +164,13 @@ export function CeAnomalia({ anomalia, tipo, produtos, transportadora, onCe, fal
         </label>
         <label>
           <span>Valor da devolução (R$)</span>
-          <input inputMode="decimal" value={f.valor_devolucao} onChange={(e) => mudar('valor_devolucao', e.target.value)} />
+          <input
+            inputMode="decimal"
+            value={devolucao}
+            onChange={(e) => mudar('valor_devolucao', e.target.value)}
+            // apagou o que tinha escrito: volta a calcular
+            onBlur={() => f.valor_devolucao?.trim() === '' && setF((v) => ({ ...v, valor_devolucao: null }))}
+          />
         </label>
       </div>
 
@@ -174,12 +184,14 @@ export function CeAnomalia({ anomalia, tipo, produtos, transportadora, onCe, fal
           <input type="date" value={f.data_embarque} onChange={(e) => mudar('data_embarque', e.target.value)} />
         </label>
         <label>
-          <span>Carga</span>
-          <input value={f.carga} onChange={(e) => mudar('carga', e.target.value)} />
-        </label>
-        <label>
           <span>RACC</span>
-          <input value={f.racc} onChange={(e) => mudar('racc', e.target.value)} />
+          <select value={f.racc} onChange={(e) => mudar('racc', e.target.value)}>
+            <option value="">—</option>
+            {/* valor antigo escrito de outro jeito continua valendo */}
+            {(RACC.includes(f.racc) || !f.racc ? RACC : [...RACC, f.racc]).map((r) => (
+              <option key={r}>{r}</option>
+            ))}
+          </select>
         </label>
       </div>
       <ArquivosDaAnomalia id={anomalia.id} onNomes={setArquivos} />

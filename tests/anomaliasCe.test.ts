@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { montarCe, totaisItens } from '../src/anomalias/ce.ts';
+import { devolucaoDigitada, montarCe, totaisItens } from '../src/anomalias/ce.ts';
 
 const base = {
   ce: '10/26',
@@ -65,13 +65,12 @@ test('corpo segue o modelo da equipe: o motivo é o tipo e não há entrega, oco
   for (const trecho of [
     'At. Sr. Fulano',
     'Embarque UNIDADE X 28/08/2026.',
-    'Bitruck Peças c/ 12 entregas',
     'NF JBS 5001 de 28/08/2026: R$',
     'Motivo Devolução: Quebra de peso',
     'RACC: Comercial',
     'Segue:\nNF Devolução nº 900\nNF JBS nº 5001\nRegistro de Pesagem\n',
   ]) assert.ok(corpo.includes(trecho), trecho);
-  assert.doesNotMatch(corpo, /Divergência de pedido|4ª entrega|O cliente não tinha|Revenda|Recibo/);
+  assert.doesNotMatch(corpo, /Divergência de pedido|12 entregas|4ª entrega|O cliente não tinha|Revenda|Recibo/);
 });
 
 test('anexos digitados valem', () => {
@@ -93,4 +92,12 @@ test('tirar um produto desconta o valor dele na nota; sem o valor, o faturado n�
   assert.equal(tirarDoValor('11792,9', [a, b], [], valores), '0,00');
   assert.equal(tirarDoValor('11792,9', [a, b], [a], {}), '11792,9');
   assert.equal(tirarDoValor('11792,9', [a], [a, b], valores), '11792,9'); // adicionar não mexe
+});
+
+test('valor de devolução igual à soma da quebra é automático; diferente foi digitado', () => {
+  assert.equal(devolucaoDigitada(20.5, base.itens_ce), null);
+  assert.equal(devolucaoDigitada(null, base.itens_ce), null);
+  assert.equal(devolucaoDigitada(undefined, []), null);
+  assert.equal(devolucaoDigitada(35, base.itens_ce), 35);
+  assert.equal(devolucaoDigitada(35, []), 35);
 });
