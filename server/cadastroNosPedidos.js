@@ -47,7 +47,7 @@ function emAndamento(db, clone) {
 export function clonesEmAndamento(db) {
   if (!temTabela(db, 'emissor_pedidos_clonagem')) return [];
   const clones = [];
-  for (const { numero, categoria, payload } of db.prepare('SELECT numero, categoria, payload FROM emissor_pedidos_clonagem').all()) {
+  for (const { categoria, payload } of db.prepare('SELECT categoria, payload FROM emissor_pedidos_clonagem').all()) {
     try {
       const clone = { ...JSON.parse(payload), categoria };
       if (emAndamento(db, clone)) clones.push(clone);

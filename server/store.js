@@ -1905,10 +1905,6 @@ export function knownFileKeys() {
   return db.prepare('SELECT path, mtime, size, kind FROM files').all();
 }
 
-export function unresolvedPdfs() {
-  return db.prepare("SELECT * FROM files WHERE kind = 'pdf' AND order_id IS NULL").all();
-}
-
 export function setMeta(key, value) {
   db.prepare(
     'INSERT INTO meta (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value',

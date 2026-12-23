@@ -6,9 +6,6 @@
 .abat .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding-inline: 20px; font-size: 15px; }
 .abat .link { font-size: 14px; }
 
-.abat-chamada h2 { margin: 0; font-size: 24px; line-height: 1.25; text-wrap: balance; }
-.abat-chamada p { margin: 4px 0 0; color: var(--muted); }
-
 .abat-planilhas p { display: flex; align-items: center; gap: 8px; margin: 0; }
 .abat-planilhas.ok svg { color: var(--caixaria, var(--ink)); }
 .abat-planilhas:not(.ok) p { color: var(--warn); font-weight: 600; }
@@ -74,7 +71,6 @@
 
 @media (max-width: 640px) {
   .abat-envios, .abat-conta { grid-template-columns: 1fr; }
-  .abat-chamada h2 { font-size: 20px; }
   .abat-passos { gap: 12px; }
   .abat-pedir, .abat-acoes .btn { width: 100%; }
 }

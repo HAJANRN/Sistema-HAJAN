@@ -357,12 +357,6 @@ export const productLabel = (product: DeliveryProduct) =>
 export const deliveryHasProduct = (delivery: Delivery, key: string) =>
   (delivery.products ?? []).some((product) => productKey(product) === key);
 
-export const INVOICE_KIND_LABEL: Record<InvoiceKind, string> = {
-  venda: 'NF',
-  devolucao: 'Devolução',
-  revenda: 'Revenda',
-};
-
 export const invoiceKindOf = (invoice: BillingInvoice): InvoiceKind => invoice.kind ?? 'venda';
 
 const NAME_STOP = new Set([
@@ -903,9 +897,6 @@ export const REASON_GROUPS: string[] = [...new Set(REFUSAL_REASONS.map((reason) 
 export const REASON_LABEL: Record<RefusalReason, string> = Object.fromEntries(
   REFUSAL_REASONS.map((reason) => [reason.key, reason.label]),
 ) as Record<RefusalReason, string>;
-
-/** Reserva quando o servidor ainda não informou o limite dele. */
-export const MAX_ATTACHMENT_BYTES = 25 * 1024 * 1024;
 
 export const ATTACHMENT_ACCEPT = 'image/*,application/pdf,.xls,.xlsx,.doc,.docx,.csv';
 
