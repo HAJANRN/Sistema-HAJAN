@@ -5,6 +5,7 @@
 import { ehEsc } from './emissorRegras.js';
 import { clientesDaCarga } from './paradas.js';
 import { mesmoCliente } from './mesmoCliente.js';
+import { completarDevolucao } from './devolucaoDaPlanilha.js';
 
 const digitos = (v) => String(v ?? '').replace(/\D/g, '');
 const normalizar = (v) =>
@@ -110,7 +111,10 @@ function notaDaAnomalia(anomalia, db) {
   return notas.find((nota) => mesmoCliente(nota.destinatario, anomalia.cliente)) ?? null;
 }
 
-export function completarCe(anomalia, db) {
+const planilhas = (db) => consultar(db, "SELECT dados FROM abat_linhas WHERE tipo IN ('ra', 'ap')").map((l) => JSON.parse(l.dados));
+
+export function completarCe(entrada, db) {
+  const anomalia = completarDevolucao(entrada, planilhas(db));
   const nota = notaDaAnomalia(anomalia, db);
   if (!nota) return anomalia;
   const pedido = pedidoDaNota(nota, db);

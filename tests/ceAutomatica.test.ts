@@ -89,3 +89,41 @@ test('sem instrução no pedido, vale o pedido em que o faturamento lista a NF',
   db.exec(`UPDATE billing SET data = '{"invoices":[{"number":"231197","date":"2026-05-02"}]}'`);
   assert.equal(completarCe(vazia, db).pedido, '');
 });
+
+function comPlanilhas(ra: object[] = [], ap: object[] = []) {
+  const db = banco();
+  db.exec('CREATE TABLE abat_linhas (tipo TEXT, dados TEXT)');
+  const inserir = db.prepare('INSERT INTO abat_linhas VALUES (?, ?)');
+  for (const l of ra) inserir.run('ra', JSON.stringify(l));
+  for (const l of ap) inserir.run('ap', JSON.stringify(l));
+  return db;
+}
+const doCliente = { ...vazia, cliente: 'CLIENTE TESTE LTDA', nf_devolucao: '', valor_devolucao: null };
+const linhaRa = { nfOrigem: '231197', nfd: '627285', cliente: 'CLIENTE TESTE LTDA', valor: 47927 };
+const devolucao = (a: object, db = comPlanilhas()) => {
+  const r = completarCe(a, db);
+  return [r.nf_devolucao, r.valor_devolucao];
+};
+
+test('NFD e valor vêm da planilha de RA, em reais', () => {
+  assert.deepEqual(devolucao(doCliente, comPlanilhas([linhaRa])), ['627285', 479.27]);
+});
+
+test('planilha de APs dá só o número; a anomalia sem nota no Drive também é completada', () => {
+  const ap = { nf: '231197', nfd: '11', lojaNome: 'CLIENTE TESTE LTDA', saldo: 100 };
+  assert.deepEqual(devolucao(doCliente, comPlanilhas([], [ap])), ['11', null]);
+  assert.deepEqual(devolucao({ ...doCliente, id: 9, nf: '999' }, comPlanilhas([{ ...linhaRa, nfOrigem: '999' }])), ['627285', 479.27]);
+});
+
+test('não preenche NFD de outro cliente, de outra NF, nem quando há duas', () => {
+  for (const linhas of [[{ ...linhaRa, cliente: 'OUTRO MERCADO' }], [{ ...linhaRa, nfOrigem: '1' }], [linhaRa, { ...linhaRa, nfd: '2' }]]) {
+    assert.deepEqual(devolucao(doCliente, comPlanilhas(linhas)), ['', null]);
+  }
+});
+
+test('o que já está escrito não muda; o valor só entra para o mesmo número de NFD', () => {
+  const db = comPlanilhas([linhaRa]);
+  assert.deepEqual(devolucao({ ...doCliente, nf_devolucao: '627285' }, db), ['627285', 479.27]);
+  assert.deepEqual(devolucao({ ...doCliente, nf_devolucao: '5' }, db), ['5', null]);
+  assert.deepEqual(devolucao({ ...doCliente, nf_devolucao: '627285', valor_devolucao: 10 }, db), ['627285', 10]);
+});

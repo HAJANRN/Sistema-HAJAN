@@ -83,6 +83,10 @@ export function totaisItens(itens: ItemCe[]) {
   return { faturado_kg, quebra_kg, valor, percentual: percentual(quebra_kg, faturado_kg) };
 }
 
+/** Valor de devolução escrito à mão. Null quando é a própria soma da quebra, que o sistema calcula. */
+export const devolucaoDigitada = (salvo: number | null | undefined, itens: ItemCe[]): number | null =>
+  salvo == null || Math.abs(salvo - totaisItens(itens).valor) < 0.005 ? null : salvo;
+
 export function montarCe(a: DadosCe, agora = new Date()): { assunto: string; corpo: string } {
   const itens = a.itens_ce ?? [];
   const assunto = `CE nº ${ou(a.ce)} - Irregularidade NF JBS ${ou(a.nf)} (Pedido Hajan nº ${ou(a.pedido)})`;
@@ -102,7 +106,6 @@ export function montarCe(a: DadosCe, agora = new Date()): { assunto: string; cor
     'Segue Irregularidade:',
     `Embarque ${ou(a.planta)} ${dataBr(a.data_embarque)}.`,
     `Placa ${ou(a.placa)} – ${ou(a.motorista)} (${ou(a.transportadora)})`,
-    ou(a.carga),
     '',
     `NF JBS ${ou(a.nf)} de ${dataBr(a.data_embarque)}: ${reais(a.valor_faturado)}`,
     `NF Devolução ${ou(a.nf_devolucao)} de ${dataBr(a.data_devolucao)}: ${reais(a.valor_devolucao)}`,
