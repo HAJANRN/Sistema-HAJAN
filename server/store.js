@@ -1485,6 +1485,13 @@ function cargasDoRelatorioSemPedido(daCarteira, dias) {
   });
 }
 
+/** Instrução de um card criado das notas: fixa como anotada, e a placa vem das notas dela. */
+export function definirInstrucaoDoCard(id, instrucao) {
+  db.prepare('UPDATE orders SET branch_instruction = ?, branch_instruction_auto = 0 WHERE id = ?').run(instrucao, id);
+  refreshAutoFields();
+  bump();
+}
+
 export function refreshAutoFields() {
   const billingRows = db
     .prepare('SELECT * FROM billing ORDER BY data_date DESC, updated_at DESC')

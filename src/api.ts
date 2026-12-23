@@ -1066,6 +1066,8 @@ export const api = {
     request<CargaCaixariaSemPedido[]>('/api/notas/sem-pedido/caixaria', { signal }),
   clientesIgnorados: (signal?: AbortSignal) =>
     request<string[]>('/api/notas/sem-pedido/clientes-ignorados', { signal }),
+  criarCardDasNotas: (instrucao: string) =>
+    request<{ ids: string[]; numero: number }>('/api/notas/sem-pedido/card', { method: 'POST', body: JSON.stringify({ instrucao }) }),
   ignorarCliente: (nome: string) =>
     request<string[]>('/api/notas/sem-pedido/clientes-ignorados', { method: 'POST', body: JSON.stringify({ nome }) }),
   reativarCliente: (nome: string) =>
