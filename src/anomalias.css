@@ -124,3 +124,11 @@
 .anomalia-totais dt { font-size: 12px; color: var(--muted); }
 .anomalia-totais dd { margin: 0; font-size: 16px; font-weight: 700; font-variant-numeric: tabular-nums; color: var(--ink); }
 .anomalia-totais dd small { font-size: 12px; font-weight: 500; color: var(--muted); }
+
+/* botões de filtrar e ordenar da fila */
+.anom-chips { flex-basis: 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.anom-chips b { min-width: 62px; color: var(--muted); font-size: 11.5px; font-weight: 600; }
+.anom-chips button { display: inline-flex; align-items: center; gap: 5px; min-height: 0; padding: 4px 11px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); color: var(--ink); font: inherit; font-size: 12px; cursor: pointer; }
+.anom-chips button:hover { border-color: var(--line-strong); }
+.anom-chips button[aria-pressed="true"] { border-color: var(--blue); background: var(--blue); color: #fff; }
+.anom-chips em { font-style: normal; font-size: 10.5px; opacity: 0.65; font-variant-numeric: tabular-nums; }
