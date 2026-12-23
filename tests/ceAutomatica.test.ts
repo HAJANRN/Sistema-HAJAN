@@ -127,3 +127,10 @@ test('o que já está escrito não muda; o valor só entra para o mesmo número 
   assert.deepEqual(devolucao({ ...doCliente, nf_devolucao: '5' }, db), ['5', null]);
   assert.deepEqual(devolucao({ ...doCliente, nf_devolucao: '627285', valor_devolucao: 10 }, db), ['627285', 10]);
 });
+
+test('a data do faturamento da nota vale sobre a data que estava gravada', () => {
+  const r = completarCe({ ...vazia, data_embarque: '2026-10-24' }, banco());
+  assert.deepEqual([r.data_embarque, r.data_faturamento], ['2026-10-19', '2026-10-19']);
+  const semNota = completarCe({ ...vazia, id: 99, nf: '999', data_embarque: '2026-10-24' }, banco());
+  assert.deepEqual([semNota.data_embarque, semNota.data_faturamento], ['2026-10-24', undefined]);
+});

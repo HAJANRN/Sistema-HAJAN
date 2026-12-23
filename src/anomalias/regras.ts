@@ -82,6 +82,8 @@ export interface Anomalia {
   ok_jbs_em?: string;
   ce_destinatario?: string;
   data_embarque?: string;
+  /** Emissão da nota, quando ela está nas notas do Drive. */
+  data_faturamento?: string;
   carga?: string;
   motivo_devolucao?: string;
   racc?: string;

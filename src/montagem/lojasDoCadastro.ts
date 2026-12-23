@@ -38,7 +38,7 @@ export function lojasDoCadastro(
   for (const cliente of clientes) {
     if (achados.length >= limite) break;
     const codigo = String(cliente.codigo ?? '').trim();
-    if (ESCRITORIO.test(cliente.nome) || !codigo || /^0+$/.test(codigo)) continue;
+    if (ESCRITORIO.test(cliente.nome) || !codigo || codigo === '0') continue;
     const chave = chaveLojaDoNome(cliente.nome);
     if (!chave || chaves.has(chave) || codigos.has(codigo)) continue;
     if (procurado && !busca(`${cliente.nome} ${codigo} ${cliente.cidade ?? ''}`).includes(procurado)) continue;

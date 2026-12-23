@@ -126,12 +126,14 @@ export function completarCe(entrada, db) {
     placa: nota.placa_veiculo || nota.placa || '',
     motorista: motoristaDaNota(nota, db),
     transportadora: nota.transportadora ?? '',
-    data_embarque: /^\d{4}-\d{2}-\d{2}/.test(nota.emissao ?? '') ? nota.emissao.slice(0, 10) : '',
     pedido: pedido ? escreverPedido(pedido) : '',
     carga: pedido ? cargaDoPedido(pedido, db) : '',
   };
   const completa = { ...anomalia };
   if (semPlanta) completa.planta = sugestoes.planta;
   for (const [campo, valor] of Object.entries(sugestoes)) if (campo !== 'planta' && !completa[campo] && valor) completa[campo] = valor;
+  // a data da CE é a do faturamento: a da nota vale sobre o que estiver gravado
+  const faturamento = /^\d{4}-\d{2}-\d{2}/.exec(nota.emissao ?? '')?.[0];
+  if (faturamento) Object.assign(completa, { data_embarque: faturamento, data_faturamento: faturamento });
   return completa;
 }

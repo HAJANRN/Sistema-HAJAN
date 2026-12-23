@@ -180,8 +180,8 @@ export function CeAnomalia({ anomalia, tipo, produtos, transportadora, onCe, fal
           <input value={f.ce_destinatario} onChange={(e) => mudar('ce_destinatario', e.target.value)} />
         </label>
         <label>
-          <span>Data do embarque / NF</span>
-          <input type="date" value={f.data_embarque} onChange={(e) => mudar('data_embarque', e.target.value)} />
+          <span>Data do faturamento</span>
+          <input type="date" value={f.data_embarque} readOnly={Boolean(anomalia.data_faturamento)} onChange={(e) => mudar('data_embarque', e.target.value)} />
         </label>
         <label>
           <span>RACC</span>
