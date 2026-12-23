@@ -1,5 +1,6 @@
 /**
- * Restrições de clientes da carne com osso (ponta de agulha sem fralda e quantidade fixa). Quem casa
+ * Regras de clientes da carne com osso (ponta de agulha sem fralda, quantidade fixa e ponta de agulha
+ * faturada em outro lugar). Quem casa
  * a regra com o nome da loja é a tela (src/montagem/regrasClientes.ts); aqui só se guarda.
  */
 import { gravar } from './emissorBanco.js';
@@ -32,8 +33,23 @@ const chave = (nome) =>
     .trim();
 
 /** Cria a tabela; as regras iniciais só entram na criação, para uma regra apagada não voltar. */
+const COLUNAS_NOVAS = [
+  ['separa_agulha', 'INTEGER NOT NULL DEFAULT 0'],
+  ['fat_quartos', "TEXT NOT NULL DEFAULT ''"],
+  ['fat_agulha', "TEXT NOT NULL DEFAULT ''"],
+];
+
+/** A tabela que já está no ar ganha as colunas criadas depois dela. */
+function completarColunas(db) {
+  const existentes = new Set(db.prepare('PRAGMA table_info(pcs_regras_clientes)').all().map((c) => c.name));
+  for (const [nome, tipo] of COLUNAS_NOVAS) {
+    if (!existentes.has(nome)) db.exec(`ALTER TABLE pcs_regras_clientes ADD COLUMN ${nome} ${tipo}`);
+  }
+  return db;
+}
+
 export function prepararRegras(db) {
-  if (db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'pcs_regras_clientes'").get()) return db;
+  if (db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'pcs_regras_clientes'").get()) return completarColunas(db);
   db.exec('BEGIN IMMEDIATE');
   try {
     db.exec(`
@@ -54,7 +70,7 @@ export function prepararRegras(db) {
     db.exec('ROLLBACK');
     throw e;
   }
-  return db;
+  return completarColunas(db);
 }
 
 let pronto = false;
@@ -72,6 +88,9 @@ const paraTela = (l) => ({
   nome: l.nome,
   semFralda: l.sem_fralda === 1,
   qtdFixa: l.qtd_fixa === 1,
+  separaAgulha: l.separa_agulha === 1,
+  fatQuartos: l.fat_quartos,
+  fatAgulha: l.fat_agulha,
   atualizadoPor: l.atualizado_por,
   atualizadoEm: l.atualizado_em,
 });
@@ -91,23 +110,31 @@ function validar(entrada, db, id = 0) {
   if (chave(nome).replace(/ /g, '').length < 3) throw erro('o nome do cliente precisa de pelo menos 3 letras');
   const semFralda = entrada?.semFralda === true ? 1 : 0;
   const qtdFixa = entrada?.qtdFixa === true ? 1 : 0;
-  if (!semFralda && !qtdFixa) throw erro('marque pelo menos uma restrição, ou apague a regra');
+  const separaAgulha = entrada?.separaAgulha === true ? 1 : 0;
+  if (!semFralda && !qtdFixa && !separaAgulha) throw erro('marque pelo menos uma restrição, ou apague a regra');
+  // vazio = fatura na própria loja
+  const lugar = (valor) => (separaAgulha ? String(valor ?? '').trim().slice(0, 160) : '');
+  const fatQuartos = lugar(entrada?.fatQuartos);
+  const fatAgulha = lugar(entrada?.fatAgulha);
+  if (separaAgulha && fatQuartos === fatAgulha) throw erro('escolha lugares diferentes para dianteiro/traseiro e ponta de agulha');
   if (db.prepare('SELECT 1 FROM pcs_regras_clientes WHERE chave = ? AND id <> ?').get(chave(nome), id)) {
     throw erro('já existe uma regra para esse cliente', 409);
   }
-  return [nome, chave(nome), semFralda, qtdFixa];
+  return [nome, chave(nome), semFralda, qtdFixa, separaAgulha, fatQuartos, fatAgulha];
 }
 
 export function criarRegra(entrada, quem, db = banco()) {
   const { lastInsertRowid } = db
-    .prepare('INSERT INTO pcs_regras_clientes (nome, chave, sem_fralda, qtd_fixa, atualizado_por, atualizado_em) VALUES (?, ?, ?, ?, ?, ?)')
+    .prepare(
+      'INSERT INTO pcs_regras_clientes (nome, chave, sem_fralda, qtd_fixa, separa_agulha, fat_quartos, fat_agulha, atualizado_por, atualizado_em) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+    )
     .run(...validar(entrada, db), quem ?? null, agora());
   return paraTela(porId(db, Number(lastInsertRowid)));
 }
 
 export function atualizarRegra(id, entrada, quem, db = banco()) {
   porId(db, id);
-  db.prepare('UPDATE pcs_regras_clientes SET nome = ?, chave = ?, sem_fralda = ?, qtd_fixa = ?, atualizado_por = ?, atualizado_em = ? WHERE id = ?')
+  db.prepare('UPDATE pcs_regras_clientes SET nome = ?, chave = ?, sem_fralda = ?, qtd_fixa = ?, separa_agulha = ?, fat_quartos = ?, fat_agulha = ?, atualizado_por = ?, atualizado_em = ? WHERE id = ?')
     .run(...validar(entrada, db, id), quem ?? null, agora(), id);
   return paraTela(porId(db, id));
 }

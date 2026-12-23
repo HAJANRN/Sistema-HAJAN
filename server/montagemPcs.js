@@ -546,16 +546,21 @@ export function costumePorLoja(db) {
     } catch {
       continue;
     }
+    // a mesma loja pode ter duas entregas no pedido (ponta de agulha faturada separada): junta
+    const doPedido = new Map();
     for (const entrega of Array.isArray(payload?.entregas) ? payload.entregas : []) {
       const nome = String((ehOperacao3(entrega?.operacao) ? entrega?.destino : entrega?.cliente) ?? '').trim();
       if (!nome || /SEM DESTINO/i.test(nome) || ESCRITORIO.test(nome.toUpperCase())) continue;
       const chave = chaveCliente(nome);
       if (!chave) continue;
-      const codigos = [];
+      const codigos = doPedido.get(chave) ?? [];
+      doPedido.set(chave, codigos);
       for (const produto of Array.isArray(entrega?.produtos) ? entrega.produtos : []) {
         const codigo = codigoDoProduto(produto);
         if (codigo && pcs.has(codigo) && !codigos.includes(codigo)) codigos.push(codigo);
       }
+    }
+    for (const [chave, codigos] of doPedido) {
       if (codigos.length) porLoja[chave] = { codigos, numero: String(linha.numero), data: String(linha.criado_em ?? '').slice(0, 10) };
     }
   }

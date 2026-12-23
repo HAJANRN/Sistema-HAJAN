@@ -14,12 +14,20 @@ const EM_PECA = '-367630';
 
 type Catalogo = Pick<ProdutoBase, 'codigo' | 'descricao' | 'unidade' | 'peso' | 'categoria'>[];
 
-/** Ponta de agulha com osso (categoria PÇS) que não é a sem fralda; as caixas desossadas ficam fora. */
-function agulhaComFralda(item: ProdutoParadaPcs, catalogo: Catalogo): 'boi' | 'vaca' | null {
+/** Nome limpo do produto se for ponta de agulha com osso (categoria PÇS), senão null. */
+function nomeDaAgulha(item: ProdutoParadaPcs, catalogo: Catalogo): string | null {
   const produto = catalogo.find((p) => p.codigo === item.codigo);
   if (!produto || produto.categoria !== 'PÇS') return null;
   const nome = nomeLimpo(produto.descricao);
-  if (!/\bP AGULHA\b/.test(nome) || /\b(S|SEM) FRALDA\b/.test(nome)) return null;
+  return /\b(P|PONTA( DE)?) AGULHA\b/.test(nome) ? nome : null;
+}
+
+export const ehPontaDeAgulha = (item: ProdutoParadaPcs, catalogo: Catalogo) => nomeDaAgulha(item, catalogo) !== null;
+
+/** Ponta de agulha com osso (categoria PÇS) que não é a sem fralda; as caixas desossadas ficam fora. */
+function agulhaComFralda(item: ProdutoParadaPcs, catalogo: Catalogo): 'boi' | 'vaca' | null {
+  const nome = nomeDaAgulha(item, catalogo);
+  if (nome === null || /\b(S|SEM) FRALDA\b/.test(nome)) return null;
   return /\bVACA\b/.test(nome) ? 'vaca' : 'boi';
 }
 
