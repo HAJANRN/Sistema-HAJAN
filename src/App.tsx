@@ -27,6 +27,7 @@ import { ImportPanel } from './screens/ImportPanel';
 import { LoginScreen } from './screens/LoginScreen';
 import { PedidosScreen } from './screens/PedidosScreen';
 import { AnomaliasScreen } from './screens/AnomaliasScreen';
+import type { AnomaliaDoAviso } from './notificacoes/anomalia';
 import { FichaAnomalia } from './screens/anomalias/FichaAnomalia';
 import { avisarPendencias } from './screens/anomalias/pendencias';
 import { AbasAnomalias, type VisaoAnomalia } from './screens/anomalias/AbasAnomalias';
@@ -131,6 +132,9 @@ export default function App() {
   );
   const [openOrderId, setOpenOrderId] = useState<string | null>(null);
   /** CE aberta por cima do pedido (botão da entrega); o pedido continua montado por baixo. */
+  /** Anomalia que o clique num aviso pediu para abrir. */
+  const [alvoAnomalia, setAlvoAnomalia] = useState<AnomaliaDoAviso | null>(null);
+  const limparAlvoAnomalia = useCallback(() => setAlvoAnomalia(null), []);
   const [ceAberta, setCeAberta] = useState<{ id: number; rolagem: number } | null>(null);
   useEffect(() => setCeAberta(null), [openOrderId]);
   const [versaoCe, setVersaoCe] = useState(0);
@@ -452,9 +456,13 @@ export default function App() {
             <h1>{TITULOS[rota].titulo}</h1>
           </div>
           <Notificacoes
-            onAbrir={(nova, pedidoId, semPedido) => {
+            onAbrir={(nova, pedidoId, semPedido, anomalia) => {
               if (!podeAbrir(sessao.papel, nova)) return;
               navegar(nova);
+              if (anomalia) {
+                setVisaoAnomalia('nf');
+                setAlvoAnomalia(anomalia);
+              }
               if (semPedido) {
                 setOpenOrderId(null);
                 setVisaoCargas('lista');
@@ -507,7 +515,7 @@ export default function App() {
           {rota === 'anomalias' && openOrderId === null && (
             <>
               <AbasAnomalias visao={visaoAnomalia} onMudar={setVisaoAnomalia} />
-              {visaoAnomalia === 'nf' && <AnomaliasNfScreen />}
+              {visaoAnomalia === 'nf' && <AnomaliasNfScreen abrirAlvo={alvoAnomalia} aoAbrirAlvo={limparAlvoAnomalia} />}
               {visaoAnomalia === 'entregas' && <AnomaliasScreen onOpenOrder={abrirPedido} />}
               {visaoAnomalia === 'abatimentos' && <AbatimentosScreen />}
               {visaoAnomalia === 'faturamento' && <ConferenciaFaturamento />}

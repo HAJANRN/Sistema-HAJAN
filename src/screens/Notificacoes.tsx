@@ -4,6 +4,7 @@ import { Bell, BellOff, CalendarClock, Check, ChevronRight, Info, ReceiptText, X
 import { api, type ListaNotificacoes, type Notificacao } from '../api';
 import type { Rota } from '../acessos';
 import { db } from '../db';
+import { anomaliaDoAviso, type AnomaliaDoAviso } from '../notificacoes/anomalia';
 import { avisarForaDaAba, notificacaoDoNavegador } from '../notificacoes/foraDaAba';
 import { avisosNovos, maiorId } from '../notificacoes/novas';
 import {
@@ -21,7 +22,7 @@ const MAX_POPUPS = 3;
 type AvisoJuntado = ReturnType<typeof juntarAvisos<Notificacao>>[number];
 
 interface Props {
-  onAbrir: (rota: Rota, pedidoId?: string, semPedido?: string) => void;
+  onAbrir: (rota: Rota, pedidoId?: string, semPedido?: string, anomalia?: AnomaliaDoAviso) => void;
 }
 
 const ROTA_SEM_PEDIDO = 'cargas#sem-pedido:';
@@ -93,6 +94,7 @@ export function Notificacoes({ onAbrir }: Props) {
     lida: boolean,
     rota: string | null,
     { pedido, nomes }: ResumoNotificacao,
+    texto: { titulo: string; mensagem: string },
   ) => {
     if (!lida) void marcar(ids);
     setPopups((atuais) => atuais.filter((p) => !p.ids.some((id) => ids.includes(id))));
@@ -105,10 +107,10 @@ export function Notificacoes({ onAbrir }: Props) {
     const achado = pedido
       ? acharPedido(await db.orders.where('type').equals(pedido.tipo).toArray(), pedido, nomes)
       : undefined;
-    onAbrir(rota as Rota, achado?.id);
+    onAbrir(rota as Rota, achado?.id, undefined, rota === 'anomalias' ? (anomaliaDoAviso(texto) ?? undefined) : undefined);
   };
 
-  abrirAtual.current = (aviso) => void abrir(aviso.ids, aviso.lida, aviso.rota, resumirNotificacao(aviso));
+  abrirAtual.current = (aviso) => void abrir(aviso.ids, aviso.lida, aviso.rota, resumirNotificacao(aviso), aviso);
 
   const permitirForaDaAba = async () => {
     setPermissao(await notificacaoDoNavegador()?.requestPermission());
@@ -168,7 +170,7 @@ export function Notificacoes({ onAbrir }: Props) {
                     <button
                       type="button"
                       className={`notif-item${n.lida ? '' : ' nova'}${tipo ? ` ${TYPE_CLASS[tipo]}` : ''}${classeSemPedido(n.rota)}`}
-                      onClick={() => void abrir(n.ids, n.lida, n.rota, resumo)}
+                      onClick={() => void abrir(n.ids, n.lida, n.rota, resumo, n)}
                     >
                       <span className="notif-icone">
                         <Icone size={17} aria-hidden="true" />
@@ -223,7 +225,7 @@ export function Notificacoes({ onAbrir }: Props) {
                 <button
                   type="button"
                   className="notif-popup-corpo"
-                  onClick={() => void abrir(aviso.ids, aviso.lida, aviso.rota, resumo)}
+                  onClick={() => void abrir(aviso.ids, aviso.lida, aviso.rota, resumo, aviso)}
                 >
                   <span className="notif-icone">
                     <Icone size={18} aria-hidden="true" />
