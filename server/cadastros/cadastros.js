@@ -827,10 +827,15 @@ export function resumoCadastros(db = banco()) {
 }
 
 /** Na partida do servidor: cria as tabelas e acrescenta o que houver de novo nas fontes. */
-export function iniciarCadastros({ log = console.log } = {}) {
+export function iniciarCadastros({ log = console.log, db = null, importar = importarDadosExistentes } = {}) {
+  // à parte: uma fonte quebrada na carga não pode deixar os destinatários sem preencher
   try {
-    const resumo = importarDadosExistentes(banco());
-    semearDestinatarios(banco());
+    semearDestinatarios(db ?? banco());
+  } catch (erro) {
+    log(`Cadastros: não consegui preencher os destinatários do faturamento (${erro.message}).`);
+  }
+  try {
+    const resumo = importar(db ?? banco());
     const novos = Object.entries(resumo).filter(([, n]) => n > 0);
     if (novos.length) log(`Cadastros: ${novos.map(([nome, n]) => `${n} ${nome}`).join(', ')} acrescentados dos dados existentes.`);
   } catch (erro) {
