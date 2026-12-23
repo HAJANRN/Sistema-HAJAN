@@ -73,3 +73,17 @@ test('a placa vinda da instrução anotada some se a instrução for apagada', (
   assert.equal(store.getOrder('p1').plates, null);
   db.close();
 });
+
+test('a placa da nota fiscal vale mais que a do relatório de faturamento', () => {
+  const db = new DatabaseSync(process.env.FRIBOI_DB!);
+  nota(db, '20', 'CLIENTE Y LTDA', '444001', 'NOT1A11');
+  pedido(db, 'p4', '3902');
+  db.prepare("INSERT INTO billing (order_id, source_file, data, data_date, updated_at) VALUES ('p4', 'f.xlsx', ?, NULL, 'x')").run(
+    JSON.stringify({ instructionCode: '444001', plates: ['REL2B22'], invoices: [], clients: [], cities: [], erpOrders: [] }),
+  );
+
+  store.refreshAutoFields();
+
+  assert.equal(store.getOrder('p4').plates, 'NOT1A11');
+  db.close();
+});

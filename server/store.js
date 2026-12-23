@@ -1515,12 +1515,11 @@ export function refreshAutoFields() {
       const daNota = pelasNotas.get(order.id);
       // nota e faturamento valem mais que a instrução: são o que de fato carregou
       const desiredInstruction = instructionTextOf(billing) ?? daNota?.instrucao ?? daInstrucao?.instrucao ?? null;
-      // por último, a instrução já anotada no pedido (à mão ou confirmada pela sugestão)
-      const desiredPlates = billing?.plates?.length
-        ? billing.plates.join(', ')
-        : (daNota?.placas ??
-          (daInstrucao?.placas.join(', ') || null) ??
-          placasDaInstrucaoAnotada(placasDasNotas, desiredInstruction ?? order.branch_instruction));
+      // a placa da nota fiscal vale mais que a do relatório e a da instrução
+      const desiredPlates =
+        placasDaInstrucaoAnotada(placasDasNotas, desiredInstruction ?? order.branch_instruction) ??
+        daNota?.placas ??
+        (billing?.plates?.length ? billing.plates.join(', ') : daInstrucao?.placas.join(', ') || null);
 
       let plates = order.plates;
       let platesAuto = order.plates_auto;
