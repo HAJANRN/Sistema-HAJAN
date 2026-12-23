@@ -516,7 +516,6 @@ const buscadorDeInstrucoes = criarBuscadorDeInstrucoes({
       .prepare("SELECT id, ship_date AS embarque, branch_instruction AS instrucao FROM orders WHERE type = 'PCS' AND number = ? AND route = ? ORDER BY ship_date")
       .all(numero, unidade),
   definir: definirInstrucaoDoCard,
-  notificar: notificadorDoBanco(bancoNotificacoes()),
 });
 app.use('/api/romaneios', romaneiosRouter);
 app.use('/api/gestao/entradas-email', criarRouterEntradasEmail({ banco: () => prepararEntradas(gravarEmissor()), buscador: buscadorDeAnexos }));

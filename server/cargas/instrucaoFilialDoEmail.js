@@ -1,6 +1,6 @@
 /**
  * Instrução filial dos pedidos de carne com osso: a JBS responde o e-mail "Pedido Hajan PÇS nº …" com
- * "Segue instrução fechada: 203702". Cartão sem instrução é preenchido; com outro número, só avisa.
+ * "Segue instrução fechada: 203702". A instrução do e-mail vale: preenche o cartão ou substitui a que estiver lá.
  * Só lê o Gmail.
  */
 import { remetenteAutenticado } from '../anomalias/emailsAnomalia.js';
@@ -38,13 +38,7 @@ export function instrucaoDoTexto(html) {
   return INSTRUCAO.exec(texto)?.[1] ?? '';
 }
 
-const avisoDe = ({ numero, unidade }, pedido, instrucao, preencheu) => ({
-  titulo: `${preencheu ? 'Instrução do e-mail' : 'Instrução diferente no e-mail'}: PÇS ${numero} ${unidade}`,
-  mensagem: preencheu ? `${instrucao} preenchida no cartão.` : `A JBS mandou ${instrucao}; o cartão está com ${pedido.instrucao}.`,
-  chave: `instrucao-email-${pedido.id}-${instrucao}`,
-});
-
-export function criarBuscadorDeInstrucoes({ db, abrirCaixa, pedidosDe, definir, notificar, agora = () => new Date(), intervaloMs = 600_000 }) {
+export function criarBuscadorDeInstrucoes({ db, abrirCaixa, pedidosDe, definir, agora = () => new Date(), intervaloMs = 600_000 }) {
   let jaVarreu = false;
   let emAndamento = false;
   let timer = null;
@@ -56,9 +50,9 @@ export function criarBuscadorDeInstrucoes({ db, abrirCaixa, pedidosDe, definir, 
   };
 
   async function buscar() {
-    db.exec('CREATE TABLE IF NOT EXISTS instr_emails (chave TEXT PRIMARY KEY)');
-    const visto = db.prepare('SELECT 1 FROM instr_emails WHERE chave = ?');
-    const marcar = db.prepare('INSERT OR IGNORE INTO instr_emails (chave) VALUES (?)');
+    db.exec('CREATE TABLE IF NOT EXISTS instr_emails_atualizados (chave TEXT PRIMARY KEY)');
+    const visto = db.prepare('SELECT 1 FROM instr_emails_atualizados WHERE chave = ?');
+    const marcar = db.prepare('INSERT OR IGNORE INTO instr_emails_atualizados (chave) VALUES (?)');
     const caixa = await abrirCaixa();
     try {
       const dias = jaVarreu ? DIAS_DEPOIS : DIAS_AO_LIGAR;
@@ -80,13 +74,7 @@ export function criarBuscadorDeInstrucoes({ db, abrirCaixa, pedidosDe, definir, 
         resolvidos.add(doPedido);
         const pedido = pedidoNoSistema(alvo);
         if (!pedido) continue;
-        const atual = String(pedido.instrucao ?? '').trim();
-        if (!atual) {
-          definir(pedido.id, instrucao);
-          notificar(avisoDe(alvo, pedido, instrucao, true));
-        } else if (!atual.split(/\D+/).includes(instrucao)) {
-          notificar(avisoDe(alvo, pedido, instrucao, false));
-        }
+        if (!String(pedido.instrucao ?? '').split(/\D+/).includes(instrucao)) definir(pedido.id, instrucao);
         marcar.run(m.chave);
       }
       jaVarreu = true;

@@ -28,7 +28,6 @@ const email = (chave: string, corpo: string, extra: object = {}) => ({
 
 function montar(mensagens: ReturnType<typeof email>[], pedidos: { id: string; instrucao: string | null; embarque: string }[]) {
   const gravadas: [string, string][] = [];
-  const avisos: { titulo: string; mensagem: string; chave: string }[] = [];
   const buscador = m.criarBuscadorDeInstrucoes({
     db: new DatabaseSync(':memory:'),
     abrirCaixa: async () => ({ buscarDesde: async () => mensagens, lerCorpo: async (x: { corpo: string }) => x.corpo, fechar: async () => {} }),
@@ -37,13 +36,12 @@ function montar(mensagens: ReturnType<typeof email>[], pedidos: { id: string; in
       gravadas.push([id, instrucao]);
       pedidos.find((p) => p.id === id)!.instrucao = instrucao;
     },
-    notificar: (aviso: { titulo: string; mensagem: string; chave: string }) => avisos.push(aviso),
   });
-  return { buscador, gravadas, avisos };
+  return { buscador, gravadas };
 }
 
-test('cartão vazio é preenchido com a instrução mais nova, e avisa uma vez', async () => {
-  const { buscador, gravadas, avisos } = montar(
+test('cartão vazio é preenchido com a instrução mais nova, uma vez só', async () => {
+  const { buscador, gravadas } = montar(
     [
       email('b', 'Instrução: 203999', { recebidaEm: new Date('2026-12-23T09:00:00Z') }),
       email('a', 'Segue instrução fechada: 203702'),
@@ -53,24 +51,21 @@ test('cartão vazio é preenchido com a instrução mais nova, e avisa uma vez',
   await buscador.rodarUmaVez();
   await buscador.rodarUmaVez();
   assert.deepEqual(gravadas, [['p1', '203999']]);
-  assert.equal(avisos.length, 1);
-  assert.match(avisos[0].titulo, /PÇS 2671 TCM/);
 });
 
-test('cartão com outro número não é trocado: só avisa', async () => {
-  const { buscador, gravadas, avisos } = montar([email('a', 'Instrução: 214362')], [{ id: 'p1', instrucao: '214012', embarque: '2026-12-23' }]);
+test('cartão com outro número é atualizado pelo e-mail', async () => {
+  const { buscador, gravadas } = montar([email('a', 'Instrução: 214362')], [{ id: 'p1', instrucao: '214012', embarque: '2026-12-23' }]);
   await buscador.rodarUmaVez();
-  assert.deepEqual(gravadas, []);
-  assert.match(avisos[0].mensagem, /214362.*214012/s);
+  assert.deepEqual(gravadas, [['p1', '214362']]);
 });
 
 test('remetente de fora da JBS ou sem autenticação não vale', async () => {
-  const { buscador, gravadas, avisos } = montar(
+  const { buscador, gravadas } = montar(
     [email('a', 'Instrução: 203702', { de: 'x@gmail.com' }), email('b', 'Instrução: 203702', { autenticacao: '' })],
     [{ id: 'p1', instrucao: null, embarque: '2026-12-23' }],
   );
   await buscador.rodarUmaVez();
-  assert.deepEqual([gravadas, avisos], [[], []]);
+  assert.deepEqual(gravadas, []);
 });
 
 test('pedido que ainda não existe no sistema é procurado de novo depois', async () => {
