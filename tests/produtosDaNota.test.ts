@@ -38,3 +38,10 @@ test('dois produtos com o mesmo peso não são adivinhados', () => {
   const iguais = [item('1 A', 100), item('2 B', 100)];
   assert.deepEqual(completarPelaNota([item('', 100, 1)], iguais), [item('', 100, 1)]);
 });
+
+test('"&" e "E" no nome são o mesmo cliente, para achar a nota dele', async () => {
+  const { mesmoCliente } = await import('../server/cadastros/mesmoCliente.js' as string);
+  assert.ok(mesmoCliente('MEDEIROS & MEDEIROS DISTRIBUIDORA', 'MEDEIROS E MEDEIROS DISTRIBUIDORA'));
+  assert.ok(mesmoCliente('MEDEIROS&MEDEIROS', 'Medeiros e Medeiros Ltda'));
+  assert.equal(mesmoCliente('MEDEIROS & SILVA', 'MEDEIROS E MEDEIROS'), false);
+});
