@@ -347,3 +347,26 @@ test('ao subir o servidor, volta o cartão excluído antes da última geração,
   assert.deepEqual(cargasDe(55051), ['pcs-55051-r0-mrb']);
   assert.deepEqual(cargasDe(55052), []);
 });
+
+test('mudar o número em Cargas muda também no Histórico e mantém o status', async () => {
+  await gerar('55090', { emitirMesmoAssim: true });
+  marcarEntregue('pcs-55090-r0-mrb');
+
+  const resposta = await gestao('PATCH', '/cargas/pcs-55090-r0-mrb', { numero: '55091' });
+
+  assert.equal(resposta.status, 200);
+  assert.equal(((await resposta.json()) as { id: string }).id, 'pcs-55091-r0-mrb');
+  assert.deepEqual(consultar("SELECT DISTINCT numero FROM emissor_pedidos_semana WHERE numero IN ('55090','55091')"), [{ numero: '55091' }]);
+  assert.deepEqual(consultar("SELECT numero FROM emissor_pedidos_clonagem WHERE numero IN ('55090','55091')"), [{ numero: '55091' }]);
+  assert.deepEqual(cargasDe(55090), []);
+  assert.equal(entregas('pcs-55091-r0-mrb')[0].status, 'entregue');
+});
+
+test('número já usado em Cargas é recusado sem mexer no Histórico', async () => {
+  await gerar('55092', { emitirMesmoAssim: true });
+  await gerar('55093', { emitirMesmoAssim: true });
+
+  assert.equal((await gestao('PATCH', '/cargas/pcs-55092-r0-mrb', { numero: '55093' })).status, 409);
+  assert.deepEqual(cargasDe(55092), ['pcs-55092-r0-mrb']);
+  assert.deepEqual(consultar("SELECT numero FROM emissor_pedidos_clonagem WHERE numero IN ('55092','55093') ORDER BY numero"), [{ numero: '55092' }, { numero: '55093' }]);
+});
