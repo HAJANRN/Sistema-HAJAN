@@ -60,6 +60,12 @@ export interface Pedido {
   por: string;
   /** Pedido mandado por e-mail, sem passar pela tela. */
   foraDoSistema?: boolean;
+  /** A posição de títulos mostrou o boleto baixado no valor pedido. */
+  prova?: { em: string; quitado: number };
+  /** Data da resposta "Abatimento acatado" da JBS. */
+  aceitoEm?: string;
+  /** Marcado como feito pela tela, sem resposta lida. */
+  aMao?: boolean;
 }
 
 export type TipoPlanilha = 'ap' | 'titulos' | 'ra';
