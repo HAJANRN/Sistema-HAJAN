@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { ArrowRight, Building2, CalendarClock, FileUp, Hash, ListPlus, MapPin, Package, RefreshCw, TriangleAlert, Truck, UserRound } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { formatarMoeda, formatarNumero } from '../../emissor/formato';
+import { separarAvisos } from '../../emissor/avisos';
 import type { AlteracaoPedido, ItemAlteracao, LinhaJbs, PedidoJbs, StatusJbs, TipoAlteracao } from '../../emissor/tipos';
 
 /** Leva ao pedido feito o que mudou; `pedidoTodo` muda também datas e local de um pedido com outra instrução. */
@@ -272,12 +273,30 @@ export function TabelaPrevia({ linhas, modo }: { linhas: LinhaJbs[]; modo: 'grup
 
 export function Avisos({ avisos }: { avisos: string[] }) {
   if (!avisos.length) return null;
+  const { ignoradas, outros } = separarAvisos(avisos);
   return (
-    <ul className="jbs-avisos">
-      {avisos.map((aviso) => (
-        <li key={aviso}>{aviso}</li>
-      ))}
-    </ul>
+    <>
+      {outros.length > 0 && (
+        <ul className="jbs-avisos">
+          {outros.map((aviso) => (
+            <li key={aviso}>
+              <TriangleAlert size={15} aria-hidden="true" />
+              <span>{aviso}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+      {ignoradas.length > 0 && (
+        <div className="jbs-ignoradas">
+          <span>{ignoradas.length === 1 ? 'Fora da caixaria' : `${ignoradas.length} fora da caixaria`}</span>
+          {ignoradas.map((i) => (
+            <span key={`${i.instrucao}-${i.instFilial}`} className="jbs-ignorada" title={`Inst. Filial ${i.instFilial}`}>
+              <b>{i.categoria}</b> {i.instrucao}
+            </span>
+          ))}
+        </div>
+      )}
+    </>
   );
 }
 
