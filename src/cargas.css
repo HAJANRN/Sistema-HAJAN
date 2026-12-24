@@ -15,6 +15,10 @@
 .cargas-tabela th { text-align: left; font-weight: 600; padding: 8px 10px; color: var(--muted); border-bottom: 1px solid var(--line-strong); white-space: nowrap; }
 .cargas-tabela td { padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: middle; }
 .cargas-tabela .num { text-align: right; font-variant-numeric: tabular-nums; }
+.cargas-tabela .ordenar-coluna { display: inline-flex; align-items: center; gap: 4px; padding: 0; border: 0; background: none; font: inherit; color: inherit; letter-spacing: inherit; text-transform: inherit; cursor: pointer; }
+.cargas-tabela .ordenar-coluna span { opacity: 0.35; }
+.cargas-tabela .ordenar-coluna:hover, .cargas-tabela th[aria-sort$='ing'] .ordenar-coluna { color: var(--ink, inherit); }
+.cargas-tabela th[aria-sort$='ing'] .ordenar-coluna span { opacity: 1; }
 .cargas-tabela tbody tr { cursor: pointer; }
 .cargas-tabela tbody tr:hover { background: var(--blue-soft); }
 
