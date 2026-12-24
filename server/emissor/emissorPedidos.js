@@ -509,7 +509,7 @@ router.post('/pedidos', async (req, res) => {
       db.prepare(
         'INSERT OR REPLACE INTO emissor_pedidos_clonagem (numero, categoria, criado_em, payload) VALUES (?, ?, ?, ?)',
       ).run(numero, categoriaPedido, agora, JSON.stringify(payloadClone));
-      registrarAutor(db, { numero, categoria: categoriaPedido, quem });
+      registrarAutor(db, { numero, categorias: [categoriaPedido, ...categoriasHistorico], quem });
       db.exec('COMMIT');
     } catch (erro) {
       try {
