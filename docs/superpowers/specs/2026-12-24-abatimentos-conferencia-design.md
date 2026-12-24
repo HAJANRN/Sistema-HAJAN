@@ -38,3 +38,10 @@ Aba nova "Feitos" em Abatimentos. "Aguardando" passa a mostrar só o que está e
 
 ## A cargo de quem construir
 Nomes de campos, layout da tabela no celular, testes com dados fictícios (repositório público).
+
+## Front-end e UX (pedido de quem usa)
+- Quem usa não é de tecnologia: palavras simples, situação lida de relance (cor e texto, não só cor).
+- Totais no topo, que também servem de filtro. Busca e período sempre visíveis.
+- No celular cada pedido vira um cartão; nada de rolagem lateral.
+- Estados de carregando, vazio, sem resultado e erro.
+- Antes de dizer que está pronto: conferir por captura de tela, no computador e no celular.
