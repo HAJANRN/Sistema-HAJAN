@@ -61,3 +61,28 @@ test('passada uma hora, nem quem gerou substitui', async () => {
   db.close();
   assert.equal((await enviar(1, '66003', { substituir: true })).status, 403);
 });
+
+test('quem gerou um pedido com PÇS e CXS consegue refazer', async () => {
+  const entregas = [{ cliente: 'LOJA UM (123)', operacao: 9, destino: '', produtos: [produto, { ...produto, codigo: 'T-CXS', categoria: 'CXS' }] }];
+  assert.equal((await enviar(1, '66004', { entregas })).status, 200);
+  assert.equal((await enviar(1, '66004', { entregas, substituir: true })).status, 200);
+  assert.equal((await enviar(2, '66004', { entregas, substituir: true })).status, 403);
+});
+
+test('um pedido novo com duas categorias não passa por cima da que é de outra pessoa', async () => {
+  const cxs = { ...produto, codigo: 'T-CXS', categoria: 'CXS' };
+  const com = (produtos: unknown[]) => ({ emitirMesmoAssim: true, entregas: [{ cliente: 'LOJA UM (123)', operacao: 9, destino: '', produtos }] });
+  assert.equal((await enviar(1, '66005', com([cxs]))).status, 200);
+  assert.equal((await enviar(2, '66005', com([produto, cxs]))).status, 403);
+  assert.equal((await enviar(2, '66005', { ...com([produto, cxs]), substituir: true })).status, 403);
+});
+
+test('dois envios ao mesmo tempo: só um fica com o número', async () => {
+  const [a, b] = await Promise.all([enviar(1, '66006'), enviar(2, '66006')]);
+  assert.deepEqual([a.status, b.status].sort(), [200, 403]);
+});
+
+test('o nome digitado no corpo não vale como identidade', async () => {
+  assert.equal((await enviar(1, '66007')).status, 200);
+  assert.equal((await enviar(2, '66007', { substituir: true, usuario: 'conta:1', quem: 'conta:1' })).status, 403);
+});
