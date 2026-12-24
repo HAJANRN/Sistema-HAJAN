@@ -10,7 +10,7 @@ import express from 'express';
 import { alinharPedidoComCadastro } from '../cadastros/alinharComCadastro.js';
 import { lerCadastroDoPedido, salvarCadastroDoPedido } from '../cadastros/cadastroPedido.js';
 import { gravar } from './emissorBanco.js';
-import { excluirCarga, renomearEntrega, renumerarCarga } from '../cargas/gestaoCargas.js';
+import { excluirCarga, renomearEntrega, renumerarPelaCarga } from '../cargas/gestaoCargas.js';
 import { excluirEmitido, renumerarEmitido } from './gestaoEmitidos.js';
 import { marcarAlterado } from '../base/store.js';
 
@@ -41,6 +41,6 @@ router.patch('/emitidos/:numero/:categoria', responder((req) => renumerarEmitido
 router.delete('/emitidos/:numero/:categoria', responder((req) => excluirEmitido(req.params.numero, req.params.categoria)));
 router.patch('/emitidos/:numero', responder((req) => renumerarEmitido(req.params.numero, req.body?.numero)));
 router.delete('/emitidos/:numero', responder((req) => excluirEmitido(req.params.numero)));
-router.patch('/cargas/:id', responder(eAvisar((req) => renumerarCarga(req.params.id, req.body?.numero))));
+router.patch('/cargas/:id', responder(eAvisar((req) => renumerarPelaCarga(req.params.id, req.body?.numero, renumerarEmitido))));
 router.patch('/cargas/:id/entregas/:seq', responder(eAvisar((req) => renomearEntrega(req.params.id, req.params.seq, req.body?.nome))));
 router.delete('/cargas/:id', responder(eAvisar((req) => excluirCarga(req.params.id))));

@@ -125,16 +125,40 @@ export function excluirCarga(id, db = banco()) {
   return { numero: pedido.number };
 }
 
-export function renumerarCarga(id, numeroNovo, db = banco()) {
+/**
+ * Número trocado pela tela de Cargas. O cartão que nasceu de um pedido gerado leva junto o Histórico
+ * (e o PDF); o que veio de planilha só muda aqui.
+ */
+export async function renumerarPelaCarga(id, numeroNovo, renumerarEmitido, db = banco()) {
+  const pedido = pedidoDe(db, id);
+  const categoria = pedido.type === 'PCS' ? 'PÇS' : pedido.type;
+  const gerado =
+    !pedido.source_file &&
+    db.prepare('SELECT categoria FROM emissor_pedidos_clonagem WHERE numero = ?').all(String(pedido.number))
+      .some((linha) => String(linha.categoria).includes(categoria));
+  if (!gerado) return renumerarCarga(id, numeroNovo, db);
+
+  const { numero, novoId } = destinoDe(db, pedido, numeroNovo);
+  const { avisos } = await renumerarEmitido(String(pedido.number), String(numero), categoria, db);
+  return { id: novoId, numero, avisos };
+}
+
+/** Confere o número novo e diz que id o cartão passa a ter. */
+function destinoDe(db, pedido, numeroNovo) {
   const texto = String(numeroNovo ?? '').trim();
   if (!/^\d{1,10}$/.test(texto) || Number(texto) === 0) throw erro('número do pedido inválido (só dígitos)');
   const numero = Number(texto);
-  const pedido = pedidoDe(db, id);
   if (numero === pedido.number) throw erro('o pedido já tem esse número');
   const novoId = orderIdOf({ type: pedido.type, number: numero, revision: pedido.revision, route: pedido.route });
   if (db.prepare('SELECT 1 FROM orders WHERE id = ?').get(novoId)) {
     throw erro(`já existe o pedido ${numero} nessa rota`, 409);
   }
+  return { numero, novoId };
+}
+
+export function renumerarCarga(id, numeroNovo, db = banco()) {
+  const pedido = pedidoDe(db, id);
+  const { numero, novoId } = destinoDe(db, pedido, numeroNovo);
   backupDoBanco(db);
   transacao(db, () => {
     moverCarga(db, pedido.id, novoId, numero);
