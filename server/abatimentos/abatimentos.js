@@ -222,7 +222,10 @@ function mudarSituacao(db, id, situacao, extra = {}) {
 }
 
 export const marcarEntrou = (db, id, origem) => mudarSituacao(db, id, 'entrou', origem);
-export const cancelarPedido = (db, id) => mudarSituacao(db, id, 'cancelado');
+export function cancelarPedido(db, id) {
+  if (pedidos(db).find((p) => p.id === id)?.prova) throw falha(409, 'o desconto deste pedido já saiu do boleto');
+  return mudarSituacao(db, id, 'cancelado');
+}
 
 const somar = (aps) => aps.reduce((soma, a) => soma + a.saldo, 0);
 

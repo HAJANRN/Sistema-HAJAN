@@ -204,3 +204,11 @@ test('segunda resposta do mesmo boleto não carimba o pedido marcado à mão', (
   marcarEntrou(db, criarPedido(db, { titulo: T, aps: [B] }, 'ana', dia1).id, { aceitoEm: dia2.toISOString() });
   assert.deepEqual(pedidosSemResposta(db, '123', '2026-12-22', dia3.toISOString()), []);
 });
+
+test('pedido com o desconto já provado no boleto não pode ser cancelado', () => {
+  const db = comDados();
+  const { id } = criarPedido(db, { titulo: T, aps: [A] }, 'ana', dia1);
+  guardar(db, 'titulos', [baixado, outro], dia2);
+  assert.throws(() => cancelarPedido(db, id), /já saiu do boleto/);
+  assert.deepEqual(provas(db), [true]);
+});
