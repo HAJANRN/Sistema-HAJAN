@@ -66,3 +66,23 @@ test('registra o pedido feito fora, reserva a AP, não duplica e marca quando a 
   assert.equal(p.pedidos[0].total, 73225);
   assert.equal(p.grupos[0].aps[0].livre, false);
 });
+
+test('a resposta grava a data mesmo com o pedido já marcado pela posição', async () => {
+  const db = prepararAbatimentos(new DatabaseSync(':memory:'));
+  db.exec('CREATE TABLE cad_clientes_lojas (codigo TEXT, cnpj TEXT)');
+  const anexos = [{ parte: '2', nome: 'Formulário Abatimento MERCADO UM NF JBS 232424.xlsx', tamanho: 1000 }];
+  const mensagens = [mensagem('a', 'hajan.rn@gmail.com', '2026-12-03T11:00:00Z', { anexos })];
+  const caixa = {
+    buscarDesde: async () => mensagens,
+    baixarAnexo: async () => formulario(),
+    lerCorpo: async () => 'Abatimento acatado',
+    fechar: async () => {},
+  };
+  const buscador = criarBuscadorDeAbatimentos({ db, abrirCaixa: async () => caixa, remetentes: ['hajan.rn@gmail.com'] });
+  await buscador.rodarUmaVez();
+  db.prepare("UPDATE abat_pedidos SET dados = json_set(dados, '$.situacao', 'entrou')").run();
+  mensagens.push(mensagem('c', 'alguem@jbs.com.br', '2026-12-04T15:00:00Z'));
+  await buscador.rodarUmaVez();
+
+  assert.equal(painel(db, '2026-12-01').pedidos[0].aceitoEm, '2026-12-04T15:00:00.000Z');
+});

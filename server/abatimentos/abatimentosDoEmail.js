@@ -4,7 +4,7 @@
  * "Abatimento acatado". Só lê o Gmail.
  */
 import XLSX from 'xlsx';
-import { registrarPedidoDeFora, marcarEntrou, pedidosDoEmailEmAberto } from './abatimentos.js';
+import { registrarPedidoDeFora, marcarEntrou, pedidosSemResposta } from './abatimentos.js';
 import { remetenteAutenticado } from '../anomalias/emailsAnomalia.js';
 
 const MS_POR_DIA = 24 * 60 * 60 * 1000;
@@ -94,9 +94,9 @@ export function criarBuscadorDeAbatimentos({ db, abrirCaixa, remetentes, agora =
       for (const m of mensagens) {
         if (!/@jbs\.com\.br$/.test(enderecoDe(m.de)) || visto.get(m.chave)) continue;
         const [, nf] = ASSUNTO.exec(m.assunto);
-        const abertos = pedidosDoEmailEmAberto(db, nf).filter((p) => m.recebidaEm.toISOString() > p.criadoEm);
+        const abertos = pedidosSemResposta(db, nf).filter((p) => m.recebidaEm.toISOString() > p.criadoEm);
         if (!abertos.length) continue;
-        if (acatou(await caixa.lerCorpo(m))) for (const p of abertos) marcarEntrou(db, p.id);
+        if (acatou(await caixa.lerCorpo(m))) for (const p of abertos) marcarEntrou(db, p.id, { aceitoEm: m.recebidaEm.toISOString() });
         marcar.run(m.chave);
       }
       if (!falhou) jaVarreu = true;

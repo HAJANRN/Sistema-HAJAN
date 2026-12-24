@@ -104,3 +104,42 @@ test('os dados de um pedido registrado continuam disponíveis depois de novas pl
   assert.equal(situacao(db), 'entrou');
   assert.throws(() => cancelarPedido(db, 99), { status: 404 });
 });
+
+const primeiro = (db: unknown) => painel(db, HOJE).pedidos[0];
+const baixado = { ...titulo, quitado: 30000, saldo: 470000 };
+
+test('a prova fica guardada depois que o boleto sai da posição', () => {
+  const db = comDados();
+  criarPedido(db, { titulo: T, aps: [A, B] }, 'ana', dia1);
+  guardar(db, 'titulos', [baixado, outro], dia2);
+  guardar(db, 'titulos', [outro], dia3);
+  assert.deepEqual(primeiro(db).prova, { em: dia2.toISOString(), quitado: 30000 });
+});
+
+test('pedido já marcado à mão ganha a prova quando a posição mostra o desconto', () => {
+  const db = comDados();
+  const p = criarPedido(db, { titulo: T, aps: [A, B] }, 'ana', dia1);
+  marcarEntrou(db, p.id, { aMao: true });
+  assert.deepEqual([primeiro(db).aMao, primeiro(db).prova], [true, undefined]);
+  guardar(db, 'titulos', [baixado, outro], dia2);
+  assert.equal(primeiro(db).prova?.quitado, 30000);
+});
+
+test('posição antiga e pedido cancelado não geram prova', () => {
+  const db = comDados();
+  const p = criarPedido(db, { titulo: T, aps: [A] }, 'ana', dia2);
+  guardar(db, 'titulos', [baixado, outro], dia1);
+  assert.equal(primeiro(db).prova, undefined);
+  cancelarPedido(db, p.id);
+  guardar(db, 'titulos', [baixado, outro], dia3);
+  assert.equal(primeiro(db).prova, undefined);
+});
+
+test('preparar o banco confere a posição atual nos pedidos antigos', () => {
+  const db = comDados();
+  criarPedido(db, { titulo: T, aps: [A, B] }, 'ana', dia1);
+  db.prepare("UPDATE abat_linhas SET dados = ? WHERE tipo = 'titulos' AND dados LIKE ?").run(JSON.stringify(baixado), `%${T}%`);
+  db.prepare("UPDATE abat_importacoes SET em = ? WHERE tipo = 'titulos'").run(dia2.toISOString());
+  prepararAbatimentos(db);
+  assert.equal(primeiro(db).prova?.quitado, 30000);
+});
