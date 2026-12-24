@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { DatabaseSync } from 'node:sqlite';
 
 const { prepararCadastros } = await import('../server/cadastros/cadastros.js' as string);
-const { prepararAbatimentos, guardar, painel, criarPedido, cancelarPedido, marcarEntrou, dadosDoPedido } = await import('../server/abatimentos/abatimentos.js' as string);
+const { prepararAbatimentos, guardar, painel, criarPedido, cancelarPedido, marcarEntrou, dadosDoPedido, registrarPedidoDeFora, pedidosSemResposta } = await import('../server/abatimentos/abatimentos.js' as string);
 
 const T = '0200000001-001';
 const T2 = '0200000002-001';
@@ -103,4 +103,112 @@ test('os dados de um pedido registrado continuam disponíveis depois de novas pl
   marcarEntrou(db, p.id);
   assert.equal(situacao(db), 'entrou');
   assert.throws(() => cancelarPedido(db, 99), { status: 404 });
+});
+
+const primeiro = (db: unknown) => painel(db, HOJE).pedidos[0];
+const baixado = { ...titulo, quitado: 30000, saldo: 470000 };
+
+test('a prova fica guardada depois que o boleto sai da posição', () => {
+  const db = comDados();
+  criarPedido(db, { titulo: T, aps: [A, B] }, 'ana', dia1);
+  guardar(db, 'titulos', [baixado, outro], dia2);
+  guardar(db, 'titulos', [outro], dia3);
+  assert.deepEqual(primeiro(db).prova, { em: dia2.toISOString(), quitado: 30000 });
+});
+
+test('pedido já marcado à mão ganha a prova quando a posição mostra o desconto', () => {
+  const db = comDados();
+  const p = criarPedido(db, { titulo: T, aps: [A, B] }, 'ana', dia1);
+  marcarEntrou(db, p.id, { aMao: true });
+  assert.deepEqual([primeiro(db).aMao, primeiro(db).prova], [true, undefined]);
+  guardar(db, 'titulos', [baixado, outro], dia2);
+  assert.equal(primeiro(db).prova?.quitado, 30000);
+});
+
+test('posição antiga e pedido cancelado não geram prova', () => {
+  const db = comDados();
+  const p = criarPedido(db, { titulo: T, aps: [A] }, 'ana', dia2);
+  guardar(db, 'titulos', [baixado, outro], dia1);
+  assert.equal(primeiro(db).prova, undefined);
+  cancelarPedido(db, p.id);
+  guardar(db, 'titulos', [baixado, outro], dia3);
+  assert.equal(primeiro(db).prova, undefined);
+});
+
+test('preparar o banco confere a posição atual nos pedidos antigos', () => {
+  const db = comDados();
+  criarPedido(db, { titulo: T, aps: [A, B] }, 'ana', dia1);
+  db.prepare("UPDATE abat_linhas SET dados = ? WHERE tipo = 'titulos' AND dados LIKE ?").run(JSON.stringify(baixado), `%${T}%`);
+  db.prepare("UPDATE abat_importacoes SET em = ? WHERE tipo = 'titulos'").run(dia2.toISOString());
+  prepararAbatimentos(db);
+  assert.equal(primeiro(db).prova?.quitado, 30000);
+});
+
+const provas = (db: unknown) => painel(db, HOJE).pedidos.map((p: { prova?: unknown }) => Boolean(p.prova)).reverse();
+
+test('uma baixa só não confirma dois pedidos do mesmo boleto', () => {
+  const db = comDados();
+  marcarEntrou(db, criarPedido(db, { titulo: T, aps: [A] }, 'ana', dia1).id);
+  criarPedido(db, { titulo: T, aps: [B] }, 'ana', dia1);
+  guardar(db, 'titulos', [{ ...titulo, quitado: 20000, saldo: 480000 }, outro], dia2);
+  assert.deepEqual(provas(db), [false, false]);
+  assert.equal(situacao(db), 'pedido');
+  guardar(db, 'titulos', [baixado, outro], dia3);
+  assert.deepEqual(provas(db), [true, true]);
+});
+
+test('sem saber quanto o boleto já tinha quitado, não há prova', () => {
+  const db = comDados([outro]);
+  registrarPedidoDeFora(db, { nf: '123', titulo: T, vencimento: '2026-12-22', cliente: { nome: 'X', codigo: '1' }, aps: [{ titulo: A, valor: 10000 }] }, dia1);
+  guardar(db, 'titulos', [{ ...titulo, quitado: 50000 }, outro], dia2);
+  assert.deepEqual([primeiro(db).prova, primeiro(db).situacao], [undefined, 'pedido']);
+});
+
+test('sem posição de títulos ainda, ou com valor zero, não há prova', () => {
+  const db = prepararAbatimentos(new DatabaseSync(':memory:'));
+  registrarPedidoDeFora(db, { nf: '9', titulo: T, vencimento: '', cliente: { nome: 'X', codigo: '1' }, aps: [{ titulo: A, valor: 10000 }] }, dia1);
+  db.prepare("INSERT INTO abat_linhas (tipo, dados) VALUES ('titulos', ?)").run(JSON.stringify({ ...titulo, quitado: 50000 }));
+  db.prepare("INSERT INTO abat_importacoes (tipo, em) VALUES ('titulos', ?)").run(dia2.toISOString());
+  prepararAbatimentos(db);
+  assert.equal(db.prepare('SELECT dados FROM abat_pedidos').get().dados.includes('prova'), false);
+
+  const zero = comDados();
+  registrarPedidoDeFora(zero, { nf: '123', titulo: T, vencimento: '', cliente: { nome: 'X', codigo: '1' }, aps: [{ titulo: A, valor: 0 }] }, dia1);
+  guardar(zero, 'titulos', [titulo, outro], dia2);
+  assert.equal(painel(zero, HOJE).pedidos[0].prova, undefined);
+});
+
+test('a resposta vale para o vencimento do assunto e para pedidos anteriores a ela', () => {
+  const db = comDados();
+  const um = criarPedido(db, { titulo: T, aps: [A] }, 'ana', dia1);
+  const dois = criarPedido(db, { titulo: T2, aps: [B] }, 'ana', dia1);
+  db.prepare("UPDATE abat_pedidos SET dados = json_set(dados, '$.nf', '123')").run();
+  const de = (venc: string) => pedidosSemResposta(db, '123', venc, dia2.toISOString()).map((p: { id: number }) => p.id);
+
+  assert.deepEqual(de('2026-12-22'), [um.id]);
+  assert.deepEqual(de('2026-12-23'), [dois.id]);
+});
+
+test('pedido feito depois da resposta não esconde o anterior já marcado pela posição', () => {
+  const db = comDados();
+  const um = criarPedido(db, { titulo: T, aps: [A] }, 'ana', dia1);
+  marcarEntrou(db, um.id);
+  criarPedido(db, { titulo: T, aps: [B] }, 'ana', dia3);
+
+  assert.deepEqual(pedidosSemResposta(db, '123', '2026-12-22', dia2.toISOString()).map((p: { id: number }) => p.id), [um.id]);
+});
+
+test('segunda resposta do mesmo boleto não carimba o pedido marcado à mão', () => {
+  const db = comDados();
+  marcarEntrou(db, criarPedido(db, { titulo: T, aps: [A] }, 'ana', dia1).id, { aMao: true });
+  marcarEntrou(db, criarPedido(db, { titulo: T, aps: [B] }, 'ana', dia1).id, { aceitoEm: dia2.toISOString() });
+  assert.deepEqual(pedidosSemResposta(db, '123', '2026-12-22', dia3.toISOString()), []);
+});
+
+test('pedido com o desconto já provado no boleto não pode ser cancelado', () => {
+  const db = comDados();
+  const { id } = criarPedido(db, { titulo: T, aps: [A] }, 'ana', dia1);
+  guardar(db, 'titulos', [baixado, outro], dia2);
+  assert.throws(() => cancelarPedido(db, id), /já saiu do boleto/);
+  assert.deepEqual(provas(db), [true]);
 });

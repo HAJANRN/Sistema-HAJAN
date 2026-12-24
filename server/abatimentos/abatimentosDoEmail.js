@@ -4,14 +4,14 @@
  * "Abatimento acatado". Só lê o Gmail.
  */
 import XLSX from 'xlsx';
-import { registrarPedidoDeFora, marcarEntrou, pedidosDoEmailEmAberto } from './abatimentos.js';
+import { registrarPedidoDeFora, marcarEntrou, pedidosSemResposta } from './abatimentos.js';
 import { remetenteAutenticado } from '../anomalias/emailsAnomalia.js';
 
 const MS_POR_DIA = 24 * 60 * 60 * 1000;
 const DIAS_AO_LIGAR = 90;
 const DIAS_DEPOIS = 7;
 const TAMANHO_MAXIMO = 5 * 1024 * 1024;
-const ASSUNTO = /Abatimento\s+NF\s+JBS\s+(\d+)\s+Vcto\s+[\d/]+\s*\((.+?)\s+[–—-]\s+Solicita/i;
+const ASSUNTO = /Abatimento\s+NF\s+JBS\s+(\d+)\s+Vcto\s+([\d/]+)\s*\((.+?)\s+[–—-]\s+Solicita/i;
 const RESPOSTA = /^\s*(re|res|enc|fwd?)\s*:/i;
 
 const semAcento = (t) => String(t ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().trim();
@@ -76,7 +76,7 @@ export function criarBuscadorDeAbatimentos({ db, abrirCaixa, remetentes, agora =
       let falhou = false;
       for (const m of mensagens) {
         if (visto.get(m.chave)) continue;
-        const [, nf, cliente] = ASSUNTO.exec(m.assunto);
+        const [, nf, , cliente] = ASSUNTO.exec(m.assunto);
         const anexo = (m.anexos ?? []).find((a) => /^FORMULARIO.*ABATIMENTO.*\.XLSX$/.test(semAcento(a.nome)) && a.tamanho <= TAMANHO_MAXIMO);
         if (!anexo || !daEquipe.has(enderecoDe(m.de)) || RESPOSTA.test(m.assunto)) continue;
         try {
@@ -93,10 +93,10 @@ export function criarBuscadorDeAbatimentos({ db, abrirCaixa, remetentes, agora =
       // respostas da JBS, depois de todos os pedidos registrados
       for (const m of mensagens) {
         if (!/@jbs\.com\.br$/.test(enderecoDe(m.de)) || visto.get(m.chave)) continue;
-        const [, nf] = ASSUNTO.exec(m.assunto);
-        const abertos = pedidosDoEmailEmAberto(db, nf).filter((p) => m.recebidaEm.toISOString() > p.criadoEm);
+        const [, nf, vcto] = ASSUNTO.exec(m.assunto);
+        const abertos = pedidosSemResposta(db, nf, vcto.split('/').reverse().join('-'), m.recebidaEm.toISOString());
         if (!abertos.length) continue;
-        if (acatou(await caixa.lerCorpo(m))) for (const p of abertos) marcarEntrou(db, p.id);
+        if (acatou(await caixa.lerCorpo(m))) for (const p of abertos) marcarEntrou(db, p.id, { aceitoEm: m.recebidaEm.toISOString() });
         marcar.run(m.chave);
       }
       if (!falhou) jaVarreu = true;

@@ -59,7 +59,7 @@ router.put('/planilha/:tipo', express.raw({ type: () => true, limit: '20mb' }), 
 router.post('/pedidos', rota('não consegui registrar o pedido', (req, res) =>
   res.status(201).json(criarPedido(banco(), req.body ?? {}, quemFez(req, res, papel(req))))));
 
-router.post('/pedidos/:id/entrou', rota('não consegui marcar o pedido', (req, res) => res.json(marcarEntrou(banco(), idDaRota(req)))));
+router.post('/pedidos/:id/entrou', rota('não consegui marcar o pedido', (req, res) => res.json(marcarEntrou(banco(), idDaRota(req), { aMao: true }))));
 router.post('/pedidos/:id/cancelar', rota('não consegui cancelar o pedido', (req, res) => res.json(cancelarPedido(banco(), idDaRota(req)))));
 
 /** Os valores saem do banco; da tela vêm só o CNPJ e quem está pedindo. */

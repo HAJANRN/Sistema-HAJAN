@@ -16,6 +16,8 @@ export function prepararAbatimentos(db) {
     CREATE TABLE IF NOT EXISTS abat_linhas (tipo TEXT NOT NULL, dados TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS abat_pedidos (id INTEGER PRIMARY KEY, dados TEXT NOT NULL)
   `);
+  const posicao = importadaEm(db, 'titulos');
+  if (posicao) conferirProvas(db, linhas(db, 'titulos'), posicao);
   return db;
 }
 
@@ -28,11 +30,36 @@ function gravarPedido(db, { id, ...dados }) {
   return { id, ...dados };
 }
 
+/**
+ * A baixa do boleto só vale para o pedido quando cobre o valor dele e o dos outros pedidos do mesmo
+ * boleto que podem estar nela. Sem saber quanto o boleto tinha quitado antes, não há como provar.
+ */
+function coberto(pedido, titulo, todos) {
+  const semBase = pedido.quitadoBase == null || !pedido.posicaoEm || (pedido.foraDoSistema && !pedido.saldoBase);
+  if (semBase || !(pedido.total > 0)) return false;
+  const outros = todos.filter(
+    (o) => o.id !== pedido.id && o.titulo === pedido.titulo && o.situacao !== 'cancelado' && !(o.prova && o.prova.quitado <= pedido.quitadoBase),
+  );
+  return titulo.quitado - pedido.quitadoBase >= pedido.total + outros.reduce((soma, o) => soma + o.total, 0);
+}
+
+/**
+ * Guarda que o boleto baixou pelo menos no valor pedido: a posição seguinte substitui a anterior e
+ * o boleto pago sai dela, então sem isto a prova se perde.
+ */
+function conferirProvas(db, titulos, em) {
+  for (const pedido of pedidos(db)) {
+    if (pedido.prova || pedido.situacao === 'cancelado' || em <= pedido.posicaoEm) continue;
+    const titulo = titulos.find((t) => t.titulo === pedido.titulo);
+    if (titulo && coberto(pedido, titulo, pedidos(db))) gravarPedido(db, { ...pedido, prova: { em, quitado: titulo.quitado } });
+  }
+}
+
 /** O que uma posição mais nova diz de um pedido ainda aberto. */
-function situacaoPela(pedido, titulos) {
+function situacaoPela(pedido, titulos, todos) {
   const titulo = titulos.find((t) => t.titulo === pedido.titulo);
   if (!titulo) return 'conferir';
-  return titulo.quitado - pedido.quitadoBase >= pedido.total ? 'entrou' : 'pedido';
+  return coberto(pedido, titulo, todos) ? 'entrou' : 'pedido';
 }
 
 export function guardar(db, tipo, novas, agora = new Date()) {
@@ -45,10 +72,12 @@ export function guardar(db, tipo, novas, agora = new Date()) {
     for (const linha of novas) inserir.run(tipo, JSON.stringify(linha));
     db.prepare('INSERT INTO abat_importacoes (tipo, em) VALUES (?, ?) ON CONFLICT(tipo) DO UPDATE SET em = excluded.em').run(tipo, em);
     if (tipo === 'titulos') {
-      for (const pedido of pedidos(db)) {
-        if (ABERTOS.includes(pedido.situacao) && em > pedido.posicaoEm) gravarPedido(db, { ...pedido, situacao: situacaoPela(pedido, novas) });
+      const todos = pedidos(db);
+      for (const pedido of todos) {
+        if (ABERTOS.includes(pedido.situacao) && em > pedido.posicaoEm) gravarPedido(db, { ...pedido, situacao: situacaoPela(pedido, novas, todos) });
       }
     }
+    if (tipo === 'titulos') conferirProvas(db, novas, em);
     db.exec('COMMIT');
   } catch (erro) {
     db.exec('ROLLBACK');
@@ -159,7 +188,7 @@ export function registrarPedidoDeFora(db, { nf, titulo, vencimento, cliente, aps
     aps,
     total: aps.reduce((soma, a) => soma + a.valor, 0),
     situacao: 'pedido',
-    quitadoBase: boleto?.quitado ?? 0,
+    quitadoBase: boleto?.quitado ?? null,
     saldoBase: boleto?.saldo ?? 0,
     // sem o nome do grupo na tela: o da AP, quando ela ainda está na planilha
     ...(boleto ? {} : { grupoNome: doPainel.find((a) => novas.has(semParcela(a.titulo)))?.grupoNome ?? '' }),
@@ -172,17 +201,31 @@ export function registrarPedidoDeFora(db, { nf, titulo, vencimento, cliente, aps
   return { id: Number(lastInsertRowid), ...pedido };
 }
 
-export const pedidosDoEmailEmAberto = (db, nf) => pedidos(db).filter((p) => p.nf === nf && ABERTOS.includes(p.situacao));
+/**
+ * Pedidos a que uma resposta da JBS se refere: mesma nota e vencimento, feitos antes dela e ainda sem
+ * resposta. Em aberto têm preferência; um já marcado só entra se nenhum do grupo foi respondido.
+ */
+export function pedidosSemResposta(db, nf, vencimento, respondidaEm) {
+  const doAssunto = pedidos(db).filter(
+    (p) => p.nf === nf && p.situacao !== 'cancelado' && p.criadoEm < respondidaEm && (!p.vencimento || !vencimento || p.vencimento === vencimento),
+  );
+  const abertos = doAssunto.filter((p) => ABERTOS.includes(p.situacao));
+  if (abertos.length) return abertos.filter((p) => !p.aceitoEm);
+  return doAssunto.some((p) => p.aceitoEm) ? [] : doAssunto.filter((p) => !p.aMao);
+}
 
-function mudarSituacao(db, id, situacao) {
+function mudarSituacao(db, id, situacao, extra = {}) {
   const pedido = pedidos(db).find((p) => p.id === id);
   if (!pedido) throw falha(404, 'pedido não encontrado');
   if (pedido.situacao === 'cancelado') throw falha(409, 'este pedido foi cancelado');
-  return gravarPedido(db, { ...pedido, situacao });
+  return gravarPedido(db, { ...pedido, ...extra, situacao });
 }
 
-export const marcarEntrou = (db, id) => mudarSituacao(db, id, 'entrou');
-export const cancelarPedido = (db, id) => mudarSituacao(db, id, 'cancelado');
+export const marcarEntrou = (db, id, origem) => mudarSituacao(db, id, 'entrou', origem);
+export function cancelarPedido(db, id) {
+  if (pedidos(db).find((p) => p.id === id)?.prova) throw falha(409, 'o desconto deste pedido já saiu do boleto');
+  return mudarSituacao(db, id, 'cancelado');
+}
 
 const somar = (aps) => aps.reduce((soma, a) => soma + a.saldo, 0);
 

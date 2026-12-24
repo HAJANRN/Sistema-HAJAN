@@ -77,3 +77,44 @@
 .abat-abas { align-self: flex-start; flex-wrap: wrap; }
 .abat-abas button { display: inline-flex; align-items: center; gap: 8px; min-height: 36px; }
 .abat-abas span { font-variant-numeric: tabular-nums; color: var(--muted); }
+
+/* Aba "Feitos": totais que filtram, e a lista que vira cartões no celular. */
+.abat-feitos { display: flex; flex-direction: column; gap: 14px; }
+.abat-totais { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+.abat-total { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
+.abat-total span { font-size: 13px; font-weight: 600; color: var(--muted); }
+.abat-total strong { font-size: 24px; font-variant-numeric: tabular-nums; }
+.abat-total small { font-size: 13px; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.abat-total.confirmado strong { color: var(--caixaria, var(--ink)); }
+.abat-total.conferir strong { color: var(--warn); }
+.abat-total[aria-pressed='true'] { border-color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); }
+.abat-filtros { display: grid; grid-template-columns: minmax(0, 1fr) 170px 170px; gap: 10px; }
+.abat-soma { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin: 0; font-variant-numeric: tabular-nums; }
+.abat-tabela { width: 100%; border-collapse: collapse; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; font-size: 14px; }
+.abat-tabela th { padding: 10px 12px; text-align: left; font-size: 12px; font-weight: 600; text-transform: uppercase; color: var(--muted); }
+.abat-tabela td { padding: 11px 12px; border-top: 1px solid var(--line); font-variant-numeric: tabular-nums; }
+.abat-tabela td.cliente { font-weight: 600; overflow-wrap: anywhere; }
+.abat-tabela td:not(.cliente) { white-space: nowrap; }
+.abat-tabela .num { text-align: right; }
+.abat-marca { display: inline-block; padding: 2px 9px; border: 1px solid var(--line-strong); border-radius: 999px; font-size: 13px; font-weight: 600; white-space: nowrap; }
+.abat-marca.confirmado { border-color: currentColor; color: var(--caixaria, var(--ink)); }
+.abat-marca.conferir { border-color: var(--warn); color: var(--warn); }
+.abat-mais { align-self: center; min-height: 44px; }
+.abat-tabela td.acoes .abat-acoes { flex-direction: column; align-items: flex-end; gap: 4px; margin: 0; }
+
+@media (max-width: 640px) {
+  .abat-totais { grid-template-columns: 1fr 1fr; }
+  .abat-filtros { grid-template-columns: 1fr 1fr; }
+  .abat-filtros .abat-campo:first-child { grid-column: 1 / -1; }
+  .abat-tabela, .abat-tabela tbody, .abat-tabela tr, .abat-tabela td { display: block; }
+  .abat-tabela { border: 0; background: none; }
+  .abat-tabela thead { display: none; }
+  .abat-tabela tr { margin-bottom: 10px; padding: 6px 0; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
+  .abat-tabela td { display: flex; justify-content: space-between; gap: 12px; padding: 4px 14px; border: 0; }
+  .abat-tabela td::before { content: attr(data-rotulo); color: var(--muted); }
+  .abat-tabela td.cliente::before { content: none; }
+  .abat-tabela td.acoes::before { content: none; }
+  .abat-tabela td.acoes .abat-acoes { flex: 1; flex-direction: row; flex-wrap: wrap; justify-content: flex-start; white-space: normal; }
+  .abat-tabela td.acoes .link { min-height: 44px; }
+  .abat-soma .link { min-height: 44px; }
+}
