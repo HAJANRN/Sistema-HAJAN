@@ -4,8 +4,7 @@ import path from 'node:path';
 import express from 'express';
 import { CLONES_DIR, DB_FILE, PDF_LOCAL_DIR } from '../config.js';
 import { podeSubstituir, registrarAutor } from './autorDoPedido.js';
-import { papel } from '../usuarios/acesso.js';
-import { quemFez } from '../base/registroRoutes.js';
+import { identidadeFirebaseDaSessao, papel, usuarioDaSessao } from '../usuarios/acesso.js';
 import { gravar, ler, responderSemBanco } from './emissorBanco.js';
 import { lerDestinatarios, prepararEmailCarro, salvarDestinatarios } from '../cadastros/emailCarroDestinatarios.js';
 import { carteira } from './emissorCarteira.js';
@@ -400,11 +399,18 @@ router.post('/pedidos', async (req, res) => {
     const categoriaPedido = resumo.categorias;
     // A sequência pertence à categoria: um número igual em outra categoria é outro pedido.
     const anterior = emitidoDe(db, numero, categoriaPedido);
+    // quem é, só pelo que o servidor conferiu na sessão: o nome do registro de atividades pode ser digitado
     const equipe = papel(req);
-    const quem = quemFez(req, res, equipe);
-    if (anterior && !podeSubstituir(db, { papel: equipe, quem, numero, categorias: anterior.categorias })) {
-      return res.status(403).json({ error: `já existe o pedido ${numero}. Para substituir, peça a TI ou a Administração` });
-    }
+    const conta = usuarioDaSessao(req);
+    const uid = identidadeFirebaseDaSessao(req);
+    const quem = conta !== null ? `conta:${conta}` : uid ? `firebase:${uid}` : null;
+    const semPermissao = () =>
+      [...new Set([...categoriasDoPedido(entregas), ...(emitidoDe(db, numero, categoriaPedido)?.categorias ?? [])])].some((categoria) => {
+        const existente = emitidoDe(db, numero, categoria);
+        return existente && !podeSubstituir(db, { papel: equipe, quem, numero, categorias: existente.categorias });
+      });
+    const recusar = () => res.status(403).json({ error: `já existe o pedido ${numero}. Para substituir, peça a TI ou a Administração` });
+    if (semPermissao()) return recusar();
     if (anterior && bruto.substituir !== true) {
       return res.status(409).json({ error: `já existe o pedido ${numero} na categoria ${categoriaPedido}`, existe: true });
     }
@@ -432,6 +438,11 @@ router.post('/pedidos', async (req, res) => {
     };
 
     const buffer = await gerarPdf(pedidoPdf, { clientes: clientesPorNome });
+    // enquanto o PDF era montado outro envio pode ter ficado com o número; daqui ao COMMIT não há espera
+    if (semPermissao()) return recusar();
+    if (!anterior && bruto.substituir !== true && emitidoDe(db, numero, categoriaPedido)) {
+      return res.status(409).json({ error: `já existe o pedido ${numero} na categoria ${categoriaPedido}`, existe: true });
+    }
     const arquivo = nomeArquivoPdf({
       numero,
       categorias: resumo.categorias,
