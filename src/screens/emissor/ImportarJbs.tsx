@@ -4,7 +4,7 @@ import { api } from '../../api';
 import type { Acao } from '../../emissor/estado';
 import type { BaseEmissor, GrupoJbs, PedidoJbs, RelatorioJbs } from '../../emissor/tipos';
 import { GruposRelatorio } from './GruposRelatorio';
-import { Instrucoes, TabelaInstrucoes } from './InstrucoesFechadas';
+import { Instrucoes, TabelaInstrucoes, type Enviada } from './InstrucoesFechadas';
 import { ContagemStatus } from './jbsComum';
 import { SolicitarInstrucoes } from './SolicitarInstrucoes';
 
@@ -32,10 +32,12 @@ interface Props {
   onCarregado: (mensagem: string) => void;
   /** Pedidos gerados em lote na aba de instruções. */
   onGerados: (numeros: string[]) => void;
+  /** Instruções fechadas já carregadas (sobrevivem ao "Novo pedido"). */
+  quadrosRef: MutableRefObject<Enviada[]>;
 }
 
 /** As abas da Caixaria que vêm dos PDFs da JBS. Ficam montadas: trocar de aba não perde nada. */
-export function ImportarJbs({ aba, dispatch, base, memoria, pedidosGerados, onCarregado, onGerados }: Props) {
+export function ImportarJbs({ aba, dispatch, base, memoria, quadrosRef, pedidosGerados, onCarregado, onGerados }: Props) {
   const [relatorio, setRelatorio] = useState<RelatorioJbs | null>(null);
   const [arquivo, setArquivo] = useState('');
   // muda a cada leitura: o grupo aberto volta a pedir a confirmação
@@ -175,7 +177,7 @@ export function ImportarJbs({ aba, dispatch, base, memoria, pedidosGerados, onCa
       </section>
 
       <section className="card emissor-jbs" hidden={aba !== 'instrucoes'}>
-        <Instrucoes onCarregar={carregar} versaoLista={versaoLista} base={base} onGerados={onGerados} />
+        <Instrucoes onCarregar={carregar} versaoLista={versaoLista} pedidosGerados={pedidosGerados} quadrosRef={quadrosRef} base={base} onGerados={onGerados} />
       </section>
     </>
   );

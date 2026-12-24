@@ -1,5 +1,8 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type MutableRefObject } from 'react';
+import { ChevronDown } from 'lucide-react';
 import { api } from '../../api';
+import { formatarNumero } from '../../emissor/formato';
+import { aplicarRelidos, ordenarQuadros, pesoDaInstrucao, quadroAberto, relerQuadros } from '../../emissor/quadros';
 import type {
   BaseEmissor,
   InstrucaoJbs,
@@ -110,7 +113,7 @@ function BotaoRecebido({
 
 type OrigemDoPdf = { arquivo: File } | { driveId: string };
 
-interface Enviada {
+export interface Enviada {
   /** De onde o PDF veio, para o botão "Atualizar o pedido" ler a instrução de novo. */
   origem?: OrigemDoPdf;
   arquivo: string;
@@ -127,11 +130,17 @@ const idQuadro = (instrucao: string, instFilial: string) => `jbs-instrucao-${ins
 export function Instrucoes({
   onCarregar,
   versaoLista,
+  pedidosGerados,
+  quadrosRef: enviadasRef,
   base,
   onGerados,
 }: {
   onCarregar: (p: PedidoJbs, c: boolean) => void;
   versaoLista: number;
+  /** Muda a cada pedido gerado: a situação das instruções é lida de novo. */
+  pedidosGerados: number;
+  /** Quadros carregados: guardados acima do formulário, para "Novo pedido" não os apagar. */
+  quadrosRef: MutableRefObject<Enviada[]>;
   base: BaseEmissor;
   /** Pedidos gerados em lote, sem passar pelo formulário. */
   onGerados: (numeros: string[]) => void;
@@ -141,9 +150,8 @@ export function Instrucoes({
   const [comErro, setComErro] = useState<RecebidoJbs[]>([]);
   const [drive, setDrive] = useState<SituacaoDriveInstrucoes | null>(null);
   const [erroLista, setErroLista] = useState<string | null>(null);
-  const [enviadas, setEnviadas] = useState<Enviada[]>([]);
-  // Lista atual, para duas cargas seguidas (Carregar + envio de PDF) não apagarem uma à outra.
-  const enviadasRef = useRef<Enviada[]>([]);
+  // enviadasRef é a lista atual, para duas cargas seguidas (Carregar + envio de PDF) não apagarem uma à outra.
+  const [enviadas, setEnviadas] = useState<Enviada[]>(() => enviadasRef.current);
   const [substituicoes, setSubstituicoes] = useState<string[]>([]);
   const [ocupado, setOcupado] = useState(false);
   const [carregando, setCarregando] = useState<string | null>(null);
@@ -151,6 +159,8 @@ export function Instrucoes({
   const [erroRecebido, setErroRecebido] = useState<string | null>(null);
   // resultado do botão "Atualizar o pedido", por quadro: o cartão some quando o pedido passa a bater
   const [resultados, setResultados] = useState<Record<string, string>>({});
+  // quadro aberto; indefinido até alguém abrir ou fechar um
+  const [escolhido, setEscolhido] = useState<string | null | undefined>(undefined);
 
   const carregarLista = useCallback(async () => {
     try {
@@ -168,6 +178,38 @@ export function Instrucoes({
   useEffect(() => {
     void carregarLista();
   }, [carregarLista, versaoLista]);
+
+  /** Lê a instrução de novo, da mesma origem (PDF enviado ou recebido pelo Gmail). */
+  const lerDeNovo = async ({ montado, origem }: Enviada) => {
+    if (!montado || !origem) return null;
+    return 'driveId' in origem
+      ? api.emissorJbsInstrucaoRecebida(origem.driveId, montado.instrucao, montado.instFilial)
+      : (await api.emissorJbsInstrucao(origem.arquivo)).montadas.find(
+          (m) => m.instrucao === montado.instrucao && m.instFilial === montado.instFilial,
+        );
+  };
+
+  // Pedido gerado (no formulário ou em lote): a lista e os quadros já na tela se atualizam sozinhos.
+  // Ao voltar de "Novo pedido" (a tela remonta), os quadros guardados também são lidos de novo.
+  const releitura = useRef(0);
+  const geradosVistos = useRef<number | null>(null);
+  useEffect(() => {
+    if (geradosVistos.current === pedidosGerados) return;
+    const aoMontar = geradosVistos.current === null;
+    geradosVistos.current = pedidosGerados;
+    const antigos = enviadasRef.current;
+    if (!aoMontar) void carregarLista();
+    if (!antigos.length) return;
+    // só a releitura mais nova vale: a resposta de uma anterior que chegue depois é descartada
+    const vez = ++releitura.current;
+    void relerQuadros(antigos, lerDeNovo).then(({ quadros, falhas }) => {
+      if (vez !== releitura.current) return;
+      enviadasRef.current = aplicarRelidos(enviadasRef.current, antigos, quadros);
+      setEnviadas(enviadasRef.current);
+      if (falhas) setErroRecebido('Não consegui atualizar a situação de uma instrução: envie o PDF de novo.');
+    });
+    // lerDeNovo só usa a API: o gatilho é o contador
+  }, [pedidosGerados, carregarLista]);
 
   const ler = async (arquivos: File[]) => {
     setOcupado(true);
@@ -220,6 +262,7 @@ export function Instrucoes({
     try {
       const montado = await api.emissorJbsInstrucaoRecebida(recebido.driveId, instrucao, instFilial);
       juntar([{ arquivo: recebido.nome, origem: { driveId: recebido.driveId }, montado }]);
+      setEscolhido(`${montado.instrucao}|${montado.instFilial}`);
       // Rola até o quadro depois de desenhado.
       window.setTimeout(() => {
         document.getElementById(idQuadro(instrucao, instFilial))?.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -274,12 +317,7 @@ export function Instrucoes({
       : `Pedido ${resultado.numero} já estava igual à instrução.`;
     const avisos = [...resultado.avisos];
     try {
-      const nova =
-        'driveId' in origem
-          ? await api.emissorJbsInstrucaoRecebida(origem.driveId, montado.instrucao, montado.instFilial)
-          : (await api.emissorJbsInstrucao(origem.arquivo)).montadas.find(
-              (m) => m.instrucao === montado.instrucao && m.instFilial === montado.instFilial,
-            );
+      const nova = await lerDeNovo(enviada);
       if (nova) juntar([{ ...enviada, montado: nova }]);
     } catch {
       // o pedido já foi gravado: só a situação na tela ficou para trás
@@ -308,6 +346,8 @@ export function Instrucoes({
   const pendentes = (salvas ?? []).filter((i) => i.status.tipo !== 'gerado').length;
   const comPdf = (salvas ?? []).filter((i) => i.recebido && i.status.tipo !== 'gerado');
   const chegaram = comPdf.length;
+  const quadros = ordenarQuadros(enviadas);
+  const aberto = quadroAberto(escolhido, quadros.filter((e) => e.montado).map(chaveEnviada));
 
   return (
     <div className="jbs-etapa">
@@ -395,51 +435,71 @@ export function Instrucoes({
         }}
       />
 
-      {enviadas.map((enviada) => {
+      {quadros.map((enviada) => {
         const { arquivo, montado, erro, avisos } = enviada;
-        return (
-        <section
-          key={chaveEnviada(enviada)}
-          id={montado ? idQuadro(montado.instrucao, montado.instFilial) : undefined}
-          className="jbs-instrucao"
-        >
-          {!montado ? (
-            erro ? (
-              <p className="alert">{`${arquivo}: ${erro}`}</p>
-            ) : avisos?.length ? (
-              <Avisos avisos={avisos} />
-            ) : (
-              <p className="alert">{`${arquivo}: não encontrei instrução JBS neste PDF.`}</p>
-            )
-          ) : (
-            <>
-              <Avisos avisos={avisos ?? []} />
-              <header className="jbs-instrucao-topo">
-                <strong>
-                  Instrução {montado.instrucao} · Inst. Filial {montado.instFilial} · {montado.sigla}
-                </strong>
-                <span>
-                  embarque {montado.data_embarque} → entrega {montado.data_entrega} · {montado.categoria} ·{' '}
-                  <span className="codigo">{arquivo}</span>
-                </span>
-              </header>
-              <FaixaStatus
-                status={montado.status}
-                rotulo="instrução"
-                extra={montado.naLista ? '' : 'Atenção: esta instrução não está na lista guardada (1ª etapa).'}
-                aoAtualizar={enviada.origem ? (numero) => atualizarPedido(enviada, numero) : undefined}
-              />
-              {resultados[chaveEnviada(enviada)] && (
-                <p className="jbs-alt-resultado ok" role="status">
-                  {resultados[chaveEnviada(enviada)]}
-                </p>
+        const chave = chaveEnviada(enviada);
+        if (!montado) {
+          return (
+            <section key={chave} className="jbs-instrucao">
+              {erro ? (
+                <p className="alert">{`${arquivo}: ${erro}`}</p>
+              ) : avisos?.length ? (
+                <Avisos avisos={avisos} />
+              ) : (
+                <p className="alert">{`${arquivo}: não encontrei instrução JBS neste PDF.`}</p>
               )}
-              <TabelaPrevia linhas={montado.linhas} modo="instrucao" />
-              <Avisos avisos={montado.avisos} />
-              <BotoesCarregar pedido={montado} onCarregar={onCarregar} />
-            </>
-          )}
-        </section>
+            </section>
+          );
+        }
+        const estaAberto = aberto === chave;
+        const mudou = Boolean(montado.status.alteracoes?.length || montado.status.mudancas?.length);
+        return (
+          <section
+            key={chave}
+            id={idQuadro(montado.instrucao, montado.instFilial)}
+            className={`jbs-instrucao recolhivel ${montado.status.tipo}`}
+          >
+            <button
+              type="button"
+              className="jbs-instrucao-linha"
+              aria-expanded={estaAberto}
+              title={arquivo}
+              onClick={() => setEscolhido(estaAberto ? null : chave)}
+            >
+              <ChevronDown size={16} aria-hidden="true" />
+              <span className="jbs-instrucao-nome">
+                <strong>
+                  {montado.sigla} · Instrução {montado.instrucao}
+                </strong>
+                <small>Inst. Filial {montado.instFilial}</small>
+              </span>
+              <span className="jbs-instrucao-datas">
+                {montado.data_embarque} → {montado.data_entrega}
+              </span>
+              <span className="jbs-instrucao-peso">{formatarNumero(pesoDaInstrucao(montado), 0)} kg</span>
+              {mudou && <span className="jbs-selo provavel">JBS mudou</span>}
+              <SeloStatus status={montado.status} />
+            </button>
+            {estaAberto && (
+              <>
+                <Avisos avisos={avisos ?? []} />
+                <FaixaStatus
+                  status={montado.status}
+                  rotulo="instrução"
+                  extra={montado.naLista ? '' : 'Atenção: esta instrução não está na lista guardada (1ª etapa).'}
+                  aoAtualizar={enviada.origem ? (numero) => atualizarPedido(enviada, numero) : undefined}
+                />
+                {resultados[chave] && (
+                  <p className="jbs-alt-resultado ok" role="status">
+                    {resultados[chave]}
+                  </p>
+                )}
+                <TabelaPrevia linhas={montado.linhas} modo="instrucao" />
+                <Avisos avisos={montado.avisos} />
+                <BotoesCarregar pedido={montado} onCarregar={onCarregar} />
+              </>
+            )}
+          </section>
         );
       })}
     </div>
