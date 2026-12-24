@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { linkGmail, montarEmailCarro } from '../src/emissor/emailCarro.ts';
+import { comTemperatura, linkGmail, montarEmailCarro } from '../src/emissor/emailCarro.ts';
 
 const base = {
   numero: '2657',
@@ -45,4 +45,19 @@ test('link do Gmail leva Para e Cc separados por vírgula', () => {
   assert.equal(url.searchParams.get('cc'), 'b@exemplo.com,c@exemplo.com');
   assert.equal(url.searchParams.get('su'), 'Assunto');
   assert.equal(url.searchParams.get('body'), 'Linha 1\nLinha 2');
+});
+
+test('a temperatura digitada entra nos dados do pedido, sem apagar o que já foi editado', () => {
+  const editado = `${montarEmailCarro(base).corpo}\nObs.: ligar antes.`;
+  const com = comTemperatura(editado, ' 0 a 4 °C ');
+
+  assert.ok(com.includes('- Veículo: Bitruck com 21 entregas\n- Temperatura do carro: 0 a 4 °C\n'));
+  assert.ok(com.endsWith('Obs.: ligar antes.'));
+  assert.equal(comTemperatura(com, '-18 °C').match(/Temperatura do carro/g)?.length, 1);
+  assert.equal(comTemperatura(com, '  '), editado);
+});
+
+test('sem a linha do veículo, a temperatura fica antes das instruções ou no fim', () => {
+  assert.equal(comTemperatura('Oi\n\nInstruções de carregamento', '2 °C'), 'Oi\n\n- Temperatura do carro: 2 °C\nInstruções de carregamento');
+  assert.equal(comTemperatura('Oi', '2 °C'), 'Oi\n- Temperatura do carro: 2 °C');
 });
