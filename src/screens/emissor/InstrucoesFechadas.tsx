@@ -307,10 +307,10 @@ export function Instrucoes({
   };
 
   /** Leva ao pedido feito o que esta instrução trouxe e relê a instrução para a situação sair do aviso. */
-  const atualizarPedido = async (enviada: Enviada, numero: string): Promise<string> => {
+  const atualizarPedido = async (enviada: Enviada, numero: string, pedidoTodo?: boolean): Promise<string> => {
     const { montado, origem } = enviada;
     if (!montado || !origem) throw new Error('reenvie o PDF da instrução para atualizar o pedido');
-    const resultado = await api.emissorJbsAtualizarPedido(numero, montado.instrucao, montado.instFilial, origem);
+    const resultado = await api.emissorJbsAtualizarPedido(numero, montado.instrucao, montado.instFilial, origem, pedidoTodo);
     const feitas = [...new Set(resultado.trocas.map((t) => t.campo))];
     const resumo = feitas.length
       ? `Pedido ${resultado.numero} atualizado: ${feitas.join(', ')}.`
@@ -487,9 +487,9 @@ export function Instrucoes({
                   status={montado.status}
                   rotulo="instrução"
                   extra={montado.naLista ? '' : 'Atenção: esta instrução não está na lista guardada (1ª etapa).'}
-                  aoAtualizar={enviada.origem ? (numero) => atualizarPedido(enviada, numero) : undefined}
+                  aoAtualizar={enviada.origem ? (numero, pedidoTodo) => atualizarPedido(enviada, numero, pedidoTodo) : undefined}
                 />
-                {resultados[chave] && (
+                {resultados[chave] && !montado.status.alteracoes?.length && (
                   <p className="jbs-alt-resultado ok" role="status">
                     {resultados[chave]}
                   </p>

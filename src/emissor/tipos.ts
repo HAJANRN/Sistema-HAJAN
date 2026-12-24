@@ -139,6 +139,8 @@ export interface ResumoPedido {
 
 export interface StatusJbs {
   /** gerado: ligado pelo nº do pedido JBS ou Inst. Filial; provavel: mesma unidade e datas. */
+  /** Pedido com duas instruções de datas próprias: informação, não pede atualização. */
+  datas?: string[];
   tipo: 'gerado' | 'provavel' | 'pendente';
   numeros: string[];
   /** Pedidos já feitos cujo carro ou local de carregamento mudou no PDF novo. */
@@ -158,6 +160,8 @@ export interface ItemAlteracao {
   depois?: string;
   /** Vários detalhes (entregas que faltam, produtos). */
   lista?: string[];
+  /** Data ou local de um pedido que tem entregas de outra instrução: só muda com confirmação. */
+  pedidoTodo?: boolean;
   texto: string;
 }
 

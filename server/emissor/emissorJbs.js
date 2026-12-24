@@ -30,6 +30,7 @@ import {
   serieDoPedido,
   statusPedidoHajan,
   alteracoesDoPedido,
+  separarDatas,
   mudancasDoPedido,
 } from './emissorJbsMontagem.js';
 import { dataBr } from './emissorRegras.js';
@@ -661,6 +662,9 @@ router.post('/jbs/relatorio', corpoPdf, async (req, res) => {
       console.error('falha ao guardar a lista de instruções JBS:', erro);
       avisos.push('não consegui guardar a lista de instruções neste servidor');
     }
+    // com as instruções já guardadas: data que é da outra instrução do mesmo pedido não é mudança
+    const guardadas = instrucoesSalvas();
+    for (const g of analise.grupos) g.status = separarDatas(g.status, g.instFilial, emitidos, guardadas);
     const numeros = await proximosNumeros([...new Set(analise.grupos.map((g) => serieDoPedido(g.categoria)))]);
     const grupos = analise.grupos.map((grupo) => ({
       ...grupo,
@@ -829,7 +833,8 @@ router.post('/jbs/atualizar-pedido', corpoPdf, async (req, res) => {
     const { agentesReais } = await import('./pedidosRegerar.js');
     const { atualizarPedidoComMontado } = await import('./atualizarPedidoJbs.js');
     const db = gravar();
-    return res.json(await atualizarPedidoComMontado(db, numero, montado, agentesReais(db)));
+    const opcoes = { datasDoPedidoTodo: req.query.datas === 'pedido' };
+    return res.json(await atualizarPedidoComMontado(db, numero, montado, agentesReais(db), undefined, opcoes));
   } catch (erro) {
     return responderErro(res, erro, 'não consegui atualizar o pedido');
   }
@@ -858,7 +863,8 @@ async function completarMontado(montado) {
     mudancas: mudancasDoPedido(fonte, emitidos),
     alteracoes: alteracoesDoPedido(fonte, emitidos),
   };
-  const salva = instrucoesSalvas().find(
+  const salvas = instrucoesSalvas();
+  const salva = salvas.find(
     (inst) => inst.instrucao === montado.instrucao && inst.instFilial === montado.instFilial,
   );
   const naLista = Boolean(salva);
@@ -873,7 +879,7 @@ async function completarMontado(montado) {
   }
   const serie = serieDoPedido(montado.categoria);
   const numero = (await proximosNumeros([serie])).get(serie) ?? '';
-  return { encontrado: true, ...montado, numero, status, naLista };
+  return { encontrado: true, ...montado, numero, status: separarDatas(status, montado.instFilial, emitidos, salvas), naLista };
 }
 
 /** O PDF enviado (carteira ou instrução) refaz os carros: entra e sai cliente conforme as instruções dele. A prévia (rota abaixo) só lê. */

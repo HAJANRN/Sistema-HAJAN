@@ -140,3 +140,18 @@ test('falha ao refazer o PDF avisa, mantém o pedido gravado e deixa pendente pa
   assert.equal((db.prepare('SELECT COUNT(*) c FROM pedidos_jbs_pendentes').get() as { c: number }).c, 1);
   assert.match((db.prepare('SELECT resultado FROM pedidos_atualizados_jbs').get() as { resultado: string }).resultado, /erro: sem pasta/);
 });
+
+test('datas de um pedido com outra instrução só são gravadas com a confirmação', async () => {
+  const db = banco();
+  const dois = clone();
+  dois.entregas.push({ ...dois.entregas[0], pedido_jbs: '9', inst_filial: '600000' });
+  db.prepare('UPDATE emissor_pedidos_clonagem SET payload = ?').run(JSON.stringify(dois));
+  const novo = montado({ data_embarque: '30/12/2030' });
+  const gravada = () => JSON.parse((db.prepare('SELECT payload FROM emissor_pedidos_clonagem').get() as { payload: string }).payload).data_embarque;
+
+  await atualizarPedidoComMontado(db, '3878', novo, agente());
+  assert.equal(gravada(), dois.data_embarque);
+
+  await atualizarPedidoComMontado(db, '3878', novo, agente(), undefined, { datasDoPedidoTodo: true });
+  assert.equal(gravada(), '30/12/2030');
+});

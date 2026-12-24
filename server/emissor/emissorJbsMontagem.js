@@ -8,6 +8,7 @@
  */
 import { clienteFinalEsc } from './emissorRegras.js';
 import { categoriaDoClone } from './emissorIdentidade.js';
+import { entregasDaInstrucao } from './entregasDaInstrucao.js';
 import { agruparPedidos, ordemEscala, prazoTexto } from '../parsers/pedidoJbs.js';
 
 export const REPRESENTANTE_HAJAN = '1677169';
@@ -292,6 +293,7 @@ export function emitidoDoPayload(numero, payload, categoriasFallback = []) {
     porFilial: transportePorFilial(entregas),
     porPedido: transportePor(entregas, 'pedido_jbs'),
     produtos: produtosSomados(entregas),
+    vinculos: entregas.map((e) => ({ inst_filial: String(e?.inst_filial ?? ''), pedido_jbs: String(e?.pedido_jbs ?? ''), produtos: e?.produtos ?? [] })),
   };
 }
 
@@ -352,6 +354,7 @@ function juntarEmitidos(emitidos) {
         embarque: '',
         entrega: '',
         produtos: new Map(),
+        vinculos: [],
       });
     }
     const item = juntos.get(chave);
@@ -359,6 +362,7 @@ function juntarEmitidos(emitidos) {
     item.embarque ||= e.embarque ?? '';
     item.entrega ||= e.entrega ?? '';
     if (item.produtos.size === 0 && e.produtos?.size) item.produtos = e.produtos;
+    if (!item.vinculos.length && e.vinculos?.length) item.vinculos = e.vinculos;
     for (const campo of ['pedidosJbs', 'instFiliais', 'placas', 'transportadoras', 'motoristas']) {
       for (const valor of e[campo] ?? []) item[campo].add(valor);
     }
@@ -493,7 +497,14 @@ export function alteracoesDoPedido(fonte, emitidos) {
       const nova = String(fonte[campo] ?? '').trim();
       if (nova && e[campo] && nova !== e[campo]) troca(campo, rotulo, e[campo], nova, `${minusculo} de ${e[campo]} para ${nova}`);
     }
-    const produtos = mudancasDeProdutos(produtosDaFonte(fonte), e.produtos);
+    // datas e local são do pedido todo: se nem todas as entregas são desta instrução, mudar pede confirmação
+    const ligadas = entregasDaInstrucao({ entregas: e.vinculos }, { instFilial, pedidosJbs: numerosJbs, outrasCargas: fonte.outrasCargas });
+    const parcial = ligadas.size < e.vinculos.length;
+    if (parcial) {
+      for (const item of itens) if (['local', 'embarque', 'entrega'].includes(item.tipo)) item.pedidoTodo = true;
+    }
+    const parte = parcial && ligadas.size ? produtosSomados([{ produtos: [...ligadas].flatMap((v) => v.produtos) }]) : undefined;
+    const produtos = mudancasDeProdutos(produtosDaFonte(fonte), parte ?? e.produtos);
     if (produtos) itens.push({ tipo: 'produtos', rotulo: 'Produtos', lista: produtos.lista, texto: produtos.texto });
     if (itens.length) alteracoes.push({ numero: e.numero, itens });
   }
@@ -516,11 +527,13 @@ function juntarAlteracoesPorPedido(grupos, emitidos) {
     const feitos = todos.filter((e) => e.numero === numero);
     const bate = { embarque: 'data_embarque', entrega: 'data_entrega' };
     const itens = new Map();
+    const numerosDasCargas = new Set(cargas.flatMap((c) => c.entregas.map((x) => String(x.pedido_jbs))));
+    const coberto = feitos.every((e) => (e.vinculos ?? []).every((v) => numerosDasCargas.has(v.pedido_jbs)));
     for (const grupo of cargas) {
       for (const item of grupo.status.alteracoes.filter((a) => a.numero === numero).flatMap((a) => a.itens)) {
         if (item.tipo === 'produtos') continue;
         if (bate[item.tipo] && cargas.some((c) => c[bate[item.tipo]] === item.antes)) continue;
-        itens.set(JSON.stringify([item.tipo, item.antes, item.depois, item.lista]), item);
+        itens.set(JSON.stringify([item.tipo, item.antes, item.depois, item.lista]), { ...item, pedidoTodo: !coberto });
       }
     }
     const feito = feitos.find((e) => e.produtos.size)?.produtos;
@@ -536,6 +549,28 @@ function juntarAlteracoesPorPedido(grupos, emitidos) {
 }
 
 const textoDaMudanca = ({ numero, itens }) => `Pedido nº ${numero}: mudou ${itens.map((i) => i.texto).join(' e ')}. Atualize o pedido.`;
+
+/**
+ * Pedido com duas instruções e datas próprias: a data que é da outra instrução não é mudança. Sai do
+ * aviso de atualização e vira informação (`datas`). `salvas`: instruções guardadas, com as datas de cada uma.
+ */
+export function separarDatas(status, instFilial, emitidos, salvas) {
+  const todos = juntarEmitidos(emitidos);
+  const datas = [];
+  const alteracoes = [];
+  for (const alteracao of status.alteracoes ?? []) {
+    const e = todos.find((o) => o.numero === alteracao.numero && o.instFiliais.has(String(instFilial)));
+    const outras = (salvas ?? []).filter((o) => String(o.instFilial) !== String(instFilial) && e?.instFiliais.has(String(o.instFilial)));
+    const daOutra = (item) => item.pedidoTodo && outras.find((o) => o[item.tipo] === item.antes);
+    const embarque = alteracao.itens.find((i) => i.tipo === 'embarque' && daOutra(i));
+    if (embarque) {
+      datas.push(`Pedido nº ${alteracao.numero} leva duas datas: Inst. ${daOutra(embarque).instFilial} embarca ${embarque.antes} · Inst. ${instFilial} embarca ${embarque.depois}`);
+    }
+    const itens = alteracao.itens.filter((i) => !(['embarque', 'entrega'].includes(i.tipo) && daOutra(i)));
+    if (itens.length) alteracoes.push({ ...alteracao, itens });
+  }
+  return { ...status, alteracoes, mudancas: alteracoes.map(textoDaMudanca), ...(datas.length ? { datas } : {}) };
+}
 
 /** Um aviso em texto por pedido (o que o lote e o e-mail usam). */
 export function mudancasDoPedido(fonte, emitidos) {

@@ -66,7 +66,7 @@ export function aplicarMontadoAoClone(clone, montado, emOutros = new Set(), opco
   });
   if (opcoes.soRemover) return removerSaidas(clone, montado, ligadas, opcoes);
   // data e local valem para o pedido todo: só mudam se ele é todo desta instrução
-  const pedidoTodoDaInstrucao = ligadas.size === (clone.entregas ?? []).length;
+  const pedidoTodoDaInstrucao = opcoes.datasDoPedidoTodo || ligadas.size === (clone.entregas ?? []).length;
   if (pedidoTodoDaInstrucao) {
     for (const [campo, rotulo] of [['data_embarque', 'data de embarque'], ['data_entrega', 'data de entrega']]) {
       const nova = texto(montado[campo]);
@@ -135,15 +135,15 @@ const CAMPOS_DO_PEDIDO = [['data_embarque', 'data de embarque'], ['data_entrega'
  * Aplica ao clone, de uma vez, todas as cargas do relatório que são deste pedido. Datas e local valem
  * para o pedido todo: se as cargas divergem e uma delas bate com o pedido, ele fica como está.
  */
-export function aplicarMontadosAoClone(clone, montados, emOutros = new Set()) {
-  if (montados.length === 1) return aplicarMontadoAoClone(clone, montados[0], emOutros);
+export function aplicarMontadosAoClone(clone, montados, emOutros = new Set(), opcoes = {}) {
+  if (montados.length === 1) return aplicarMontadoAoClone(clone, montados[0], emOutros, opcoes);
   const valores = new Map(CAMPOS_DO_PEDIDO.map(([campo]) => [campo, [...new Set(montados.map((m) => texto(m[campo])).filter(Boolean))]]));
   const divergentes = CAMPOS_DO_PEDIDO.map(([campo]) => campo).filter((c) => valores.get(c).length > 1 && valores.get(c).includes(texto(clone[c])));
   let atual = clone;
   const trocas = [];
   const avisos = [];
   for (const montado of montados) {
-    const r = aplicarMontadoAoClone(atual, { ...montado, ...Object.fromEntries(divergentes.map((c) => [c, ''])) }, emOutros);
+    const r = aplicarMontadoAoClone(atual, { ...montado, ...Object.fromEntries(divergentes.map((c) => [c, ''])) }, emOutros, opcoes);
     atual = r.clone;
     trocas.push(...r.trocas);
     avisos.push(...r.avisos);
@@ -153,7 +153,7 @@ export function aplicarMontadosAoClone(clone, montados, emOutros = new Set()) {
   // cargas de acordo entre si e que, juntas, são o pedido todo: a data e o local passam a valer
   for (const [campo, rotulo] of CAMPOS_DO_PEDIDO) {
     const [novo, outro] = valores.get(campo);
-    if (!coberto || outro || !novo || novo === texto(atual[campo]) || (campo !== 'unidade' && !DATA_BR.test(novo))) continue;
+    if (!(coberto || opcoes.datasDoPedidoTodo) || outro || !novo || novo === texto(atual[campo]) || (campo !== 'unidade' && !DATA_BR.test(novo))) continue;
     trocas.push({ campo: rotulo, de: texto(atual[campo]), para: novo });
     atual = { ...atual, [campo]: novo };
   }
@@ -241,7 +241,7 @@ export async function gravarClonesAtualizados(db, clones, agir, historico = [], 
  * @param agir { backup, sincronizar(clone), regerar(clone) }
  * @returns { numero, trocas, avisos }
  */
-export async function atualizarPedidoComMontado(db, numero, montado, agir, agora = new Date().toISOString()) {
+export async function atualizarPedidoComMontado(db, numero, montado, agir, agora = new Date().toISOString(), opcoes = {}) {
   prepararAtualizacoesJbs(db);
   const montados = [montado].flat();
   const instrucoes = montados.map((m) => ({ instFilial: m.instFilial, outrasCargas: m.outrasCargas, pedidosJbs: (m.entregas ?? []).map((e) => e.pedido_jbs) }));
@@ -258,7 +258,7 @@ export async function atualizarPedidoComMontado(db, numero, montado, agir, agora
       .flatMap((c) => (c.entregas ?? []).map((e) => String(e.pedido_jbs ?? '')))
       .filter(Boolean),
   );
-  const { clone, trocas, avisos } = aplicarMontadosAoClone(original, montados, emOutros);
+  const { clone, trocas, avisos } = aplicarMontadosAoClone(original, montados, emOutros, opcoes);
   if (!trocas.length) return { numero: String(numero), trocas, avisos };
 
   const { falhas } = await gravarClonesAtualizados(
