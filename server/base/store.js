@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import { cidadesPorCodigo, comCidade } from '../cadastros/cidadeDoCliente.js';
 import { lerTransporte, transporteDoPedido } from '../cargas/transporteInstrucao.js';
 import { sugerirInstrucoes } from '../emissor/sugestaoInstrucao.js';
-import { anotarDestinoDasNotasFaturadas, casamentoDaNota, comoNotaDoFaturamento, notasDasEntregas } from '../faturamento/notasDaEntrega.js';
+import { anotarDestinoDasNotasFaturadas, casamentoDaNota, comoNotaDoFaturamento, notasDasEntregas, marcarFaturados } from '../faturamento/notasDaEntrega.js';
 import { instrucoesPelasNotas, placasDaInstrucaoAnotada, placasPorInstrucao } from '../faturamento/instrucaoDasNotas.js';
 import { cargasDeCaixaria, notasSemPedido } from '../faturamento/notasSemPedido.js';
 import {
@@ -1341,14 +1341,26 @@ function notasDriveDasEntregas(pedidosAlvo) {
   for (const row of ler('SELECT order_id, seq, name, city, weight_kg AS weightKg FROM deliveries ORDER BY seq')) {
     entregas.set(row.order_id, [...(entregas.get(row.order_id) ?? []), row]);
   }
-  const pedidos = ler(`SELECT id, number, ship_date AS shipDate, branch_instruction AS instrucao FROM orders
+  const pedidos = ler(`SELECT id, type, number, ship_date AS shipDate, branch_instruction AS instrucao FROM orders
       WHERE TRIM(COALESCE(branch_instruction, '')) <> ''`).map((p) => ({ ...p, entregas: entregas.get(p.id) ?? [] }));
+  // carne com osso: o pedido emitido diz em qual cliente cada loja é faturada
+  const emitidos = new Map();
+  for (const linha of ler("SELECT numero, payload FROM emissor_pedidos_clonagem WHERE categoria IN ('PÇS', 'PCS')")) {
+    try {
+      emitidos.set(String(linha.numero), JSON.parse(linha.payload));
+    } catch {
+      // payload ilegível: o pedido segue sem a marca, como antes
+    }
+  }
+  const comFaturados = pedidos.map((p) =>
+    p.type === 'PCS' ? { ...p, entregas: marcarFaturados(p.entregas, emitidos.get(String(p.number))) } : p,
+  );
   // o cadastro novo vem por último: é o que vale quando o código diverge
   const cadastro = [
     ...ler('SELECT * FROM emissor_clientes').map((c) => ({ ...c, nome: c.nome_formatado })),
     ...ler('SELECT * FROM cad_clientes_lojas'),
   ];
-  const todas = notasDasEntregas(pedidos, notas, cadastro);
+  const todas = notasDasEntregas(comFaturados, notas, cadastro);
   juntarVinculosManuais(todas, notas, entregas, ler);
   const faturadas = new Set();
   for (const billing of billingByOrderFromRows(ler('SELECT * FROM billing')).values()) {
