@@ -237,12 +237,47 @@ function semReemitidas(pares) {
 }
 
 /**
+ * Operação 3: a venda sai para outro cliente (o centro de distribuição) e a carga vai para a loja.
+ * Marca em cada entrega o código de quem é faturado, lido do pedido emitido.
+ */
+export function marcarFaturados(entregas, clone) {
+  const nomeDaLoja = (texto) => nomeSimples(String(texto ?? '').replace(/\([^)]*\)/g, ' '));
+  const faturadoDe = new Map();
+  for (const emitida of clone?.entregas ?? []) {
+    const codigo = CODIGO_NO_FIM.exec(emitida.cliente ?? '')?.[1];
+    if (Number(emitida.operacao) !== 3 || !codigo || !emitida.destino) continue;
+    faturadoDe.set(nomeDaLoja(emitida.destino), codigo);
+  }
+  return entregas.map((entrega) => {
+    const faturado = faturadoDe.get(nomeDaLoja(entrega.name));
+    return faturado ? { ...entrega, faturado } : entrega;
+  });
+}
+
+/**
+ * Venda sem a remessa: a nota que só bate com uma loja pelo peso fica nela; as que sobram aparecem
+ * em todas as lojas que sobraram, porque não dá para saber qual é de qual.
+ */
+function repartirFaturadas(entregas, pares) {
+  const cabe = (e, { nota }) => e.weightKg > 0 && Math.abs(e.weightKg - nota.peso_liquido) <= e.weightKg * FOLGA_DE_PESO;
+  const certas = new Map();
+  for (const par of pares) {
+    const linhas = entregas.filter((e) => cabe(e, par));
+    if (linhas.length === 1 && pares.filter((outro) => cabe(linhas[0], outro)).length === 1) certas.set(linhas[0], par);
+  }
+  const usadas = new Set(certas.values());
+  const soltas = pares.filter((par) => !usadas.has(par));
+  return entregas.map((e) => [e.seq, certas.has(e) ? [certas.get(e)] : soltas]);
+}
+
+/**
  * pedidos: [{ id, number, shipDate, instrucao, entregas: [{ seq, name, city, weightKg }] }]
  * `faturadas`: casamentos ("123456-1") que já estão no faturamento de algum pedido.
  * Devolve Map id → Map seq → notas.
  */
 export function notasDasEntregas(pedidos, notas, cadastro, faturadas = new Set()) {
   const cnpjDe = cnpjPorEntrega(cadastro);
+  const cnpjDoCodigo = new Map(cadastro.map((c) => [String(c.codigo ?? '').trim(), digitos(c.cnpj)]));
   const porInstrucao = new Map();
   for (const pedido of pedidos) {
     for (const instrucao of instrucoesDe(pedido.instrucao)) {
@@ -288,22 +323,33 @@ export function notasDasEntregas(pedidos, notas, cadastro, faturadas = new Set()
         .filter((item) => item.entregas.length);
       if (achados.length) break;
     }
+    // venda a ordem ainda sem remessa: vale o cliente em que o pedido fatura cada loja
+    let porFaturamento = false;
+    if (!achados.length && !par.remessa && /venda a ordem/i.test(nota.natureza ?? '')) {
+      achados = daCarga
+        .map((pedido) => ({
+          pedido,
+          entregas: pedido.entregas.filter((e) => e.faturado && documentos.includes(cnpjDoCodigo.get(e.faturado))),
+        }))
+        .filter((item) => item.entregas.length);
+      porFaturamento = achados.length > 0;
+    }
     achados = desempatarPorDataEmbarque(achados, emissao);
     // Instrução repetida e mesmo cliente: só decide pela data de embarque quando a diferença é clara.
     if (achados.length !== 1) continue;
     const [{ pedido, entregas }] = achados;
-    const chave = `${pedido.id}|${entregas.map((e) => e.seq).join()}`;
-    const grupo = doCliente.get(chave) ?? { pedido, entregas, pares: [] };
+    const chave = `${porFaturamento}|${pedido.id}|${entregas.map((e) => e.seq).join()}`;
+    const grupo = doCliente.get(chave) ?? { pedido, entregas, porFaturamento, pares: [] };
     grupo.pares.push(par);
     doCliente.set(chave, grupo);
   }
   const resultado = new Map();
-  for (const { pedido, entregas, pares: doGrupo } of doCliente.values()) {
+  for (const { pedido, entregas, porFaturamento, pares: doGrupo } of doCliente.values()) {
     // só depois de achar a reemissão: senão a nota substituída voltaria como se valesse
     const validas = semReemitidas(doGrupo).filter(({ nota }) => !faturadas.has(nota.casamento));
     if (!validas.length) continue;
     const porEntrega = resultado.get(pedido.id) ?? new Map();
-    for (const [seq, lista] of repartir(entregas, validas)) {
+    for (const [seq, lista] of (porFaturamento ? repartirFaturadas : repartir)(entregas, validas)) {
       if (lista.length) {
         const notasDaLinha = lista.map(({ nota, remessa }) => {
           const venda = comoNotaDoFaturamento(nota);
