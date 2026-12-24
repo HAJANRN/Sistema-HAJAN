@@ -30,6 +30,9 @@ const OPERACAO: ReadonlySet<Rota> = new Set<Rota>(['chat', 'cargas', 'anomalias'
 
 export const gereSistema = (papel: Papel) => papel === 'administracao' || papel === 'ti';
 
+/** "Corrigir pedido" no Histórico. */
+export const podeCorrigirPedido = gereSistema;
+
 export function podeAbrir(papel: Papel, rota: Rota): boolean {
   if (gereSistema(papel)) return true;
   if (papel === 'logistica' || papel === 'vendas') return OPERACAO.has(rota);
