@@ -6,11 +6,12 @@ import type { Painel } from '../../abatimentos/tipos';
 import { CabecalhoAba } from '../anomalias/CabecalhoAba';
 import { avisarPendencias } from '../anomalias/pendencias';
 import { PedidoAbatimento } from './PedidoAbatimento';
+import { Feitos } from './Feitos';
 import { Pedidos } from './Pedidos';
 import { Planilhas } from './Planilhas';
 import '../../abatimentos.css';
 
-type Aba = 'pedir' | 'aguardando' | 'nao';
+type Aba = 'pedir' | 'aguardando' | 'nao' | 'feitos';
 /** Com mais clientes que isto, a busca ajuda mais do que atrapalha. */
 const CLIENTES_SEM_BUSCA = 8;
 const semAcento = (texto: string) => texto.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
@@ -60,6 +61,7 @@ export function AbatimentosScreen() {
     ['pedir', 'Para pedir agora', paraPedir.length],
     ['aguardando', 'Aguardando', aguardando],
     ['nao', 'Ainda não dá', aindaNao.length + painel.devolucoes.length],
+    ['feitos', 'Feitos', painel.pedidos.filter((p) => p.situacao !== 'cancelado').length],
   ];
   const clientes = aba === 'pedir' ? paraPedir.length : aindaNao.length;
 
@@ -91,7 +93,7 @@ export function AbatimentosScreen() {
         ))}
       </div>
 
-      {aba !== 'aguardando' && clientes > CLIENTES_SEM_BUSCA && (
+      {(aba === 'pedir' || aba === 'nao') && clientes > CLIENTES_SEM_BUSCA && (
         <label className="abat-campo">
           <span>Procurar cliente</span>
           <input type="search" value={busca} onChange={(e) => setBusca(e.target.value)} />
@@ -134,7 +136,10 @@ export function AbatimentosScreen() {
         </>
       )}
 
-      {aba === 'aguardando' && <Pedidos pedidos={painel.pedidos} onMudou={carregar} onErro={setErro} />}
+      {aba === 'aguardando' && (
+        <Pedidos pedidos={painel.pedidos.filter((p) => p.situacao === 'pedido' || p.situacao === 'conferir')} onMudou={carregar} onErro={setErro} />
+      )}
+      {aba === 'feitos' && <Feitos pedidos={painel.pedidos} />}
 
       {aba === 'nao' && (
         <>
