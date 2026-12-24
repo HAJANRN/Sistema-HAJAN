@@ -4,6 +4,9 @@ import type { LucideIcon } from 'lucide-react';
 import { formatarMoeda, formatarNumero } from '../../emissor/formato';
 import type { AlteracaoPedido, ItemAlteracao, LinhaJbs, PedidoJbs, StatusJbs, TipoAlteracao } from '../../emissor/tipos';
 
+/** Leva ao pedido feito o que mudou; `pedidoTodo` muda também datas e local de um pedido com outra instrução. */
+export type Atualizar = (numero: string, pedidoTodo?: boolean) => Promise<string>;
+
 const ROTULO_CONTAGEM: Record<StatusJbs['tipo'], string> = {
   gerado: 'com pedido',
   provavel: 'provável',
@@ -48,7 +51,7 @@ export function FaixaStatus({
   rotulo: string;
   extra?: string;
   /** Atualiza o pedido feito com o que a instrução trouxe; devolve o resumo do que mudou. */
-  aoAtualizar?: (numero: string) => Promise<string>;
+  aoAtualizar?: Atualizar;
 }) {
   const numeros = status.numeros.join(', ');
   let titulo: string;
@@ -70,6 +73,11 @@ export function FaixaStatus({
         <div>
           <strong>{titulo}</strong>
           <small>{extra ? `${detalhe} ${extra}` : detalhe}</small>
+          {status.datas?.map((linha) => (
+            <small key={linha} className="jbs-datas">
+              {linha}
+            </small>
+          ))}
           {!detalhado &&
             status.mudancas?.map((mudanca) => (
               <small key={mudanca} className="jbs-mudanca" role="alert">
@@ -104,7 +112,10 @@ function LinhaAlteracao({ item }: { item: ItemAlteracao }) {
         <Icone size={16} />
       </span>
       <div className="jbs-alt-corpo">
-        <span className="jbs-alt-rotulo">{item.rotulo}</span>
+        <span className="jbs-alt-rotulo">
+          {item.rotulo}
+          {item.pedidoTodo && <em className="jbs-alt-escopo">pedido todo</em>}
+        </span>
         {item.antes !== undefined && item.depois !== undefined && (
           <span className="jbs-alt-troca">
             {item.antes ? (
@@ -137,16 +148,22 @@ function CartaoAlteracao({
   aoAtualizar,
 }: {
   alteracao: AlteracaoPedido;
-  aoAtualizar?: (numero: string) => Promise<string>;
+  aoAtualizar?: Atualizar;
 }) {
   const [ocupado, setOcupado] = useState(false);
   const [resultado, setResultado] = useState<{ ok: boolean; texto: string } | null>(null);
-  const atualizar = async () => {
+  const doPedidoTodo = itens.filter((item) => item.pedidoTodo);
+  const temOutros = itens.length > doPedidoTodo.length;
+  const atualizar = async (pedidoTodo: boolean) => {
     if (!aoAtualizar) return;
+    if (pedidoTodo) {
+      const mudancas = doPedidoTodo.map((item) => `${item.rotulo}: ${item.antes} → ${item.depois}`).join('\n');
+      if (!window.confirm(`O pedido ${numero} também tem entregas de outra instrução. Mudar para o pedido todo?\n\n${mudancas}`)) return;
+    }
     setOcupado(true);
     setResultado(null);
     try {
-      setResultado({ ok: true, texto: await aoAtualizar(numero) });
+      setResultado({ ok: true, texto: await aoAtualizar(numero, pedidoTodo) });
     } catch (causa) {
       setResultado({ ok: false, texto: causa instanceof Error ? causa.message : 'não consegui atualizar o pedido' });
     } finally {
@@ -162,9 +179,18 @@ function CartaoAlteracao({
           <small>{itens.length === 1 ? 'A JBS mudou 1 coisa' : `A JBS mudou ${itens.length} coisas`} desde que ele foi feito</small>
         </div>
         {aoAtualizar && (
-          <button type="button" className="btn small" disabled={ocupado} onClick={() => void atualizar()}>
-            <RefreshCw size={14} aria-hidden="true" /> {ocupado ? 'Atualizando…' : 'Atualizar o pedido'}
-          </button>
+          <span className="jbs-alt-acoes">
+            {temOutros && (
+              <button type="button" className="btn small" disabled={ocupado} onClick={() => void atualizar(false)}>
+                <RefreshCw size={14} aria-hidden="true" /> {ocupado ? 'Atualizando…' : 'Atualizar o pedido'}
+              </button>
+            )}
+            {doPedidoTodo.length > 0 && (
+              <button type="button" className={temOutros ? 'btn ghost small' : 'btn small'} disabled={ocupado} onClick={() => void atualizar(true)}>
+                <CalendarClock size={14} aria-hidden="true" /> {ocupado && !temOutros ? 'Atualizando…' : 'Mudar o pedido todo'}
+              </button>
+            )}
+          </span>
         )}
       </header>
       <ul>
@@ -187,7 +213,7 @@ export function PainelAlteracoes({
   aoAtualizar,
 }: {
   alteracoes: AlteracaoPedido[];
-  aoAtualizar?: (numero: string) => Promise<string>;
+  aoAtualizar?: Atualizar;
 }) {
   return (
     <div className="jbs-alteracoes" role="alert">

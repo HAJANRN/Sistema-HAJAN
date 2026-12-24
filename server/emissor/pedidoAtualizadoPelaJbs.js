@@ -10,6 +10,7 @@
  */
 import { clonesEmAndamento } from '../cadastros/cadastroNosPedidos.js';
 import { categoriaDoClone } from './emissorIdentidade.js';
+import { entregasDaInstrucao } from './entregasDaInstrucao.js';
 
 const apenasDigitos = (valor) => String(valor ?? '').replace(/\D/g, '');
 const igualLista = (a, b) => a.length === b.length && a.every((v, i) => v === b[i]);
@@ -24,17 +25,7 @@ export const assinaturaDaInstrucao = (i) =>
  * Aplica a instrução ao clone. Devolve { clone, trocas: [{ campo, de, para }] }; sem troca, o mesmo clone.
  * Motorista e transportadora só trocam se a instrução traz um só; placa, se traz até duas.
  */
-/** Entregas do pedido que esta instrução cobre: pela Inst. Filial; se ela mudou de número, pelo pedido JBS. */
-export function entregasDaInstrucao(clone, instrucao) {
-  const filial = apenasDigitos(instrucao.instFilial);
-  const entregas = clone.entregas ?? [];
-  const pelaFilial = entregas.filter((e) => filial && apenasDigitos(e.inst_filial) === filial);
-  if (pelaFilial.length) return new Set(pelaFilial);
-  const numeros = new Set((instrucao.pedidosJbs ?? []).map(String));
-  // pedido JBS dividido em cargas: a entrega que está na Inst. Filial de outra carga não é desta
-  const deOutraCarga = (e) => (instrucao.outrasCargas?.[e.pedido_jbs] ?? []).map(apenasDigitos).includes(apenasDigitos(e.inst_filial));
-  return new Set(entregas.filter((e) => numeros.has(String(e.pedido_jbs ?? '')) && !deOutraCarga(e)));
-}
+export { entregasDaInstrucao };
 
 export function aplicarInstrucaoAoClone(clone, instrucao) {
   const entregas = clone.entregas ?? [];

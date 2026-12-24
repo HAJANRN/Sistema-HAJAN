@@ -90,10 +90,10 @@ export function ImportarJbs({ aba, dispatch, base, memoria, quadrosRef, pedidosG
   }, [ler, pedidosGerados]);
 
   const [atualizado, setAtualizado] = useState<{ rotulo: string; texto: string } | null>(null);
-  const atualizarPedido = async (grupo: GrupoJbs, numero: string): Promise<string> => {
+  const atualizarPedido = async (grupo: GrupoJbs, numero: string, pedidoTodo?: boolean): Promise<string> => {
     const pdf = memoria.current.pdf;
     if (!pdf) throw new Error('escolha o relatório de novo para atualizar o pedido');
-    const resultado = await api.emissorJbsAtualizarPelaCarga(numero, pdf, grupo.rotulo);
+    const resultado = await api.emissorJbsAtualizarPelaCarga(numero, pdf, grupo.rotulo, pedidoTodo);
     const feitas = [...new Set(resultado.trocas.map((t) => t.campo))];
     const resumo = feitas.length
       ? `Pedido ${resultado.numero} atualizado: ${feitas.join(', ')}.`

@@ -15,7 +15,7 @@ interface Props {
   onEscolher: (indice: number) => void;
   onCarregar: (pedido: PedidoJbs, comNumero: boolean) => void;
   /** Leva ao pedido feito o que a carga do relatório trouxe de novo. */
-  aoAtualizar: (grupo: GrupoJbs, numero: string) => Promise<string>;
+  aoAtualizar: (grupo: GrupoJbs, numero: string, pedidoTodo?: boolean) => Promise<string>;
   /** Resumo da última atualização, que continua na tela depois de reler o relatório. */
   atualizado: { rotulo: string; texto: string } | null;
 }
@@ -154,7 +154,7 @@ function Detalhe({
         {grupo.unidade || grupo.sigla} · Inst. Filial {grupo.instFilial || 'sem inst.'}
       </h3>
       <p className="hint">{transporte.filter(Boolean).join(' · ') || 'Sem transporte informado no relatório.'}</p>
-      <FaixaStatus status={grupo.status} rotulo="carga" aoAtualizar={(numero) => aoAtualizar(grupo, numero)} />
+      <FaixaStatus status={grupo.status} rotulo="carga" aoAtualizar={(numero, pedidoTodo) => aoAtualizar(grupo, numero, pedidoTodo)} />
       {resultado && (
         <p className="jbs-alt-resultado ok" role="status">
           {resultado}

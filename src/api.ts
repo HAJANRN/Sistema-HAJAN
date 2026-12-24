@@ -883,15 +883,16 @@ export const api = {
     ),
   /** Leva ao pedido já feito o que a instrução da JBS trouxe de novo (carro, Inst. Filial, datas, produtos, entregas). */
   /** O mesmo botão, a partir de uma carga do relatório "Pedido Comercial". */
-  emissorJbsAtualizarPelaCarga: (numero: string, relatorio: File, grupo: string) =>
-    requestPdf<ResultadoAtualizacaoPedido>(`/api/emissor/jbs/atualizar-pedido?${new URLSearchParams({ numero, grupo })}`, relatorio),
+  emissorJbsAtualizarPelaCarga: (numero: string, relatorio: File, grupo: string, pedidoTodo = false) =>
+    requestPdf<ResultadoAtualizacaoPedido>(`/api/emissor/jbs/atualizar-pedido?${new URLSearchParams({ numero, grupo, ...(pedidoTodo ? { datas: 'pedido' } : {}) })}`, relatorio),
   emissorJbsAtualizarPedido: async (
     numero: string,
     instrucao: string,
     instFilial: string,
     origem: { arquivo: File } | { driveId: string },
+    pedidoTodo = false,
   ) => {
-    const consulta = new URLSearchParams({ numero, instrucao, instFilial, ...('driveId' in origem ? { driveId: origem.driveId } : {}) });
+    const consulta = new URLSearchParams({ numero, instrucao, instFilial, ...('driveId' in origem ? { driveId: origem.driveId } : {}), ...(pedidoTodo ? { datas: 'pedido' } : {}) });
     const caminho = `/api/emissor/jbs/atualizar-pedido?${consulta}`;
     if ('arquivo' in origem) return requestPdf<ResultadoAtualizacaoPedido>(caminho, origem.arquivo);
     return request<ResultadoAtualizacaoPedido>(caminho, { method: 'POST' });
