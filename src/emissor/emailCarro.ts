@@ -99,6 +99,19 @@ export function montarEmailCarro(dados: DadosEmailCarro): { assunto: string; cor
   return { assunto, corpo };
 }
 
+const LINHA_DA_TEMPERATURA = '- Temperatura do carro:';
+
+/** Põe, troca ou tira a linha da temperatura sem mexer no resto do texto, que pode ter sido editado. */
+export function comTemperatura(corpo: string, temperatura: string): string {
+  const linhas = corpo.split('\n').filter((l) => !l.startsWith(LINHA_DA_TEMPERATURA));
+  const valor = temperatura.trim();
+  if (!valor) return linhas.join('\n');
+  const veiculo = linhas.findIndex((l) => l.startsWith('- Veículo:'));
+  const instrucoes = linhas.findIndex((l) => l.startsWith('Instruções de carregamento'));
+  const onde = veiculo >= 0 ? veiculo + 1 : instrucoes >= 0 ? instrucoes : linhas.length;
+  return [...linhas.slice(0, onde), `${LINHA_DA_TEMPERATURA} ${valor}`, ...linhas.slice(onde)].join('\n');
+}
+
 /** Link que abre a janela de novo e-mail do Gmail já preenchida. */
 export function linkGmail(email: { para: string; cc: string; assunto: string; corpo: string }): string {
   const lista = (texto: string) =>

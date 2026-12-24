@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { api } from '../../api';
-import { linkGmail, montarEmailCarro, type DadosEmailCarro } from '../../emissor/emailCarro';
+import { comTemperatura, linkGmail, montarEmailCarro, type DadosEmailCarro } from '../../emissor/emailCarro';
 
 interface Props {
   dados: DadosEmailCarro;
@@ -15,6 +15,7 @@ export function EmailCarro({ dados }: Props) {
   const [cc, setCc] = useState('');
   const [assunto, setAssunto] = useState(inicial.assunto);
   const [corpo, setCorpo] = useState(inicial.corpo);
+  const [temperatura, setTemperatura] = useState('');
   const [copiado, setCopiado] = useState(false);
   const [salvando, setSalvando] = useState(false);
   const [situacao, setSituacao] = useState<{ tipo: 'ok' | 'erro'; texto: string } | null>(null);
@@ -85,6 +86,17 @@ export function EmailCarro({ dados }: Props) {
       <label>
         <span>Assunto</span>
         <input value={assunto} onChange={(event) => setAssunto(event.target.value)} />
+      </label>
+      <label>
+        <span>Temperatura do carro</span>
+        <input
+          value={temperatura}
+          placeholder="Ex.: 0 a 4 °C"
+          onChange={(event) => {
+            setTemperatura(event.target.value);
+            setCorpo((atual) => comTemperatura(atual, event.target.value));
+          }}
+        />
       </label>
       <label>
         <span>Mensagem</span>

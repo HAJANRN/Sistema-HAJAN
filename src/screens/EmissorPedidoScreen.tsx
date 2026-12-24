@@ -353,8 +353,6 @@ function Formulario({
         )}
         <Clonagem dispatch={dispatch} base={base} />
         {caixaria && <ImportarHistorico />}
-        <DadosGerais estado={estado} dispatch={dispatch} base={base} />
-
         <div className="emissor-entregas">
           <ListaDeEntregas estado={estado} base={base} dispatch={dispatch} onCadastro={cadastroAlterado} />
         </div>
@@ -364,6 +362,8 @@ function Formulario({
             + Entrega
           </button>
         </div>
+
+        <DadosGerais estado={estado} dispatch={dispatch} base={base} />
 
         <div className="emissor-lateral">
           <PainelCredito estado={estado} base={base} />
