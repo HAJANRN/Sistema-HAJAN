@@ -1,3 +1,5 @@
+import { useState } from 'react';
+import { ehOrdemValida, ordenarCarros, proximaOrdem, type CampoLista, type OrdemLista } from '../../cargas/ordemDaLista';
 import { proximaEntrega, progressoDoCarro, SITUACAO_LABEL, situacaoDoCarro } from '../../cargas/visoes';
 import { TYPE_CLASS, TYPE_SOURCE, type Order } from '../../types';
 import { fmtDate, fmtKg } from '../../utils';
@@ -9,8 +11,38 @@ interface Props {
   onOpenOrder: (id: string) => void;
 }
 
+const ORDEM_KEY = 'cargas.ordemDaLista';
+
+const COLUNAS: { titulo: string; campo?: CampoLista; classe?: string }[] = [
+  { titulo: 'Pedido', campo: 'pedido' },
+  { titulo: 'Anotação', classe: 'coluna-anotacao' },
+  { titulo: 'Rota', campo: 'rota' },
+  { titulo: 'Placas', campo: 'placas' },
+  { titulo: 'Entrega', campo: 'entrega' },
+  { titulo: 'Situação', campo: 'situacao' },
+  { titulo: 'Entregas', campo: 'entregas', classe: 'num' },
+  { titulo: 'Próxima entrega', campo: 'proxima' },
+  { titulo: 'Kg', campo: 'kg', classe: 'num' },
+];
+
+function ordemSalva(): OrdemLista {
+  try {
+    const salva: unknown = JSON.parse(localStorage.getItem(ORDEM_KEY) ?? 'null');
+    return ehOrdemValida(salva) ? salva : null;
+  } catch {
+    return null;
+  }
+}
+
 /** Uma linha por carro (pedido). A linha inteira abre o pedido; o número é o botão para o teclado. */
 export function CarrosLista({ carros, onOpenOrder }: Props) {
+  const [ordem, setOrdem] = useState<OrdemLista>(ordemSalva);
+  const ordenar = (campo: CampoLista) => {
+    const nova = proximaOrdem(ordem, campo);
+    localStorage.setItem(ORDEM_KEY, JSON.stringify(nova));
+    setOrdem(nova);
+  };
+
   if (carros.length === 0) return <p className="hint">Nenhum carro nesse período.</p>;
 
   return (
@@ -18,19 +50,22 @@ export function CarrosLista({ carros, onOpenOrder }: Props) {
       <table className="cargas-tabela">
         <thead>
           <tr>
-            <th>Pedido</th>
-            <th className="coluna-anotacao">Anotação</th>
-            <th>Rota</th>
-            <th>Placas</th>
-            <th>Entrega</th>
-            <th>Situação</th>
-            <th className="num">Entregas</th>
-            <th>Próxima entrega</th>
-            <th className="num">Kg</th>
+            {COLUNAS.map(({ titulo, campo, classe }) => {
+              if (!campo) return <th key={titulo} className={classe}>{titulo}</th>;
+              const ativa = ordem?.campo === campo;
+              return (
+                <th key={titulo} className={classe} aria-sort={ativa ? (ordem.desc ? 'descending' : 'ascending') : 'none'}>
+                  <button type="button" className="ordenar-coluna" title={`Ordenar por ${titulo}`} onClick={() => ordenar(campo)}>
+                    {titulo}
+                    <span aria-hidden="true">{ativa ? (ordem.desc ? '↓' : '↑') : '↕'}</span>
+                  </button>
+                </th>
+              );
+            })}
           </tr>
         </thead>
         <tbody>
-          {carros.map((carro) => {
+          {ordenarCarros(carros, ordem).map((carro) => {
             const situacao = situacaoDoCarro(carro);
             const { feitas, total } = progressoDoCarro(carro);
             const proxima = proximaEntrega(carro);
