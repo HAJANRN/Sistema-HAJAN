@@ -9,6 +9,7 @@ import { ListaDeEntregas } from './emissor/ListaDeEntregas';
 import { GerarPedido } from './emissor/GerarPedido';
 import { ImportarHistorico } from './ImportarHistorico';
 import { ImportarJbs, memoriaVazia, type AbaCaixaria, type MemoriaDoRelatorio } from './emissor/ImportarJbs';
+import type { Enviada } from './emissor/InstrucoesFechadas';
 import { PainelCredito } from './emissor/PainelCredito';
 import { ResumoCarga } from './emissor/ResumoCarga';
 import { VendasRegistradas } from './vendas/VendasRegistradas';
@@ -46,6 +47,8 @@ export function EmissorPedidoScreen({ montagem = null, onMontagemAplicada, caixa
   const [erro, setErro] = useState<string | null>(null);
   const [tentativa, setTentativa] = useState(0);
   const memoria = useRef(memoriaVazia());
+  // como a memória: fica acima da chave do formulário, para "Novo pedido" não apagar os quadros
+  const quadros = useRef<Enviada[]>([]);
 
   // O StrictMode roda o efeito duas vezes: o cleanup aborta a primeira carga em
   // vez de deixá-la competir com a segunda (e de responder depois da desmontagem).
@@ -113,7 +116,7 @@ export function EmissorPedidoScreen({ montagem = null, onMontagemAplicada, caixa
   }
 
   return (
-    <Formulario key={chave} base={base} onBase={setBase} onNovo={iniciarNovo} montagem={montagem} onMontagemAplicada={onMontagemAplicada} caixaria={caixaria} memoria={memoria} correcao={correcao} onCorrecaoAplicada={onCorrecaoAplicada} />
+    <Formulario key={chave} base={base} onBase={setBase} onNovo={iniciarNovo} montagem={montagem} onMontagemAplicada={onMontagemAplicada} caixaria={caixaria} memoria={memoria} quadros={quadros} correcao={correcao} onCorrecaoAplicada={onCorrecaoAplicada} />
   );
 }
 
@@ -131,12 +134,14 @@ function Formulario({
   onMontagemAplicada,
   caixaria,
   memoria,
+  quadros,
   correcao,
   onCorrecaoAplicada,
 }: {
   correcao: CorrecaoAlvo | null;
   onCorrecaoAplicada?: () => void;
   memoria: MutableRefObject<MemoriaDoRelatorio>;
+  quadros: MutableRefObject<Enviada[]>;
   caixaria: boolean;
   montagem: PedidoDaMontagem | null;
   onMontagemAplicada?: () => void;
@@ -322,6 +327,7 @@ function Formulario({
             dispatch={dispatch}
             base={base}
             memoria={memoria}
+            quadrosRef={quadros}
             pedidosGerados={pedidosGerados}
             onGerados={(numeros) => void aposLote(numeros)}
             onCarregado={(mensagem) => {

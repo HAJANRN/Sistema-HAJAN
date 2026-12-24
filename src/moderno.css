@@ -393,6 +393,15 @@
 .jbs-instrucao-topo { display: flex; flex-direction: column; gap: 2px; }
 .jbs-instrucao-topo span { font-size: 12.5px; color: var(--muted); }
 .jbs-instrucao-topo .codigo { font-family: var(--font-mono); font-size: 11.5px; }
+.jbs-instrucao.recolhivel { padding: 0; gap: 0; overflow: hidden; }
+.jbs-instrucao.recolhivel > :not(.jbs-instrucao-linha) { margin: 0 14px 12px; }
+.jbs-instrucao.gerado .jbs-instrucao-nome, .jbs-instrucao.gerado .jbs-instrucao-datas, .jbs-instrucao.gerado .jbs-instrucao-peso { opacity: 0.6; }
+.jbs-instrucao-linha { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 16px; width: 100%; padding: 10px 14px; border: 0; background: none; font: inherit; color: inherit; text-align: left; cursor: pointer; }
+.jbs-instrucao-linha[aria-expanded='false'] > svg { transform: rotate(-90deg); }
+.jbs-instrucao-linha[aria-expanded='true'] { margin-bottom: 10px; border-bottom: 1px solid var(--line); }
+.jbs-instrucao-nome { display: flex; flex-direction: column; min-width: 190px; margin-right: auto; }
+.jbs-instrucao-nome small, .jbs-instrucao-datas { font-size: 12.5px; color: var(--muted); }
+.jbs-instrucao-peso { min-width: 80px; font-size: 13px; font-weight: 600; text-align: right; }
 .jbs-recebido { display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; }
 .jbs-recebido-hora { font-size: 12px; font-weight: 600; color: var(--blue-deep); }
 .jbs-recebido-botao { padding: 3px 10px; font-size: 12px; }
