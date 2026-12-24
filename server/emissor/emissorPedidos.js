@@ -3,6 +3,9 @@ import { titulosEmAbertoPorGrupo } from '../abatimentos/titulosPorGrupo.js';
 import path from 'node:path';
 import express from 'express';
 import { CLONES_DIR, DB_FILE, PDF_LOCAL_DIR } from '../config.js';
+import { podeSubstituir, registrarAutor } from './autorDoPedido.js';
+import { papel } from '../usuarios/acesso.js';
+import { quemFez } from '../base/registroRoutes.js';
 import { gravar, ler, responderSemBanco } from './emissorBanco.js';
 import { lerDestinatarios, prepararEmailCarro, salvarDestinatarios } from '../cadastros/emailCarroDestinatarios.js';
 import { carteira } from './emissorCarteira.js';
@@ -397,6 +400,11 @@ router.post('/pedidos', async (req, res) => {
     const categoriaPedido = resumo.categorias;
     // A sequência pertence à categoria: um número igual em outra categoria é outro pedido.
     const anterior = emitidoDe(db, numero, categoriaPedido);
+    const equipe = papel(req);
+    const quem = quemFez(req, res, equipe);
+    if (anterior && !podeSubstituir(db, { papel: equipe, quem, numero, categorias: anterior.categorias })) {
+      return res.status(403).json({ error: `já existe o pedido ${numero}. Para substituir, peça a TI ou a Administração` });
+    }
     if (anterior && bruto.substituir !== true) {
       return res.status(409).json({ error: `já existe o pedido ${numero} na categoria ${categoriaPedido}`, existe: true });
     }
@@ -501,6 +509,7 @@ router.post('/pedidos', async (req, res) => {
       db.prepare(
         'INSERT OR REPLACE INTO emissor_pedidos_clonagem (numero, categoria, criado_em, payload) VALUES (?, ?, ?, ?)',
       ).run(numero, categoriaPedido, agora, JSON.stringify(payloadClone));
+      registrarAutor(db, { numero, categoria: categoriaPedido, quem });
       db.exec('COMMIT');
     } catch (erro) {
       try {

@@ -52,7 +52,7 @@ import { deveAtualizarSessao, EVENTO_SESSAO } from './sessaoEvento';
 import { Notificacoes } from './screens/Notificacoes';
 import { RegistroScreen } from './screens/RegistroScreen';
 import { ChatFlutuante } from './screens/ChatFlutuante';
-import { NOME_EQUIPE, podeAbrir, primeiraTela, type Rota, gereSistema } from './acessos';
+import { NOME_EQUIPE, podeAbrir, podeCorrigirPedido, primeiraTela, type Rota, gereSistema } from './acessos';
 import type { Papel } from './types';
 import { api } from './api';
 import { initSync, sair, subscribeSync, syncSnapshot } from './sync';
@@ -529,7 +529,7 @@ export default function App() {
           {rota === 'pedidos-emitidos' && (
             <PedidosScreen
               verCorrecoes={sessao.papel === 'ti'}
-              podeCorrigir={(tipo) => podeAbrir(sessao.papel, telaDaCorrecao(tipo))}
+              podeCorrigir={() => podeCorrigirPedido(sessao.papel)}
               onCorrigir={(alvo) => {
                 setCorrecao(alvo);
                 navegar(telaDaCorrecao(alvo.tipo));
