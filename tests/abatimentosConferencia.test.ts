@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { conferenciaDe, filtrarFeitos, resumo } from '../src/abatimentos/conferencia.ts';
+import { aceitou, conferenciaDe, filtrarFeitos, resumo } from '../src/abatimentos/conferencia.ts';
 import type { Pedido } from '../src/abatimentos/tipos.ts';
 
 const pedido = (id: number, mais: Partial<Pedido> = {}): Pedido => ({
@@ -44,4 +44,12 @@ test('soma por situação', () => {
   assert.deepEqual(r.aguardando, { quantos: 2, total: 3000 });
   assert.deepEqual(r.jbs, { quantos: 1, total: 3000 });
   assert.deepEqual(r.confirmado, { quantos: 0, total: 0 });
+});
+
+test('a JBS aceitou só diz "sim" quando há a data da resposta', () => {
+  assert.equal(aceitou(pedido(1, { aceitoEm: '2026-12-19T12:00:00Z' })), 'sim, 19/12');
+  assert.equal(aceitou(pedido(1, { situacao: 'entrou', aMao: true })), 'marcado à mão');
+  assert.equal(aceitou(pedido(1, { situacao: 'entrou' })), 'sem registro');
+  assert.equal(aceitou(pedido(1, { situacao: 'entrou', prova: { em: '2026-12-20T12:00:00Z', quitado: 1 } })), 'sem registro');
+  assert.equal(aceitou(pedido(1)), 'não');
 });

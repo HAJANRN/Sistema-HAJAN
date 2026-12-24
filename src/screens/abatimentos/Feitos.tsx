@@ -1,7 +1,8 @@
 import { useState } from 'react';
-import { conferenciaDe, filtrarFeitos, resumo, type Conferencia } from '../../abatimentos/conferencia';
+import { aceitou, conferenciaDe, diaCurto as dia, filtrarFeitos, resumo, type Conferencia } from '../../abatimentos/conferencia';
 import { dinheiro } from '../../abatimentos/regras';
 import type { Pedido } from '../../abatimentos/tipos';
+import { AcoesDoPedido } from './AcoesDoPedido';
 
 const NOMES: Record<Conferencia, string> = {
   confirmado: 'Confirmado no boleto',
@@ -11,13 +12,6 @@ const NOMES: Record<Conferencia, string> = {
 };
 const POR_VEZ = 50;
 const SEM_FILTRO = { busca: '', de: '', ate: '' };
-const dia = (iso: string) => new Date(iso).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit', timeZone: 'America/Fortaleza' });
-
-function aceitou(p: Pedido) {
-  if (p.aceitoEm) return `sim, ${dia(p.aceitoEm)}`;
-  if (p.aMao) return 'marcado à mão';
-  return p.situacao === 'entrou' && !p.prova ? 'sim' : 'não';
-}
 
 function saiu(p: Pedido) {
   if (p.prova) return `sim, ${dia(p.prova.em)}`;
@@ -25,7 +19,7 @@ function saiu(p: Pedido) {
   return tipo === 'jbs' ? 'sem prova' : tipo === 'conferir' ? 'conferir' : 'ainda não';
 }
 
-export function Feitos({ pedidos }: { pedidos: Pedido[] }) {
+export function Feitos({ pedidos, onMudou, onErro }: { pedidos: Pedido[]; onMudou: () => Promise<void>; onErro: (texto: string) => void }) {
   const [filtro, setFiltro] = useState(SEM_FILTRO);
   const [so, setSo] = useState<Conferencia | null>(null);
   const [quantos, setQuantos] = useState(POR_VEZ);
@@ -108,6 +102,7 @@ export function Feitos({ pedidos }: { pedidos: Pedido[] }) {
               <th>Pedido em</th>
               <th>JBS aceitou</th>
               <th>Saiu do boleto</th>
+              <th aria-label="Ações" />
             </tr>
           </thead>
           <tbody>
@@ -120,6 +115,9 @@ export function Feitos({ pedidos }: { pedidos: Pedido[] }) {
                 <td data-rotulo="JBS aceitou">{aceitou(p)}</td>
                 <td data-rotulo="Saiu do boleto">
                   <span className={`abat-marca ${conferenciaDe(p)}`}>{saiu(p)}</span>
+                </td>
+                <td className="acoes">
+                  <AcoesDoPedido pedido={p} onMudou={onMudou} onErro={onErro} semMarcar />
                 </td>
               </tr>
             ))}

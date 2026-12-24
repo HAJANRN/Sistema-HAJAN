@@ -139,7 +139,7 @@ export function AbatimentosScreen() {
       {aba === 'aguardando' && (
         <Pedidos pedidos={painel.pedidos.filter((p) => p.situacao === 'pedido' || p.situacao === 'conferir')} onMudou={carregar} onErro={setErro} />
       )}
-      {aba === 'feitos' && <Feitos pedidos={painel.pedidos} />}
+      {aba === 'feitos' && <Feitos pedidos={painel.pedidos} onMudou={carregar} onErro={setErro} />}
 
       {aba === 'nao' && (
         <>

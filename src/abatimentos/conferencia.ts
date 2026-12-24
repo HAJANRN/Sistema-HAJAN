@@ -14,6 +14,16 @@ export function conferenciaDe(p: Pedido): Conferencia {
   return p.situacao === 'conferir' ? 'conferir' : 'aguardando';
 }
 
+const dia = new Intl.DateTimeFormat('pt-BR', { day: '2-digit', month: '2-digit', timeZone: 'America/Fortaleza' });
+export const diaCurto = (iso: string) => dia.format(new Date(iso));
+
+/** Só diz "sim" com a resposta lida; feito sem ela não afirma que a JBS respondeu. */
+export function aceitou(p: Pedido): string {
+  if (p.aceitoEm) return `sim, ${diaCurto(p.aceitoEm)}`;
+  if (p.aMao) return 'marcado à mão';
+  return p.situacao === 'entrou' ? 'sem registro' : 'não';
+}
+
 const simples = (texto: string) => texto.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase();
 const diaEmFortaleza = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Fortaleza' });
 
